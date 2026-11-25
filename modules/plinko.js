@@ -11,7 +11,7 @@ const { getDatabase } = require('../database');
 const casino = require('./casino');
 
 const MIN_BET = 1;
-const MAX_BET = 250;
+const MAX_BET = 500;
 const MIN_ROWS = 8;
 const MAX_ROWS = 16;
 const RISKS = ['low', 'medium', 'high'];

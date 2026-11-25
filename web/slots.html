@@ -573,7 +573,7 @@
   const fmtX = x => `${(Math.round(x * 100) / 100).toLocaleString('nl-NL')}×`;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
-  const BET_STEPS = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250];
+  const BET_STEPS = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500];
   const LINE_COLORS = ['#ffd54f', '#ff5252', '#69f0ae', '#40c4ff', '#e040fb', '#ffab40', '#b2ff59', '#ff4081', '#18ffff', '#ffee58', '#b388ff', '#ff6e40'];
   const SYM_COLOR = { C: '#ff3b4e', L: '#ffe14d', O: '#ff9a1f', P: '#c04de0', G: '#8e44ff', M: '#ff5a6e', B: '#ffc83d', R: '#e8e8e8', 7: '#ff2d2d', W: '#ffffff', S: '#ffd54f', K: '#ffcc33' };
   const SYM_NAME = { C: 'kersen', L: 'citroenen', O: 'sinaasappels', P: 'pruimen', G: 'druiven', M: 'meloenen', B: 'bellen', R: 'BARs', 7: 'zevens', W: 'wilds', S: 'sterren', K: 'munten' };

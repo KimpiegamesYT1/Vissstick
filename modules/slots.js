@@ -14,7 +14,7 @@ const casino = require('./casino');
 const engine = require('./slotsEngine');
 
 const MIN_BET = 5;
-const MAX_BET = 250;
+const MAX_BET = 500;
 
 // Snelle cryptografische random in [0, 1) (48 bits), uit een buffer
 let pool = Buffer.alloc(0);

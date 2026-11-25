@@ -450,7 +450,7 @@
       return;
     }
 
-    const cfg = state ? state.config : { minBet: 10, maxBet: 500 };
+    const cfg = state ? state.config : { minBet: 10, maxBet: 1000 };
     const editable = phase !== 'flying' && !autoPlay;
     // Eenmalig per ronde je inzet overnemen (bijv. na herladen), anders kun je niet meer van tabblad wisselen
     if (mine && phase === 'lobby' && !autoPlay && syncedGameId !== game.id) {

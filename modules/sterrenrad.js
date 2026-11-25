@@ -31,7 +31,7 @@ const casino = require('./casino');
 const host = require('./sterrenradHost');
 
 const MIN_CHIP = 1;
-const MAX_TOTAL_BET = 500;
+const MAX_TOTAL_BET = 1000;
 const MAX_PLAYERS = 30;
 const MAX_X = 20000;           // maximale winst per vak (× inzet, zonder de inzet zelf)
 const HISTORY_SIZE = 24;
