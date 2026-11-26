@@ -2,6 +2,7 @@
  * Statistieken voor de /stats pagina op de casino-website.
  *
  * - getOverview(): alles per speler samengevoegd (saldo, winst/verlies per spel, records, maandwinnaars)
+ * - getPlayer(): dezelfde gegevens voor één speler, voor /stats in Discord
  * - recordRocket() / recordBlackjackHand(): de website-spellen Rocket en de blackjack tafel
  *   hielden zelf geen stats bij; die worden hier opgeslagen (blackjack in dezelfde tabel als /blackjack in Discord).
  *
@@ -298,7 +299,21 @@ function getOverview(viewerId) {
   };
 }
 
+/**
+ * Eén speler voor /stats in Discord, altijd vers uit de database.
+ * @returns {{player: object, ranks: {balance: number, net: number}}|null} null als er niets over de speler bekend is
+ */
+function getPlayer(userId) {
+  const { players } = buildOverview();
+  const player = players.find(p => p.userId === userId);
+  if (!player) return null;
+  // Zelfde volgorde als de ranglijst op de website
+  const rank = key => [...players].sort((a, b) => b[key] - a[key] || b.balance - a.balance).indexOf(player) + 1;
+  return { player, ranks: { balance: rank('balance'), net: rank('net') } };
+}
+
 module.exports = {
+  getPlayer,
   recordRocket,
   recordBlackjackHand,
   getOverview

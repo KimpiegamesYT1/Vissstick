@@ -9,6 +9,8 @@ const blackjack = require('../modules/blackjack');
 const { renderBlackjackTable } = require('../modules/cardRenderer');
 const mines = require('../modules/mines');
 const crates = require('../modules/crates');
+const playerStats = require('../modules/stats');
+const { renderStatsCard } = require('../modules/statsCard');
 const { getDatabase } = require('../database');
 
 // =====================================================
@@ -258,24 +260,25 @@ function recordMinesResult(userId, username, bet, payout, outcome) {
 }
 
 /**
- * Haal Blackjack stats op voor een user
- */
-function getBlackjackStats(userId) {
-  const db = getDatabase();
-  try {
-    return db.prepare('SELECT * FROM blackjack_stats WHERE user_id = ?').get(userId) || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Haal Mines stats op voor een user
  */
 function getMinesStats(userId) {
   const db = getDatabase();
   try {
     return db.prepare('SELECT * FROM mines_stats WHERE user_id = ?').get(userId) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Avatar als data-URI voor in de SVG; zonder avatar tekent de kaart de eerste letter
+ */
+async function fetchAvatarData(user) {
+  try {
+    const res = await fetch(user.displayAvatarURL({ extension: 'png', size: 256 }), { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
   } catch {
     return null;
   }
@@ -678,8 +681,8 @@ const casinoCommands = [
     description: 'Speel Blackjack tegen de dealer!'
   },
   {
-    name: 'blackjackstats',
-    description: 'Bekijk Blackjack statistieken van een speler',
+    name: 'stats',
+    description: 'Bekijk alle statistieken van een speler',
     options: [
       {
         name: 'user',
@@ -876,7 +879,7 @@ async function handleCasinoCommands(interaction, client, config) {
             '**/balance** `[user]` — Bekijk een saldo',
             '**/leaderboard** — Top 10 spelers',
             '**/shop bekijk** — Bekijk de shop, **/shop buy** — koop een item',
-            '**/blackjackstats** `[user]` · **/minesstats** `[user]` — Statistieken'
+            '**/stats** `[user]` — Alle statistieken · **/minesstats** `[user]` — Mines'
           ].join('\n')
         }
       )
@@ -1603,39 +1606,25 @@ async function handleCasinoCommands(interaction, client, config) {
   }
 
   // =====================================================
-  // BLACKJACK STATS - Command Handler
+  // STATS - spelerkaart van de website als afbeelding
   // =====================================================
-  if (commandName === 'blackjackstats') {
+  if (commandName === 'stats') {
     const targetUser = interaction.options.getUser('user') || interaction.user;
-    const stats = getBlackjackStats(targetUser.id);
+    await interaction.deferReply();
 
-    if (!stats) {
-      await interaction.reply({ content: `${targetUser.username} heeft nog geen Blackjack gespeeld.`, flags: 64 });
-      return true;
+    try {
+      const result = playerStats.getPlayer(targetUser.id);
+      if (!result) {
+        await interaction.editReply(`📊 ${targetUser.username} heeft nog geen stats.`);
+        return true;
+      }
+
+      const image = await renderStatsCard(result.player, result.ranks, await fetchAvatarData(targetUser));
+      await interaction.editReply({ files: [new AttachmentBuilder(image, { name: 'stats.png' })] });
+    } catch (error) {
+      console.error('[STATS] /stats mislukt:', error);
+      await interaction.editReply('❌ Kon de stats niet laden.');
     }
-
-    const winRate = stats.games_played > 0 ? (stats.wins / stats.games_played * 100).toFixed(1) : '0.0';
-    const netProfit = stats.total_won - stats.total_lost;
-    const profitEmoji = netProfit >= 0 ? '📈' : '📉';
-
-    const embed = new EmbedBuilder()
-      .setTitle(`🃏 Blackjack Stats — ${stats.username}`)
-      .setColor(netProfit >= 0 ? 0x57F287 : 0xED4245)
-      .addFields(
-        { name: '🎮 Gespeeld', value: `${stats.games_played}`, inline: true },
-        { name: '✅ Gewonnen', value: `${stats.wins}`, inline: true },
-        { name: '❌ Verloren', value: `${stats.losses}`, inline: true },
-        { name: '🎉 Blackjacks', value: `${stats.blackjacks}`, inline: true },
-        { name: '🤝 Gelijk', value: `${stats.pushes}`, inline: true },
-        { name: '📊 Winrate', value: `${winRate}%`, inline: true },
-        { name: `${profitEmoji} Netto`, value: `${netProfit >= 0 ? '+' : ''}${netProfit} punten`, inline: true },
-        { name: '💰 Totaal ingezet', value: `${stats.total_bet} punten`, inline: true },
-        { name: '🏆 Grootste winst', value: `${stats.biggest_win} punten`, inline: true },
-        { name: '🔥 Huidige streak', value: `${stats.current_streak > 0 ? '+' : ''}${stats.current_streak}`, inline: true },
-        { name: '⭐ Beste streak', value: `${stats.best_streak}`, inline: true }
-      );
-
-    await interaction.reply({ embeds: [embed] });
     return true;
   }
 
