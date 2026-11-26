@@ -6,7 +6,7 @@
  * Regels (gangbare casino-regels):
  * - 6 decks, nieuwe schoen zodra de snijkaart (~75%) voorbij is
  * - Dealer staat op alle 17's (ook soft 17), dealer kijkt bij aas/tien open naar blackjack
- * - Blackjack betaalt 3:2, verzekering betaalt 2:1
+ * - Blackjack betaalt 8:5 (eigen huisregel, in plaats van 3:2), verzekering betaalt 2:1
  * - Verdubbelen op elke eerste twee kaarten, ook na splitsen
  * - Splitsen tot 4 handen (gelijke waarde), gesplitste azen krijgen één kaart, 21 na splitsen is geen blackjack
  */
@@ -774,7 +774,7 @@ async function settle() {
     else result = 'lose';
 
     hand.result = result;
-    hand.payout = result === 'blackjack' ? hand.bet + Math.floor(hand.bet * 1.5)
+    hand.payout = result === 'blackjack' ? hand.bet + Math.floor(hand.bet * 8 / 5)
       : result === 'win' ? hand.bet * 2
       : result === 'push' ? hand.bet
       : 0;

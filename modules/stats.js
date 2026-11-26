@@ -4,7 +4,7 @@
  * - getOverview(): alles per speler samengevoegd (saldo, winst/verlies per spel, records, maandwinnaars)
  * - getPlayer(): dezelfde gegevens voor één speler, voor /stats in Discord
  * - recordRocket() / recordBlackjackHand(): de website-spellen Rocket en de blackjack tafel
- *   hielden zelf geen stats bij; die worden hier opgeslagen (blackjack in dezelfde tabel als /blackjack in Discord).
+ *   hielden zelf geen stats bij; die worden hier opgeslagen (blackjack in dezelfde tabel als vroeger /blackjack in Discord).
  *
  * Opslaan mag een spel nooit laten mislukken, daarom vangen de record-functies hun eigen fouten af.
  */
@@ -46,7 +46,7 @@ function recordRocket(userId, username, bet, payout, cashedAt) {
 }
 
 /**
- * Eén hand aan de blackjack tafel (website). Zelfde betekenis als recordBlackjackResult in Discord:
+ * Eén hand aan de blackjack tafel (website). Zelfde betekenis als de oude stats van /blackjack in Discord:
  * total_won = nettowinst bij winst, total_lost = inzet bij verlies.
  * @param {'win'|'blackjack'|'push'|'lose'} outcome
  */

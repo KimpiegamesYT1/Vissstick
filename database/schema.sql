@@ -358,6 +358,17 @@ CREATE TABLE IF NOT EXISTS mines_stats (
 );
 CREATE INDEX IF NOT EXISTS idx_mines_stats_games ON mines_stats(games_played DESC);
 
+-- Lopend potje Mines (website), maximaal één per speler; positions/revealed zijn JSON-lijsten
+CREATE TABLE IF NOT EXISTS mines_games (
+    user_id TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL,
+    bet INTEGER NOT NULL,
+    mines INTEGER NOT NULL,
+    positions TEXT NOT NULL,
+    revealed TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Plinko stats (website)
 CREATE TABLE IF NOT EXISTS plinko_stats (
     user_id TEXT PRIMARY KEY,

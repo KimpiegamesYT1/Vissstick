@@ -27,6 +27,9 @@
  *   POST /api/spin/reminder         ochtendmelding aan/uit
  *   GET  /api/blackjack/stream      Server-Sent Events met de tafelstatus
  *   POST /api/blackjack/{sit,leave,bet,act,insurance}
+ *   GET  /mines                     Mines
+ *   GET  /api/mines/status          instellingen, saldo, eigen stats en lopend potje
+ *   POST /api/mines/{start,reveal,cashout,auto}
  *   GET  /api/plinko/status         instellingen, tabellen en eigen stats
  *   POST /api/plinko/drop           laat een bal vallen
  *   GET  /api/slots/status          instellingen, niveaus en eigen voortgang
@@ -63,6 +66,7 @@ const rocketGame = require('../modules/rocketGame');
 const dailySpin = require('../modules/dailySpin');
 const blackjackTable = require('../modules/blackjackTable');
 const plinko = require('../modules/plinko');
+const mines = require('../modules/mines');
 const slots = require('../modules/slots');
 const roulette = require('../modules/roulette');
 const sterrenrad = require('../modules/sterrenrad');
@@ -90,6 +94,7 @@ const ONLINE_GAMES = {
   rocket: 'Rocket',
   blackjack: 'Blackjack',
   plinko: 'Plinko',
+  mines: 'Mines',
   slots: 'Slots',
   roulette: 'Roulette',
   sterrenrad: 'Sterrenrad',
@@ -100,7 +105,7 @@ const ONLINE_GAMES = {
   keys: 'Keys',
   stats: 'Stats'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/slots', '/roulette', '/sterrenrad', '/routegok', '/afwas', '/fuik', '/keys', '/stats'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/afwas', '/fuik', '/keys', '/stats'];
 const VENDOR_FILES = {
   'three.module.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.module.js'),
   'three.core.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.core.js')
@@ -196,6 +201,7 @@ function createCasinoWebHandler() {
     spin: fs.readFileSync(path.join(WEB_DIR, 'spin.html')),
     blackjack: fs.readFileSync(path.join(WEB_DIR, 'blackjack.html')),
     plinko: fs.readFileSync(path.join(WEB_DIR, 'plinko.html')),
+    mines: fs.readFileSync(path.join(WEB_DIR, 'mines.html')),
     slots: fs.readFileSync(path.join(WEB_DIR, 'slots.html')),
     roulette: fs.readFileSync(path.join(WEB_DIR, 'roulette.html')),
     sterrenrad: fs.readFileSync(path.join(WEB_DIR, 'sterrenrad.html')),
@@ -209,6 +215,8 @@ function createCasinoWebHandler() {
   const actionLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 40 });
   // Plinko: veel snelle ballen achter elkaar (auto-modus), daarom een eigen, ruimere limiet
   const plinkoLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
+  // Mines: elke geopende tegel is een verzoek
+  const minesLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
   // Roulette: elke wijziging op de tafel wordt (gebundeld) naar de server gestuurd
   const rouletteLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 80 });
   // Routegok: een kaart laadt veel tegels tegelijk (per IP, want kijken mag ook zonder inloggen)
@@ -377,10 +385,10 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /fuik of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /mines, /fuik of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
-    const limiter = action === 'plinko/drop' ? plinkoLimiter : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/')) ? rouletteLimiter : actionLimiter;
+    const limiter = action === 'plinko/drop' ? plinkoLimiter : action.startsWith('mines/') ? minesLimiter : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/')) ? rouletteLimiter : actionLimiter;
     if (!limiter.check(user.id).allowed) {
       sendJson(res, 429, { ok: false, message: 'Rustig aan! Probeer het over een paar seconden opnieuw.' });
       return;
@@ -406,6 +414,10 @@ function createCasinoWebHandler() {
       case 'blackjack/bet': result = blackjackTable.placeBet(user, body.amount); break;
       case 'blackjack/act': result = blackjackTable.act(user, String(body.action || '')); break;
       case 'plinko/drop': result = plinko.drop(user, body.bet, body.risk, body.rows); break;
+      case 'mines/start': result = mines.start(user, body.bet, body.mines); break;
+      case 'mines/reveal': result = mines.reveal(user, body.game, body.tile); break;
+      case 'mines/cashout': result = mines.cashOut(user, body.game); break;
+      case 'mines/auto': result = mines.autoBet(user, body.bet, body.mines, body.tiles); break;
       case 'slots/spin': result = slots.spin(user, body.bet, body.machine); break;
       case 'roulette/bet': result = roulette.placeBets(user, body.bets); break;
       case 'sterrenrad/bet': result = sterrenrad.placeBets(user, body.bets); break;
@@ -498,6 +510,20 @@ function createCasinoWebHandler() {
           if (user) {
             casino.getOrCreateUser(user.id, user.username);
             Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: plinko.getStats(user.id) });
+          }
+          sendJson(res, 200, payload);
+          return true;
+        }
+        case '/mines':
+        case '/mines/':
+          sendPage(res, pages.mines);
+          return true;
+        case '/api/mines/status': {
+          const user = getUser(req);
+          const payload = { linked: Boolean(user), config: mines.getConfig() };
+          if (user) {
+            casino.getOrCreateUser(user.id, user.username);
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: mines.getStats(user.id), game: mines.getGame(user.id) });
           }
           sendJson(res, 200, payload);
           return true;
@@ -713,7 +739,7 @@ function createCasinoWebHandler() {
       }
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

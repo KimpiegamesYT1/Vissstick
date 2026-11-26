@@ -402,6 +402,7 @@
     { key: 'rocket', name: 'Rocket', desc: 'Cash out voordat de raket ontploft', live: true },
     { key: 'blackjack', name: 'Blackjack', desc: 'Versla de dealer zonder over de 21 te gaan', live: true },
     { key: 'plinko', name: 'Plinko', desc: 'Laat ballen vallen en jaag op de randen' },
+    { key: 'mines', name: 'Mines', desc: 'Zoek de diamanten en cash uit vóór de mijn' },
     { key: 'slots', name: 'Slots', desc: 'Draai de rollen en mik op drie op een rij' },
     { key: 'roulette', name: 'Roulette', desc: 'Europese roulette: zet in op je geluksgetal', live: true },
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
@@ -600,7 +601,27 @@
     </svg>`;
   }
 
-  const GAME_ART = { rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, fuik: fuikArt };
+  function minesArt() {
+    const gem = (x, y) => `<path d="M${x + 5} ${y + 5}h8l5 6-9 10-9-10z" fill="#3ee68a"/><path d="M${x} ${y + 11}h18l-9 10z" fill="#12a957"/><path d="M${x + 5} ${y + 5}l2 6 2-6 2 6 2-6z" fill="#c9ffe0"/>`;
+    const bomb = (x, y) => `<path d="M${x + 9} ${y + 4}v18M${x} ${y + 13}h18M${x + 3} ${y + 7}l12 12M${x + 15} ${y + 7}L${x + 3} ${y + 19}" stroke="#9c1c1a" stroke-width="2.4" stroke-linecap="round"/><circle cx="${x + 9}" cy="${y + 13}" r="7" fill="#e0332b"/><circle cx="${x + 6.5}" cy="${y + 10.5}" r="1.9" fill="#fff" opacity=".7"/>`;
+    const open = { '0,1': gem, '1,3': bomb, '2,0': gem, '2,2': gem };
+    let grid = '';
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 5; col++) {
+        const x = 21 + col * 24, y = 9 + row * 25;
+        const draw = open[`${row},${col}`];
+        grid += draw
+          ? `<rect x="${x}" y="${y + 2}" width="22" height="22" rx="4" fill="#071d2a"/>${draw(x + 2, y)}`
+          : `<rect x="${x}" y="${y + 2}" width="22" height="22" rx="4" fill="#1c2b35"/><rect x="${x}" y="${y}" width="22" height="22" rx="4" fill="#3d5868"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 160 90" aria-hidden="true"><defs>
+      <radialGradient id="vn-mn-bg" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#17506b"/><stop offset="1" stop-color="#081c28"/></radialGradient></defs>
+      <rect width="160" height="90" fill="url(#vn-mn-bg)"/>${grid}
+    </svg>`;
+  }
+
+  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, fuik: fuikArt };
 
   const NAV_CSS = `
     .nav { display: flex; align-items: center; gap: 4px; background: var(--nav-bg, var(--panel, #16181b)); border: 1px solid var(--line, rgba(255,255,255,.07));

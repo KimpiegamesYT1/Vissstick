@@ -625,6 +625,9 @@ function performMonthlyReset(options = {}) {
       });
     }
     
+    // Lopende potjes Mines vervallen, anders gaat die inzet mee de nieuwe maand in
+    db.prepare('DELETE FROM mines_games').run();
+
     // Reset alle balances naar 0
     db.prepare(`
       UPDATE users SET balance = 0, last_updated = datetime('now')

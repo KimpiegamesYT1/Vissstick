@@ -15,7 +15,7 @@ const { handleCountingMessage } = require('./modules/tellen.js');
 const { allCommands, handleCommands } = require('./commands');
 const { handleChatResponse } = require('./modules/chatResponses.js');
 const { createHokPublicApiHandler } = require('./api/hokPublicApi');
-const { updateCasinoEmbed, sendLog, handleBetButton, handleDoubleOrNothingButton, handleBlackjackButton, handleApprovalButton, handleMinesButton } = require('./commands/casinoCommands.js');
+const { updateCasinoEmbed, sendLog, handleBetButton, handleDoubleOrNothingButton, handleApprovalButton } = require('./commands/casinoCommands.js');
 const { handleConnectFourButton } = require('./commands/connectFourCommands.js');
 const { handleHangmanButton } = require('./commands/hangmanCommands.js');
 const rocketGame = require('./modules/rocketGame.js');
@@ -787,16 +787,6 @@ client.on('interactionCreate', async (interaction) => {
     // Try Double or Nothing buttons
     if (interaction.customId.startsWith('don_')) {
       await handleDoubleOrNothingButton(interaction, client, config);
-      return;
-    }
-    // Try Blackjack buttons
-    if (interaction.customId.startsWith('bj_')) {
-      await handleBlackjackButton(interaction, client, config);
-      return;
-    }
-    // Try Mines buttons
-    if (interaction.customId.startsWith('mn_')) {
-      await handleMinesButton(interaction, client, config);
       return;
     }
     // Try Connect Four buttons

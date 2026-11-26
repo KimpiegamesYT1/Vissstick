@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vissstick Mines</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2040%2040%27%3E%3Crect%20width%3D%2740%27%20height%3D%2740%27%20rx%3D%2711%27%20fill%3D%27%23f2c14e%27/%3E%3Cpath%20d%3D%27M12%2011h16l5%208-13%2015L7%2019z%27%20fill%3D%27%2316181b%27/%3E%3Cpath%20d%3D%27M7%2019h26M15%2019l5%2015%205-15M12%2011l3%208%205-8%205%208%203-8%27%20fill%3D%27none%27%20stroke%3D%27%23f2c14e%27%20stroke-width%3D%271.4%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --field: #111315;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden; }
+  button, input { font: inherit; color: inherit; }
+  .app { max-width: 1280px; margin: 0 auto; padding: 14px 16px 24px; }
+
+  /* Kopregel (zelfde als Rocket) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user[hidden] { display: none; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color .2s; }
+  .user .balance.up { color: var(--green); }
+  .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
+  .user button:hover { background: var(--raise); color: var(--text); }
+
+  /* Spelvlak: zijbalk + bord */
+  .game {
+    display: grid; grid-template-columns: 310px minmax(0, 1fr);
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; min-height: clamp(560px, calc(100vh - 90px), 800px);
+  }
+  .sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .betbox { padding: 16px; border-bottom: 1px solid var(--line); }
+  .main { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 56px 16px 20px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(94,200,255,.08), transparent 65%); }
+
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--field); border-radius: 999px; padding: 4px; margin-bottom: 16px; }
+  .tabs button { border: 0; background: none; border-radius: 999px; padding: 8px 0; font-size: 14px; font-weight: 700; color: var(--muted); cursor: pointer; }
+  .tabs button.active { background: var(--raise); color: var(--text); }
+  .tabs button:disabled { cursor: not-allowed; opacity: .55; }
+  /* Velden */
+  .field { margin-bottom: 14px; }
+  .field[hidden] { display: none; }
+  .field label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .field label span { font-weight: 600; }
+  .field label b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .inputrow { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .inputrow:focus-within { border-color: var(--gold); }
+  .inputrow input {
+    flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: 10px 12px;
+    font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .inputrow button {
+    border: 0; border-left: 1px solid var(--line); background: var(--raise); color: var(--text);
+    padding: 0 12px; font-size: 13px; font-weight: 700; cursor: pointer; min-width: 42px;
+  }
+  .inputrow button:hover:not(:disabled) { filter: brightness(1.2); }
+  .inputrow button:disabled, .inputrow input:disabled { opacity: .5; cursor: not-allowed; }
+
+  .inputrow select { flex: 1; min-width: 0; background: var(--field); color: var(--text); border: 0; outline: none; padding: 10px 12px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .inputrow select:disabled { opacity: .5; cursor: not-allowed; }
+  .inputrow .unit { display: grid; place-items: center; padding: 0 12px; color: var(--muted); font-weight: 700; font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .readout { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .change { display: flex; gap: 6px; }
+  .change .toggle { display: flex; background: var(--field); border-radius: 10px; padding: 3px; flex: none; }
+  .change .toggle button { border: 0; background: none; color: var(--muted); border-radius: 7px; padding: 0 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .change .toggle button.active { background: var(--raise); color: var(--text); }
+  .change .inputrow { flex: 1; }
+  .second { width: 100%; border: 0; border-radius: 10px; padding: 12px; margin-bottom: 8px; font-weight: 800; font-size: 14px; background: var(--raise); cursor: pointer; }
+  .second:hover:not(:disabled) { filter: brightness(1.2); }
+  .second:disabled { opacity: .5; cursor: not-allowed; }
+  [hidden] { display: none !important; }
+
+  /* Grote knop */
+  .play {
+    width: 100%; border: 0; border-radius: 10px; padding: 15px; font-size: 16px; font-weight: 800;
+    cursor: pointer; background: var(--green); color: #062612; transition: transform .06s ease, filter .15s ease;
+    font-variant-numeric: tabular-nums; user-select: none;
+  }
+  .play:hover:not(:disabled) { filter: brightness(1.06); }
+  .play:active:not(:disabled) { transform: scale(.98); }
+  .play:disabled { background: var(--raise); color: var(--muted); cursor: not-allowed; }
+  .play.stop { background: var(--red); color: #fff; }
+  .keyhint { margin-top: 8px; font-size: 12px; color: var(--muted); text-align: center; }
+  .keyhint kbd { background: var(--raise); border-radius: 5px; padding: 1px 6px; font: inherit; font-weight: 700; color: var(--text); }
+
+  .notice {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.45;
+    background: rgba(239,91,76,.12); border: 1px solid rgba(239,91,76,.55); color: #fbd8d3;
+  }
+  .notice[hidden] { display: none; }
+
+  .login { text-align: center; padding: 10px 4px; }
+  .login[hidden] { display: none; }
+  .login h3 { margin: 0 0 8px; font-size: 16px; }
+  .login p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .login code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+
+  /* Statistieken */
+  .stats { padding: 14px 16px 16px; }
+  .stats h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; display: flex; justify-content: space-between; }
+  .stats h2 button { background: none; border: 0; color: var(--muted); font-size: 11px; letter-spacing: 0; cursor: pointer; padding: 0; }
+  .stats h2 button:hover { color: var(--text); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .stat small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .stat b { display: block; font-size: 16px; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .win { color: var(--green); }
+  .loss { color: var(--red); }
+  .alltime { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .alltime b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* Geluid */
+  .sound-btns { position: absolute; top: 12px; left: 12px; z-index: 3; display: flex; gap: 6px; }
+  .snd {
+    width: 36px; height: 36px; display: grid; place-items: center; background: var(--raise); border: 1px solid var(--line);
+    border-radius: 999px; padding: 0; color: var(--gold); cursor: pointer;
+  }
+  .snd svg { width: 18px; height: 18px; }
+  .snd.off { color: var(--muted); }
+  .snd:hover { filter: brightness(1.2); }
+
+  /* ===== Het veld ===== */
+  .boardwrap { position: relative; width: min(100%, 600px, max(320px, calc(100vh - 260px))); }
+  .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(6px, 1.4vw, 11px); }
+  .tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: clamp(8px, 1.4vw, 12px); background: #2f4553; cursor: default;
+    box-shadow: 0 5px 0 #1c2b35; transition: transform .12s ease, background .15s ease, box-shadow .12s ease, opacity .25s ease; touch-action: manipulation; }
+  .tile svg { position: absolute; inset: 11%; width: 78%; height: 78%; pointer-events: none; }
+  .board.pick .tile:not(.open) { cursor: pointer; }
+  .board.pick .tile:not(.open):hover { background: #557086; transform: translateY(-3px); box-shadow: 0 8px 0 #1c2b35; }
+  .board.pick .tile:not(.open):active { transform: translateY(2px); box-shadow: 0 2px 0 #1c2b35; }
+  .tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .tile.wait { animation: wait .5s ease-in-out infinite alternate; }
+  @keyframes wait { to { transform: scale(.92); background: #557086; } }
+  .tile.selected, .board.pick .tile.selected:hover { background: #7b4ee6; box-shadow: 0 5px 0 #4a2c94; }
+  .tile.open { background: #071d2a; box-shadow: none; transform: translateY(3px); }
+  .tile.open svg { animation: reveal .34s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes reveal { from { transform: scale(.15); opacity: 0; } }
+  /* Na afloop: wat je niet zelf opende is kleiner en gedimd */
+  .tile.open.ghost { opacity: .45; }
+  .tile.open.ghost svg { inset: 22%; width: 56%; height: 56%; animation-duration: .2s; }
+  .tile.open.picked { box-shadow: inset 0 0 0 3px #7b4ee6; }
+  .tile.open.hit { background: radial-gradient(circle, #5a1c14, #071d2a 75%); }
+
+  .ladder { display: flex; gap: 6px; width: min(100%, 600px); overflow: hidden; justify-content: center; }
+  .step { flex: 1 1 0; max-width: 96px; background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 6px 2px; text-align: center; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .step small { display: block; font-size: 10px; color: var(--muted); font-weight: 700; }
+  .step.now { border-color: var(--green); background: #16301f; }
+
+  .winbox { position: absolute; left: 50%; top: 50%; z-index: 3; transform: translate(-50%, -50%); pointer-events: none; text-align: center; min-width: 170px;
+    padding: 18px 28px; border-radius: 14px; background: #1b2c37; border: 4px solid var(--green); box-shadow: 0 20px 50px rgba(0,0,0,.55); animation: winIn .4s cubic-bezier(.2, 1.5, .4, 1); }
+  @keyframes winIn { from { transform: translate(-50%, -50%) scale(.4); opacity: 0; } }
+  .winbox .mult { font-size: 34px; font-weight: 900; color: var(--green); font-variant-numeric: tabular-nums; }
+  .winbox .amt { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .toast {
+    position: fixed; left: 50%; top: 18px; transform: translateX(-50%) translateY(-12px); opacity: 0; z-index: 40;
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px;
+    font-size: 15px; font-weight: 700; transition: all .2s ease; pointer-events: none; max-width: calc(100% - 32px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  }
+  .toast::before { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.ok { background: #16301f; border: 1px solid var(--green); color: #cdeed8; }
+  .toast.ok::before { content: '✓'; background: var(--green); color: #062612; }
+  .toast.err { background: #3a1a17; border: 1px solid var(--red); color: #fbd8d3; }
+  .toast.err::before { content: '✕'; background: var(--red); color: #fff; }
+
+  @media (max-width: 860px) {
+    .game { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .main { order: -1; border-bottom: 1px solid var(--line); padding: 56px 12px 16px; }
+    .boardwrap { width: min(100%, 520px); }
+    .sidebar { border-right: 0; }
+    .keyhint { display: none; }
+    .step:nth-child(n+6) { display: none; }
+  }
+  @media (max-width: 520px) {
+    .app { padding: 10px; }
+    header { flex-wrap: wrap; }
+    .brand .word { display: none; }
+    .user { margin-left: auto; }
+    .nav { order: 3; width: 100%; margin: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+<script src="/connection.js?v=19"></script>
+</head>
+<body>
+<!-- Eigen tekeningen voor de tegels -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gemTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9ffe0"/><stop offset="1" stop-color="#3ee68a"/></linearGradient>
+    <linearGradient id="gemLow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17c964"/><stop offset="1" stop-color="#057a3b"/></linearGradient>
+    <radialGradient id="gemGlow"><stop offset="0" stop-color="#3ee68a" stop-opacity=".55"/><stop offset="1" stop-color="#3ee68a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bombBody" cx=".35" cy=".32" r=".75"><stop offset="0" stop-color="#ff8b76"/><stop offset=".45" stop-color="#e0332b"/><stop offset="1" stop-color="#6e0f12"/></radialGradient>
+    <radialGradient id="blast"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ff9d2e"/><stop offset="1" stop-color="#ef3b2d" stop-opacity="0"/></radialGradient>
+  </defs>
+  <symbol id="gem" viewBox="0 0 100 100">
+    <circle cx="50" cy="52" r="48" fill="url(#gemGlow)"/>
+    <path d="M28 20H72L90 42H10Z" fill="url(#gemTop)"/>
+    <path d="M10 42H90L50 86Z" fill="url(#gemLow)"/>
+    <path d="M32 42L50 86L68 42Z" fill="#2fdc7f"/>
+    <path d="M28 20L32 42L50 20L68 42L72 20Z" fill="#8dfabb"/>
+    <path d="M32 42L50 20L68 42Z" fill="#e4fff0" opacity=".75"/>
+    <path d="M28 20H72L90 42L50 86L10 42Z" fill="none" stroke="#d6ffe8" stroke-width="2" stroke-linejoin="round" opacity=".8"/>
+    <path d="M79 14l2.6 7.4L89 24l-7.4 2.6L79 34l-2.6-7.4L69 24l7.4-2.6Z" fill="#fff"/>
+  </symbol>
+  <symbol id="bomb" viewBox="0 0 100 100">
+    <g stroke="#9c1c1a" stroke-width="7" stroke-linecap="round"><path d="M47 23v66M14 56h66M23 32l48 48M71 32L23 80"/></g>
+    <circle cx="47" cy="56" r="27" fill="url(#bombBody)"/>
+    <ellipse cx="37" cy="45" rx="8" ry="5.5" transform="rotate(-35 37 45)" fill="#fff" opacity=".65"/>
+    <rect x="58" y="25" width="16" height="13" rx="3" transform="rotate(45 66 31)" fill="#37474f"/>
+    <path d="M70 27q6-13 18-9" fill="none" stroke="#d9c49a" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M88 7l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="#ffd23f"/>
+  </symbol>
+  <symbol id="boom" viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="50" fill="url(#blast)"/>
+    <path d="M50 4l8 25 22-15-8 26 25 3-22 13 18 19-26-4 3 26-17-19-13 22-3-26-24 9 14-22-25-8 25-8-16-21 26 6-1-26 14 21Z" fill="#ff7a21"/>
+    <use href="#bomb" x="18" y="16" width="64" height="64"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <header>
+    <a class="brand" href="/mines" aria-label="Vissstick Mines">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#f2c14e"/><path d="M12 11h16l5 8-13 15L7 19z" fill="#16181b"/><path d="M7 19h26M15 19l5 15 5-15M12 11l3 8 5-8 5 8 3-8" fill="none" stroke="#f2c14e" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      <span class="word"><small>VISSSTICK</small><b>Mines</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <div class="game">
+    <aside class="sidebar">
+      <div class="betbox">
+        <div class="login" id="login" hidden>
+          <h3>Niet ingelogd</h3>
+          <p>Wil je spelen? Typ <code>/mines</code> in Discord en klik op de link. Dit hoef je maar één keer te doen.</p>
+        </div>
+        <div id="controls" hidden>
+          <div class="tabs" id="tabs">
+            <button type="button" data-mode="manual">Handmatig</button>
+            <button type="button" data-mode="auto">Auto</button>
+          </div>
+          <div class="field">
+            <label for="bet">Inzet <span id="betRange"></span></label>
+            <div class="inputrow">
+              <input id="bet" type="number" inputmode="numeric" min="1" step="1">
+              <button type="button" id="betHalf">½</button>
+              <button type="button" id="betDouble">2×</button>
+              <button type="button" id="betMax">Max</button>
+            </div>
+          </div>
+          <div class="field" id="minesField">
+            <label for="mines">Mijnen</label>
+            <div class="inputrow"><select id="mines"></select></div>
+          </div>
+
+          <!-- Tijdens een potje -->
+          <div id="running" hidden>
+            <div class="field pair">
+              <div><label>Mijnen</label><div class="readout" id="rMines"></div></div>
+              <div><label>Diamanten</label><div class="readout" id="rGems"></div></div>
+            </div>
+            <div class="field">
+              <label>Totale winst <b id="rMult">1,00×</b></label>
+              <div class="readout" id="rProfit">0</div>
+            </div>
+            <button class="second" id="random" type="button">Willekeurige tegel</button>
+          </div>
+
+          <!-- Auto-instellingen -->
+          <div id="autoFields" hidden>
+            <div class="field">
+              <label for="autoCount">Aantal rondes <span>0 = oneindig</span></label>
+              <div class="inputrow">
+                <input id="autoCount" type="number" inputmode="numeric" min="0" step="1">
+                <button type="button" data-count="10">10</button>
+                <button type="button" data-count="100">100</button>
+                <button type="button" data-count="0">∞</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="onWinPct">Bij winst</label>
+              <div class="change" data-change="onWin">
+                <div class="toggle"><button type="button" data-inc="0">Reset</button><button type="button" data-inc="1">Verhoog</button></div>
+                <div class="inputrow"><input id="onWinPct" type="number" inputmode="decimal" min="0" step="1"><span class="unit">%</span></div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="onLossPct">Bij verlies</label>
+              <div class="change" data-change="onLoss">
+                <div class="toggle"><button type="button" data-inc="0">Reset</button><button type="button" data-inc="1">Verhoog</button></div>
+                <div class="inputrow"><input id="onLossPct" type="number" inputmode="decimal" min="0" step="1"><span class="unit">%</span></div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="stopProfit">Stop bij winst <span>0 = uit</span></label>
+              <div class="inputrow"><input id="stopProfit" type="number" inputmode="numeric" min="0" step="1"></div>
+            </div>
+            <div class="field">
+              <label for="stopLoss">Stop bij verlies <span>0 = uit</span></label>
+              <div class="inputrow"><input id="stopLoss" type="number" inputmode="numeric" min="0" step="1"></div>
+            </div>
+          </div>
+
+          <button class="play" id="play" type="button">Inzetten</button>
+          <div class="keyhint" id="keyhint"></div>
+          <div class="notice" id="notice" hidden></div>
+        </div>
+      </div>
+      <div class="stats" id="statsBox" hidden>
+        <h2>DEZE SESSIE <button type="button" id="resetSession">wissen</button></h2>
+        <div class="grid">
+          <div class="stat"><small>Rondes</small><b id="sRounds">0</b></div>
+          <div class="stat"><small>Ingezet</small><b id="sWagered">0</b></div>
+          <div class="stat"><small>Winst</small><b id="sProfit">0</b></div>
+          <div class="stat"><small>Beste</small><b id="sBest">–</b></div>
+        </div>
+        <div class="alltime" id="allTime"></div>
+      </div>
+    </aside>
+    <section class="main">
+      <div class="sound-btns"><button class="snd" id="mute" type="button"></button></div>
+      <div class="boardwrap">
+        <div class="board" id="board" role="group" aria-label="Mines veld"></div>
+        <div id="winSlot" aria-live="polite"></div>
+      </div>
+      <div class="ladder" id="ladder" aria-label="Volgende multipliers"></div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => Math.round(n).toLocaleString('nl-NL');
+  const fmtMult = m => `${Number(m).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}×`;
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const AUTO_SHOW_MS = 900;   // zo lang blijft de uitslag van een auto-ronde staan
+  const AUTO_GAP_MS = 300;
+
+  // =====================================================
+  // STATE
+  // =====================================================
+  let me = null;            // antwoord van /api/mines/status
+  let cfg = null;
+  let balance = 0;
+  let game = null;          // lopend potje (zonder mijnposities)
+  let result = null;        // afgelopen ronde die nog op het veld ligt
+  let busy = false;         // er loopt een verzoek
+  let waiting = null;       // tegel die op de server wacht
+  let auto = null;          // { left, bet, profit, stop }
+  const selected = new Set();
+  const session = { rounds: 0, wagered: 0, won: 0, best: 0 };
+
+  const settings = { bet: 10, mines: 3, mode: 'manual', autoCount: 0, onWin: false, onWinPct: 0, onLoss: false, onLossPct: 0, stopProfit: 0, stopLoss: 0 };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('mines_settings') || '{}')); } catch (error) { /* geen opslag */ }
+  function saveSettings() {
+    try { localStorage.setItem('mines_settings', JSON.stringify(settings)); } catch (error) { /* geen opslag */ }
+  }
+
+  // =====================================================
+  // SERVER
+  // =====================================================
+  async function loadStatus() {
+    try {
+      const res = await fetch('/api/mines/status', { credentials: 'same-origin' });
+      me = await res.json();
+    } catch (error) {
+      toast('Geen verbinding met de server.', false);
+      return;
+    }
+    cfg = me.config;
+    if (me.linked) balance = me.balance;
+    game = me.game || null;
+    if (game) {
+      result = null;
+      settings.mines = game.mines;
+      settings.mode = 'manual';
+    }
+    settings.mines = Math.min(cfg.maxMines, Math.max(cfg.minMines, Number(settings.mines) || 3));
+    trimSelection();
+    renderUser();
+    render();
+  }
+
+  async function post(path, body = {}) {
+    try {
+      const res = await fetch(path, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      return await res.json();
+    } catch (error) {
+      return { ok: false, message: 'Geen verbinding met de server.' };
+    }
+  }
+
+  // Eén verzoek tegelijk; bij een fout opnieuw ophalen (een ander tabblad kan verder gespeeld hebben)
+  async function request(path, body) {
+    busy = true;
+    setNotice('');
+    render();
+    const res = await post(path, body);
+    busy = false;
+    waiting = null;
+    if (!res.ok) {
+      setNotice(res.message);
+      await loadStatus();
+      render();
+      return null;
+    }
+    balance = res.balance;
+    return res;
+  }
+
+  // Saldo en potje bijwerken als je terugkomt
+  addEventListener('focus', () => { if (me && !busy && !auto && !result) loadStatus(); });
+
+  // =====================================================
+  // UI
+  // =====================================================
+  let toastTimer = null;
+  function toast(message, ok) {
+    if (!message) return;
+    const box = $('toast');
+    box.textContent = message;
+    box.className = `toast show ${ok ? 'ok' : 'err'}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.className = 'toast'; }, ok ? 2800 : 4500);
+  }
+  function setNotice(message) {
+    $('notice').hidden = !message;
+    $('notice').textContent = message || '';
+  }
+
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    Object.entries(props).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === false) return;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? '' : value);
+    });
+    children.forEach(child => node.append(child));
+    return node;
+  }
+
+  function renderUser() {
+    const box = $('user');
+    box.replaceChildren();
+    if (!me || !me.linked) { box.hidden = true; return; }
+    box.hidden = false;
+    const img = el('img', { alt: '' });
+    if (me.user.avatar) img.src = me.user.avatar;
+    box.append(img,
+      el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', id: 'balance' })]),
+      el('button', { text: 'Uitloggen', onclick: async () => { stopAuto(); await post('/api/logout'); selected.clear(); result = null; loadStatus(); } }));
+    renderBalance();
+  }
+
+  function renderBalance() {
+    const node = $('balance');
+    if (node) node.textContent = `${fmt(balance)} punten`;
+  }
+
+  const maxBet = () => Math.max(cfg.minBet, Math.min(cfg.maxBet, balance));
+  function setBet(value) {
+    settings.bet = Math.max(cfg.minBet, Math.min(maxBet(), Math.floor(value) || cfg.minBet));
+    $('bet').value = settings.bet;
+    saveSettings();
+  }
+
+  const gemsTotal = () => cfg.tiles - settings.mines;
+  function trimSelection() {
+    for (const tile of [...selected].slice(gemsTotal())) selected.delete(tile);
+  }
+
+  const tiles = Array.from({ length: 25 }, (_, i) => {
+    const button = el('button', { class: 'tile', type: 'button', 'aria-label': `Tegel ${i + 1}`, onclick: () => clickTile(i) });
+    button.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true" hidden><use></use></svg>';
+    $('board').append(button);
+    return button;
+  });
+
+  // Alleen aanpassen wat veranderde, anders speelt de animatie van open tegels opnieuw
+  function paintTile(i, art, classes) {
+    const button = tiles[i];
+    const className = ['tile', ...classes].join(' ');
+    if (button.className !== className) button.className = className;
+    if ((button.dataset.art || '') === art) return;
+    button.dataset.art = art;
+    const svg = button.firstElementChild;
+    if (art) {
+      svg.removeAttribute('hidden');
+      svg.firstElementChild.setAttribute('href', `#${art}`);
+    } else {
+      svg.setAttribute('hidden', '');
+    }
+  }
+
+  function renderBoard() {
+    const picking = Boolean(me && me.linked) && !busy && (settings.mode === 'auto' ? !auto : Boolean(game));
+    $('board').classList.toggle('pick', picking);
+    tiles.forEach((button, i) => {
+      if (result) {
+        const mine = result.positions.includes(i);
+        const opened = result.revealed.includes(i);
+        const hit = result.hit === i || (result.hit === undefined && mine && opened);
+        const classes = ['open'];
+        if (hit) classes.push('hit');
+        else if (!opened) classes.push('ghost');
+        if (settings.mode === 'auto' && selected.has(i)) classes.push('picked');
+        paintTile(i, hit ? 'boom' : mine ? 'bomb' : 'gem', classes);
+      } else if (game && game.revealed.includes(i)) {
+        paintTile(i, 'gem', ['open']);
+      } else {
+        const classes = [];
+        if (settings.mode === 'auto' && selected.has(i)) classes.push('selected');
+        if (waiting === i) classes.push('wait');
+        paintTile(i, '', classes);
+      }
+    });
+    const win = result && result.won;
+    const key = win ? `${result.multiplier}|${result.payout}` : '';
+    const slot = $('winSlot');
+    if (slot.dataset.key !== key) {
+      slot.dataset.key = key;
+      slot.replaceChildren(...(win ? [el('div', { class: 'winbox' }, [
+        el('div', { class: 'mult', text: fmtMult(result.multiplier) }),
+        el('div', { class: 'amt', text: `${fmt(result.payout)} punten` })
+      ])] : []));
+    }
+  }
+
+  // Balkje onder het veld: wat elke volgende diamant oplevert
+  function renderLadder() {
+    const mines = game ? game.mines : settings.mines;
+    const table = cfg.payouts[mines];
+    const done = game ? game.revealed.length : 0;
+    const from = Math.max(0, Math.min(done - 1, table.length - 7));
+    $('ladder').replaceChildren(...table.slice(from, from + 7).map((multiplier, i) => {
+      const gems = from + i + 1;
+      return el('div', { class: `step${gems === done ? ' now' : ''}` }, [
+        el('small', { text: `${gems} ${gems === 1 ? 'diamant' : 'diam.'}` }),
+        document.createTextNode(fmtMult(multiplier))
+      ]);
+    }));
+  }
+
+  function renderControls() {
+    const linked = Boolean(me && me.linked);
+    $('login').hidden = !me || linked;
+    $('controls').hidden = !linked;
+    $('statsBox').hidden = !linked;
+    if (!linked) return;
+    const isAuto = settings.mode === 'auto';
+    const locked = Boolean(game || auto || busy);
+
+    $('tabs').querySelectorAll('button').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === settings.mode);
+      b.disabled = locked;
+    });
+    $('betRange').textContent = `${cfg.minBet} – ${cfg.maxBet}`;
+    if (document.activeElement !== $('bet')) $('bet').value = auto ? auto.bet : settings.bet;
+    ['bet', 'betHalf', 'betDouble', 'betMax', 'mines'].forEach(id => { $(id).disabled = locked; });
+    if (!$('mines').options.length) {
+      for (let n = cfg.minMines; n <= cfg.maxMines; n++) $('mines').append(el('option', { value: n, text: String(n) }));
+    }
+    $('mines').value = settings.mines;
+    $('minesField').hidden = Boolean(game);
+
+    $('running').hidden = !game;
+    if (game) {
+      $('rMines').textContent = game.mines;
+      $('rGems').textContent = cfg.tiles - game.mines - game.revealed.length;
+      $('rMult').textContent = fmtMult(game.multiplier);
+      $('rProfit').textContent = `${fmt(game.revealed.length ? game.payout - game.bet : 0)} punten`;
+      $('random').disabled = busy;
+    }
+
+    $('autoFields').hidden = !isAuto;
+    if (isAuto) {
+      for (const key of ['autoCount', 'onWinPct', 'onLossPct', 'stopProfit', 'stopLoss']) {
+        const input = $(key);
+        if (document.activeElement !== input) input.value = key === 'autoCount' && auto && auto.left !== Infinity ? auto.left : settings[key];
+        input.disabled = Boolean(auto);
+      }
+      $('autoFields').querySelectorAll('button').forEach(b => { b.disabled = Boolean(auto); });
+      $('autoFields').querySelectorAll('[data-change]').forEach(box => {
+        const increase = settings[box.dataset.change];
+        box.querySelectorAll('.toggle button').forEach(b => b.classList.toggle('active', (b.dataset.inc === '1') === increase));
+        box.querySelector('input').disabled = Boolean(auto) || !increase;
+      });
+    }
+
+    const play = $('play');
+    play.classList.toggle('stop', Boolean(auto));
+    if (auto) {
+      play.textContent = auto.stop ? 'Stoppen…' : 'Stop auto';
+      play.disabled = auto.stop;
+    } else if (game) {
+      play.textContent = game.revealed.length ? `Uitcashen · ${fmt(game.payout)}` : 'Uitcashen';
+      play.disabled = busy || !game.revealed.length;
+    } else if (isAuto) {
+      play.textContent = selected.size ? 'Start auto' : 'Kies tegels op het veld';
+      play.disabled = busy || !selected.size;
+    } else {
+      play.textContent = 'Inzetten';
+      play.disabled = busy;
+    }
+    $('keyhint').innerHTML = `Tip: <kbd>spatie</kbd> = ${isAuto ? 'auto starten of stoppen' : game ? 'uitcashen' : 'inzetten'}`;
+    renderStats();
+  }
+
+  function renderStats() {
+    $('sRounds').textContent = fmt(session.rounds);
+    $('sWagered').textContent = fmt(session.wagered);
+    const profit = session.won - session.wagered;
+    $('sProfit').textContent = `${profit > 0 ? '+' : ''}${fmt(profit)}`;
+    $('sProfit').className = profit > 0 ? 'win' : profit < 0 ? 'loss' : '';
+    $('sBest').textContent = session.best ? fmtMult(session.best) : '–';
+    const all = me && me.stats;
+    $('allTime').textContent = all
+      ? `Altijd: ${fmt(all.games_played)} ${all.games_played === 1 ? 'potje' : 'potjes'}, ${fmt(all.total_bet)} ingezet, ${fmt(all.total_payout)} uitbetaald, grootste winst ${fmt(all.biggest_win)}.`
+      : '';
+  }
+
+  function render() {
+    if (!cfg) return;
+    renderBalance();
+    renderControls();
+    renderBoard();
+    renderLadder();
+  }
+
+  // =====================================================
+  // SPELEN
+  // =====================================================
+  function track(round) {
+    session.rounds++;
+    session.wagered += round.bet;
+    session.won += round.payout;
+    if (round.won) session.best = Math.max(session.best, round.multiplier);
+    const all = me.stats || (me.stats = { games_played: 0, total_bet: 0, total_payout: 0, biggest_win: 0 });
+    all.games_played++;
+    all.total_bet += round.bet;
+    all.total_payout += round.payout;
+    all.biggest_win = Math.max(all.biggest_win, round.payout - round.bet);
+  }
+
+  // Antwoord van start/reveal/cashout verwerken
+  function apply(res) {
+    game = res.game;
+    if (res.result) {
+      result = res.result;
+      track(result);
+      if (result.won) sfx.win();
+      else sfx.boom();
+    }
+    render();
+  }
+
+  async function startGame() {
+    if (busy || game) return;
+    result = null;
+    sfx.bet();
+    const res = await request('/api/mines/start', { bet: settings.bet, mines: settings.mines });
+    if (res) apply(res);
+  }
+
+  async function openTile(tile) {
+    if (busy || !game || game.revealed.includes(tile)) return;
+    waiting = tile;
+    const gems = game.revealed.length;
+    const res = await request('/api/mines/reveal', { game: game.id, tile });
+    if (!res) return;
+    if (!res.result || res.result.won) sfx.gem(gems);
+    apply(res);
+  }
+
+  async function cashOut() {
+    if (busy || !game || !game.revealed.length) return;
+    const res = await request('/api/mines/cashout', { game: game.id });
+    if (res) apply(res);
+  }
+
+  function randomTile() {
+    if (!game) return;
+    const closed = tiles.map((_, i) => i).filter(i => !game.revealed.includes(i));
+    openTile(closed[Math.floor(Math.random() * closed.length)]);
+  }
+
+  function clickTile(tile) {
+    if (!me || !me.linked || busy) return;
+    if (settings.mode === 'manual') { openTile(tile); return; }
+    if (auto) return;
+    result = null;
+    if (selected.has(tile)) selected.delete(tile);
+    else if (selected.size < gemsTotal()) selected.add(tile);
+    sfx.click();
+    render();
+  }
+
+  function stopAuto() {
+    if (auto) { auto.stop = true; render(); }
+  }
+
+  async function startAuto() {
+    if (auto || busy || game || !selected.size) return;
+    const run = { left: settings.autoCount > 0 ? settings.autoCount : Infinity, bet: settings.bet, exact: settings.bet, profit: 0, stop: false };
+    auto = run;
+    while (!run.stop && run.left > 0) {
+      result = null;
+      const res = await request('/api/mines/auto', { bet: run.bet, mines: settings.mines, tiles: [...selected] });
+      if (!res) break;
+      result = res.result;
+      track(result);
+      run.left--;
+      run.profit += result.payout - result.bet;
+      if (result.won) sfx.win();
+      else sfx.boom();
+
+      // Inzet voor de volgende ronde; "exact" bewaart de cijfers achter de komma (1 + 10% + 10% …)
+      const increase = result.won ? settings.onWin : settings.onLoss;
+      const percent = result.won ? settings.onWinPct : settings.onLossPct;
+      run.exact = increase ? run.exact * (1 + percent / 100) : settings.bet;
+      run.bet = Math.max(cfg.minBet, Math.round(run.exact));
+      render();
+
+      if (settings.stopProfit > 0 && run.profit >= settings.stopProfit) { toast(`Auto gestopt: ${fmt(run.profit)} punten winst.`, true); break; }
+      if (settings.stopLoss > 0 && -run.profit >= settings.stopLoss) { toast(`Auto gestopt: ${fmt(-run.profit)} punten verlies.`, true); break; }
+      if (run.left <= 0) break;
+      if (run.bet > cfg.maxBet) { setNotice(`Auto gestopt: de volgende inzet (${fmt(run.bet)}) is hoger dan het maximum van ${cfg.maxBet}.`); break; }
+      if (run.bet > balance) { setNotice('Auto gestopt: niet genoeg punten voor de volgende inzet.'); break; }
+
+      await sleep(AUTO_SHOW_MS);
+      if (run.stop) break;
+      result = null;
+      render();
+      await sleep(AUTO_GAP_MS);
+    }
+    auto = null;
+    render();
+  }
+
+  function play() {
+    if (!me || !me.linked) return;
+    if (auto) stopAuto();
+    else if (game) cashOut();
+    else if (settings.mode === 'auto') startAuto();
+    else startGame();
+  }
+
+  // =====================================================
+  // BEDIENING
+  // =====================================================
+  $('tabs').addEventListener('click', e => {
+    const mode = e.target.dataset.mode;
+    if (!mode || game || auto) return;
+    settings.mode = mode;
+    result = null;
+    saveSettings();
+    render();
+  });
+  $('mines').addEventListener('change', () => {
+    settings.mines = Number($('mines').value);
+    result = null;
+    trimSelection();
+    saveSettings();
+    render();
+  });
+  $('bet').addEventListener('input', () => { settings.bet = Number($('bet').value) || 0; saveSettings(); });
+  $('bet').addEventListener('change', () => setBet(Number($('bet').value)));
+  $('betHalf').addEventListener('click', () => setBet(settings.bet / 2));
+  $('betDouble').addEventListener('click', () => setBet(settings.bet * 2));
+  $('betMax').addEventListener('click', () => setBet(maxBet()));
+  for (const key of ['autoCount', 'onWinPct', 'onLossPct', 'stopProfit', 'stopLoss']) {
+    $(key).addEventListener('input', () => { settings[key] = Math.max(0, Number($(key).value) || 0); if (key === 'autoCount') settings[key] = Math.floor(settings[key]); saveSettings(); });
+  }
+  $('autoFields').addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (!button || auto) return;
+    if (button.dataset.count !== undefined) settings.autoCount = Number(button.dataset.count);
+    if (button.dataset.inc !== undefined) settings[button.closest('[data-change]').dataset.change] = button.dataset.inc === '1';
+    saveSettings();
+    render();
+  });
+  $('play').addEventListener('click', play);
+  $('random').addEventListener('click', randomTile);
+  $('resetSession').addEventListener('click', () => {
+    Object.assign(session, { rounds: 0, wagered: 0, won: 0, best: 0 });
+    renderStats();
+  });
+  const typing = target => /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable;
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space' || typing(e.target)) return;
+    e.preventDefault();
+    if (!e.repeat && !$('play').disabled) play();
+  });
+  addEventListener('keyup', e => { if (e.code === 'Space' && !typing(e.target)) e.preventDefault(); });
+
+  // =====================================================
+  // GELUID
+  // =====================================================
+  let muted = false;
+  try { muted = localStorage.getItem('mines_muted') === '1'; } catch (error) { /* geen opslag */ }
+  let audioCtx = null;
+
+  function tone(freq, start, length, volume, type = 'triangle', slideTo = null) {
+    if (muted) return;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t = audioCtx.currentTime + start;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + length);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + length + 0.05);
+  }
+
+  const sfx = {
+    click() { tone(1200, 0, 0.04, 0.03, 'square'); },
+    bet() { tone(520, 0, 0.1, 0.06, 'sine', 780); },
+    // Elke diamant klinkt een stukje hoger
+    gem(count) {
+      const f = 660 * 2 ** (Math.min(count, 20) / 18);
+      tone(f, 0, 0.16, 0.08);
+      tone(f * 1.5, 0.05, 0.22, 0.05, 'sine');
+    },
+    win() { [659, 880, 1319].forEach((f, i) => tone(f, 0.08 + i * 0.07, 0.26, 0.07)); },
+    boom() {
+      tone(180, 0, 0.5, 0.18, 'sawtooth', 38);
+      tone(95, 0, 0.6, 0.18, 'square', 30);
+    }
+  };
+
+  const SPEAKER = '<path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
+  const ICONS = {
+    on: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+    off: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
+  };
+  function renderMute() {
+    const b = $('mute');
+    b.innerHTML = muted ? ICONS.off : ICONS.on;
+    b.classList.toggle('off', muted);
+    b.title = muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
+    b.setAttribute('aria-label', b.title);
+  }
+  $('mute').addEventListener('click', () => {
+    muted = !muted;
+    try { localStorage.setItem('mines_muted', muted ? '1' : '0'); } catch (error) { /* geen opslag */ }
+    renderMute();
+  });
+  renderMute();
+
+  if (new URLSearchParams(location.search).get('login') === 'invalid') {
+    toast('Deze inloglink is verlopen of al gebruikt. Vraag een nieuwe met /mines.', false);
+    history.replaceState(null, '', location.pathname);
+  }
+  loadStatus();
+})();
+</script>
+</body>
+</html>
