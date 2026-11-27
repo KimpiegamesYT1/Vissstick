@@ -7,6 +7,7 @@ const { chatbotCommands, handleChatbotCommands } = require('./chatbotCommands');
 const { hangmanCommands, handleHangmanCommands } = require('./hangmanCommands');
 const { ioCommands, handleIoCommands } = require('./ioCommands');
 const { webCommands, handleWebCommands } = require('./webCommands');
+const { embedCommands, handleEmbedCommands } = require('./embedCommands');
 
 // Combineer alle commands
 const allCommands = [
@@ -18,7 +19,8 @@ const allCommands = [
   ...chatbotCommands,
   ...hangmanCommands,
   ...ioCommands,
-  ...webCommands
+  ...webCommands,
+  ...embedCommands
 ];
 
 // Handle alle commands
@@ -68,6 +70,11 @@ async function handleCommands(interaction, client, config, hokState) {
 
   // Try website commands (rocket, spin)
   if (await handleWebCommands(interaction, client, config)) {
+    return;
+  }
+
+  // Try embed command
+  if (await handleEmbedCommands(interaction)) {
     return;
   }
 
