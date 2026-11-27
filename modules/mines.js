@@ -1,8 +1,8 @@
 /**
  * Mines (zoals Stake)
  * Een veld van 5x5 met 1 tot 24 mijnen. Elke gevonden diamant verhoogt de multiplier en je kunt altijd
- * uitcashen; raak je een mijn, dan ben je je inzet kwijt. Multiplier = 99% / de kans om zo ver te komen
- * (1% huisvoordeel, voor elk aantal mijnen gelijk).
+ * uitcashen; raak je een mijn, dan ben je je inzet kwijt. Multiplier = 98% / de kans om zo ver te komen
+ * (2% huisvoordeel, voor elk aantal mijnen gelijk).
  * De mijnen worden op de server bepaald en pas aan de website gegeven als het potje voorbij is.
  * Een lopend potje staat in mines_games: het overleeft herladen en een herstart van de bot.
  */
@@ -16,7 +16,7 @@ const MIN_MINES = 1;
 const MAX_MINES = TILES - 1;
 const MIN_BET = 1;
 const MAX_BET = 500;
-const RTP = 0.99;
+const RTP = 0.98;
 
 /** Multiplier na `gems` gevonden diamanten, op 2 decimalen (zoals Stake) */
 function multiplierFor(mines, gems) {
