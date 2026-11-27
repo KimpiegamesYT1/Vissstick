@@ -410,8 +410,8 @@ function createCasinoWebHandler() {
       case 'rocket/cashout': result = rocketGame.cashOut(user); break;
       case 'spin/spin': result = dailySpin.spin(user); break;
       case 'blackjack/sit': result = blackjackTable.sit(user, Number.isInteger(body.seat) ? body.seat : null); break;
-      case 'blackjack/leave': result = blackjackTable.standUp(user); break;
-      case 'blackjack/bet': result = blackjackTable.placeBet(user, body.amount); break;
+      case 'blackjack/leave': result = blackjackTable.standUp(user, Number.isInteger(body.seat) ? body.seat : null); break;
+      case 'blackjack/bet': result = blackjackTable.placeBet(user, body.amount, Number.isInteger(body.seat) ? body.seat : null); break;
       case 'blackjack/act': result = blackjackTable.act(user, String(body.action || '')); break;
       case 'plinko/drop': result = plinko.drop(user, body.bet, body.risk, body.rows); break;
       case 'mines/start': result = mines.start(user, body.bet, body.mines); break;
@@ -431,7 +431,7 @@ function createCasinoWebHandler() {
       case 'fuik/tap': result = fuik.tap(user, body.slot); break;
       case 'fuik/all': result = fuik.tapAll(user); break;
       case 'keys/open': result = crates.open(user, body.kind); break;
-      case 'blackjack/insurance': result = blackjackTable.insurance(user, Boolean(body.take)); break;
+      case 'blackjack/insurance': result = blackjackTable.insurance(user, Boolean(body.take), Number.isInteger(body.seat) ? body.seat : null); break;
       case 'spin/reminder':
         dailySpin.setReminder(user.id, Boolean(body.enabled));
         result = { ok: true, message: body.enabled ? 'Je krijgt elke ochtend een DM als je spin klaarstaat.' : 'Ochtendmeldingen staan uit.' };

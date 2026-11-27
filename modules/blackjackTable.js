@@ -9,6 +9,7 @@
  * - Blackjack betaalt 8:5 (eigen huisregel, in plaats van 3:2), verzekering betaalt 2:1
  * - Verdubbelen op elke eerste twee kaarten, ook na splitsen
  * - Splitsen tot 4 handen (gelijke waarde), gesplitste azen krijgen één kaart, 21 na splitsen is geen blackjack
+ * - Een speler mag met 2 handen spelen: een tweede stoel (met eigen inzet), zolang niemand in de wachtrij staat
  */
 
 const crypto = require('crypto');
@@ -22,6 +23,7 @@ const PENETRATION = 0.75;
 const MIN_BET = 10;
 const MAX_BET = 1000;
 const MAX_HANDS_PER_SEAT = 4;
+const MAX_SEATS_PER_PLAYER = 2;
 const IDLE_ROUNDS_BEFORE_STANDUP = 3;
 const AWAY_GRACE_MS = 20000;        // pagina dicht (of verbinding weg): na 20s automatisch opstaan
 const IDLE_STANDUP_MS = 120000;     // 2 minuten aan tafel zonder inzet terwijl er niet gespeeld wordt
@@ -149,7 +151,8 @@ function syncStakes() {
       let amount = seat.bet;
       for (const hand of table.hands) if (hand.seat === index && !hand.result) amount += hand.bet;
       if (seat.insurance && !seat.insurancePaid) amount += seat.insurance;
-      if (amount > 0) now.set(seat.userId, { amount, username: seat.username });
+      // Per speler optellen: met 2 handen heb je 2 stoelen
+      if (amount > 0) now.set(seat.userId, { amount: amount + (now.get(seat.userId)?.amount || 0), username: seat.username });
     });
     for (const [userId, v] of now) {
       if (stakeCache.get(userId) !== v.amount) casino.setStake('bj_table', userId, userId, v.username, v.amount);
@@ -167,8 +170,17 @@ function say(text) {
   table.message = { text, at: Date.now() };
 }
 
-function seatOf(userId) {
-  return table.seats.findIndex(s => s && s.userId === userId);
+function seatsOf(userId) {
+  return table.seats.flatMap((s, index) => (s && s.userId === userId ? [index] : []));
+}
+
+/**
+ * De stoel waar een actie over gaat: de gevraagde stoel (alleen als die van jou is), anders je eerste. -1 = geen
+ */
+function ownSeat(userId, seatIndex) {
+  const own = seatsOf(userId);
+  if (seatIndex === null || seatIndex === undefined) return own.length ? own[0] : -1;
+  return own.includes(seatIndex) ? seatIndex : -1;
 }
 
 function handsOfSeat(seat) {
@@ -205,7 +217,7 @@ function getPublicState() {
     serverNow: Date.now(),
     config: {
       seats: SEATS, decks: DECKS, minBet: MIN_BET, maxBet: MAX_BET,
-      decisionMs: TIMING.decision, bettingMs: TIMING.betting, insuranceMs: TIMING.insurance
+      maxSeatsPerPlayer: MAX_SEATS_PER_PLAYER, decisionMs: TIMING.decision, bettingMs: TIMING.betting, insuranceMs: TIMING.insurance
     },
     phase: table.phase,
     phaseEndsAt: table.phaseEndsAt,
@@ -331,7 +343,8 @@ function sweepAbsent() {
 setInterval(sweepAbsent, 5000).unref();
 
 function sit(user, seatIndex) {
-  if (seatOf(user.id) !== -1) return fail('Je zit al aan tafel.');
+  const own = seatsOf(user.id);
+  if (own.length > 0) return sitSecondHand(user, own, seatIndex);
   if (table.queue.some(q => q.userId === user.id)) return fail('Je staat al in de wachtrij.');
   casino.getOrCreateUser(user.id, user.username);
 
@@ -348,6 +361,18 @@ function sit(user, seatIndex) {
   return { ok: true, message: `Je zit op stoel ${index + 1}.${table.phase === 'idle' || table.phase === 'betting' ? ' Zet in om mee te spelen.' : ' Je speelt mee vanaf de volgende ronde.'}` };
 }
 
+/**
+ * Tweede hand: een extra stoel voor iemand die al zit. Alleen een vrije stoel, nooit via de wachtrij
+ */
+function sitSecondHand(user, own, seatIndex) {
+  if (own.length >= MAX_SEATS_PER_PLAYER) return fail(`Je speelt al met ${MAX_SEATS_PER_PLAYER} handen.`);
+  if (table.queue.length > 0) return fail('Er staan spelers in de wachtrij, een tweede hand kan nu niet.');
+  if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= SEATS || table.seats[seatIndex]) return fail('Kies een vrije stoel voor je tweede hand.');
+  table.seats[seatIndex] = newSeat(user);
+  emit();
+  return { ok: true, message: `Je speelt nu ook op stoel ${seatIndex + 1}.${table.phase === 'idle' || table.phase === 'betting' ? ' Zet per hand in.' : ' Die hand doet mee vanaf de volgende ronde.'}` };
+}
+
 function removeSeat(index) {
   const seat = table.seats[index];
   if (!seat) return;
@@ -356,35 +381,44 @@ function removeSeat(index) {
   fillSeatsFromQueue();
 }
 
-function standUp(user) {
+/**
+ * Opstaan: van één stoel (seatIndex) of, zonder stoel, van al je stoelen
+ */
+function standUp(user, seatIndex = null) {
   const queueIndex = table.queue.findIndex(q => q.userId === user.id);
   if (queueIndex !== -1) {
     table.queue.splice(queueIndex, 1);
     emit();
     return { ok: true, message: 'Je staat niet meer in de wachtrij.' };
   }
-  const index = seatOf(user.id);
-  if (index === -1) return fail('Je zit niet aan tafel.');
+  const own = seatsOf(user.id);
+  const targets = seatIndex === null ? own : own.filter(i => i === seatIndex);
+  if (targets.length === 0) return fail('Je zit niet aan tafel.');
 
   const inRound = table.phase !== 'idle' && table.phase !== 'betting';
-  if (inRound && handsOfSeat(index).length > 0) {
-    table.seats[index].leaving = true;
-    standIfActive(index);
-    emit();
-    return { ok: true, message: 'Je staat op na deze ronde.' };
+  let afterRound = false;
+  for (const index of targets) {
+    if (inRound && handsOfSeat(index).length > 0) {
+      table.seats[index].leaving = true;
+      standIfActive(index);
+      afterRound = true;
+    } else {
+      removeSeat(index);
+    }
   }
-  removeSeat(index);
-  checkBettingState();
+  if (!afterRound) checkBettingState();
   emit();
-  return { ok: true, message: 'Je bent opgestaan.' };
+  const what = targets.length < own.length ? `Stoel ${targets[0] + 1}: je staat op` : 'Je staat op';
+  if (afterRound) return { ok: true, message: `${what} na deze ronde.` };
+  return { ok: true, message: targets.length < own.length ? `Je bent opgestaan van stoel ${targets[0] + 1}.` : 'Je bent opgestaan.' };
 }
 
 // =====================================================
 // INZETTEN
 // =====================================================
 
-function placeBet(user, amountInput) {
-  const index = seatOf(user.id);
+function placeBet(user, amountInput, seatIndex = null) {
+  const index = ownSeat(user.id, seatIndex);
   if (index === -1) return fail('Ga eerst aan tafel zitten.');
   if (table.phase !== 'idle' && table.phase !== 'betting') return fail('Inzetten kan pas weer na deze ronde.');
 
@@ -723,9 +757,11 @@ async function waitForInsurance() {
   }
 }
 
-function insurance(user, take) {
+function insurance(user, take, seatIndex = null) {
   if (table.phase !== 'insurance') return fail('Verzekering kan nu niet.');
-  const index = seatOf(user.id);
+  // Zonder stoel: je eerste hand die nog moet kiezen
+  const open = seatsOf(user.id).find(i => !table.seats[i].insuranceDecided && table.hands.some(h => h.seat === i));
+  const index = ownSeat(user.id, seatIndex ?? open);
   const hand = table.hands.find(h => h.seat === index);
   if (index === -1 || !hand) return fail('Je speelt deze ronde niet mee.');
   const seat = table.seats[index];

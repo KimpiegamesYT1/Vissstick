@@ -1974,20 +1974,34 @@ function renderUser() {
     el('button', { text: 'Uitloggen', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); loadMe(); } }));
 }
 
-const mySeat = () => (state && me && me.linked) ? state.seats.findIndex(s => s && s.userId === me.user.id) : -1;
+// Je kunt met 2 handen spelen, dan heb je 2 stoelen
+const mySeats = () => (state && me && me.linked) ? state.seats.flatMap((s, i) => (s && s.userId === me.user.id ? [i] : [])) : [];
+const canAddHand = () => {
+  const own = mySeats().length;
+  return own > 0 && own < state.config.maxSeatsPerPlayer && !state.queue.length && state.seats.some(s => !s);
+};
+// De vrije stoel die het dichtst bij je eigen stoel ligt
+const nearestFreeSeat = from => state.seats.map((s, i) => (s ? -1 : i)).filter(i => i >= 0).sort((a, b) => Math.abs(a - from) - Math.abs(b - from))[0];
+
+// Op welke stoel de fiches komen als je met 2 handen speelt
+let betSeat = -1;
+async function takeSecondHand(index) {
+  const result = await api('sit', { seat: index });
+  if (result.ok) { betSeat = index; renderControls(true); }
+}
 
 function renderSideInfo() {
   if (!state) return;
   const box = $('sideInfo');
   const pct = Math.round((state.shoe.remaining / Math.max(1, state.shoe.total)) * 100);
-  const seatIndex = mySeat();
-  const seat = seatIndex >= 0 ? state.seats[seatIndex] : null;
+  const own = mySeats().map(i => state.seats[i]);
   box.replaceChildren();
   // Opstaan staat los van de spelknoppen, zodat je hem niet per ongeluk raakt
-  if (seat) {
+  if (own.length) {
+    const leaving = own.every(s => s.leaving);
     box.append(el('button', {
-      class: 'icon-btn stand-btn', text: seat.leaving ? 'Je staat op na deze ronde' : 'Opstaan',
-      disabled: seat.leaving, onclick: () => api('leave')
+      class: 'icon-btn stand-btn', text: leaving ? 'Je staat op na deze ronde' : 'Opstaan',
+      disabled: leaving, onclick: () => api('leave')
     }));
   }
   box.append(
@@ -2046,14 +2060,15 @@ function handLabel(h) {
 function renderOverlay() {
   if (!state) return;
   const seen = new Set();
-  const seatIndex = mySeat();
-  const canSit = me && me.linked && seatIndex === -1 && !state.queue.some(q => me && q.userId === me.user.id);
+  const secondHand = canAddHand();
+  const canSit = me && me.linked && !mySeats().length && !state.queue.some(q => me && q.userId === me.user.id);
   const active = state.hands.find(h => h.id === state.activeHandId);
 
   state.seats.forEach((seat, i) => {
     const world = seatPoint(i, 1.2).setY(TABLE_Y + 0.06);
     if (!seat) {
       if (canSit) setTag(seen, `seat-${i}`, 'sit', world, () => el('button', { class: 'seat-btn', text: `Ga zitten · ${i + 1}`, onclick: () => api('sit', { seat: i }) }));
+      else if (secondHand) setTag(seen, `seat-${i}`, 'second', world, () => el('button', { class: 'seat-btn', text: `+ 2e hand · ${i + 1}`, onclick: () => takeSecondHand(i) }));
       else setTag(seen, `seat-${i}`, 'free', world, () => el('div', { class: 'seat-free', text: `STOEL ${i + 1}` }));
       return;
     }
@@ -2149,9 +2164,9 @@ function projectOverlay() {
 
 // --- Grote uitslag + confetti aan het eind van een ronde ---
 function showBigResult(st) {
-  const seatIndex = mySeat();
-  const mine = st.hands.filter(h => h.seat === seatIndex && h.result);
-  if (seatIndex < 0 || !mine.length) return;
+  const own = mySeats();
+  const mine = st.hands.filter(h => own.includes(h.seat) && h.result);
+  if (!mine.length) return;
   const net = mine.reduce((sum, h) => sum + h.payout - h.bet, 0);
   const blackjack = mine.some(h => h.result === 'blackjack');
   const title = blackjack ? 'BLACKJACK!' : net > 0 ? 'GEWONNEN' : net === 0 ? 'PUSH' : 'VERLOREN';
@@ -2224,12 +2239,15 @@ let lastControlsKey = '';
 function renderControls(force) {
   const box = $('controls');
   if (!state || !me) return;
-  const seatIndex = mySeat();
+  const own = mySeats();
+  if (!own.includes(betSeat)) betSeat = own.length ? own[0] : -1;
+  const seatIndex = betSeat;
   const seat = seatIndex >= 0 ? state.seats[seatIndex] : null;
   const active = state.hands.find(h => h.id === state.activeHandId);
-  const myTurn = active && seatIndex >= 0 && active.seat === seatIndex && state.awaitingDecision && state.phase === 'playing';
+  const myTurn = active && own.includes(active.seat) && state.awaitingDecision && state.phase === 'playing';
   const inQueue = me.linked && state.queue.findIndex(q => q.userId === me.user.id);
-  const key = [state.phase, seatIndex, seat && seat.bet, seat && seat.insuranceDecided, myTurn && active.id, myTurn && active.cards.length, JSON.stringify(state.allowed), inQueue, me.linked, me.balance, state.activeHandId, state.roundId].join('|');
+  const seatsKey = own.map(i => `${i}:${state.seats[i].bet}:${state.seats[i].lastBet}:${state.seats[i].insuranceDecided}:${state.seats[i].leaving}`).join(',');
+  const key = [state.phase, seatIndex, seatsKey, canAddHand(), myTurn && active.id, myTurn && active.cards.length, JSON.stringify(state.allowed), inQueue, me.linked, me.balance, state.activeHandId, state.roundId].join('|');
   if (!force && key === lastControlsKey) return;
   lastControlsKey = key;
   box.replaceChildren();
@@ -2261,16 +2279,30 @@ function renderControls(force) {
       const d = DENOMS.find(x => x.v === v);
       return el('button', {
         class: 'chipbtn', text: v, style: `background:${d.color}`, disabled: seat.bet + v > cfg.maxBet || v > me.balance,
-        onclick: () => { sound.chip(); api('bet', { amount: Math.min(cfg.maxBet, seat.bet + v) }, true); }
+        onclick: () => { sound.chip(); api('bet', { seat: seatIndex, amount: Math.min(cfg.maxBet, seat.bet + v) }, true); }
       });
     });
     const info = el('div', { class: 'betinfo' }, [el('b', { text: seat.bet ? fmt(seat.bet) : '0' }), el('small', { text: seat.bet ? 'INZET' : `MIN ${cfg.minBet}` })]);
+    // Met 2 handen: kies op welke hand je inzet. Met 1 hand: knop om er een bij te nemen
+    if (own.length > 1) {
+      box.append(el('div', { class: 'row' }, [
+        ...own.map((i, n) => el('button', {
+          class: `act ${i === seatIndex ? 'double' : 'ghost'}`, 'aria-pressed': String(i === seatIndex),
+          onclick: () => { sound.click(); betSeat = i; renderControls(true); }
+        }, [`Hand ${n + 1}: ${fmt(state.seats[i].bet)}`, el('small', { text: `STOEL ${i + 1}` })])),
+        el('button', { class: 'act ghost', text: `Stop hand ${own.indexOf(seatIndex) + 1}`, disabled: seat.leaving, onclick: () => api('leave', { seat: seatIndex }) })
+      ]));
+    } else if (canAddHand()) {
+      box.append(el('div', { class: 'row' }, [
+        el('button', { class: 'act ghost', text: '+ Speel met 2 handen', onclick: () => takeSecondHand(nearestFreeSeat(seatIndex)) })
+      ]));
+    }
     box.append(el('div', { class: 'row' }, [
       ...chips.slice(0, 2), info, ...chips.slice(2),
       el('span', { class: 'sep' }),
-      el('button', { class: 'act ghost', text: 'Wis', disabled: !seat.bet, onclick: () => api('bet', { amount: 0 }, true) }),
-      el('button', { class: 'act ghost', text: `Herhaal${seat.lastBet ? ` (${seat.lastBet})` : ''}`, disabled: !seat.lastBet || seat.bet === seat.lastBet, onclick: () => api('bet', { amount: seat.lastBet }, true) }),
-      el('button', { class: 'act ghost', text: '×2', disabled: !seat.bet || seat.bet * 2 > cfg.maxBet, onclick: () => api('bet', { amount: seat.bet * 2 }, true) })
+      el('button', { class: 'act ghost', text: 'Wis', disabled: !seat.bet, onclick: () => api('bet', { seat: seatIndex, amount: 0 }, true) }),
+      el('button', { class: 'act ghost', text: `Herhaal${seat.lastBet ? ` (${seat.lastBet})` : ''}`, disabled: !seat.lastBet || seat.bet === seat.lastBet, onclick: () => api('bet', { seat: seatIndex, amount: seat.lastBet }, true) }),
+      el('button', { class: 'act ghost', text: '×2', disabled: !seat.bet || seat.bet * 2 > cfg.maxBet, onclick: () => api('bet', { seat: seatIndex, amount: seat.bet * 2 }, true) })
     ]));
     if (state.phase === 'betting') {
       const bar = el('i');
@@ -2284,17 +2316,19 @@ function renderControls(force) {
   }
 
   // Verzekering
-  const myHands = state.hands.filter(h => h.seat === seatIndex);
-  if (state.phase === 'insurance' && myHands.length && !seat.insuranceDecided) {
-    const cost = Math.floor(myHands[0].bet / 2);
+  const myHands = state.hands.filter(h => own.includes(h.seat));
+  const insureHand = myHands.find(h => !state.seats[h.seat].insuranceDecided);
+  if (state.phase === 'insurance' && insureHand) {
+    const cost = Math.floor(insureHand.bet / 2);
+    const which = new Set(myHands.map(h => h.seat)).size > 1 ? ` voor stoel ${insureHand.seat + 1}` : '';
     const bar = el('i');
     bar.dataset.ends = state.phaseEndsAt;
     bar.dataset.total = state.config.insuranceMs;
     box.append(
-      el('div', { class: 'info' }, ['De dealer toont een aas. ', el('b', { text: `Verzekering voor ${cost} punten?` }), ' Betaalt 2 op 1 als de dealer blackjack heeft.']),
+      el('div', { class: 'info' }, ['De dealer toont een aas. ', el('b', { text: `Verzekering${which} voor ${cost} punten?` }), ' Betaalt 2 op 1 als de dealer blackjack heeft.']),
       el('div', { class: 'row' }, [
-        el('button', { class: 'act hit', text: 'Ja, verzekeren', disabled: cost > me.balance, onclick: () => api('insurance', { take: true }) }),
-        el('button', { class: 'act stand', text: 'Nee', onclick: () => api('insurance', { take: false }) })
+        el('button', { class: 'act hit', text: 'Ja, verzekeren', disabled: cost > me.balance, onclick: () => api('insurance', { seat: insureHand.seat, take: true }) }),
+        el('button', { class: 'act stand', text: 'Nee', onclick: () => api('insurance', { seat: insureHand.seat, take: false }) })
       ]),
       el('div', { class: 'phasebar' }, [bar])
     );
@@ -2348,9 +2382,8 @@ addEventListener('keydown', event => {
   if (!state || event.target.tagName === 'INPUT') return;
   const map = { h: 'hit', s: 'stand', d: 'double', p: 'split' };
   const action = map[event.key.toLowerCase()];
-  const seatIndex = mySeat();
   const active = state.hands.find(h => h.id === state.activeHandId);
-  if (action && active && active.seat === seatIndex && state.awaitingDecision && state.allowed && state.allowed[action]) {
+  if (action && active && mySeats().includes(active.seat) && state.awaitingDecision && state.allowed && state.allowed[action]) {
     api('act', { action }, true);
   }
 });
@@ -2364,9 +2397,8 @@ let overlayTick = 0;
 // Camera: overzicht als je kijkt, vanuit je eigen stoel als je zit
 const camPos = new THREE.Vector3().copy(camBase);
 const camAim = new THREE.Vector3().copy(camLook);
-function seatCamera(seat) {
+function seatCamera(phi) {
   const aspect = innerWidth / innerHeight;
-  const phi = SEAT_ANGLES[seat];
   const radial = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi));
   const back = aspect < 1 ? 1.75 : aspect < 1.4 ? 1.2 : 0.95;
   const pos = CENTER.clone().add(radial.clone().multiplyScalar(R + back));
@@ -2383,8 +2415,10 @@ const INTRO_MS = 1800;
 let introStart = Infinity; // start zodra het laadscherm weg is
 const introFrom = { pos: new THREE.Vector3(1.6, 3.9, 6.8), aim: new THREE.Vector3(0, 1.2, -1.5) };
 function updateCamera(dt) {
-  const seat = mySeat();
-  const target = seat >= 0 ? seatCamera(seat) : { pos: camBase, aim: camLook };
+  // Met 2 stoelen: ertussenin. Liggen ze ver uit elkaar, dan het overzicht zodat beide in beeld zijn
+  const own = mySeats();
+  const near = own.length && own[own.length - 1] - own[0] <= 2;
+  const target = near ? seatCamera((SEAT_ANGLES[own[0]] + SEAT_ANGLES[own[own.length - 1]]) / 2) : { pos: camBase, aim: camLook };
   const t = (performance.now() - introStart) / INTRO_MS;
   if (t < 1) {
     const e = t < 0 ? 0 : easeInOut(t);
