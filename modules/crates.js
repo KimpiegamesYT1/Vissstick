@@ -138,7 +138,7 @@ function removeKeys(userId, kind, amount) {
 // De users-tabel is te ruim (daar staat ook wie alleen een quiz of weddenschap deed), dus we kijken naar deze tabellen.
 const PLAYER_SOURCES = [
   'rocket_web_sessions', 'rocket_stats', 'blackjack_stats', 'plinko_stats', 'slots_stats', 'roulette_stats',
-  'sterrenrad_stats', 'routegok_stats', 'mines_stats', 'afwas_stats', 'fuik_stats', 'daily_spin_log', 'crate_log'
+  'sterrenrad_stats', 'routegok_stats', 'json_stats', 'mines_stats', 'afwas_stats', 'fuik_stats', 'daily_spin_log', 'crate_log'
 ];
 
 function getCasinoPlayers() {

@@ -19,6 +19,8 @@
  * Rechtsonder zit op elke pagina een kleine chat (zie CHAT hieronder): doorzichtig in rust, volgt de kleuren van de pagina.
  *
  * Daarnaast krijgen Firefox-gebruikers max. 1x per week een melding linksonder dat een Chromium-browser beter presteert.
+ *
+ * Vindt iemand bij Wie is JSON de Appelman, dan regent het 30 seconden appels op elke open pagina (zie APPELREGEN).
  */
 (() => {
   'use strict';
@@ -407,6 +409,7 @@
     { key: 'roulette', name: 'Roulette', desc: 'Europese roulette: zet in op je geluksgetal', live: true },
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
     { key: 'routegok', name: 'Routegok', desc: 'Raad de reistijd van een route ergens op aarde', live: true },
+    { key: 'wieisjson', name: 'Wie is JSON', desc: 'Zoek JSON in de menigte, hoe sneller hoe meer', live: true },
     { key: 'fuik', name: 'Fuiken', desc: 'Zet je fuiken uit en haal elk kwartier je vangst op' }
   ];
   const NAV_LINKS = [
@@ -570,6 +573,32 @@
     </svg>`;
   }
 
+  function wieisjsonArt() {
+    // Een stukje menigte met JSON onder het vergrootglas
+    const crowd = [[14, 30, '#d94b3d', '#2f4b7c'], [30, 24, '#3d6fd9', '#24262b'], [46, 34, '#f3c623', '#6b5a45'], [60, 26, '#2f9e5b', '#7b3fb8'],
+      [22, 56, '#e8508a', '#2f4b7c'], [40, 62, '#1fb5a8', '#24262b'], [58, 52, '#7a4fbf', '#c9b48a'], [126, 28, '#e87d2f', '#2f4b7c'],
+      [142, 36, '#f2f2ee', '#7b3fb8'], [118, 60, '#d94b3d', '#24262b'], [136, 66, '#3d6fd9', '#6b5a45'], [150, 58, '#f3c623', '#2f4b7c'],
+      [10, 82, '#2f9e5b', '#24262b'], [30, 88, '#d9488f', '#2f4b7c'], [128, 90, '#7a4fbf', '#24262b'], [150, 86, '#1fb5a8', '#2f4b7c']];
+    const skins = ['#f6d3b3', '#e0ac7e', '#a8714a', '#6b4026'];
+    const tiny = (x, y, top, legs, i, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><rect x="-2.6" y="-7" width="2.2" height="7" fill="${legs}"/><rect x=".4" y="-7" width="2.2" height="7" fill="${legs}"/>`
+      + `<rect x="-3.6" y="-14" width="7.2" height="7.6" rx="1.6" fill="${top}"/><circle cx="0" cy="-16.6" r="2.8" fill="${skins[i % skins.length]}"/></g>`;
+    const people = crowd.map(([x, y, top, legs], i) => tiny(x, y, top, legs, i)).join('');
+    const json = `<g transform="translate(86 60) scale(1.9)"><rect x="-2.6" y="-7" width="2.2" height="7" fill="#7b3fb8"/><rect x=".4" y="-7" width="2.2" height="7" fill="#7b3fb8"/>`
+      + `<rect x="-3.6" y="-14" width="7.2" height="7.6" rx="1.6" fill="#1fb5a8"/><path d="M-.9 -13Q-1.7 -13 -1.7 -12.2V-10.9L-2.2 -10.6L-1.7 -10.3V-9Q-1.7 -8.2 -.9 -8.2M.9 -13Q1.7 -13 1.7 -12.2V-10.9L2.2 -10.6L1.7 -10.3V-9Q1.7 -8.2 .9 -8.2" fill="none" stroke="#fff" stroke-width=".55"/>`
+      + `<circle cx="0" cy="-16.6" r="2.8" fill="#e8b48a"/><circle cx="-1" cy="-16.6" r=".85" fill="none" stroke="#111" stroke-width=".4"/><circle cx="1" cy="-16.6" r=".85" fill="none" stroke="#111" stroke-width=".4"/>`
+      + `<ellipse cx="0" cy="-18.4" rx="4.4" ry="1.1" fill="#d9ad1f"/><path d="M-2.6 -18.4L-2.2 -21Q0 -21.8 2.2 -21L2.6 -18.4Z" fill="#f3c623"/><rect x="-2.5" y="-19.6" width="5" height=".8" fill="#a8790c"/></g>`;
+    return `<svg viewBox="0 0 160 90" aria-hidden="true"><defs>
+      <linearGradient id="vn-js-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ab955"/><stop offset="1" stop-color="#4f8f36"/></linearGradient>
+      <radialGradient id="vn-js-lens" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#bfe8ff" stop-opacity=".08"/></radialGradient>
+      <clipPath id="vn-js-clip"><circle cx="86" cy="46" r="27"/></clipPath></defs>
+      <rect width="160" height="90" fill="url(#vn-js-bg)"/>${people}
+      <circle cx="86" cy="46" r="27" fill="#6fae4a"/><g clip-path="url(#vn-js-clip)">${tiny(66, 62, '#d94b3d', '#24262b', 1, 1.9)}${tiny(108, 66, '#3d6fd9', '#2f4b7c', 2, 1.9)}${json}</g>
+      <circle cx="86" cy="46" r="27" fill="url(#vn-js-lens)" stroke="#2a2f36" stroke-width="5"/><circle cx="86" cy="46" r="27" fill="none" stroke="#9aa0a8" stroke-width="1.6"/>
+      <path d="M106 66L124 84" stroke="#2a2f36" stroke-width="8" stroke-linecap="round"/><path d="M107 67L123 83" stroke="#8a5a34" stroke-width="5" stroke-linecap="round"/>
+      <rect x="6" y="6" width="52" height="16" rx="8" fill="#000" opacity=".55"/>
+      <text x="32" y="18" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" fill="#f3c623">{ JSON }</text>
+    </svg>`;
+  }
 
   function fuikArt() {
     const bubbles = [[22, 70, 2.2], [30, 56, 1.4], [128, 64, 2], [138, 48, 1.3], [118, 30, 1.6], [48, 24, 1.2], [96, 74, 1.5]]
@@ -621,7 +650,7 @@
     </svg>`;
   }
 
-  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, fuik: fuikArt };
+  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, fuik: fuikArt };
 
   const NAV_CSS = `
     .nav { display: flex; align-items: center; gap: 4px; background: var(--nav-bg, var(--panel, #16181b)); border: 1px solid var(--line, rgba(255,255,255,.07));
@@ -1244,4 +1273,145 @@
 
   if (document.body) showFirefoxNotice();
   else document.addEventListener('DOMContentLoaded', showFirefoxNotice);
+
+  // =====================================================
+  // APPELREGEN (Wie is JSON: iemand vond de Appelman)
+  // =====================================================
+  // De server stuurt via /api/live 'apples' {until, by, serverNow}. Tot 'until' vallen er appels over de hele pagina,
+  // klikken gaat er gewoon doorheen (pointer-events: none). Een nieuwe vondst verlengt de regen.
+  const APPLE_CSS = `
+    .vap-cv { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 2147481500; pointer-events: none; }
+    .vap-bn { position: fixed; left: 50%; top: 14px; z-index: 2147481600; transform: translate(-50%, -24px); opacity: 0; pointer-events: none;
+      display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 10px; border-radius: 999px; max-width: calc(100vw - 32px);
+      background: #2a0f10; border: 1px solid #d8262c; box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 24px rgba(216,38,44,.35);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; color: #ffe1dc; font-size: 14px; font-weight: 700;
+      transition: transform .35s cubic-bezier(.2,1.4,.4,1), opacity .25s ease; }
+    .vap-bn.show { transform: translate(-50%, 0); opacity: 1; }
+    .vap-bn svg { width: 26px; height: 26px; flex: none; }
+    .vap-bn b { color: #fff; }
+    .vap-bn span.t { font-variant-numeric: tabular-nums; color: #ff9a8a; margin-left: 4px; }
+  `;
+  const APPLE_ICON = '<svg viewBox="-12 -34 24 30" aria-hidden="true"><path d="M0 -27C-3 -30 -10.6 -28.6 -10.2 -19.8C-9.8 -12.2 -5.2 -9.2 -2.6 -9.6Q0 -10.4 2.6 -9.6C5.2 -9.2 9.8 -12.2 10.2 -19.8C10.6 -28.6 3 -30 0 -27Z" fill="#d8262c"/><ellipse cx="-5" cy="-23" rx="2.2" ry="3.4" fill="#fff" opacity=".35"/><path d="M0 -27Q.4 -30.4 1.8 -32" fill="none" stroke="#5a3a1e" stroke-width="1.6" stroke-linecap="round"/><path d="M1.4 -30.4Q4.6 -33.6 7.6 -31.4Q4.6 -28.6 1.4 -30.4Z" fill="#3fae4a"/></svg>';
+  const appleState = { until: 0, cv: null, ctx: null, banner: null, apples: [], raf: 0, last: 0, sprites: null, spawnAcc: 0, by: '' };
+
+  function appleSprites() {
+    // Drie varianten (rood, donkerrood, groen), één keer getekend
+    const make = (body, dark) => {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 72;
+      const g = c.getContext('2d');
+      g.translate(32, 66);
+      g.scale(2.4, 2.4);
+      const apple = new Path2D('M0 -27C-3 -30 -10.6 -28.6 -10.2 -19.8C-9.8 -12.2 -5.2 -9.2 -2.6 -9.6Q0 -10.4 2.6 -9.6C5.2 -9.2 9.8 -12.2 10.2 -19.8C10.6 -28.6 3 -30 0 -27Z');
+      g.fillStyle = body; g.fill(apple);
+      g.fillStyle = dark; g.globalAlpha = 0.55;
+      g.fill(new Path2D('M2.6 -9.6C5.2 -9.2 9.8 -12.2 10.2 -19.8C10.4 -24 8.6 -26.6 6 -27.6C8.4 -24 8.6 -14.4 2.6 -9.6Z'));
+      g.globalAlpha = 0.35; g.fillStyle = '#fff';
+      g.beginPath(); g.ellipse(-5, -23, 2.2, 3.4, -0.35, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1; g.strokeStyle = '#5a3a1e'; g.lineWidth = 1.5; g.lineCap = 'round';
+      g.stroke(new Path2D('M0 -27Q.4 -30.4 1.8 -32'));
+      g.fillStyle = '#3fae4a'; g.fill(new Path2D('M1.4 -30.4Q4.6 -33.6 7.6 -31.4Q4.6 -28.6 1.4 -30.4Z'));
+      return c;
+    };
+    return [make('#d8262c', '#9e161c'), make('#e8342a', '#a8201a'), make('#b51d24', '#7a1016'), make('#7dc242', '#4f8f24')];
+  }
+
+  function appleFrame(now) {
+    const st = appleState;
+    const dt = Math.min(0.05, (now - (st.last || now)) / 1000);
+    st.last = now;
+    const w = st.cv.width = Math.round(innerWidth * Math.min(2, devicePixelRatio || 1));
+    const h = st.cv.height = Math.round(innerHeight * Math.min(2, devicePixelRatio || 1));
+    const k = w / innerWidth;
+    const raining = Date.now() < st.until;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (raining && !document.hidden) {
+      st.spawnAcc += dt * (reduced ? 4 : Math.min(26, 8 + innerWidth / 70));
+      while (st.spawnAcc >= 1 && st.apples.length < 220) {
+        st.spawnAcc -= 1;
+        const size = 20 + Math.random() * 22;
+        st.apples.push({
+          x: Math.random() * innerWidth, y: -40 - Math.random() * 60, vx: (Math.random() - 0.5) * 40, vy: 80 + Math.random() * 120,
+          rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 5, size, img: Math.random() < 0.12 ? 3 : Math.floor(Math.random() * 3), bounced: 0, alpha: 1
+        });
+      }
+    }
+    const ctx = st.ctx;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    const floor = innerHeight - 4;
+    st.apples = st.apples.filter(a => {
+      a.vy += 520 * dt;
+      a.x += a.vx * dt; a.y += a.vy * dt; a.rot += a.vr * dt;
+      if (a.y > floor - a.size * 0.4 && a.vy > 0) {
+        if (a.bounced < 2) { a.y = floor - a.size * 0.4; a.vy *= -0.38; a.vx *= 0.7; a.vr *= 0.6; a.bounced++; }
+      }
+      if (a.bounced >= 2) a.alpha -= dt * 1.6;
+      if (a.alpha <= 0 || a.y > innerHeight + 80) return false;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a.alpha);
+      ctx.translate(a.x, a.y);
+      ctx.rotate(a.rot);
+      ctx.drawImage(st.sprites[a.img], -a.size / 2, -a.size * 0.56, a.size, a.size * 1.125);
+      ctx.restore();
+      return true;
+    });
+    if (st.banner) {
+      const left = Math.max(0, Math.ceil((st.until - Date.now()) / 1000));
+      const t = st.banner.querySelector('.t');
+      if (t) t.textContent = left ? `${left}s` : '';
+      if (!raining) st.banner.classList.remove('show');
+    }
+    if (raining || st.apples.length) {
+      st.raf = requestAnimationFrame(appleFrame);
+    } else {
+      st.cv.remove(); st.cv = null;
+      if (st.banner) { const b = st.banner; setTimeout(() => b.remove(), 400); st.banner = null; }
+      st.raf = 0;
+    }
+  }
+
+  function startAppleRain(data) {
+    if (!data || !Number.isFinite(data.until)) return;
+    const offset = Number.isFinite(data.serverNow) ? Date.now() - data.serverNow : 0;
+    const until = data.until + offset;
+    if (until <= Date.now()) return;
+    const st = appleState;
+    if (!document.getElementById('vap-style')) {
+      const style = document.createElement('style');
+      style.id = 'vap-style';
+      style.textContent = APPLE_CSS;
+      document.head.append(style);
+    }
+    if (!st.sprites) st.sprites = appleSprites();
+    st.until = until;
+    const host = document.fullscreenElement || document.body;
+    if (!st.cv) {
+      st.cv = document.createElement('canvas');
+      st.cv.className = 'vap-cv';
+      st.cv.setAttribute('aria-hidden', 'true');
+      st.ctx = st.cv.getContext('2d');
+    }
+    host.append(st.cv);
+    if (!st.banner) {
+      st.banner = document.createElement('div');
+      st.banner.className = 'vap-bn';
+      st.banner.setAttribute('role', 'status');
+    }
+    st.banner.innerHTML = `${APPLE_ICON}<span></span><span class="t"></span>`;
+    st.banner.children[1].append(Object.assign(document.createElement('b'), { textContent: data.by || 'Iemand' }), ' vond de Appelman! Appels voor iedereen');
+    host.append(st.banner);
+    requestAnimationFrame(() => st.banner && st.banner.classList.add('show'));
+    window.dispatchEvent(new CustomEvent('vs-apples', { detail: { until, by: data.by } }));
+    if (!st.raf) { st.last = 0; st.raf = requestAnimationFrame(appleFrame); }
+  }
+
+  if (liveSource) {
+    liveSource.addEventListener('apples', event => {
+      let data = null;
+      try { data = JSON.parse(event.data); } catch (error) { return; }
+      const go = () => startAppleRain(data);
+      if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+    });
+  }
 })();

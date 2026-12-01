@@ -273,7 +273,7 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
-<script src="/connection.js?v=19"></script>
+<script src="/connection.js?v=20"></script>
 </head>
 <body>
 <div class="app">
@@ -350,6 +350,7 @@
     roulette: { name: 'Roulette', color: '#ef5b4c' },
     sterrenrad: { name: 'Sterrenrad', color: '#b98cff' },
     routegok: { name: 'Routegok', color: '#3fc6b0' },
+    wieisjson: { name: 'Wie is JSON', color: '#1fb5a8' },
     slots: { name: 'Slots', color: '#ffb347' },
     plinko: { name: 'Plinko', color: '#ff5fa2' },
     mines: { name: 'Mines', color: '#5ec8ff' },
@@ -749,6 +750,9 @@
         if (g.bestStreak) rows.push(['Beste reeks', `${g.bestStreak}× op rij`]);
         if (g.fevers) rows.push(['Fevers', fmt(g.fevers)]);
         if (g.freeSpins) rows.push(['Free spins', fmt(g.freeSpins)]);
+        if (g.bestTimeMs) rows.push(['Snelst gevonden', `${(g.bestTimeMs / 1000).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} s`]);
+        if (g.apples) rows.push(['Appelmannen', fmt(g.apples)]);
+        if (g.comets) rows.push(['Kometen', fmt(g.comets)]);
         const parts = [el('h4', {}, [GAMES[k].name, el('small', { class: cls(g.net), text: signed(g.net) })])];
         if (g.wins !== undefined && g.played) {
           const pushes = g.pushes || 0;

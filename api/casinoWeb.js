@@ -47,6 +47,12 @@
  *   GET  /api/routegok/stream       Server-Sent Events met de gedeelde ronde
  *   GET  /api/routegok/tile/z/x/y.jpg  satelliettegel (proxy + cache, alleen rond de routes)
  *   POST /api/routegok/{start,guess}  nieuwe route zoeken / gok plaatsen
+ *   GET  /wieisjson                 Wie is JSON (zoek JSON op een drukke zoekplaat, multiplayer)
+ *   GET  /wieisjson/{json,appel,nep}.svg  de GEZOCHT-posters (JSON, de Appelman, nep-JSONs)
+ *   GET  /api/wieisjson/status      instellingen, saldo, eigen stats en eigen deelname
+ *   GET  /api/wieisjson/stream      Server-Sent Events met de gedeelde ronde (+ cursors voor wie JSON al vond)
+ *   GET  /api/wieisjson/board/<ronde>/<token>/{bg.webp,fg.webp,sprites.webp,walk.json}  het bord (vanaf het aftellen)
+ *   POST /api/wieisjson/{start,join,leave,ready,click,cursor}
  *   GET  /api/afwas/status          instellingen, saldo en eigen stats
  *   GET  /api/stats                 leaderboard + stats per speler (iedereen, 'me' gemarkeerd als ingelogd)
  *   POST /api/afwas/{plate,clean,reject}  nieuw bord / bord schoon (+1) / bord afgekeurd
@@ -71,6 +77,7 @@ const slots = require('../modules/slots');
 const roulette = require('../modules/roulette');
 const sterrenrad = require('../modules/sterrenrad');
 const routegok = require('../modules/routegok');
+const wieIsJson = require('../modules/wieIsJson');
 const afwas = require('../modules/afwas');
 const fuik = require('../modules/fuik');
 const crates = require('../modules/crates');
@@ -99,13 +106,14 @@ const ONLINE_GAMES = {
   roulette: 'Roulette',
   sterrenrad: 'Sterrenrad',
   routegok: 'Routegok',
+  wieisjson: 'Wie is JSON',
   spin: 'Daily spin',
   afwas: 'Afwassen',
   fuik: 'Fuiken',
   keys: 'Keys',
   stats: 'Stats'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/afwas', '/fuik', '/keys', '/stats'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/afwas', '/fuik', '/keys', '/stats'];
 const VENDOR_FILES = {
   'three.module.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.module.js'),
   'three.core.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.core.js')
@@ -206,6 +214,7 @@ function createCasinoWebHandler() {
     roulette: fs.readFileSync(path.join(WEB_DIR, 'roulette.html')),
     sterrenrad: fs.readFileSync(path.join(WEB_DIR, 'sterrenrad.html')),
     routegok: fs.readFileSync(path.join(WEB_DIR, 'routegok.html')),
+    wieisjson: fs.readFileSync(path.join(WEB_DIR, 'wieisjson.html')),
     afwas: fs.readFileSync(path.join(WEB_DIR, 'afwas.html')),
     fuik: fs.readFileSync(path.join(WEB_DIR, 'fuik.html')),
     keys: fs.readFileSync(path.join(WEB_DIR, 'keys.html')),
@@ -221,6 +230,10 @@ function createCasinoWebHandler() {
   const rouletteLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 80 });
   // Routegok: een kaart laadt veel tegels tegelijk (per IP, want kijken mag ook zonder inloggen)
   const tileLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 600 });
+  // Wie is JSON: klikken (een misser blokkeert 2 s, dus dit is ruim) en de cursor (een paar keer per seconde)
+  const jsonClickLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 60 });
+  const jsonCursorLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 120 });
+  const jsonAssetLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 60 });
 
   // Live streams per spel
   const streams = {
@@ -228,8 +241,11 @@ function createCasinoWebHandler() {
     blackjack: { clients: new Set(), getState: blackjackTable.getPublicState },
     roulette: { clients: new Set(), getState: roulette.getPublicState },
     sterrenrad: { clients: new Set(), getState: sterrenrad.getPublicState },
-    routegok: { clients: new Set(), getState: routegok.getPublicState }
+    routegok: { clients: new Set(), getState: routegok.getPublicState },
+    wieisjson: { clients: new Set(), getState: wieIsJson.getPublicState }
   };
+  // Wie is JSON: welke speler hoort bij welke verbinding (cursors gaan alleen naar wie JSON al vond)
+  const jsonStreamUsers = new Map();
 
   // Lichte stream voor elke pagina: meldt een herstart en laat een nieuwe opstart herkennen (bootId)
   const BOOT_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -245,6 +261,9 @@ function createCasinoWebHandler() {
     });
     res.write('retry: 1000\n');
     res.write(`data: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
+    // Regent het net appels (Wie is JSON)? Dan doet deze pagina meteen mee
+    const rain = wieIsJson.getAppleRain();
+    if (rain) res.write(`event: apples\ndata: ${JSON.stringify({ ...rain, serverNow: Date.now() })}\n\n`);
     liveClients.add(res);
     req.on('close', () => liveClients.delete(res));
   }
@@ -263,6 +282,18 @@ function createCasinoWebHandler() {
   roulette.events.on('update', () => broadcast(streams.roulette));
   sterrenrad.events.on('update', () => broadcast(streams.sterrenrad));
   routegok.events.on('update', () => broadcast(streams.routegok));
+  wieIsJson.events.on('update', () => broadcast(streams.wieisjson));
+  wieIsJson.events.on('cursors', payload => {
+    const text = `event: cursors\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const res of streams.wieisjson.clients) {
+      if (wieIsJson.canSeeCursors(jsonStreamUsers.get(res))) res.write(text);
+    }
+  });
+  // De Appelman is gevonden: appelregen op elke open pagina
+  wieIsJson.events.on('apples', payload => {
+    const text = `event: apples\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const res of liveClients) res.write(text);
+  });
 
   // Houdt verbindingen (en de Cloudflare tunnel) open en geeft de browser een verse server tijd
   setInterval(() => {
@@ -348,8 +379,13 @@ function createCasinoWebHandler() {
     // Aan de blackjack tafel telt een open verbinding als "aanwezig"
     const user = stream === streams.blackjack ? getUser(req) : null;
     if (user) blackjackTable.connect(user.id);
+    if (stream === streams.wieisjson) {
+      const jsonUser = getUser(req);
+      if (jsonUser) jsonStreamUsers.set(res, jsonUser.id);
+    }
     req.on('close', () => {
       stream.clients.delete(res);
+      jsonStreamUsers.delete(res);
       if (user) blackjackTable.disconnect(user.id);
     });
   }
@@ -385,10 +421,15 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /mines, /fuik of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /mines, /fuik of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
-    const limiter = action === 'plinko/drop' ? plinkoLimiter : action.startsWith('mines/') ? minesLimiter : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/')) ? rouletteLimiter : actionLimiter;
+    const limiter = action === 'plinko/drop' ? plinkoLimiter
+      : action.startsWith('mines/') ? minesLimiter
+      : action === 'wieisjson/cursor' ? jsonCursorLimiter
+      : action === 'wieisjson/click' ? jsonClickLimiter
+      : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/') || action.startsWith('wieisjson/')) ? rouletteLimiter
+      : actionLimiter;
     if (!limiter.check(user.id).allowed) {
       sendJson(res, 429, { ok: false, message: 'Rustig aan! Probeer het over een paar seconden opnieuw.' });
       return;
@@ -425,6 +466,17 @@ function createCasinoWebHandler() {
       case 'routegok/start': result = routegok.startRound(user); break;
       case 'routegok/guess': result = routegok.placeGuess(user, body); break;
       case 'routegok/peek': result = routegok.peek(user); break;
+      case 'wieisjson/start': result = wieIsJson.startRound(user, body); break;
+      case 'wieisjson/join': result = wieIsJson.join(user, body.amount); break;
+      case 'wieisjson/leave': result = wieIsJson.leave(user); break;
+      case 'wieisjson/ready': result = wieIsJson.ready(user); break;
+      case 'wieisjson/click': result = wieIsJson.click(user, body); break;
+      case 'wieisjson/cursor': {
+        // Licht houden: geen saldo opzoeken bij elke cursorbeweging
+        const moved = wieIsJson.cursor(user, body);
+        sendJson(res, 200, { ok: moved.ok });
+        return;
+      }
       case 'afwas/plate': result = afwas.nextPlate(user); break;
       case 'afwas/clean': result = afwas.cleanPlate(user, body.plate); break;
       case 'afwas/reject': result = afwas.rejectPlate(user, body.plate); break;
@@ -600,6 +652,32 @@ function createCasinoWebHandler() {
         case '/api/routegok/stream':
           handleStream(req, res, streams.routegok);
           return true;
+        case '/wieisjson':
+        case '/wieisjson/':
+          sendPage(res, pages.wieisjson);
+          return true;
+        case '/wieisjson/json.svg':
+          sendStatic(res, wieIsJson.getPoster('json'), 'image/svg+xml; charset=utf-8');
+          return true;
+        case '/wieisjson/appel.svg':
+          sendStatic(res, wieIsJson.getPoster('apple'), 'image/svg+xml; charset=utf-8');
+          return true;
+        case '/wieisjson/nep.svg':
+          sendStatic(res, wieIsJson.getPoster('nep'), 'image/svg+xml; charset=utf-8');
+          return true;
+        case '/api/wieisjson/status': {
+          const user = getUser(req);
+          const payload = { linked: Boolean(user), config: wieIsJson.getConfig(), serverNow: Date.now() };
+          if (user) {
+            casino.getOrCreateUser(user.id, user.username);
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: wieIsJson.getStats(user.id), mine: wieIsJson.getMyEntry(user.id) });
+          }
+          sendJson(res, 200, payload);
+          return true;
+        }
+        case '/api/wieisjson/stream':
+          handleStream(req, res, streams.wieisjson);
+          return true;
         case '/afwas':
         case '/afwas/':
           sendPage(res, pages.afwas);
@@ -723,6 +801,22 @@ function createCasinoWebHandler() {
         handleTile(req, res, Number(tileMatch[1]), Number(tileMatch[2]), Number(tileMatch[3]));
         return true;
       }
+      const jsonBoardMatch = pathname.match(/^\/api\/wieisjson\/board\/([a-z0-9]{1,20})\/([A-Za-z0-9_-]{1,20})\/(bg\.webp|fg\.webp|sprites\.webp|walk\.json)$/);
+      if (jsonBoardMatch) {
+        const asset = jsonAssetLimiter.check(`json:${getClientIp(req)}`).allowed ? wieIsJson.getAsset(jsonBoardMatch[1], jsonBoardMatch[2], jsonBoardMatch[3]) : null;
+        setBaseHeaders(res);
+        if (!asset) {
+          res.statusCode = 404;
+          res.setHeader('Cache-Control', 'no-store');
+          res.end();
+          return true;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', asset.type);
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+        res.end(asset.body);
+        return true;
+      }
       const audioMatch = pathname.match(/^\/audio\/([a-z0-9-]+\.mp3)$/);
       if (audioMatch) {
         const file = path.join(WEB_DIR, 'audio', audioMatch[1]);
@@ -739,7 +833,7 @@ function createCasinoWebHandler() {
       }
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

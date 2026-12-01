@@ -1,0 +1,1645 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vissstick Wie is JSON</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23f2c14e'/%3E%3Ccircle cx='17' cy='17' r='9' fill='%231fb5a8' stroke='%2316181b' stroke-width='3.5'/%3E%3Cpath d='M24 24l8 8' stroke='%2316181b' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --field: #111315;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --teal: #1fb5a8;
+    --purple: #7b3fb8;
+    --hat: #f3c623;
+    --radius: 14px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  .sidebar, .intro, .results { scrollbar-width: thin; scrollbar-color: var(--raise) transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden; }
+  body.shake { animation: bodyshake .45s steps(9) infinite; }
+  @keyframes bodyshake { 0% { transform: translate(0,0); } 20% { transform: translate(-8px,5px); } 40% { transform: translate(7px,-6px); } 60% { transform: translate(-5px,-7px); } 80% { transform: translate(6px,7px); } }
+  button, input { font: inherit; color: inherit; }
+  .app { max-width: 1500px; margin: 0 auto; padding: 14px 16px 24px; }
+
+  /* Kopregel (zelfde als de andere spellen) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user[hidden] { display: none; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
+  .user button:hover { background: var(--raise); color: var(--text); }
+
+  /* Spelvlak */
+  .game {
+    display: grid; grid-template-columns: 340px minmax(0, 1fr);
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; height: clamp(640px, calc(100vh - 90px), 960px);
+  }
+  .sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+  .box { padding: 16px; border-bottom: 1px solid var(--line); }
+  .box[hidden] { display: none; }
+  .main { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0a0c0f; }
+  .main:fullscreen { background: #000; }
+  #board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  #board.drag { cursor: grabbing; }
+  #board.locked { cursor: not-allowed; }
+  #board.view { cursor: grab; }
+  #board.blur { filter: blur(18px) saturate(.6); }
+
+  .phase h2, .side h2 { margin: 0; font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+  .side h2 { margin-bottom: 10px; }
+  .phase .title { font-size: 21px; font-weight: 800; margin: 6px 0 4px; display: flex; align-items: center; gap: 8px; }
+  .phase .sub { font-size: 13px; color: var(--muted); line-height: 1.45; min-height: 19px; }
+  .bar { height: 8px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); overflow: hidden; margin-top: 10px; }
+  .bar[hidden] { display: none; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--teal), var(--hat)); border-radius: 99px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(31,181,168,.14); border: 1px solid rgba(31,181,168,.5); color: #bff3ea; font-size: 12px; font-weight: 800; letter-spacing: 0; }
+  .badge.walk { background: rgba(243,198,35,.14); border-color: rgba(243,198,35,.5); color: #ffe9a0; }
+  .spinner { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--raise); border-top-color: var(--teal); animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .field { margin-top: 14px; }
+  .field > label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .field > label b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stake { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .stake button { padding: 8px 0; border: 1px solid var(--line); background: var(--raise); border-radius: 9px; font-weight: 800; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .stake button:hover:not(:disabled) { filter: brightness(1.25); }
+  .stake button.active { background: var(--gold); color: #16181b; border-color: var(--gold); }
+  .stake input { grid-column: 1 / -1; width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--field); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stake input:focus { outline: 2px solid var(--teal); outline-offset: -1px; }
+
+  .play {
+    width: 100%; border: 0; border-radius: 10px; padding: 14px; font-size: 16px; font-weight: 800; margin-top: 14px;
+    cursor: pointer; background: var(--green); color: #062612; transition: transform .06s ease, filter .15s ease; user-select: none;
+  }
+  .play.alt { background: var(--gold); color: #2a1d00; margin-top: 8px; }
+  .play.teal { background: var(--teal); color: #032420; }
+  .play.ghost { background: var(--raise); color: var(--text); margin-top: 8px; padding: 10px; font-size: 14px; }
+  .play:hover:not(:disabled) { filter: brightness(1.06); }
+  .play:active:not(:disabled) { transform: scale(.98); }
+  .play:disabled { background: var(--raise); color: var(--muted); cursor: not-allowed; }
+  .play[hidden] { display: none; }
+  .note { margin-top: 8px; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; min-height: 18px; }
+  .note.ok { color: var(--green); }
+
+  .login { text-align: center; padding: 10px 4px 0; }
+  .login[hidden] { display: none; }
+  .login h3 { margin: 0 0 8px; font-size: 16px; }
+  .login p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .login code, .how code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+
+  /* Gezocht-kaart in de zijbalk */
+  .wanted { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; }
+  .wanted img { width: 96px; height: 120px; border-radius: 10px; display: block; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+  .feat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
+  .feat li { display: flex; align-items: center; gap: 8px; }
+  .sw { width: 16px; height: 16px; border-radius: 5px; flex: none; border: 1px solid rgba(255,255,255,.2); display: grid; place-items: center; font-size: 10px; font-weight: 900; color: #fff; }
+  .warn { margin-top: 10px; font-size: 12px; color: #ffd9a8; background: rgba(242,193,78,.08); border: 1px solid rgba(242,193,78,.25); border-radius: 9px; padding: 8px 10px; line-height: 1.45; }
+  .applecard { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; margin-top: 10px; font-size: 12px; color: #ffd0c9; line-height: 1.45; background: rgba(216,38,44,.1); border: 1px solid rgba(216,38,44,.35); border-radius: 9px; padding: 6px 10px 6px 6px; }
+  .applecard img { width: 52px; height: 65px; border-radius: 8px; }
+  .applecard b { color: #fff; }
+
+  .players { display: flex; flex-direction: column; gap: 6px; }
+  .pl { display: flex; align-items: center; gap: 9px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; font-size: 13px; position: relative; }
+  .pl img, .pl .ph { width: 28px; height: 28px; border-radius: 50%; background: var(--raise); flex: none; }
+  .pl .nm { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl .nm small { display: block; font-weight: 600; color: var(--muted); font-size: 11px; }
+  .pl .rt { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pl .rt small { display: block; font-size: 11px; color: var(--muted); font-weight: 700; }
+  .pl.me { border-color: rgba(242,193,78,.45); }
+  .pl.found { border-color: rgba(76,212,123,.5); background: rgba(76,212,123,.06); }
+  .pl .ap { width: 16px; height: 18px; flex: none; }
+  .pl .dot { position: absolute; left: 30px; top: 25px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--field); }
+  .empty { color: var(--muted); font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .stat small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .stat b { display: block; font-size: 16px; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .odds { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .odds td { padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .odds td:last-child { text-align: right; color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .odds tr.bonus td:last-child { color: var(--green); }
+  .win { color: var(--green); }
+  .loss { color: var(--red); }
+  .hist { display: flex; flex-wrap: wrap; gap: 5px; }
+  .hchip { font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); white-space: nowrap; }
+  .hchip.comet { border-color: #fb7701; color: #ffb27a; }
+
+  /* HUD */
+  .hud { position: absolute; left: 14px; top: 14px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 3; pointer-events: none; max-width: calc(100% - 80px); }
+  .hud[hidden] { display: none; }
+  .pill { background: rgba(10,12,15,.74); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+  .pill.hot { color: #ffd0c9; border-color: var(--red); animation: pulse .5s steps(2) infinite; }
+  .pill.mult b { color: var(--hat); }
+  .pill.ok { border-color: var(--green); color: #c9f5d8; }
+  .pill.lock { border-color: var(--red); color: #ffd0c9; }
+  @keyframes pulse { 50% { background: rgba(239,91,76,.5); } }
+  .tools { position: absolute; right: 14px; top: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+  .tbtn { width: 38px; height: 38px; display: grid; place-items: center; background: rgba(10,12,15,.74); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; color: var(--text); cursor: pointer; font-size: 18px; font-weight: 800; padding: 0; }
+  .tbtn:hover { background: rgba(40,44,50,.9); }
+  .tbtn svg { width: 18px; height: 18px; }
+  .tbtn.off { color: var(--muted); }
+  .minihelp { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; pointer-events: none; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.85);
+    background: rgba(0,0,0,.55); border-radius: 999px; padding: 6px 12px; white-space: nowrap; transition: opacity .4s; }
+  .minihelp.hide { opacity: 0; }
+
+  /* Intro/lobby scherm over het bord */
+  .intro { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 24px; overflow-y: auto;
+    background: radial-gradient(1200px 700px at 30% 20%, rgba(31,181,168,.22), transparent 60%), radial-gradient(900px 600px at 80% 90%, rgba(243,198,35,.14), transparent 60%), #0d1013; }
+  .intro[hidden] { display: none; }
+  .intro .wrap { width: min(860px, 100%); display: grid; grid-template-columns: 300px 1fr; gap: 28px; align-items: center; }
+  .intro h1 { margin: 0 0 6px; font-size: clamp(30px, 4vw, 46px); font-weight: 900; letter-spacing: -.5px; line-height: 1; }
+  .intro h1 span { color: var(--hat); }
+  .intro .lead { margin: 0 0 16px; color: #c4c8cd; font-size: 15px; line-height: 1.55; }
+  .poster { position: relative; width: 300px; }
+  .poster .card { background: #f4ead2; border-radius: 14px; padding: 12px 12px 14px; box-shadow: 0 18px 40px rgba(0,0,0,.5); transform: rotate(-2deg); color: #3a2a14; text-align: center; }
+  .poster .card h3 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: 4px; color: #8a2a14; }
+  .poster .card small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #7a6a4a; margin-bottom: 8px; }
+  .poster .card .pic { position: relative; }
+  .poster .card img { width: 100%; display: block; border-radius: 8px; }
+  .poster .card .name { margin-top: 8px; font-size: 22px; font-weight: 900; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #14877d; }
+  .callout { position: absolute; font-size: 11px; font-weight: 800; color: #fff; background: #16181b; border-radius: 6px; padding: 3px 7px; white-space: nowrap; box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+  .callout::after { content: ''; position: absolute; top: 50%; width: 18px; height: 2px; background: #16181b; }
+  .callout.l { right: 76%; }
+  .callout.l::after { left: 100%; }
+  .callout.r { left: 76%; }
+  .callout.r::after { right: 100%; }
+  .how { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 14px; color: #d6d9dd; line-height: 1.45; }
+  .how li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+  .how li i { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-weight: 900; background: var(--raise); color: var(--hat); }
+  .nep { margin-top: 4px; }
+  .nep img { width: 100%; max-width: 420px; display: block; border-radius: 12px; border: 1px solid var(--line); }
+  .nep small { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 800; letter-spacing: 1.5px; color: var(--muted); }
+  .lobbybar { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.35); border: 1px solid var(--line); }
+  .lobbybar[hidden] { display: none; }
+  .lobbybar .t { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--hat); min-width: 52px; }
+  .lobbybar .who { display: flex; flex: 1; min-width: 0; }
+  .lobbybar .who img, .lobbybar .who .ph { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #0d1013; background: var(--raise); margin-left: -8px; }
+  .lobbybar .who img:first-child, .lobbybar .who .ph:first-child { margin-left: 0; }
+  .lobbybar .msg { font-size: 13px; color: var(--muted); font-weight: 700; }
+  .introcta { display: flex; gap: 8px; flex-wrap: wrap; }
+  .introcta .play { width: auto; margin-top: 0; padding: 12px 20px; }
+
+  .count { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; }
+  .count[hidden] { display: none; }
+  .count b { font-size: clamp(90px, 16vw, 200px); font-weight: 900; color: #fff; text-shadow: 0 0 40px rgba(31,181,168,.8), 0 6px 0 #0b5a53; animation: countpop .9s ease-out; }
+  .count small { position: absolute; bottom: 18%; font-size: 18px; font-weight: 800; color: #fff; text-shadow: 0 2px 6px #000; text-align: center; padding: 0 16px; }
+  @keyframes countpop { 0% { transform: scale(1.8); opacity: 0; } 30% { transform: scale(1); opacity: 1; } 100% { transform: scale(.85); opacity: .9; } }
+
+  .flash { position: absolute; left: 50%; top: 38%; z-index: 6; transform: translate(-50%, -50%); pointer-events: none; text-align: center; opacity: 0; }
+  .flash.show { animation: flashin 2.6s ease-out forwards; }
+  .flash b { display: block; font-size: clamp(30px, 5vw, 58px); font-weight: 900; color: #fff; text-shadow: 0 0 24px rgba(76,212,123,.9), 0 4px 0 #0e5a2a; white-space: nowrap; }
+  .flash span { display: inline-block; margin-top: 8px; font-size: clamp(16px, 2vw, 22px); font-weight: 900; color: #1d1203; background: var(--gold); border-radius: 999px; padding: 6px 16px; }
+  .flash.miss b { text-shadow: 0 0 24px rgba(239,91,76,.9), 0 4px 0 #6a1a14; }
+  .flash.apple b { text-shadow: 0 0 24px rgba(216,38,44,.9), 0 4px 0 #6a0a0e; }
+  @keyframes flashin { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
+
+  /* Uitslagkaart */
+  .results { position: absolute; right: 14px; top: 64px; width: min(360px, calc(100% - 28px)); max-height: calc(100% - 90px); overflow-y: auto; z-index: 5;
+    background: rgba(12,14,18,.92); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.14); border-radius: 16px; padding: 14px;
+    transform: translateX(120%); transition: transform .5s cubic-bezier(.2,1.4,.4,1); }
+  .results.show { transform: none; }
+  .results h3 { margin: 0 0 4px; font-size: 13px; letter-spacing: 2px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .results h3 button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 2px; }
+  .results .big { font-size: 22px; font-weight: 900; color: var(--gold); margin-bottom: 8px; }
+  .rrow { display: grid; grid-template-columns: 22px 28px 1fr auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .rrow .rk { font-weight: 900; color: var(--muted); text-align: center; }
+  .rrow img, .rrow .ph { width: 28px; height: 28px; border-radius: 50%; background: var(--raise); }
+  .rrow .nm { min-width: 0; }
+  .rrow .nm b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rrow .nm small { color: var(--muted); font-weight: 700; }
+  .rrow .py { text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .rrow .py small { display: block; font-size: 10px; letter-spacing: 1px; color: var(--muted); }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 900; letter-spacing: .5px; background: var(--raise); margin-left: 4px; vertical-align: 1px; }
+  .tag.first { background: var(--gold); color: #000; }
+  .tag.apple { background: #d8262c; color: #fff; }
+
+  /* Komeet */
+  .overlay { position: fixed; inset: 0; z-index: 60; display: none; }
+  .overlay.show { display: block; }
+  .overlay canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .cometcap { position: absolute; left: 0; right: 0; top: 12%; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; padding: 0 16px; }
+  .cometcap.show { opacity: 1; }
+  .cometcap b { display: block; font-size: clamp(26px, 5vw, 64px); font-weight: 900; color: #fff; text-shadow: 0 0 20px #fb7701, 0 5px 0 #7a3000; }
+  .cometcap span { display: block; margin-top: 8px; font-size: clamp(14px, 2vw, 22px); font-weight: 800; color: #ffd2ad; text-shadow: 0 2px 4px #000; }
+  .skip { position: absolute; right: 16px; top: 16px; z-index: 5; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: 12px; cursor: pointer; }
+
+  .toast {
+    position: fixed; left: 50%; top: 18px; transform: translateX(-50%) translateY(-12px); opacity: 0; z-index: 80;
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px;
+    font-size: 15px; font-weight: 700; transition: all .2s ease; pointer-events: none; max-width: calc(100% - 32px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  }
+  .toast::before { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.ok { background: #16301f; border: 1px solid var(--green); color: #cdeed8; }
+  .toast.ok::before { content: '✓'; background: var(--green); color: #062612; }
+  .toast.err { background: #3a1a17; border: 1px solid var(--red); color: #fbd8d3; }
+  .toast.err::before { content: '✕'; background: var(--red); color: #fff; }
+
+  @media (max-width: 1000px) {
+    .intro .wrap { grid-template-columns: 1fr; justify-items: center; text-align: left; }
+    .poster { width: 240px; }
+  }
+  @media (max-width: 900px) {
+    .game { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .main { order: -1; height: min(120vw, 620px); min-height: 400px; border-bottom: 1px solid var(--line); }
+    .sidebar { border-right: 0; overflow: visible; }
+    .results { top: auto; bottom: 12px; max-height: 60%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body.shake { animation: none; }
+    .count b, .flash.show { animation-duration: .01s; }
+  }
+</style>
+<script src="/connection.js?v=20"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/wieisjson" aria-label="Vissstick Wie is JSON">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#f2c14e"/>
+        <circle cx="17" cy="17" r="9" fill="#1fb5a8" stroke="#16181b" stroke-width="3.5"/>
+        <path d="M14.6 12.6Q13 12.6 13 14.2V15.8L12 17L13 18.2V19.8Q13 21.4 14.6 21.4M19.4 12.6Q21 12.6 21 14.2V15.8L22 17L21 18.2V19.8Q21 21.4 19.4 21.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M24 24l8 8" stroke="#16181b" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>Wie is JSON</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <div class="game">
+    <aside class="sidebar">
+      <div class="box phase">
+        <h2><span id="phaseLabel">RONDE</span><span id="modeBadge"></span></h2>
+        <div class="title" id="phaseTitle">Verbinden…</div>
+        <div class="sub" id="phaseSub"></div>
+        <div class="bar" id="phaseBar" hidden><i id="phaseFill"></i></div>
+        <div class="login" id="login" hidden>
+          <h3>Niet ingelogd</h3>
+          <p>Typ <code>/wieisjson</code> in Discord om mee te spelen. Kijken mag altijd.</p>
+        </div>
+      </div>
+
+      <div class="box" id="controls" hidden>
+        <div class="field" style="margin-top:0">
+          <label>Inzet <b id="stakeShown"></b></label>
+          <div class="stake" id="stake"></div>
+        </div>
+        <button class="play" id="mainBtn" type="button">Doe mee</button>
+        <button class="play alt" id="readyBtn" type="button" hidden>Start nu</button>
+        <button class="play ghost" id="leaveBtn" type="button" hidden>Uitstappen</button>
+        <div class="note" id="note"></div>
+      </div>
+
+      <div class="box side">
+        <h2><span>GEZOCHT</span><span style="color:var(--teal)">JSON</span></h2>
+        <div class="wanted">
+          <img src="/wieisjson/json.svg" alt="JSON: gele vissershoed, ronde bril, turquoise jas met { } en een paarse broek" width="96" height="120">
+          <ul class="feat">
+            <li><span class="sw" style="background:var(--hat)"></span>Gele vissershoed</li>
+            <li><span class="sw" style="background:#111;border-radius:50%"></span>Ronde zwarte bril</li>
+            <li><span class="sw" style="background:var(--teal)">{}</span>Turquoise jas met { }</li>
+            <li><span class="sw" style="background:var(--purple)"></span>Paarse broek</li>
+          </ul>
+        </div>
+        <div class="warn">Pas op voor <b>nep-JSONs</b>: die lijken op hem, maar missen één of twee dingen. Een klik op een nep-JSON telt als mis.</div>
+        <div class="applecard">
+          <img src="/wieisjson/appel.svg" alt="De Appelman: een wandelende rode appel" width="52" height="65">
+          <div><b>De Appelman</b> loopt ook ergens rond. Vind je hem, dan krijg je <b id="appleBonusText">+50%</b> van je inzet extra én regent het 30 s appels op de hele site.</div>
+        </div>
+      </div>
+
+      <div class="box side">
+        <h2><span>SPELERS</span><span id="playerCount"></span></h2>
+        <div class="players" id="players"><div class="empty">Nog niemand.</div></div>
+      </div>
+      <div class="box side" id="statsBox" hidden>
+        <h2><span>JOUW STATS</span></h2>
+        <div class="grid2" id="stats"></div>
+      </div>
+      <div class="box side">
+        <h2><span>UITBETALING</span><span>incl. inzet</span></h2>
+        <table class="odds" id="odds"></table>
+      </div>
+      <div class="box side">
+        <h2><span>LAATSTE RONDES</span></h2>
+        <div class="hist" id="hist"><span class="empty">Nog geen rondes.</span></div>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <canvas id="board"></canvas>
+      <div class="hud" id="hud" hidden></div>
+      <div class="tools" id="tools">
+        <button class="tbtn" id="mute" type="button"></button>
+        <button class="tbtn" id="zin" type="button" title="Inzoomen" aria-label="Inzoomen">+</button>
+        <button class="tbtn" id="zout" type="button" title="Uitzoomen" aria-label="Uitzoomen">−</button>
+        <button class="tbtn" id="zfit" type="button" title="Heel bord" aria-label="Heel bord">⤢</button>
+        <button class="tbtn" id="fs" type="button" title="Volledig scherm" aria-label="Volledig scherm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+      <div class="minihelp" id="minihelp">Scroll of knijp om te zoomen · sleep om te schuiven · klik op JSON</div>
+
+      <div class="intro" id="intro">
+        <div class="wrap">
+          <div class="poster" aria-hidden="true">
+            <div class="card">
+              <h3>GEZOCHT</h3>
+              <small>LAATST GEZIEN IN EEN MENIGTE</small>
+              <div class="pic">
+                <img src="/wieisjson/json.svg" alt="">
+                <span class="callout r" style="top:14%">gele vissershoed</span>
+                <span class="callout l" style="top:23%">ronde bril</span>
+                <span class="callout r" style="top:44%">turquoise jas met { }</span>
+                <span class="callout l" style="top:73%">paarse broek</span>
+              </div>
+              <div class="name">{ "naam": "JSON" }</div>
+            </div>
+          </div>
+          <div>
+            <h1>Wie is <span>JSON</span>?</h1>
+            <p class="lead">JSON verstopt zich in een drukke menigte. Iedereen zoekt tegelijk op hetzelfde bord. Hoe sneller je hem aanklikt, hoe meer je terugkrijgt.</p>
+            <ul class="how">
+              <li><i>1</i><span>Zet in en druk op <b>Doe mee</b>. Als iedereen klaar is (of de tijd om is) verschijnt het bord.</span></li>
+              <li><i>2</i><span>Zoom in, schuif rond en <b>klik op JSON</b>. Mis je, dan moet je 2 seconden wachten.</span></li>
+              <li><i>3</i><span>Gevonden? Dan zie je de <b>cursors van de anderen</b> zoeken. Lukt het iedereen, dan slaat er een komeet in.</span></li>
+              <li><i>4</i><span>Soms is het een <b>wandelronde</b>: dan loopt iedereen rond, JSON ook.</span></li>
+            </ul>
+            <div class="nep"><small>DIT ZIJN NEP-JSONS</small><img src="/wieisjson/nep.svg" alt="Drie nep-JSONs: een met een pet in plaats van een hoed, een zonder { } op de jas, en een met een spijkerbroek zonder bril"></div>
+            <div class="lobbybar" id="lobbybar" hidden><span class="t" id="lobbyT"></span><div class="who" id="lobbyWho"></div><span class="msg" id="lobbyMsg"></span></div>
+            <div class="introcta" id="introcta" style="margin-top:16px"></div>
+          </div>
+        </div>
+      </div>
+      <div class="count" id="count" hidden><b id="countNum">3</b><small id="countSub"></small></div>
+      <div class="flash" id="flash"></div>
+      <div class="results" id="results"></div>
+    </main>
+  </div>
+</div>
+
+<div class="overlay" id="comet" aria-hidden="true"><canvas id="cometCanvas"></canvas><div class="cometcap" id="cometCap"><b>IEDEREEN HEEFT JSON GEVONDEN!</b><span>Een TEMU-komeet slaat in…</span></div><button class="skip" type="button" id="cometSkip">Overslaan</button></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => Math.round(n).toLocaleString('nl-NL');
+  const fmtS = ms => `${(ms / 1000).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+  const fmtX = m => `${Number(m).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}×`;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const colorFor = name => { let h = 0; const s = String(name); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return `hsl(${h} 80% 62%)`; };
+  const APPLE_SVG = '<svg viewBox="-12 -34 24 30" aria-hidden="true"><path d="M0 -27C-3 -30 -10.6 -28.6 -10.2 -19.8C-9.8 -12.2 -5.2 -9.2 -2.6 -9.6Q0 -10.4 2.6 -9.6C5.2 -9.2 9.8 -12.2 10.2 -19.8C10.6 -28.6 3 -30 0 -27Z" fill="#d8262c"/><path d="M0 -27Q.4 -30.4 1.8 -32" fill="none" stroke="#5a3a1e" stroke-width="1.6" stroke-linecap="round"/><path d="M1.4 -30.4Q4.6 -33.6 7.6 -31.4Q4.6 -28.6 1.4 -30.4Z" fill="#3fae4a"/></svg>';
+
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    Object.entries(props).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === false) return;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key === 'html') node.innerHTML = value;
+      else if (key === 'style') node.style.cssText = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? '' : value);
+    });
+    [].concat(children).forEach(child => { if (child !== null && child !== undefined && child !== false) node.append(child); });
+    return node;
+  }
+  function avatarEl(p, cls) {
+    if (p && p.avatar) return el('img', { src: p.avatar, alt: '', class: cls, referrerpolicy: 'no-referrer' });
+    return el('span', { class: `ph ${cls || ''}` });
+  }
+
+  // =====================================================
+  // STATE + KLOK
+  // =====================================================
+  let me = null, cfg = null, state = null, balance = 0;
+  let mine = null;            // {roundId, amount, ready, found, lockUntil, apple, target}
+  let posting = false;
+  const settings = { amount: 50, muted: false };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('wieisjson_settings') || '{}')); } catch (error) { /* geen opslag */ }
+  function save() { try { localStorage.setItem('wieisjson_settings', JSON.stringify(settings)); } catch (error) { /* geen opslag */ } }
+
+  let clockOffset = 0;
+  const clockSamples = [];
+  function addClockSample(sample) {
+    clockSamples.push(sample);
+    if (clockSamples.length > 12) clockSamples.shift();
+    clockOffset = Math.max(...clockSamples);
+  }
+  const serverNow = () => Date.now() + clockOffset;
+
+  const rnd = () => (state && state.round) || null;
+  const linked = () => Boolean(me && me.linked);
+  const myId = () => (linked() ? me.user.id : null);
+  function phase() {
+    const r = rnd();
+    if (!r || r.phase === 'cancelled') return 'idle';
+    if (r.phase === 'result' && serverNow() >= r.nextAt) return 'idle';
+    if (r.phase === 'countdown' && serverNow() >= r.searchStartAt) return 'search';
+    return r.phase;
+  }
+  const myEntry = () => { const r = rnd(); return r && myId() ? r.players.find(p => p.userId === myId()) || null : null; };
+  const joined = () => Boolean(myEntry());
+  const elapsed = () => { const r = rnd(); return r && r.searchStartAt ? serverNow() - r.searchStartAt : 0; };
+  const multAt = ms => cfg ? Math.round((cfg.mult.min + (cfg.mult.max - cfg.mult.min) * Math.exp(-Math.max(0, ms) / cfg.mult.decayMs)) * 100) / 100 : 1;
+  const locked = () => Boolean(mine && mine.lockUntil && serverNow() < mine.lockUntil);
+  function canClick() {
+    const e = myEntry();
+    return linked() && phase() === 'search' && e && !(e.found && e.apple) && !locked();
+  }
+
+  // =====================================================
+  // SERVER
+  // =====================================================
+  async function loadStatus() {
+    try {
+      const res = await fetch('/api/wieisjson/status', { credentials: 'same-origin' });
+      me = await res.json();
+    } catch (error) {
+      toast('Geen verbinding met de server.', false);
+      return;
+    }
+    const first = !cfg;
+    cfg = me.config;
+    if (Number.isFinite(me.serverNow)) addClockSample(me.serverNow - Date.now());
+    if (me.linked) balance = me.balance;
+    if (me.mine) mine = me.mine;
+    if (first) {
+      buildStake();
+      renderOdds();
+      $('appleBonusText').textContent = `+${Math.round(cfg.appleBonus * 100)}%`;
+      connect();
+    }
+    renderAll();
+  }
+
+  async function post(path, body = {}) {
+    try {
+      const res = await fetch(path, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      return await res.json();
+    } catch (error) {
+      return { ok: false, message: 'Geen verbinding met de server.' };
+    }
+  }
+
+  function connect() {
+    const es = new EventSource('/api/wieisjson/stream');
+    es.onmessage = event => {
+      const data = JSON.parse(event.data);
+      addClockSample(data.serverNow - Date.now());
+      applyState(data);
+    };
+    es.addEventListener('time', event => addClockSample(JSON.parse(event.data).serverNow - Date.now()));
+    es.addEventListener('cursors', event => { try { onCursors(JSON.parse(event.data)); } catch (error) { /* kapot */ } });
+  }
+
+  let lastRoundId = null, lastPhase = null, lastFoundSet = new Set();
+  function applyState(data) {
+    state = data;
+    const r = rnd();
+    if (r && r.id !== lastRoundId) {
+      lastRoundId = r.id;
+      if (mine && mine.roundId !== r.id) mine = null;
+      resetRoundVisuals();
+      lastFoundSet = new Set();
+    }
+    if (r && r.assets) ensureBoard(r);
+    if (r && r.phase !== lastPhase) {
+      const prev = lastPhase;
+      lastPhase = r.phase;
+      onPhase(r, prev);
+    }
+    // Iemand anders vond JSON: klein seintje
+    if (r && (r.phase === 'search' || r.phase === 'countdown')) {
+      for (const p of r.players) {
+        if (p.found && !lastFoundSet.has(p.userId)) {
+          lastFoundSet.add(p.userId);
+          if (p.userId !== myId()) { sfx.other(); feed(`${p.username} vond JSON in ${fmtS(p.timeMs)}`); }
+        }
+      }
+    }
+    const e = myEntry();
+    if (e && mine) { mine.found = e.found; mine.apple = e.apple; }
+    renderAll();
+  }
+
+  function onPhase(r, prev) {
+    if (r.phase === 'lobby') { sfx.chip(); }
+    if (r.phase === 'countdown') { resetCamera(); }
+    if (r.phase === 'comet' && prev) startComet();
+    if (r.phase === 'result') {
+      if (prev === 'search') { sfx.timeUp(); }
+      showResults(r);
+      if (linked()) setTimeout(loadStatus, 300);
+    }
+  }
+
+  addEventListener('focus', () => { if (me && !posting) loadStatus(); });
+
+  // =====================================================
+  // ACTIES
+  // =====================================================
+  async function mainAction() {
+    if (posting || !linked()) return;
+    const ph = phase();
+    audio.unlock();
+    posting = true;
+    renderControls();
+    let res;
+    if (ph === 'idle') res = await post('/api/wieisjson/start', { amount: settings.amount });
+    else if (ph === 'lobby') res = await post('/api/wieisjson/join', { amount: settings.amount });
+    posting = false;
+    if (!res) { renderAll(); return; }
+    if (typeof res.balance === 'number') balance = res.balance;
+    if (!res.ok || res.joinError) toast(res.message || 'Dat lukte niet.', false);
+    else { sfx.chip(); setNote(joined() ? 'Inzet aangepast.' : 'Je doet mee!', true); }
+    renderAll();
+  }
+  async function readyAction() {
+    if (posting) return;
+    posting = true;
+    const res = await post('/api/wieisjson/ready');
+    posting = false;
+    if (!res.ok) toast(res.message, false); else sfx.click();
+    renderAll();
+  }
+  async function leaveAction() {
+    if (posting) return;
+    posting = true;
+    const res = await post('/api/wieisjson/leave');
+    posting = false;
+    if (typeof res.balance === 'number') balance = res.balance;
+    toast(res.message, res.ok);
+    renderAll();
+  }
+  $('mainBtn').addEventListener('click', mainAction);
+  $('readyBtn').addEventListener('click', readyAction);
+  $('leaveBtn').addEventListener('click', leaveAction);
+
+  async function boardClick(bx, by) {
+    const r = rnd();
+    if (!r || phase() !== 'search') return;
+    if (!linked()) { toast('Log in via /wieisjson in Discord om mee te zoeken.', false); return; }
+    if (!joined()) { toast('Je kijkt mee. Doe mee met de volgende ronde!', false); return; }
+    const e = myEntry();
+    if (e.found && e.apple) return;
+    if (locked()) { sfx.locked(); return; }
+    const at = serverNow();
+    sfx.click();
+    const pending = addMarker('pending', bx, by);
+    const res = await post('/api/wieisjson/click', { x: Math.round(bx * 10) / 10, y: Math.round(by * 10) / 10, at: Math.round(at) });
+    pending.dead = true;
+    if (typeof res.balance === 'number') balance = res.balance;
+    if (!res.ok) {
+      if (res.code === 'locked' && mine) mine.lockUntil = res.lockUntil;
+      else if (res.message) toast(res.message, false);
+      renderAll();
+      return;
+    }
+    if (!mine) mine = { roundId: r.id };
+    if (res.hit === 'json') {
+      mine.found = true;
+      mine.target = res.target;
+      onFound(bx, by, res);
+    }
+    if (res.apple) { mine.apple = true; onApple(bx, by, res.apple.bonus, res.hit === 'json'); }
+    if (res.hit === 'miss') {
+      mine.lockUntil = res.lockUntil;
+      addMarker('miss', bx, by);
+      sfx.miss(res.lookalike);
+      flash(res.lookalike ? 'Nep-JSON!' : 'Mis!', res.lookalike ? 'Kijk nog eens naar de hoed, de { } en de broek' : `${(cfg.missLockMs / 1000).toLocaleString('nl-NL')} s wachten`, 'miss');
+    }
+    renderAll();
+  }
+
+  function onFound(bx, by, res) {
+    sfx.found();
+    addMarker('found', bx, by);
+    confetti(bx, by, 90);
+    flash(`Gevonden in ${fmtS(res.timeMs)}!`, `${fmtX(res.mult)} · +${fmt(res.payout)} punten${res.first ? ' · EERSTE!' : ''}`, 'found');
+    setHelp('Gevonden! Je ziet nu de anderen zoeken. De Appelman loopt ook nog ergens…');
+  }
+  function onApple(bx, by, bonus, alsoFound) {
+    mine.appleAt = performance.now();
+    setTimeout(() => {
+      sfx.apple();
+      addMarker('apple', bx, by);
+      confetti(bx, by, 40, ['#d8262c', '#3fae4a', '#ff6b5a', '#ffd23f']);
+      flash('De Appelman!', `+${fmt(bonus)} punten · appelregen voor iedereen`, 'apple');
+    }, alsoFound ? 2000 : 0);
+  }
+
+  // =====================================================
+  // BORD LADEN
+  // =====================================================
+  let board = null; // {roundId, w, h, bg, fg, sprites, walk, ready}
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+  function ensureBoard(r) {
+    if (board && board.roundId === r.id) return;
+    const a = r.assets;
+    board = { roundId: r.id, w: a.width, h: a.height, walk: a.walk, ready: false, failed: false, bg: null, fg: null, sprites: null, data: null };
+    const b = board;
+    const jobs = [loadImage(`${a.base}/bg.webp`).then(img => { b.bg = img; })];
+    if (a.fg) jobs.push(loadImage(`${a.base}/fg.webp`).then(img => { b.fg = img; }));
+    if (a.walk) {
+      jobs.push(loadImage(`${a.base}/sprites.webp`).then(img => { b.sprites = img; }));
+      jobs.push(fetch(`${a.base}/walk.json`, { credentials: 'same-origin' }).then(res => res.json()).then(data => { b.data = prepWalk(data); }));
+    }
+    Promise.all(jobs).then(() => { b.ready = true; renderAll(); }).catch(() => {
+      b.failed = true;
+      // Nog één keer proberen
+      setTimeout(() => { if (board === b) { board = null; const cur = rnd(); if (cur && cur.assets) ensureBoard(cur); } }, 1500);
+    });
+    resetCamera();
+  }
+
+  function prepWalk(data) {
+    // Kijkrichting per stuk pad (bij stilstaan de laatste richting)
+    for (const w of data.walkers) {
+      const face = [1];
+      let last = 1;
+      for (let i = 1; i < w.pts.length; i++) {
+        const dx = w.pts[i][1] - w.pts[i - 1][1];
+        if (Math.abs(dx) > 0.5) last = dx < 0 ? -1 : 1;
+        face.push(last);
+      }
+      w.face = face;
+      w.seg = 1;
+    }
+    return data;
+  }
+
+  // Positie op tijdstip t (zelfde rekensom als de server)
+  function walkerAt(w, t) {
+    const pts = w.pts;
+    if (t <= pts[0][0]) return { x: pts[0][1], y: pts[0][2], moving: false, face: w.face[1] || 1 };
+    let i = clamp(w.seg, 1, pts.length - 1);
+    if (pts[i - 1][0] > t) i = 1;
+    while (i < pts.length && pts[i][0] < t) i++;
+    if (i >= pts.length) { const l = pts[pts.length - 1]; return { x: l[1], y: l[2], moving: false, face: w.face[pts.length - 1] }; }
+    w.seg = i;
+    const [t0, x0, y0] = pts[i - 1], [t1, x1, y1] = pts[i];
+    const k = t1 === t0 ? 1 : (t - t0) / (t1 - t0);
+    return { x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k, moving: Math.abs(x1 - x0) + Math.abs(y1 - y0) > 0.5, face: w.face[i] };
+  }
+  function scaleAt(y) { const p = board && board.data ? board.data.perspective : [0.84, 0.28]; return p[0] + p[1] * (y / (board ? board.h : 1250)); }
+  function walkerBox(index, t) {
+    const w = board.data.walkers[index];
+    const pos = walkerAt(w, t);
+    const s = scaleAt(pos.y);
+    return [pos.x - 10 * s, pos.y - 42 * s, pos.x + 10 * s, pos.y + 1];
+  }
+
+  // =====================================================
+  // CAMERA + INVOER
+  // =====================================================
+  const cv = $('board'), ctx = cv.getContext('2d');
+  let W = 1, H = 1, DPR = 1;
+  const cam = { x: 1000, y: 625, z: 0.5 };
+  let camAnim = null;
+  const pointers = new Map();
+  let gesture = null;
+
+  function resize() {
+    const rect = $('main').getBoundingClientRect();
+    DPR = Math.min(2, devicePixelRatio || 1);
+    W = Math.max(1, rect.width); H = Math.max(1, rect.height);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    clampCam();
+  }
+  addEventListener('resize', resize);
+
+  const bw = () => (board ? board.w : 2000), bh = () => (board ? board.h : 1250);
+  const fitZ = () => Math.min(W / bw(), H / bh());
+  const minZ = () => fitZ() * 0.92;
+  const maxZ = () => Math.max(fitZ() * 2, 3.2);
+  const toBoard = (sx, sy) => ({ x: (sx - W / 2) / cam.z + cam.x, y: (sy - H / 2) / cam.z + cam.y });
+  const toScreen = (bx, by) => ({ x: (bx - cam.x) * cam.z + W / 2, y: (by - cam.y) * cam.z + H / 2 });
+
+  function clampCam() {
+    cam.z = clamp(cam.z, minZ(), maxZ());
+    const halfW = W / 2 / cam.z, halfH = H / 2 / cam.z;
+    cam.x = bw() <= halfW * 2 ? bw() / 2 : clamp(cam.x, halfW, bw() - halfW);
+    cam.y = bh() <= halfH * 2 ? bh() / 2 : clamp(cam.y, halfH, bh() - halfH);
+  }
+  function resetCamera() { camAnim = null; cam.x = bw() / 2; cam.y = bh() / 2; cam.z = fitZ(); clampCam(); }
+  function zoomAt(factor, sx = W / 2, sy = H / 2) {
+    const before = toBoard(sx, sy);
+    cam.z = clamp(cam.z * factor, minZ(), maxZ());
+    cam.x = before.x - (sx - W / 2) / cam.z;
+    cam.y = before.y - (sy - H / 2) / cam.z;
+    clampCam();
+    hideHelp();
+  }
+  function flyTo(x, y, z, ms = 900) { camAnim = { from: { ...cam }, to: { x, y, z: clamp(z, minZ(), maxZ()) }, start: performance.now(), ms }; }
+
+  cv.addEventListener('wheel', event => {
+    event.preventDefault();
+    camAnim = null;
+    const rect = cv.getBoundingClientRect();
+    zoomAt(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0016)), event.clientX - rect.left, event.clientY - rect.top);
+  }, { passive: false });
+
+  cv.addEventListener('pointerdown', event => {
+    cv.setPointerCapture(event.pointerId);
+    const rect = cv.getBoundingClientRect();
+    pointers.set(event.pointerId, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    camAnim = null;
+    if (pointers.size === 1) gesture = { type: 'maybe', sx: event.clientX - rect.left, sy: event.clientY - rect.top, t: performance.now(), cam: { ...cam } };
+    else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    }
+  });
+  cv.addEventListener('pointermove', event => {
+    const rect = cv.getBoundingClientRect();
+    const sx = event.clientX - rect.left, sy = event.clientY - rect.top;
+    trackCursor(sx, sy);
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: sx, y: sy });
+    if (!gesture) return;
+    if (gesture.type === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const target = gesture.z * dist / Math.max(1, gesture.dist);
+      zoomAt(target / cam.z, mid.x, mid.y);
+      cam.x -= (mid.x - gesture.mid.x) / cam.z; cam.y -= (mid.y - gesture.mid.y) / cam.z;
+      gesture.mid = mid;
+      clampCam();
+      return;
+    }
+    if (gesture.type === 'maybe' && Math.hypot(sx - gesture.sx, sy - gesture.sy) > 7) { gesture.type = 'drag'; cv.classList.add('drag'); }
+    if (gesture.type === 'drag') {
+      cam.x = gesture.cam.x - (sx - gesture.sx) / cam.z;
+      cam.y = gesture.cam.y - (sy - gesture.sy) / cam.z;
+      clampCam();
+      hideHelp();
+    }
+  });
+  function endPointer(event) {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    cv.classList.remove('drag');
+    if (gesture && gesture.type === 'maybe' && event.type === 'pointerup' && performance.now() - gesture.t < 700) {
+      const p = toBoard(gesture.sx, gesture.sy);
+      if (p.x >= 0 && p.y >= 0 && p.x <= bw() && p.y <= bh()) boardClick(p.x, p.y);
+    }
+    if (pointers.size === 0) gesture = null;
+    else if (gesture && gesture.type === 'pinch') gesture = null;
+  }
+  cv.addEventListener('pointerup', endPointer);
+  cv.addEventListener('pointercancel', endPointer);
+  cv.addEventListener('pointerleave', () => { myCursor.over = false; });
+  cv.addEventListener('dblclick', event => event.preventDefault());
+
+  $('zin').addEventListener('click', () => zoomAt(1.5));
+  $('zout').addEventListener('click', () => zoomAt(1 / 1.5));
+  $('zfit').addEventListener('click', () => flyTo(bw() / 2, bh() / 2, fitZ(), 500));
+  $('fs').addEventListener('click', () => {
+    const main = $('main');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (main.requestFullscreen) main.requestFullscreen().catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
+  addEventListener('keydown', event => {
+    if (event.target && (event.target.tagName === 'INPUT' || event.target.isContentEditable)) return;
+    if (event.key === '+' || event.key === '=') zoomAt(1.4);
+    else if (event.key === '-') zoomAt(1 / 1.4);
+    else if (event.key === '0') flyTo(bw() / 2, bh() / 2, fitZ(), 400);
+  });
+
+  let helpHidden = false;
+  function hideHelp() { if (!helpHidden) { helpHidden = true; $('minihelp').classList.add('hide'); } }
+  function setHelp(text) { const h = $('minihelp'); h.textContent = text; h.classList.remove('hide'); helpHidden = false; setTimeout(hideHelp, 5000); }
+
+  // =====================================================
+  // CURSORS
+  // =====================================================
+  const myCursor = { over: false, x: 0, y: 0, buf: [], lastSample: 0, lastSend: 0 };
+  function trackCursor(sx, sy) {
+    const p = toBoard(sx, sy);
+    myCursor.over = true; myCursor.x = p.x; myCursor.y = p.y;
+    const now = performance.now();
+    if (now - myCursor.lastSample < 45) return;
+    myCursor.lastSample = now;
+    if (phase() === 'search' && joined()) myCursor.buf.push([Math.round(p.x), Math.round(p.y)]);
+  }
+  setInterval(() => {
+    if (!myCursor.buf.length || !(phase() === 'search' || phase() === 'comet') || !joined()) { myCursor.buf = []; return; }
+    const pts = myCursor.buf.splice(0, myCursor.buf.length).slice(-8);
+    post('/api/wieisjson/cursor', { pts });
+  }, 220);
+
+  const others = new Map(); // userId -> {queue: [[x,y]], x, y, t, name, avatar, color, seen}
+  function onCursors(data) {
+    const r = rnd();
+    if (!r || data.roundId !== r.id) return;
+    for (const item of data.list) {
+      if (item.u === myId()) continue;
+      const p = r.players.find(q => q.userId === item.u);
+      let c = others.get(item.u);
+      if (!c) {
+        c = { queue: [], x: item.pts[0][0], y: item.pts[0][1], name: p ? p.username : '?', color: colorFor(p ? p.username : item.u), found: false };
+        others.set(item.u, c);
+      }
+      c.queue.push(...item.pts);
+      if (c.queue.length > 24) c.queue.splice(0, c.queue.length - 24);
+      c.seen = performance.now();
+      c.found = Boolean(p && p.found);
+    }
+  }
+  function stepCursors(dt) {
+    for (const [id, c] of others) {
+      if (performance.now() - c.seen > 6000) { others.delete(id); continue; }
+      // Elk punt ongeveer 45 ms, met wat inhaalsnelheid als de rij lang wordt
+      const speed = (c.queue.length > 6 ? 2 : 1) * dt / 45;
+      let budget = speed;
+      while (budget > 0 && c.queue.length) {
+        const [tx, ty] = c.queue[0];
+        const d = Math.hypot(tx - c.x, ty - c.y);
+        if (budget >= 1 || d < 0.5) { c.x = tx; c.y = ty; c.queue.shift(); budget -= 1; }
+        else { c.x = lerp(c.x, tx, budget); c.y = lerp(c.y, ty, budget); budget = 0; }
+      }
+    }
+  }
+
+  // =====================================================
+  // MARKERS + EFFECTEN (in bordcoördinaten)
+  // =====================================================
+  let markers = [];
+  let particles = [];
+  function addMarker(kind, x, y) { const m = { kind, x, y, t: performance.now(), dead: false }; markers.push(m); return m; }
+  function confetti(x, y, n, colors = ['#f3c623', '#1fb5a8', '#7b3fb8', '#4cd47b', '#ffffff', '#ef5b4c']) {
+    if (reduced) n = Math.min(n, 12);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 160;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, life: 1, color: colors[i % colors.length], size: 2 + Math.random() * 3, rot: Math.random() * 6 });
+    }
+  }
+  function resetRoundVisuals() {
+    markers = []; particles = []; others.clear();
+    hideResults();
+  }
+
+  // =====================================================
+  // TEKENEN
+  // =====================================================
+  let lastFrame = performance.now();
+  function frame(now) {
+    const dt = Math.min(64, now - lastFrame);
+    lastFrame = now;
+    if (camAnim) {
+      const k = clamp((now - camAnim.start) / camAnim.ms, 0, 1), e = easeOut(k);
+      cam.x = lerp(camAnim.from.x, camAnim.to.x, e); cam.y = lerp(camAnim.from.y, camAnim.to.y, e); cam.z = lerp(camAnim.from.z, camAnim.to.z, e);
+      clampCam();
+      if (k >= 1) camAnim = null;
+    }
+    stepCursors(dt);
+    draw(now, dt);
+    tickUi();
+    requestAnimationFrame(frame);
+  }
+
+  function draw(now, dt) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0a0c0f';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const r = rnd();
+    const ph = phase();
+    if (!board || !board.bg || !r || r.id !== board.roundId || ph === 'idle' || ph === 'lobby' || ph === 'loading') return;
+    const z = cam.z * DPR;
+    ctx.setTransform(z, 0, 0, z, (W / 2 - cam.x * cam.z) * DPR, (H / 2 - cam.y * cam.z) * DPR);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(board.bg, 0, 0, board.w, board.h);
+
+    const t = ph === 'countdown' ? 0 : elapsed();
+    if (board.walk && board.data && board.sprites) {
+      const { sprite, walkers } = board.data;
+      const items = walkers.map((w, i) => ({ w, i, p: walkerAt(w, t) }));
+      items.sort((a, b) => a.p.y - b.p.y);
+      const cw = sprite.cellW * sprite.scale, ch = sprite.cellH * sprite.scale;
+      for (const { w, i, p } of items) {
+        const s = scaleAt(p.y);
+        const frameIdx = p.moving ? (Math.floor((t + i * 97) / 170) % 2) : 0;
+        const c = w.c + frameIdx;
+        const sx = (c % sprite.cols) * cw, sy = Math.floor(c / sprite.cols) * ch;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (p.face < 0) ctx.scale(-1, 1);
+        ctx.drawImage(board.sprites, sx, sy, cw, ch, -sprite.originX * s, -sprite.originY * s, sprite.cellW * s, sprite.cellH * s);
+        ctx.restore();
+      }
+    }
+    if (board.fg) ctx.drawImage(board.fg, 0, 0, board.w, board.h);
+
+    const px = 1 / cam.z; // één schermpixel in bordmaat
+    // Doel van jezelf (na vinden) en de onthulling bij de uitslag
+    const reveal = r.reveal;
+    const targetBox = (which) => {
+      if (!reveal && which !== 'mine') return null;
+      if (which === 'mine') {
+        if (!mine || !mine.target) return null;
+        if (mine.target.box) return mine.target.box;
+        if (board.walk && board.data) return walkerBox(mine.target.walker, t);
+        return null;
+      }
+      if (board.walk) return board.data ? walkerBox(reveal[`${which}Walker`], t) : null;
+      return reveal[which];
+    };
+    const pulse = 0.5 + 0.5 * Math.sin(now / 180);
+    const ring = (box, color, label, strong) => {
+      if (!box) return;
+      const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+      const rad = Math.max(box[2] - box[0], box[3] - box[1]) * 0.75 + (strong ? 4 + pulse * 3 : 2) ;
+      ctx.lineWidth = Math.max(2 * px, 1.6);
+      ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+      if (strong) { ctx.globalAlpha = 0.25; ctx.lineWidth = Math.max(6 * px, 4); ctx.stroke(); ctx.globalAlpha = 1; }
+      if (label) {
+        ctx.font = `800 ${Math.max(12 * px, 7)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(label).width + 10 * Math.max(px, 0.6);
+        const ly = cy - rad - Math.max(10 * px, 6);
+        ctx.fillStyle = 'rgba(0,0,0,.75)';
+        ctx.fillRect(cx - tw / 2, ly - Math.max(11 * px, 7), tw, Math.max(15 * px, 9));
+        ctx.fillStyle = color;
+        ctx.fillText(label, cx, ly);
+      }
+    };
+    if (reveal) {
+      if (board.walk && board.data) for (const i of reveal.lookalikeWalkers || []) ring(walkerBox(i, t), '#ef5b4c', 'nep', false);
+      else for (const box of reveal.lookalikes || []) ring(box, '#ef5b4c', 'nep', false);
+      ring(targetBox('apple'), '#ff6b5a', 'Appelman', true);
+      ring(targetBox('json'), '#4cd47b', 'JSON', true);
+    } else if (mine && mine.target) {
+      ring(targetBox('mine'), '#4cd47b', 'JSON', true);
+    }
+
+    // Markers
+    markers = markers.filter(m => {
+      const age = now - m.t;
+      if (m.kind === 'pending') {
+        if (m.dead || age > 3000) return false;
+        ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = Math.max(2 * px, 1);
+        ctx.beginPath(); ctx.arc(m.x, m.y, 8 * px + 4 * px * Math.sin(age / 80), 0, Math.PI * 2); ctx.stroke();
+        return true;
+      }
+      if (m.kind === 'miss') {
+        const life = (cfg ? cfg.missLockMs : 2000) + 400;
+        if (age > life) return false;
+        const k = age / life, s = 12 * px * (age < 120 ? age / 120 * 1.4 : 1);
+        ctx.globalAlpha = 1 - k * k;
+        ctx.strokeStyle = '#ef5b4c'; ctx.lineWidth = Math.max(4 * px, 2); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(m.x - s, m.y - s); ctx.lineTo(m.x + s, m.y + s); ctx.moveTo(m.x + s, m.y - s); ctx.lineTo(m.x - s, m.y + s); ctx.stroke();
+        // Wachtring
+        const lk = clamp(1 - age / (cfg ? cfg.missLockMs : 2000), 0, 1);
+        if (lk > 0) { ctx.lineWidth = Math.max(3 * px, 1.5); ctx.beginPath(); ctx.arc(m.x, m.y, 20 * px, -Math.PI / 2, -Math.PI / 2 + lk * Math.PI * 2); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+        return true;
+      }
+      if (m.kind === 'found' || m.kind === 'apple') {
+        if (age > 1400) return false;
+        const k = age / 1400;
+        ctx.globalAlpha = 1 - k;
+        ctx.strokeStyle = m.kind === 'found' ? '#4cd47b' : '#ff6b5a'; ctx.lineWidth = Math.max(5 * px * (1 - k), 1);
+        ctx.beginPath(); ctx.arc(m.x, m.y, (10 + 90 * easeOut(k)) * px, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+        return true;
+      }
+      return false;
+    });
+
+    // Confetti
+    const sdt = dt / 1000;
+    particles = particles.filter(p => {
+      p.vy += 300 * sdt; p.x += p.vx * sdt * px * 2; p.y += p.vy * sdt * px * 2; p.life -= sdt * 0.8; p.rot += sdt * 8;
+      if (p.life <= 0) return false;
+      ctx.save(); ctx.globalAlpha = Math.min(1, p.life * 2); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.size * px, -p.size * px * 0.5, p.size * 2 * px, p.size * px);
+      ctx.restore();
+      return true;
+    });
+
+    // Cursors van de anderen (alleen zichtbaar als je JSON zelf vond)
+    if (mine && mine.found) {
+      for (const c of others.values()) drawCursor(c.x, c.y, c.color, c.name, c.found, px);
+    }
+  }
+
+  function drawCursor(x, y, color, name, found, px) {
+    const s = Math.max(px, 0.35) * 1.1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.6, 13); ctx.lineTo(7.6, 20); ctx.lineTo(10.4, 18.8); ctx.lineTo(7.4, 12); ctx.lineTo(13, 12); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = '#0b0d10'; ctx.stroke();
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    const label = found ? `${name} ✓` : name;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(12, 18, tw + 12, 17, 8) : ctx.rect(12, 18, tw + 12, 17); ctx.fill();
+    ctx.fillStyle = '#0b0d10';
+    ctx.fillText(label, 18, 30.5);
+    ctx.restore();
+  }
+
+  // =====================================================
+  // UI (zijbalk, HUD, overlays)
+  // =====================================================
+  let toastTimer = null;
+  function toast(message, ok) {
+    if (!message) return;
+    const box = $('toast');
+    box.textContent = message;
+    box.className = `toast show ${ok ? 'ok' : 'err'}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.className = 'toast'; }, ok ? 2800 : 4500);
+  }
+  function setNote(text, ok) { const n = $('note'); n.textContent = text || ''; n.className = `note${ok ? ' ok' : ''}`; }
+  let feedTimer = null;
+  function feed(text) {
+    const n = $('minihelp');
+    n.textContent = text; n.classList.remove('hide'); helpHidden = false;
+    clearTimeout(feedTimer); feedTimer = setTimeout(hideHelp, 3500);
+  }
+  let flashTimer = null;
+  function flash(title, sub, kind) {
+    const f = $('flash');
+    f.className = 'flash';
+    f.replaceChildren(el('b', { text: title }), sub ? el('span', { text: sub }) : null);
+    void f.offsetWidth;
+    f.className = `flash show ${kind || ''}`;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { f.className = 'flash'; }, 2700);
+  }
+
+  function renderAll() {
+    renderUser();
+    renderPhase();
+    renderControls();
+    renderPlayers();
+    renderStats();
+    renderHist();
+    renderIntro();
+  }
+
+  function renderUser() {
+    const box = $('user');
+    box.replaceChildren();
+    if (!linked()) { box.hidden = true; return; }
+    box.hidden = false;
+    const img = el('img', { alt: '' });
+    if (me.user.avatar) img.src = me.user.avatar;
+    box.append(img,
+      el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', text: `${fmt(balance)} punten` })]),
+      el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); location.reload(); } }));
+  }
+
+  function modeBadge(r) {
+    const badge = $('modeBadge');
+    badge.replaceChildren();
+    if (!r || phase() === 'idle') return;
+    badge.append(el('span', { class: `badge ${r.mode === 'walk' ? 'walk' : ''}`, text: r.mode === 'walk' ? 'Wandelronde' : 'Zoekplaat' }));
+  }
+
+  function renderPhase() {
+    const r = rnd(), ph = phase();
+    modeBadge(r);
+    let label = 'RONDE', title = '', sub = '', bar = null;
+    $('login').hidden = linked() || !me;
+    if (!me) { title = 'Verbinden…'; }
+    else if (ph === 'idle') {
+      title = 'Klaar voor een nieuwe ronde';
+      sub = r && r.phase === 'cancelled' && r.message ? r.message : 'Zet in en start een ronde. Iedereen op de site kan meedoen.';
+    } else if (ph === 'lobby') {
+      label = 'LOBBY';
+      const left = Math.max(0, r.lobbyEndsAt - serverNow());
+      title = `Meedoen kan nog ${Math.ceil(left / 1000)} s`;
+      sub = `${r.startedBy} startte een ${r.mode === 'walk' ? 'wandelronde' : 'zoekplaat'}. ${r.players.length ? `${r.players.filter(p => p.ready).length}/${r.players.length} klaar.` : 'Nog niemand doet mee.'}`;
+      bar = 1 - left / cfg.lobbyMs;
+    } else if (ph === 'loading') {
+      label = 'LADEN';
+      title = el('span', {}, [el('span', { class: 'spinner' }), ' Bord wordt getekend…']);
+    } else if (ph === 'countdown') {
+      label = 'BIJNA';
+      title = 'Maak je klaar…';
+      sub = r.theme ? `${r.theme}, ${r.timeName}` : '';
+    } else if (ph === 'search') {
+      label = 'ZOEKEN';
+      const left = Math.max(0, r.searchEndsAt - serverNow());
+      const e = myEntry();
+      title = e && e.found ? `Gevonden in ${fmtS(e.timeMs)}` : `Zoek JSON! ${Math.ceil(left / 1000)} s`;
+      sub = e ? (e.found ? (e.apple ? 'Je vond JSON én de Appelman!' : 'Zoek nog de Appelman, of kijk hoe de rest zoekt.') : `Nu: ${fmtX(multAt(elapsed()))} op je inzet van ${fmt(e.amount)}.`) : 'Je kijkt mee.';
+      bar = 1 - left / cfg.searchMs[r.mode];
+    } else if (ph === 'comet') {
+      label = 'INSLAG';
+      title = 'Iedereen vond JSON!';
+      sub = 'Een komeet vol TEMU-logo’s slaat in…';
+    } else if (ph === 'result') {
+      label = 'UITSLAG';
+      const e = myEntry();
+      const finders = r.players.filter(p => p.found).length;
+      title = e ? (e.found ? `+${fmt(e.payout + e.appleBonus)} punten` : (e.appleBonus ? `+${fmt(e.appleBonus)} (Appelman)` : 'Niet gevonden')) : `${finders}/${r.players.length} vonden JSON`;
+      sub = `Volgende ronde over ${Math.max(0, Math.ceil((r.nextAt - serverNow()) / 1000))} s.`;
+      bar = null;
+    }
+    $('phaseLabel').textContent = label;
+    const t = $('phaseTitle');
+    t.replaceChildren(typeof title === 'string' ? document.createTextNode(title) : title);
+    $('phaseSub').textContent = sub;
+    $('phaseBar').hidden = bar === null;
+    if (bar !== null) $('phaseFill').style.width = `${clamp(bar, 0, 1) * 100}%`;
+  }
+
+  function buildStake() {
+    const box = $('stake');
+    box.replaceChildren();
+    for (const chip of cfg.chips) box.append(el('button', { type: 'button', text: chip >= 1000 ? `${chip / 1000}k` : String(chip), 'data-v': chip, onclick: () => setAmount(chip) }));
+    box.append(el('input', { id: 'amount', type: 'number', inputmode: 'numeric', min: cfg.minBet, max: cfg.maxBet, step: 1, value: settings.amount, 'aria-label': 'Eigen inzet', oninput: event => setAmount(Number(event.target.value), true) }));
+  }
+  function setAmount(v, typing) {
+    if (!Number.isFinite(v)) return;
+    settings.amount = clamp(Math.round(v), cfg.minBet, cfg.maxBet);
+    save();
+    if (!typing) $('amount').value = settings.amount;
+    renderControls();
+  }
+
+  function renderControls() {
+    const ph = phase();
+    const box = $('controls');
+    const show = linked() && (ph === 'idle' || ph === 'lobby');
+    box.hidden = !show;
+    if (!show) return;
+    const e = myEntry();
+    $('stakeShown').textContent = `${fmt(settings.amount)} punten`;
+    for (const b of $('stake').querySelectorAll('button')) b.classList.toggle('active', Number(b.dataset.v) === settings.amount);
+    const main = $('mainBtn');
+    main.disabled = posting || settings.amount > balance + (e ? e.amount : 0);
+    if (ph === 'idle') main.textContent = `Start ronde met ${fmt(settings.amount)}`;
+    else main.textContent = e ? (e.amount === settings.amount ? 'Je doet mee' : `Inzet naar ${fmt(settings.amount)}`) : `Doe mee met ${fmt(settings.amount)}`;
+    if (e && e.amount === settings.amount) main.disabled = true;
+    $('readyBtn').hidden = !(ph === 'lobby' && e);
+    $('readyBtn').disabled = posting || (e && e.ready);
+    $('readyBtn').textContent = e && e.ready ? 'Wachten op de rest…' : 'Start nu';
+    $('leaveBtn').hidden = !(ph === 'lobby' && e);
+    if (settings.amount > balance + (e ? e.amount : 0)) setNote('Niet genoeg punten voor deze inzet.');
+    else if (ph !== 'lobby' && ph !== 'idle') setNote('');
+  }
+
+  function renderPlayers() {
+    const r = rnd();
+    const box = $('players');
+    const list = r && phase() !== 'idle' ? [...r.players] : [];
+    $('playerCount').textContent = list.length ? String(list.length) : '';
+    if (!list.length) { box.replaceChildren(el('div', { class: 'empty', text: r && phase() === 'lobby' ? 'Nog niemand. Doe jij mee?' : 'Nog niemand.' })); return; }
+    list.sort((a, b) => (b.found - a.found) || ((a.timeMs || 0) - (b.timeMs || 0)) || b.amount - a.amount);
+    const ph = phase();
+    box.replaceChildren(...list.map(p => {
+      let right, sub;
+      if (ph === 'lobby') { right = el('div', { class: 'rt' }, [`${fmt(p.amount)}`, el('small', { text: p.ready ? 'klaar' : 'wacht' })]); sub = 'doet mee'; }
+      else if (p.found) { right = el('div', { class: 'rt win' }, [`+${fmt(p.payout + p.appleBonus)}`, el('small', { text: fmtX(p.mult) })]); sub = `gevonden in ${fmtS(p.timeMs)}${p.first ? ' · eerste!' : ''}`; }
+      else { right = el('div', { class: `rt ${ph === 'result' ? 'loss' : ''}` }, [ph === 'result' ? (p.appleBonus ? `+${fmt(p.appleBonus)}` : `−${fmt(p.amount)}`) : fmt(p.amount), el('small', { text: p.misses ? `${p.misses}× mis` : 'zoekt…' })]); sub = ph === 'result' ? 'niet gevonden' : 'zoekt…'; }
+      const row = el('div', { class: `pl${p.userId === myId() ? ' me' : ''}${p.found ? ' found' : ''}` }, [
+        avatarEl(p),
+        el('div', { class: 'nm' }, [p.username, el('small', { text: sub })]),
+        p.apple ? el('span', { class: 'ap', html: APPLE_SVG, title: 'Vond de Appelman' }) : null,
+        right
+      ]);
+      return row;
+    }));
+  }
+
+  function renderStats() {
+    const s = me && me.stats;
+    $('statsBox').hidden = !s;
+    if (!s) return;
+    const net = s.total_payout - s.total_bet;
+    $('stats').replaceChildren(
+      el('div', { class: 'stat' }, [el('small', { text: 'Rondes' }), el('b', { text: fmt(s.games_played) })]),
+      el('div', { class: 'stat' }, [el('small', { text: 'Gevonden' }), el('b', { text: `${fmt(s.finds)} (${s.games_played ? Math.round(s.finds / s.games_played * 100) : 0}%)` })]),
+      el('div', { class: 'stat' }, [el('small', { text: 'Snelste tijd' }), el('b', { text: s.best_time_ms !== null ? fmtS(s.best_time_ms) : '–' })]),
+      el('div', { class: 'stat' }, [el('small', { text: 'Netto' }), el('b', { class: net >= 0 ? 'win' : 'loss', text: `${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}` })]),
+      el('div', { class: 'stat' }, [el('small', { text: 'Appelmannen' }), el('b', { text: fmt(s.apples) })]),
+      el('div', { class: 'stat' }, [el('small', { text: 'Kometen' }), el('b', { text: fmt(s.comets) })])
+    );
+  }
+
+  function renderOdds() {
+    const rows = cfg.curve.map(c => el('tr', {}, [el('td', { text: `Gevonden binnen ${c.s} s` }), el('td', { text: fmtX(c.mult) })]));
+    rows.push(el('tr', {}, [el('td', { text: 'Niet gevonden' }), el('td', { text: '0×' })]));
+    rows.push(el('tr', { class: 'bonus' }, [el('td', { text: 'Als eerste gevonden (2+ spelers)' }), el('td', { text: `+${fmtX(cfg.firstBonus)}` })]));
+    rows.push(el('tr', { class: 'bonus' }, [el('td', { text: 'De Appelman gevonden' }), el('td', { text: `+${fmtX(cfg.appleBonus)}` })]));
+    rows.push(el('tr', {}, [el('td', { text: 'Mis geklikt' }), el('td', { text: `${(cfg.missLockMs / 1000).toLocaleString('nl-NL')} s wachten` })]));
+    $('odds').replaceChildren(...rows);
+  }
+
+  function renderHist() {
+    const h = state && state.history;
+    const box = $('hist');
+    if (!h || !h.length) { box.replaceChildren(el('span', { class: 'empty', text: 'Nog geen rondes.' })); return; }
+    box.replaceChildren(...h.map(x => el('span', { class: `hchip${x.comet ? ' comet' : ''}`, title: `${x.theme} · ${x.finders}/${x.players} vonden JSON${x.apple ? ' · Appelman gevonden' : ''}`, text: `${x.theme} ${x.timeMs !== null ? fmtS(x.timeMs) : '✕'}${x.comet ? ' ☄' : ''}` })));
+  }
+
+  function renderIntro() {
+    const ph = phase();
+    const r = rnd();
+    const show = ph === 'idle' || ph === 'lobby' || ph === 'loading';
+    $('intro').hidden = !show;
+    $('hud').hidden = show || ph === 'result';
+    cv.classList.toggle('blur', ph === 'countdown');
+    if (!show) return;
+    const lb = $('lobbybar');
+    lb.hidden = !(ph === 'lobby' || ph === 'loading');
+    if (!lb.hidden) {
+      $('lobbyT').textContent = ph === 'loading' ? '…' : `${Math.max(0, Math.ceil((r.lobbyEndsAt - serverNow()) / 1000))}s`;
+      $('lobbyWho').replaceChildren(...r.players.slice(0, 10).map(p => avatarEl(p)));
+      $('lobbyMsg').textContent = ph === 'loading' ? 'Bord wordt getekend…' : r.players.length ? `${r.players.length} ${r.players.length === 1 ? 'speler' : 'spelers'} doen mee` : 'Wie doet er mee?';
+    }
+    const cta = $('introcta');
+    const e0 = myEntry();
+    const sig = [linked(), ph, joined(), e0 && e0.ready, posting, settings.amount, settings.amount > balance].join('|');
+    if (cta.dataset.sig === sig) return;
+    cta.dataset.sig = sig;
+    cta.replaceChildren();
+    if (!linked()) cta.append(el('span', { class: 'lobbybar msg', style: 'margin:0', text: 'Typ /wieisjson in Discord om mee te doen.' }));
+    else if (ph === 'idle' || (ph === 'lobby' && !joined())) {
+      const btn = el('button', { class: 'play', type: 'button', text: ph === 'idle' ? `Start ronde met ${fmt(settings.amount)}` : `Doe mee met ${fmt(settings.amount)}`, onclick: mainAction });
+      btn.disabled = posting || settings.amount > balance;
+      cta.append(btn);
+    } else if (ph === 'lobby' && joined()) {
+      const e = myEntry();
+      const btn = el('button', { class: 'play alt', type: 'button', text: e.ready ? 'Wachten op de rest…' : 'Start nu', onclick: readyAction });
+      btn.disabled = posting || e.ready;
+      cta.append(btn);
+    }
+  }
+
+  // Elke frame: timers in de HUD, aftellen, tikken
+  let lastCountNum = null, lastTick = null;
+  function tickUi() {
+    const r = rnd(), ph = phase();
+    // Aftellen
+    const count = $('count');
+    if (r && r.phase === 'countdown' && serverNow() < r.searchStartAt) {
+      const n = Math.ceil((r.searchStartAt - serverNow()) / 1000);
+      count.hidden = false;
+      if (n !== lastCountNum) {
+        lastCountNum = n;
+        const b = $('countNum');
+        b.textContent = n > 3 ? '…' : String(n);
+        b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+        if (n <= 3) sfx.beep(false);
+      }
+      $('countSub').textContent = board && board.ready ? `${r.theme} · ${r.mode === 'walk' ? 'iedereen loopt rond!' : 'zoek JSON!'}` : 'Bord laden…';
+    } else {
+      if (!count.hidden && lastCountNum !== null) { sfx.beep(true); setHelp('Scroll of knijp om te zoomen · sleep om te schuiven · klik op JSON'); }
+      count.hidden = true;
+      lastCountNum = null;
+    }
+    // HUD
+    const hud = $('hud');
+    if (!hud.hidden && r && (ph === 'search' || ph === 'comet' || ph === 'countdown')) {
+      const left = Math.max(0, (r.searchEndsAt || 0) - serverNow());
+      const e = myEntry();
+      const parts = [];
+      const sec = Math.ceil(left / 1000);
+      parts.push(el('span', { class: `pill${sec <= 10 && ph === 'search' && !(e && e.found) ? ' hot' : ''}`, text: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` }));
+      if (e && !e.found && ph === 'search') parts.push(el('span', { class: 'pill mult' }, ['Nu ', el('b', { text: fmtX(multAt(elapsed())) }), ` · ${fmt(Math.floor(e.amount * multAt(elapsed())))} pt`]));
+      if (e && e.found) parts.push(el('span', { class: 'pill ok', text: `Gevonden · ${fmtS(e.timeMs)} · +${fmt(e.payout)}` }));
+      if (locked()) parts.push(el('span', { class: 'pill lock', text: `Wachten ${((mine.lockUntil - serverNow()) / 1000).toFixed(1)} s` }));
+      if (!e && ph === 'search') parts.push(el('span', { class: 'pill', text: 'Je kijkt mee' }));
+      if (board && !board.ready && ph === 'search') parts.push(el('span', { class: 'pill' }, [el('span', { class: 'spinner' }), 'Laden…']));
+      const found = r.players.filter(p => p.found).length;
+      parts.push(el('span', { class: 'pill', text: `${found}/${r.players.length} gevonden` }));
+      const sig = parts.map(p => p.textContent + p.className).join('|');
+      if (hud.dataset.sig !== sig) { hud.dataset.sig = sig; hud.replaceChildren(...parts); }
+      if (ph === 'search' && sec <= 10 && sec > 0 && sec !== lastTick && e && !e.found) { lastTick = sec; sfx.tick(); }
+    }
+    cv.classList.toggle('locked', locked());
+    cv.classList.toggle('view', ph !== 'search' || !joined() || Boolean(myEntry() && myEntry().found && myEntry().apple));
+    // Zijbalk-timers zonder alles opnieuw te tekenen
+    if (r && (ph === 'lobby' || ph === 'search' || ph === 'result')) {
+      const now = Math.floor(serverNow() / 250);
+      if (now !== tickUi.last) { tickUi.last = now; renderPhase(); if (ph === 'lobby') renderIntro(); }
+    }
+    if (r && r.phase === 'result' && ph === 'idle' && tickUi.wasResult) { tickUi.wasResult = false; renderAll(); hideResults(); }
+    tickUi.wasResult = ph === 'result';
+  }
+
+  // =====================================================
+  // UITSLAG
+  // =====================================================
+  function showResults(r) {
+    const box = $('results');
+    const list = [...r.players].sort((a, b) => (b.found - a.found) || ((a.timeMs || 0) - (b.timeMs || 0)));
+    const finders = list.filter(p => p.found);
+    box.replaceChildren(
+      el('h3', {}, [el('span', { text: 'UITSLAG' }), el('button', { type: 'button', text: '×', 'aria-label': 'Sluiten', onclick: hideResults })]),
+      el('div', { class: 'big', text: finders.length ? `${finders[0].username} was het snelst: ${fmtS(finders[0].timeMs)}` : 'Niemand vond JSON…' }),
+      ...list.map(p => el('div', { class: 'rrow' }, [
+        el('span', { class: 'rk', text: p.rank ? String(p.rank) : '–' }),
+        avatarEl(p),
+        el('div', { class: 'nm' }, [
+          el('b', {}, [p.username, p.first ? el('span', { class: 'tag first', text: 'EERSTE' }) : null, p.apple ? el('span', { class: 'tag apple', text: 'APPEL' }) : null]),
+          el('small', { text: p.found ? `${fmtS(p.timeMs)} · ${fmtX(p.mult)}${p.misses ? ` · ${p.misses}× mis` : ''}` : `niet gevonden${p.misses ? ` · ${p.misses}× mis` : ''}` })
+        ]),
+        el('div', { class: `py ${p.payout + p.appleBonus > 0 ? 'win' : 'loss'}` }, [
+          p.payout + p.appleBonus > 0 ? `+${fmt(p.payout + p.appleBonus)}` : `−${fmt(p.amount)}`,
+          el('small', { text: `inzet ${fmt(p.amount)}` })
+        ])
+      ]))
+    );
+    box.classList.add('show');
+    // Laat zien waar hij stond
+    if (r.reveal && board) {
+      let target = r.reveal.json;
+      if (board.walk && board.data) target = walkerBox(r.reveal.jsonWalker, elapsed());
+      if (target) setTimeout(() => flyTo((target[0] + target[2]) / 2, (target[1] + target[3]) / 2, Math.max(cam.z, fitZ() * 2.2), 1100), r.outcome && r.outcome.comet ? 200 : 600);
+    }
+  }
+  function hideResults() { $('results').classList.remove('show'); }
+
+  // =====================================================
+  // KOMEET MET TEMU-LOGO'S
+  // =====================================================
+  const comet = { running: false, raf: 0, start: 0, logos: [], debris: [], skip: false };
+  const cometCv = $('cometCanvas'), cctx = cometCv.getContext('2d');
+  let temuSprite = null;
+  function makeTemu() {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 160;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fb7701';
+    g.beginPath(); (g.roundRect ? g.roundRect(8, 8, 144, 144, 32) : g.rect(8, 8, 144, 144)); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    g.beginPath(); (g.roundRect ? g.roundRect(14, 14, 132, 60, 26) : g.rect(14, 14, 132, 60)); g.fill();
+    // Boodschappentasje
+    g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineJoin = 'round';
+    g.strokeRect(58, 44, 44, 34);
+    g.beginPath(); g.arc(80, 46, 11, Math.PI, 0); g.stroke();
+    g.fillStyle = '#fff';
+    g.font = '900 40px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('TEMU', 80, 112);
+    return c;
+  }
+  function startComet() {
+    if (comet.running) return;
+    if (!temuSprite) temuSprite = makeTemu();
+    comet.running = true; comet.skip = false; comet.start = performance.now(); comet.logos = []; comet.debris = []; comet.impacted = false;
+    $('comet').classList.add('show');
+    $('cometCap').classList.remove('show');
+    sfx.whoosh();
+    const resizeC = () => { const d = Math.min(2, devicePixelRatio || 1); cometCv.width = innerWidth * d; cometCv.height = innerHeight * d; cctx.setTransform(d, 0, 0, d, 0, 0); };
+    resizeC();
+    comet.resize = resizeC;
+    addEventListener('resize', resizeC);
+    comet.raf = requestAnimationFrame(cometFrame);
+  }
+  function stopComet() {
+    comet.running = false;
+    cancelAnimationFrame(comet.raf);
+    removeEventListener('resize', comet.resize);
+    $('comet').classList.remove('show');
+    document.body.classList.remove('shake');
+  }
+  $('cometSkip').addEventListener('click', stopComet);
+  function cometFrame(now) {
+    if (!comet.running) return;
+    const t = (now - comet.start) / 1000;
+    const w = innerWidth, h = innerHeight;
+    const ix = w * 0.5, iy = h * 0.62;
+    const FLY = 1.5;
+    cctx.clearRect(0, 0, w, h);
+    // Lucht wordt donker en oranje
+    const dark = clamp(t / FLY, 0, 1) * (t < FLY + 0.3 ? 1 : clamp(1 - (t - FLY - 0.3) / 2, 0.35, 1));
+    cctx.fillStyle = `rgba(20,6,0,${0.55 * dark})`;
+    cctx.fillRect(0, 0, w, h);
+    if (t < FLY) {
+      const k = t / FLY, e = k * k;
+      const sx = w * 1.1, sy = -h * 0.2;
+      const x = lerp(sx, ix, e), y = lerp(sy, iy, e);
+      const ang = Math.atan2(iy - sy, ix - sx);
+      const len = 260 + 300 * k;
+      const grad = cctx.createLinearGradient(x, y, x - Math.cos(ang) * len, y - Math.sin(ang) * len);
+      grad.addColorStop(0, 'rgba(255,240,200,1)'); grad.addColorStop(0.25, 'rgba(251,119,1,.9)'); grad.addColorStop(1, 'rgba(251,60,0,0)');
+      cctx.strokeStyle = grad; cctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        cctx.lineWidth = (40 - i * 12) * (0.6 + k * 0.6);
+        cctx.beginPath(); cctx.moveTo(x, y); cctx.lineTo(x - Math.cos(ang + (i - 1) * 0.04) * len, y - Math.sin(ang + (i - 1) * 0.04) * len); cctx.stroke();
+      }
+      const glow = cctx.createRadialGradient(x, y, 0, x, y, 70 + 50 * k);
+      glow.addColorStop(0, 'rgba(255,255,230,1)'); glow.addColorStop(0.3, 'rgba(255,170,60,.8)'); glow.addColorStop(1, 'rgba(255,90,0,0)');
+      cctx.fillStyle = glow; cctx.beginPath(); cctx.arc(x, y, 70 + 50 * k, 0, Math.PI * 2); cctx.fill();
+      // Een TEMU-logo in de kop
+      cctx.save(); cctx.translate(x, y); cctx.rotate(t * 6); cctx.drawImage(temuSprite, -26, -26, 52, 52); cctx.restore();
+      // Vonken
+      if (Math.random() < 0.9) comet.debris.push({ x, y, vx: -Math.cos(ang) * 200 + (Math.random() - 0.5) * 160, vy: -Math.sin(ang) * 200 + (Math.random() - 0.5) * 160, life: 0.8, c: Math.random() < 0.5 ? '#ffd27a' : '#fb7701', s: 2 + Math.random() * 3 });
+    } else if (!comet.impacted) {
+      comet.impacted = true;
+      sfx.boom();
+      if (!reduced) { document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), 900); }
+      $('cometCap').classList.add('show');
+      const n = reduced ? 30 : Math.min(160, 70 + Math.round(w / 12));
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.7;
+        const sp = 350 + Math.random() * 950;
+        comet.logos.push({ x: ix, y: iy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, size: 26 + Math.random() * 46, bounce: 0, alpha: 1 });
+      }
+      for (let i = 0; i < 120; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 700;
+        comet.debris.push({ x: ix, y: iy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 200, life: 1 + Math.random(), c: ['#ffd27a', '#fb7701', '#ff3d00', '#fff'][i % 4], s: 2 + Math.random() * 5 });
+      }
+      if (mine && mine.found) confetti(cam.x, cam.y, 60, ['#fb7701', '#ffffff', '#ffd27a']);
+    }
+    const dt = 1 / 60;
+    if (comet.impacted) {
+      const it = t - FLY;
+      // Flits + schokgolven
+      if (it < 0.7) { cctx.fillStyle = `rgba(255,250,235,${(1 - it / 0.7) * 0.95})`; cctx.fillRect(0, 0, w, h); }
+      for (let k = 0; k < 3; k++) {
+        const rt = it - k * 0.18;
+        if (rt <= 0 || rt > 1.4) continue;
+        cctx.strokeStyle = `rgba(255,${180 - k * 40},60,${1 - rt / 1.4})`;
+        cctx.lineWidth = 10 * (1 - rt / 1.4) + 1;
+        cctx.beginPath(); cctx.ellipse(ix, iy, rt * w * 0.7, rt * w * 0.22, 0, 0, Math.PI * 2); cctx.stroke();
+      }
+      // Krater
+      const cr = Math.min(1, it * 4);
+      cctx.fillStyle = 'rgba(40,14,0,.75)'; cctx.beginPath(); cctx.ellipse(ix, iy + 8, 110 * cr, 30 * cr, 0, 0, Math.PI * 2); cctx.fill();
+      const fire = cctx.createRadialGradient(ix, iy, 0, ix, iy, 140 * cr);
+      fire.addColorStop(0, `rgba(255,200,80,${0.9 * clamp(1 - it / 4, 0, 1)})`); fire.addColorStop(1, 'rgba(255,80,0,0)');
+      cctx.fillStyle = fire; cctx.beginPath(); cctx.arc(ix, iy, 140 * cr, 0, Math.PI * 2); cctx.fill();
+      // TEMU-logo's
+      const floor = h - 10;
+      for (const l of comet.logos) {
+        l.vy += 1100 * dt; l.vx *= 0.995;
+        l.x += l.vx * dt; l.y += l.vy * dt; l.rot += l.vr * dt;
+        if (l.x < l.size / 2 || l.x > w - l.size / 2) { l.vx *= -0.7; l.x = clamp(l.x, l.size / 2, w - l.size / 2); }
+        if (l.y > floor - l.size / 2) {
+          l.y = floor - l.size / 2;
+          if (l.bounce < 3) { l.vy *= -0.45; l.vx *= 0.7; l.vr *= 0.6; l.bounce++; } else { l.vy = 0; l.vx *= 0.9; l.vr *= 0.85; }
+        }
+        if (it > 5) l.alpha = Math.max(0, l.alpha - dt * 0.9);
+        cctx.save(); cctx.globalAlpha = l.alpha; cctx.translate(l.x, l.y); cctx.rotate(l.rot);
+        cctx.drawImage(temuSprite, -l.size / 2, -l.size / 2, l.size, l.size); cctx.restore();
+      }
+    }
+    comet.debris = comet.debris.filter(d => {
+      d.vy += 500 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt;
+      if (d.life <= 0) return false;
+      cctx.globalAlpha = clamp(d.life, 0, 1); cctx.fillStyle = d.c; cctx.fillRect(d.x - d.s / 2, d.y - d.s / 2, d.s, d.s); cctx.globalAlpha = 1;
+      return true;
+    });
+    const total = (cfg ? cfg.cometMs : 8000) / 1000 + 0.6;
+    if (t > total) { stopComet(); return; }
+    comet.raf = requestAnimationFrame(cometFrame);
+  }
+
+  // =====================================================
+  // GELUID (alles gesynthetiseerd met WebAudio)
+  // =====================================================
+  const audio = (() => {
+    let actx = null, master = null;
+    function ensure() {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        actx = new AC();
+        const comp = actx.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.ratio.value = 4;
+        master = actx.createGain(); master.gain.value = 0.7;
+        master.connect(comp); comp.connect(actx.destination);
+      }
+      if (actx.state === 'suspended') actx.resume();
+      return actx;
+    }
+    return { unlock: ensure, get ctx() { return settings.muted ? null : ensure(); }, get out() { ensure(); return master; } };
+  })();
+  addEventListener('pointerdown', () => audio.unlock());
+  addEventListener('keydown', () => audio.unlock());
+
+  let noiseBuf = null;
+  function tone(f, delay, dur, vol, type = 'sine', slide = 0) {
+    const c = audio.ctx; if (!c) return;
+    const t = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audio.out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function noise(delay, dur, vol, freq = 1000, type = 'lowpass', sweepTo = 0) {
+    const c = audio.ctx; if (!c) return;
+    if (!noiseBuf) {
+      noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < d.length; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; d[i] = Math.random() < 0.5 ? last * 3 : Math.random() * 2 - 1; }
+    }
+    const t = c.currentTime + delay;
+    const src = c.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const filter = c.createBiquadFilter(); filter.type = type; filter.frequency.setValueAtTime(freq, t);
+    if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.05, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter); filter.connect(g); g.connect(audio.out); src.start(t); src.stop(t + dur + 0.05);
+  }
+  const sfx = {
+    click() { tone(1400, 0, 0.04, 0.08, 'square'); },
+    chip() { tone(900, 0, 0.06, 0.15, 'triangle'); tone(1350, 0.05, 0.08, 0.12, 'triangle'); },
+    beep(final) { tone(final ? 1046 : 660, 0, final ? 0.35 : 0.14, 0.22, 'square'); },
+    tick() { tone(1800, 0, 0.03, 0.06, 'square'); },
+    locked() { tone(220, 0, 0.08, 0.1, 'square'); },
+    miss(fake) {
+      tone(200, 0, 0.22, 0.2, 'sawtooth', 110);
+      if (fake) { tone(520, 0.05, 0.18, 0.14, 'triangle', 390); tone(390, 0.22, 0.3, 0.14, 'triangle', 260); }
+    },
+    found() {
+      [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.07, 0.28, 0.18, 'triangle'));
+      noise(0.3, 0.6, 0.08, 6000, 'highpass');
+      tone(1568, 0.38, 0.5, 0.1, 'sine');
+    },
+    other() { tone(880, 0, 0.08, 0.08, 'sine'); tone(1175, 0.07, 0.12, 0.07, 'sine'); },
+    apple() { tone(420, 0, 0.18, 0.25, 'sine', 900); noise(0.12, 0.12, 0.25, 2500, 'bandpass'); noise(0.22, 0.1, 0.2, 3000, 'bandpass'); tone(1200, 0.3, 0.3, 0.12, 'triangle', 1600); },
+    timeUp() { [392, 330, 262].forEach((f, i) => tone(f, i * 0.16, 0.3, 0.18, 'square')); },
+    whoosh() { noise(0, 1.5, 0.25, 300, 'bandpass', 3000); tone(80, 0, 1.5, 0.15, 'sawtooth', 220); },
+    boom() { noise(0, 1.8, 0.7, 900, 'lowpass', 60); tone(70, 0, 1.4, 0.6, 'sine', 28); tone(140, 0, 0.5, 0.3, 'square', 40); noise(0.05, 0.5, 0.3, 4000, 'highpass'); }
+  };
+
+  const SPEAKER = '<path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
+  const ICONS = {
+    on: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+    off: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
+  };
+  function renderMute() {
+    const b = $('mute');
+    b.innerHTML = settings.muted ? ICONS.off : ICONS.on;
+    b.classList.toggle('off', settings.muted);
+    b.title = settings.muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
+    b.setAttribute('aria-label', b.title);
+  }
+  $('mute').addEventListener('click', () => { settings.muted = !settings.muted; save(); renderMute(); });
+  renderMute();
+
+  // De appelregen zelf komt uit connection.js (op elke pagina); hier alleen een geluidje
+  addEventListener('vs-apples', () => { if (!(mine && mine.appleAt && performance.now() - mine.appleAt < 3000)) sfx.other(); });
+
+  // =====================================================
+  // START
+  // =====================================================
+  resize();
+  const params = new URLSearchParams(location.search);
+  if (params.get('login') === 'invalid') {
+    setTimeout(() => toast('Die link is ongeldig of verlopen. Typ /wieisjson in Discord voor een nieuwe.', false), 300);
+    history.replaceState(null, '', location.pathname);
+  }
+  loadStatus();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
