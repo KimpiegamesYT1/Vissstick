@@ -24,6 +24,7 @@ const GAMES = {
   roulette: { name: 'Roulette', color: '#ef5b4c' },
   sterrenrad: { name: 'Sterrenrad', color: '#b98cff' },
   routegok: { name: 'Routegok', color: '#3fc6b0' },
+  wieisjson: { name: 'Wie is JSON', color: '#1fb5a8' },
   slots: { name: 'Slots', color: '#ffb347' },
   plinko: { name: 'Plinko', color: '#ff5fa2' },
   mines: { name: 'Mines', color: '#5ec8ff' },
@@ -173,6 +174,9 @@ function gameCard(key, g) {
   if (g.bestStreak) rows.push(['Beste reeks', `${g.bestStreak}× op rij`]);
   if (g.fevers) rows.push(['Fevers', fmt(g.fevers)]);
   if (g.freeSpins) rows.push(['Free spins', fmt(g.freeSpins)]);
+  if (g.bestTimeMs) rows.push(['Snelst gevonden', `${(g.bestTimeMs / 1000).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} s`]);
+  if (g.apples) rows.push(['Appelmannen', fmt(g.apples)]);
+  if (g.comets) rows.push(['Kometen', fmt(g.comets)]);
 
   let bar = null;
   if (g.wins !== undefined && g.played) {

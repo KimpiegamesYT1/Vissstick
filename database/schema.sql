@@ -405,6 +405,22 @@ CREATE TABLE IF NOT EXISTS sterrenrad_stats (
     last_played DATETIME
 );
 
+-- Wie is JSON (website)
+CREATE TABLE IF NOT EXISTS json_stats (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    games_played INTEGER DEFAULT 0,
+    total_bet INTEGER DEFAULT 0,
+    total_payout INTEGER DEFAULT 0,
+    biggest_win INTEGER DEFAULT 0,
+    best_time_ms INTEGER,
+    finds INTEGER DEFAULT 0,
+    apples INTEGER DEFAULT 0,
+    misses INTEGER DEFAULT 0,
+    comets INTEGER DEFAULT 0,
+    last_played DATETIME
+);
+
 -- Routegok (website)
 CREATE TABLE IF NOT EXISTS routegok_stats (
     user_id TEXT PRIMARY KEY,
