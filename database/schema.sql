@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS quiz_responses (
     UNIQUE(channel_id, user_id)
 );
 
+-- Wie al een houten key kreeg voor meedoen aan een quiz (max 1 per speler per quizbericht)
+CREATE TABLE IF NOT EXISTS quiz_key_rewards (
+    message_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (message_id, user_id)
+);
+
 -- Quiz scores (maandelijks en all-time)
 CREATE TABLE IF NOT EXISTS quiz_scores (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -486,7 +493,7 @@ CREATE TABLE IF NOT EXISTS fuik_book (
     PRIMARY KEY (user_id, species)
 );
 
--- Keys (kistjes): alleen een admin deelt keys uit, op de website open je er een kist mee en draai je aan het rad
+-- Keys (kistjes): een admin deelt ze uit (en de quiz geeft een houten key voor meedoen), op de website open je er een kist mee en draai je aan het rad
 CREATE TABLE IF NOT EXISTS crate_keys (
     user_id TEXT NOT NULL,
     kind TEXT NOT NULL, -- wood | iron | gold

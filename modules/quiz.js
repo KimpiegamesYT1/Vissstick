@@ -219,6 +219,27 @@ function countQuizResponses(channelId) {
 }
 
 /**
+ * Geef een houten key voor meedoen, goed of fout. Maximaal 1 per speler per quiz:
+ * quiz_key_rewards onthoudt het, ook als het antwoord weer wordt verwijderd.
+ * Geeft true terug als er nu een key is uitgedeeld.
+ */
+function grantParticipationKey(messageId, userId, username) {
+  const db = getDatabase();
+  const crates = require('./crates');
+
+  return db.transaction(() => {
+    const claim = db.prepare(`
+      INSERT OR IGNORE INTO quiz_key_rewards (message_id, user_id)
+      VALUES (?, ?)
+    `).run(messageId, userId);
+    if (claim.changes === 0) return false;
+
+    crates.addKeys(userId, username, 'wood', 1);
+    return true;
+  })();
+}
+
+/**
  * Update scores na afloop van een quiz
  * Nu ook met balance updates voor goede antwoorden
  */
@@ -352,7 +373,7 @@ async function startDailyQuiz(client, channelId, timeoutMinutes = null) {
 
     const embed = new EmbedBuilder()
       .setTitle('📝 Dagelijkse Quiz!')
-      .setDescription(`${question.vraag}\n\n💰 **Beloning:** ${rewardAmount} punten bij goed antwoord`)
+      .setDescription(`${question.vraag}\n\n💰 **Beloning:** ${rewardAmount} punten bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
       .setColor('#0099ff')
       .setFooter({ text: footerText });
 
@@ -437,7 +458,7 @@ async function updateQuizMessage(message, channelId) {
     
     const embed = new EmbedBuilder()
       .setTitle('📝 Dagelijkse Quiz!')
-      .setDescription(`${activeQuiz.vraag}\n\n💰 **Beloning:** ${rewardAmount} punten bij goed antwoord`)
+      .setDescription(`${activeQuiz.vraag}\n\n💰 **Beloning:** ${rewardAmount} punten bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
       .setColor('#0099ff')
       .setFooter({ text: footerText });
 
@@ -511,9 +532,20 @@ async function handleQuizButton(interaction) {
       saveQuizResponse(interaction.channelId, user.id, user.username, letter);
       console.log(`Antwoord opgeslagen: ${user.username} = ${letter}`);
       
+      // Een mislukte key mag het antwoord niet in de weg zitten
+      let keyText = '';
+      try {
+        if (grantParticipationKey(interaction.message.id, user.id, user.username)) {
+          keyText = '\n🗝️ Je krijgt een **Houten key** voor het meedoen!';
+          console.log(`Houten key uitgedeeld aan ${user.username}`);
+        }
+      } catch (err) {
+        console.error('Kon quiz key niet uitdelen:', err);
+      }
+      
       const optionText = activeQuiz.opties[letter];
       await interaction.reply({ 
-        content: `✅ Antwoord **${letter}: ${optionText}** opgeslagen!`, 
+        content: `✅ Antwoord **${letter}: ${optionText}** opgeslagen!${keyText}`, 
         flags: 64 
       });
     }

@@ -1,6 +1,6 @@
 /**
  * Keys en kisten
- * Een admin deelt keys uit (/admin keys add of keyall). Op de website open je er een kist mee: het rad draait en
+ * Een admin deelt keys uit (/admin keys add of keyall) en meedoen aan de quiz levert een houten key op. Op de website open je er een kist mee: het rad draait en
  * de uitslag wordt op de server bepaald (crypto.randomInt), de client animeert alleen naar het vak dat de server noemt.
  * Er zijn drie soorten kisten; hoe zeldzamer de key, hoe hoger de prijzen.
  *
