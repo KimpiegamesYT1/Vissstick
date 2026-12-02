@@ -469,7 +469,7 @@ function getHariboStatus(userId) {
   const balance = getUserBalance(userId);
 
   const history = db.prepare(`
-    SELECT price, month_key, purchased_at FROM shop_purchases
+    SELECT price, month_key, purchased_at, delivered_at FROM shop_purchases
     WHERE user_id = ? AND item = 'haribo' ORDER BY id DESC LIMIT 50
   `).all(userId);
 
@@ -495,7 +495,7 @@ function getHariboStatus(userId) {
     maxPerUser: HARIBO_MAX_PER_USER,
     boughtThisMonth,
     reason,
-    history: history.map(p => ({ price: p.price, at: sqliteTimeToMs(p.purchased_at) }))
+    history: history.map(p => ({ price: p.price, at: sqliteTimeToMs(p.purchased_at), delivered: Boolean(p.delivered_at) }))
   };
 }
 
@@ -504,9 +504,20 @@ function getHariboStatus(userId) {
  */
 function getAllHariboPurchases() {
   return getDatabase().prepare(`
-    SELECT username, price, purchased_at FROM shop_purchases
+    SELECT id, username, price, purchased_at, delivered_at FROM shop_purchases
     WHERE item = 'haribo' ORDER BY id DESC LIMIT 200
-  `).all().map(p => ({ username: p.username, price: p.price, at: sqliteTimeToMs(p.purchased_at) }));
+  `).all().map(p => ({ id: p.id, username: p.username, price: p.price, at: sqliteTimeToMs(p.purchased_at), delivered: Boolean(p.delivered_at) }));
+}
+
+/**
+ * Vink af (of weer uit) dat een zakje gegeven is
+ * @returns {boolean} false als de aankoop niet bestaat
+ */
+function setHariboDelivered(purchaseId, delivered) {
+  return getDatabase().prepare(`
+    UPDATE shop_purchases SET delivered_at = CASE WHEN ? THEN datetime('now') END
+    WHERE id = ? AND item = 'haribo'
+  `).run(delivered ? 1 : 0, purchaseId).changes > 0;
 }
 
 /**
@@ -947,6 +958,7 @@ module.exports = {
   buyHaribo,
   getHariboStatus,
   getAllHariboPurchases,
+  setHariboDelivered,
   shopEvents,
   SHOP_ADMIN_ID,
   

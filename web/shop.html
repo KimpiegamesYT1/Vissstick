@@ -73,6 +73,9 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 7px 0; border-top: 1px solid var(--line); }
   td:last-child { text-align: right; color: var(--muted); }
+  input[type=checkbox] { width: 20px; height: 20px; margin: 0; vertical-align: middle; accent-color: var(--green); cursor: pointer; }
+  #all td:first-child { width: 32px; }
+  tr.done td { opacity: .45; }
   @media (prefers-reduced-motion: reduce) { .art svg, .art::before { animation: none; } }
   @media (max-width: 520px) {
     .app { padding: 10px; }
@@ -170,9 +173,29 @@
   function fill(table, rows) {
     table.replaceChildren(...(rows.length ? rows : [['Nog geen aankopen', '']]).map(cells => {
       const tr = document.createElement('tr');
-      for (const text of cells) tr.appendChild(document.createElement('td')).textContent = text;
+      // append: tekst blijft tekst, een vinkje blijft een element
+      for (const cell of cells) tr.appendChild(document.createElement('td')).append(cell);
+      if (cells[0] && cells[0].checked) tr.className = 'done';
       return tr;
     }));
+  }
+
+  function checkbox(purchase) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = purchase.delivered;
+    box.setAttribute('aria-label', `${purchase.username} heeft het zakje gekregen`);
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      let failed = true;
+      try {
+        const res = await fetch('/api/shop/delivered', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: purchase.id, delivered: box.checked }) });
+        failed = !res.ok;
+      } catch (error) { /* melding hieronder */ }
+      await load(); // toont wat er echt is opgeslagen
+      if (failed) $('message').textContent = 'Afvinken mislukt';
+    });
+    return box;
   }
 
   function renderUser(me) {
@@ -206,9 +229,9 @@
     $('buy').disabled = busy || Boolean(h.reason);
     $('message').textContent = h.reason || '';
     $('history').hidden = !h.history.length;
-    fill($('mine'), h.history.map(p => ['Zakje Haribo', date(p.at)]));
+    fill($('mine'), h.history.map(p => [p.delivered ? 'Zakje Haribo · gekregen' : 'Zakje Haribo', date(p.at)]));
     $('admin').hidden = !me.purchases;
-    if (me.purchases) fill($('all'), me.purchases.map(p => [p.username, date(p.at)]));
+    if (me.purchases) fill($('all'), me.purchases.map(p => [checkbox(p), p.username, date(p.at)]));
   }
 
   $('buy').addEventListener('click', async () => {

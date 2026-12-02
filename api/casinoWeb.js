@@ -64,6 +64,7 @@
  *   GET  /shop                      Shop: Haribo kopen en aankopen bekijken
  *   GET  /api/shop/status           voorraad, eigen aankopen (en alle aankopen voor de admin)
  *   POST /api/shop/buy              koop een zakje Haribo
+ *   POST /api/shop/delivered        admin: zakje als gegeven af- of uitvinken
  *   GET  /api/chat                  laatste chatberichten (chat zit rechtsonder op elke pagina, live via /api/live)
  *   POST /api/chat/send             chatbericht plaatsen (met automatische moderatie)
  *   POST /api/logout
@@ -493,6 +494,15 @@ function createCasinoWebHandler() {
         result = { ok: bought.success, message: bought.success ? 'Gekocht!' : bought.error };
         break;
       }
+      case 'shop/delivered': {
+        if (user.id !== casino.SHOP_ADMIN_ID) {
+          sendJson(res, 403, { ok: false, message: 'Alleen voor de admin.' });
+          return;
+        }
+        const done = Number.isInteger(body.id) && casino.setHariboDelivered(body.id, body.delivered === true);
+        result = { ok: done, message: done ? 'Opgeslagen.' : 'Aankoop niet gevonden.' };
+        break;
+      }
       case 'blackjack/insurance': result = blackjackTable.insurance(user, Boolean(body.take), Number.isInteger(body.seat) ? body.seat : null); break;
       case 'spin/reminder':
         dailySpin.setReminder(user.id, Boolean(body.enabled));
@@ -861,7 +871,7 @@ function createCasinoWebHandler() {
       }
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/buy|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

@@ -65,6 +65,7 @@ function ensureColumn(db, table, column, definition) {
  * Kleine schema-migraties die CREATE TABLE IF NOT EXISTS niet dekt.
  */
 function runMigrations(db) {
+  ensureColumn(db, 'shop_purchases', 'delivered_at', 'DATETIME'); // zakje echt overhandigd
   ensureColumn(db, 'rooster_pause_reminders', 'message_id', 'TEXT');
   ensureColumn(db, 'rooster_pause_reminders', 'channel_id', 'TEXT');
   ensureColumn(db, 'rooster_pause_reminders', 'starts_at', 'TEXT');
