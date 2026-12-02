@@ -478,14 +478,14 @@ function getHariboStatus(userId) {
 
   let reason = null;
   if (boughtThisMonth >= HARIBO_MAX_PER_USER) {
-    reason = `Je hebt deze maand al ${HARIBO_MAX_PER_USER} zakjes gekocht.`;
+    reason = `Max ${HARIBO_MAX_PER_USER} per maand bereikt`;
   } else if (stock <= 0) {
-    reason = 'Sorry, de Haribo voorraad is op voor deze maand!';
+    reason = 'Uitverkocht deze maand';
   } else if (Date.now() < nextAllowedAt) {
     const when = new Date(nextAllowedAt).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'long', hour: '2-digit', minute: '2-digit' });
-    reason = `Er moet een dag tussen twee zakjes zitten. Je kunt weer kopen vanaf ${when}.`;
+    reason = `Weer te koop vanaf ${when}`;
   } else if (balance < HARIBO_PRICE) {
-    reason = `Je hebt niet genoeg punten! Je hebt ${balance} punten, maar Haribo kost ${HARIBO_PRICE} punten.`;
+    reason = `Nog ${HARIBO_PRICE - balance} punten tekort`;
   }
 
   return {

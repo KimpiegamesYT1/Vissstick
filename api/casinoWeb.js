@@ -490,7 +490,7 @@ function createCasinoWebHandler() {
       case 'keys/open': result = crates.open(user, body.kind); break;
       case 'shop/buy': {
         const bought = casino.buyHaribo(user.id, user.username);
-        result = { ok: bought.success, message: bought.success ? 'Gelukt! Je hebt een zakje Haribo gekocht.' : bought.error };
+        result = { ok: bought.success, message: bought.success ? 'Gekocht!' : bought.error };
         break;
       }
       case 'blackjack/insurance': result = blackjackTable.insurance(user, Boolean(body.take), Number.isInteger(body.seat) ? body.seat : null); break;

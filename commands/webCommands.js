@@ -21,7 +21,7 @@ const PAGES = {
   wieisjson: { path: '/wieisjson', label: 'Zoek JSON', intro: '🔎 **Wie is JSON** staat op de website: zoek JSON (gele vissershoed, turquoise jas met { }, paarse broek, ronde bril) op een drukke zoekplaat, samen met de rest. Hoe sneller je hem vindt, hoe meer je terugkrijgt. Vind je de Appelman, dan regent het appels!' },
   fuik: { path: '/fuik', label: 'Naar de vijver', intro: '🎣 **Fuiken** staan op de website: zet je fuiken uit, haal ze elke 15 minuten op voor een paar punten. Wacht niet te lang, anders zwemt je vangst weg!' },
   keys: { path: '/keys', label: 'Naar de kisten', intro: 'Je **keys** staan op de website: open een kist en draai aan het rad voor punten.' },
-  shop: { path: '/shop', label: 'Naar de shop', intro: '🍬 De **shop** staat op de website: koop daar je zakje Haribo en bekijk je aankopen.' },
+  shop: { path: '/shop', label: 'Naar de shop', intro: 'De **shop** staat op de website.' },
   afwassen: { path: '/afwas', label: 'Naar de keuken', intro: '🧽 **Afwassen** doe je op de website: heb je minder dan 50 punten, dan verdien je 10 punten per schoon bord.' }
 };
 
