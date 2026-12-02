@@ -360,7 +360,7 @@ async function startDailyQuiz(client, channelId, timeoutMinutes = null) {
 
     const embed = new EmbedBuilder()
       .setTitle('📝 Dagelijkse Quiz!')
-      .setDescription(`${question.vraag}\n\n💰 **Beloning:** IJzeren key bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
+      .setDescription(`${question.vraag}\n\n🗝️ **Meedoen:** Houten key\n🏆 **Winnen:** IJzeren key`)
       .setColor('#0099ff')
       .setFooter({ text: footerText });
 
@@ -441,7 +441,7 @@ async function updateQuizMessage(message, channelId) {
     
     const embed = new EmbedBuilder()
       .setTitle('📝 Dagelijkse Quiz!')
-      .setDescription(`${activeQuiz.vraag}\n\n💰 **Beloning:** IJzeren key bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
+      .setDescription(`${activeQuiz.vraag}\n\n🗝️ **Meedoen:** Houten key\n🏆 **Winnen:** IJzeren key`)
       .setColor('#0099ff')
       .setFooter({ text: footerText });
 
