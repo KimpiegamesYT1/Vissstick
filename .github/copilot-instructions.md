@@ -59,7 +59,7 @@ BET_AMOUNT = 400       // Fixed per bet
 TAX_RATE = 0.10        // 10% of winnings
 MAX_PAYOUT = 1200      // 3x bet cap
 HARIBO_PRICE = 5000    // Shop item
-QUIZ_REWARD = 150      // Per correct answer
+// Quiz: 1 iron key per correct answer, 1 wood key for participating
 ```
 
 **Payout Logic**: Winners split losing pot proportionally, minus 10% tax. See [`casino.resolveBet()`](modules/casino.js) for complex distribution algorithm.

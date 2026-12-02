@@ -7,7 +7,7 @@ Discord bot voor het weergeven van het HOK van Syntaxis.
 - **Hok Monitoring** - Realtime status of het hok open/dicht is met tijdsschatting
 - **Publieke Hok API** - Read-only endpoint voor apps/website (`/api/public/hok/status`)
 - **Rooster Monitoring** - Volgt de Saxion-agenda en meldt roosterwijzigingen en pauzes in een apart rooster-kanaal
-- **Dagelijkse Quiz** - Elke dag om 7:00 een nieuwe vraag, antwoord om 17:00 (150 punten per goed antwoord, plus 1 houten key voor meedoen)
+- **Dagelijkse Quiz** - Elke dag om 7:00 een nieuwe vraag, antwoord om 17:00 (1 ijzeren key bij een goed antwoord, plus 1 houten key voor meedoen)
 - **Dagelijkse Rekensom** - Elke dag 1x willekeurig tussen 07:00 en 16:00, eerste juiste chatantwoord wint 200 punten
 - **Casino Systeem** - Wedden op JA/NEE vragen, verdien punten
 - **Shop** - Koop op de website (`/shop`) Haribo zakjes voor 5.000 punten: max 2 per persoon en 4 in totaal per maand, 24 uur tussen twee zakjes

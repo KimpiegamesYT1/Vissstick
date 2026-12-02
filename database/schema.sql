@@ -493,7 +493,7 @@ CREATE TABLE IF NOT EXISTS fuik_book (
     PRIMARY KEY (user_id, species)
 );
 
--- Keys (kistjes): een admin deelt ze uit (en de quiz geeft een houten key voor meedoen), op de website open je er een kist mee en draai je aan het rad
+-- Keys (kistjes): een admin deelt ze uit (en de quiz geeft keys), op de website open je er een kist mee en draai je aan het rad
 CREATE TABLE IF NOT EXISTS crate_keys (
     user_id TEXT NOT NULL,
     kind TEXT NOT NULL, -- wood | iron | gold

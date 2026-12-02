@@ -8,15 +8,6 @@ const { getDatabase } = require('../database');
 const fs = require('fs');
 const path = require('path');
 
-// Import casino module for balance updates
-let casino = null;
-function getCasino() {
-  if (!casino) {
-    casino = require('./casino');
-  }
-  return casino;
-}
-
 const EMOJI_MAP = {
   'A': '🇦',
   'B': '🇧', 
@@ -241,12 +232,12 @@ function grantParticipationKey(messageId, userId, username) {
 
 /**
  * Update scores na afloop van een quiz
- * Nu ook met balance updates voor goede antwoorden
+ * Een goed antwoord levert een ijzeren key op
  */
 function updateScores(responses, correctAnswer) {
   const db = getDatabase();
   const monthKey = getCurrentMonthKey();
-  const casinoModule = getCasino();
+  const crates = require('./crates');
   
   const monthlyStmt = db.prepare(`
     INSERT INTO quiz_scores (user_id, username, month_key, correct_count, total_count)
@@ -279,9 +270,9 @@ function updateScores(responses, correctAnswer) {
       // Update all-time scores
       allTimeStmt.run(userId, response.username, isCorrect, isCorrect);
       
-      // Voeg punten toe aan balance als antwoord correct is
+      // IJzeren key als het antwoord correct is
       if (isCorrect) {
-        casinoModule.addBalance(userId, response.username, casinoModule.QUIZ_REWARD, 'Quiz correct antwoord');
+        crates.addKeys(userId, response.username, 'iron', 1);
       }
     });
   });
@@ -362,10 +353,6 @@ async function startDailyQuiz(client, channelId, timeoutMinutes = null) {
     console.log(`Quiz selectie: ${availableCount} beschikbare vragen`);
     console.log(`Geselecteerde vraag ID: ${question.id} - "${question.vraag.substring(0, 50)}..."`);
     
-    // Get reward amount from casino module
-    const casinoModule = getCasino();
-    const rewardAmount = casinoModule.QUIZ_REWARD;
-    
     // Create embed with appropriate footer message
     const footerText = timeoutMinutes 
       ? `Test quiz eindigt na ${timeoutMinutes} minuten • ${availableCount} vragen over • 0 antwoorden`
@@ -373,7 +360,7 @@ async function startDailyQuiz(client, channelId, timeoutMinutes = null) {
 
     const embed = new EmbedBuilder()
       .setTitle('📝 Dagelijkse Quiz!')
-      .setDescription(`${question.vraag}\n\n💰 **Beloning:** ${rewardAmount} punten bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
+      .setDescription(`${question.vraag}\n\n💰 **Beloning:** IJzeren key bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
       .setColor('#0099ff')
       .setFooter({ text: footerText });
 
@@ -447,10 +434,6 @@ async function updateQuizMessage(message, channelId) {
     const { availableCount } = getRandomUnusedQuestion();
     const responseCount = Object.keys(activeQuiz.responses).length;
     
-    // Get reward amount from casino module
-    const casinoModule = getCasino();
-    const rewardAmount = casinoModule.QUIZ_REWARD;
-    
     // Different footer text for test quiz vs regular quiz
     const footerText = activeQuiz.is_test_quiz 
       ? `Test quiz eindigt na ${activeQuiz.timeout_minutes} minuten • ${availableCount} vragen over • ${responseCount} antwoorden`
@@ -458,7 +441,7 @@ async function updateQuizMessage(message, channelId) {
     
     const embed = new EmbedBuilder()
       .setTitle('📝 Dagelijkse Quiz!')
-      .setDescription(`${activeQuiz.vraag}\n\n💰 **Beloning:** ${rewardAmount} punten bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
+      .setDescription(`${activeQuiz.vraag}\n\n💰 **Beloning:** IJzeren key bij goed antwoord\n🗝️ **Houten key** voor meedoen`)
       .setColor('#0099ff')
       .setFooter({ text: footerText });
 
@@ -620,10 +603,6 @@ async function endDailyQuiz(client, channelId) {
     const correctAnswer = activeQuiz.correct_antwoord;
     const correctOption = activeQuiz.opties[correctAnswer];
     
-    // Get reward amount from casino module
-    const casinoModule = getCasino();
-    const rewardAmount = casinoModule.QUIZ_REWARD;
-    
     // Group responses by answer
     const responsesByAnswer = {};
     Object.values(activeQuiz.responses).forEach(response => {
@@ -635,7 +614,6 @@ async function endDailyQuiz(client, channelId) {
     
     // Count correct answers
     const correctUsers = responsesByAnswer[correctAnswer] || [];
-    const totalRewardGiven = correctUsers.length * rewardAmount;
 
     // Build description with layout
     let description = `**Vraag:** ${activeQuiz.vraag}\n\n`;
@@ -650,7 +628,7 @@ async function endDailyQuiz(client, channelId) {
     });
     
     // Add reward info
-    description += `\n💰 **${correctUsers.length} ${correctUsers.length === 1 ? 'persoon' : 'personen'}** ${correctUsers.length === 1 ? 'heeft' : 'hebben'} **${rewardAmount} punten** verdiend!`;
+    description += `\n💰 **${correctUsers.length} ${correctUsers.length === 1 ? 'persoon' : 'personen'}** ${correctUsers.length === 1 ? 'heeft' : 'hebben'} een **IJzeren key** verdiend!`;
 
     const embed = new EmbedBuilder()
       .setTitle('📊 Quiz Resultaten')
@@ -658,7 +636,7 @@ async function endDailyQuiz(client, channelId) {
       .setColor('#00ff00');
 
     const totalResponses = Object.keys(activeQuiz.responses).length;
-    embed.setFooter({ text: `Totaal ${totalResponses} deelnemers • ${totalRewardGiven} punten uitgedeeld` });
+    embed.setFooter({ text: `Totaal ${totalResponses} deelnemers • ${correctUsers.length} ijzeren ${correctUsers.length === 1 ? 'key' : 'keys'} uitgedeeld` });
 
     console.log('Sending results message...');
     await channel.send({ embeds: [embed] });
