@@ -1278,7 +1278,7 @@
   // APPELREGEN (Wie is JSON: iemand vond de Appelman)
   // =====================================================
   // De server stuurt via /api/live 'apples' {until, by, serverNow}. Tot 'until' vallen er appels over de hele pagina,
-  // klikken gaat er gewoon doorheen (pointer-events: none). Een nieuwe vondst verlengt de regen.
+  // klikken gaat er gewoon doorheen (pointer-events: none). Een nieuwe vondst verlengt de regen (een paar seconden per vondst).
   const APPLE_CSS = `
     .vap-cv { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 2147481500; pointer-events: none; }
     .vap-bn { position: fixed; left: 50%; top: 14px; z-index: 2147481600; transform: translate(-50%, -24px); opacity: 0; pointer-events: none;
@@ -1326,12 +1326,12 @@
     const raining = Date.now() < st.until;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (raining && !document.hidden) {
-      st.spawnAcc += dt * (reduced ? 4 : Math.min(26, 8 + innerWidth / 70));
+      st.spawnAcc += dt * (reduced ? 8 : Math.min(70, 24 + innerWidth / 30));
       while (st.spawnAcc >= 1 && st.apples.length < 220) {
         st.spawnAcc -= 1;
         const size = 20 + Math.random() * 22;
         st.apples.push({
-          x: Math.random() * innerWidth, y: -40 - Math.random() * 60, vx: (Math.random() - 0.5) * 40, vy: 80 + Math.random() * 120,
+          x: Math.random() * innerWidth, y: -40 - Math.random() * 60, vx: (Math.random() - 0.5) * 40, vy: 200 + Math.random() * 220,
           rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 5, size, img: Math.random() < 0.12 ? 3 : Math.floor(Math.random() * 3), bounced: 0, alpha: 1
         });
       }

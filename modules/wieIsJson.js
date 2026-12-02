@@ -38,22 +38,26 @@ const COUNTDOWN_MS = 4000;
 const SEARCH_MS = { static: 90000, walk: 75000 };
 const COMET_MS = 8000;
 const RESULT_MS = 16000;
-const WALK_CHANCE = 0.3;
+const WALK_CHANCE = 0.4;
 const RECENT_THEMES = 3;
 const HISTORY_SIZE = 12;
 
 // Uitbetaling (inclusief inzet). Gevonden op tijd t (s): MIN + (MAX - MIN) * e^(-t / DECAY).
-// 5 s ≈ 3,3x · 10 s ≈ 2,5x · 20 s ≈ 1,5x · 30 s ≈ 0,95x · daarna richting 0,4x. Niet gevonden = 0.
-// Samen met de bonussen ligt het voordeel net bij de speler (geen huisvoordeel).
-const MULT_MAX = 4.5;
-const MULT_MIN = 0.4;
-const MULT_DECAY_MS = 15000;
-const FIRST_BONUS = 0.25;        // eerste vinder (met minstens 2 spelers): +0,25x inzet
-const APPLE_BONUS = 0.5;         // Appelman gevonden: +0,5x inzet (minstens APPLE_MIN)
+// 5 s ≈ 1,9x · 10 s ≈ 1,3x · 15 s ≈ 0,9x · 20 s ≈ 0,7x · daarna richting 0,2x. Niet gevonden = 0.
+// Elke misser kost MISS_PENALTY van je inzet (tot MISS_PENALTY_MAX). Snel en precies zoeken wint,
+// langzaam of klikken op goed geluk verliest. Geen vast huisvoordeel.
+const MULT_MAX = 3.0;
+const MULT_MIN = 0.2;
+const MULT_DECAY_MS = 9000;
+const MISS_PENALTY = 0.05;       // per misser: 5% van je inzet van de uitbetaling af
+const MISS_PENALTY_MAX = 0.5;    // maximaal de helft van je inzet
+const FIRST_BONUS = 0.1;         // eerste vinder (met minstens 2 spelers): +0,1x inzet
+const APPLE_CHANCE = 0.25;       // kans dat de Appelman in een ronde meeloopt
+const APPLE_BONUS = 0.25;        // Appelman gevonden: +0,25x inzet (minstens APPLE_MIN)
 const APPLE_MIN = 10;
-const APPLE_RAIN_MS = 30000;
-const MISS_LOCK_MS = 2000;
-const HIT_MARGIN = 7;            // klik mag zo veel pixels (bordmaat) naast het figuurtje vallen
+const APPLE_RAIN_MS = 3000;
+const MISS_LOCK_MS = 3000;
+const HIT_MARGIN = 5;            // klik mag zo veel pixels (bordmaat) naast het figuurtje vallen
 const CLICK_LAG_MS = 1500;       // wandelronde: de klik telt op het moment dat je klikte (tot zo lang terug)
 const CURSOR_FLUSH_MS = 120;
 const MAX_CURSOR_POINTS = 8;
@@ -81,7 +85,7 @@ function getConfig() {
     lobbyMs: LOBBY_MS, countdownMs: COUNTDOWN_MS, searchMs: SEARCH_MS, cometMs: COMET_MS, resultMs: RESULT_MS,
     mult: { max: MULT_MAX, min: MULT_MIN, decayMs: MULT_DECAY_MS }, curve,
     firstBonus: FIRST_BONUS, appleBonus: APPLE_BONUS, appleMin: APPLE_MIN, appleRainMs: APPLE_RAIN_MS,
-    missLockMs: MISS_LOCK_MS, walkChance: WALK_CHANCE,
+    missLockMs: MISS_LOCK_MS, walkChance: WALK_CHANCE, missPenalty: MISS_PENALTY, missPenaltyMax: MISS_PENALTY_MAX, appleChance: APPLE_CHANCE,
     themes: boards.THEME_KEYS.length
   };
 }
@@ -102,7 +106,7 @@ const SHOW_BOARD = new Set(['countdown', 'search', 'comet', 'result']);
 function revealOf(r) {
   const b = r.board;
   if (!b) return null;
-  if (b.mode === 'static') return { json: b.json.box, apple: b.apple.box, lookalikes: b.lookalikes };
+  if (b.mode === 'static') return { json: b.json.box, apple: b.apple ? b.apple.box : null, lookalikes: b.lookalikes };
   return { jsonWalker: b.jsonWalker, appleWalker: b.appleWalker, lookalikeWalkers: b.lookalikeWalkers };
 }
 
@@ -118,6 +122,7 @@ function publicPlayer(p) {
     mult: p.mult,
     payout: p.payout,
     misses: p.misses,
+    penalty: p.penalty,
     apple: p.apple,
     appleBonus: p.appleBonus,
     first: p.first,
@@ -151,7 +156,10 @@ function getPublicState() {
         width: r.assets.meta.width,
         height: r.assets.meta.height,
         fg: Boolean(r.assets.fg),
-        walk: r.mode === 'walk'
+        walk: r.mode === 'walk',
+        walkers: Boolean(r.assets.meta.walkers),
+        anim: Boolean(r.assets.anim),
+        apple: r.board.hasApple
       } : null,
       reveal: r.phase === 'comet' || r.phase === 'result' ? revealOf(r) : null,
       outcome: r.outcome || null
@@ -181,10 +189,11 @@ function getAsset(roundId, token, name) {
   if (name === 'bg.webp') return { body: r.assets.bg, type: 'image/webp' };
   if (name === 'fg.webp' && r.assets.fg) return { body: r.assets.fg, type: 'image/webp' };
   if (name === 'sprites.webp' && r.assets.sprites) return { body: r.assets.sprites, type: 'image/webp' };
-  if (name === 'walk.json' && r.mode === 'walk') {
+  if (name === 'anim.webp' && r.assets.anim) return { body: r.assets.anim, type: 'image/webp' };
+  if (name === 'walk.json' && r.assets.meta.walkers) {
     if (!r.assets.walkJson) {
-      const { sprite, perspective, walkers } = r.assets.meta;
-      r.assets.walkJson = Buffer.from(JSON.stringify({ sprite, perspective, walkers }));
+      const { sprite, perspective, walkers, anims, animScale } = r.assets.meta;
+      r.assets.walkJson = Buffer.from(JSON.stringify({ sprite, perspective, walkers, anims: anims || [], animScale }));
     }
     return { body: r.assets.walkJson, type: 'application/json; charset=utf-8' };
   }
@@ -243,9 +252,10 @@ function startRound(user, body = {}) {
   const seed = crypto.randomInt(1, 2 ** 31 - 1);
   const themeKey = pickTheme();
   r.renderJob = (async () => {
-    const board = boards.generateBoard(seed, { walking, themeKey, durationMs: SEARCH_MS[mode] + COMET_MS + RESULT_MS + 10000 });
+    const board = boards.generateBoard(seed, { walking, themeKey, apple: Math.random() < APPLE_CHANCE, durationMs: SEARCH_MS[mode] + COMET_MS + RESULT_MS + 10000 });
     const img = await boards.renderBoard(board);
     board.scene = null; // de SVG-onderdelen zijn niet meer nodig
+    board.anims = null;
     r.board = board;
     r.assets = { token: crypto.randomBytes(9).toString('base64url'), ...img };
   })();
@@ -285,7 +295,7 @@ function join(user, amountInput) {
     r.players.set(user.id, {
       userId: user.id, username: user.username, avatar: user.avatar || null,
       amount, ready: false,
-      foundAt: null, mult: null, payout: 0, misses: 0, lockUntil: 0,
+      foundAt: null, mult: null, payout: 0, penalty: 0, misses: 0, lockUntil: 0,
       apple: false, appleBonus: 0, first: false, rank: null
     });
   }
@@ -472,10 +482,10 @@ function hitBox(box, x, y) {
 
 function targetsAt(r, elapsed) {
   const b = r.board;
-  if (b.mode === 'static') return { json: b.json.box, apple: b.apple.box, lookalikes: b.lookalikes };
+  if (b.mode === 'static') return { json: b.json.box, apple: b.apple ? b.apple.box : null, lookalikes: b.lookalikes };
   return {
     json: boards.walkerBox(b, b.jsonWalker, elapsed),
-    apple: boards.walkerBox(b, b.appleWalker, elapsed),
+    apple: b.appleWalker >= 0 ? boards.walkerBox(b, b.appleWalker, elapsed) : null,
     lookalikes: b.lookalikeWalkers.map(i => boards.walkerBox(b, i, elapsed))
   };
 }
@@ -499,7 +509,7 @@ function click(user, body = {}) {
 
   const result = { ok: true, message: '', hit: 'miss' };
   const hitJson = p.foundAt === null && hitBox(targets.json, x, y);
-  const hitApple = !p.apple && hitBox(targets.apple, x, y);
+  const hitApple = !p.apple && targets.apple && hitBox(targets.apple, x, y);
 
   if (hitJson) {
     const first = !r.firstFound && r.players.size >= 2;
@@ -507,12 +517,13 @@ function click(user, body = {}) {
     p.foundAt = elapsed;
     p.mult = multiplierAt(elapsed);
     p.first = first;
-    p.payout = Math.floor(p.amount * p.mult + (first ? p.amount * FIRST_BONUS : 0));
+    p.penalty = Math.floor(p.amount * Math.min(MISS_PENALTY_MAX, p.misses * MISS_PENALTY));
+    p.payout = Math.max(0, Math.floor(p.amount * p.mult + (first ? p.amount * FIRST_BONUS : 0)) - p.penalty);
     getDatabase().transaction(() => {
-      if (p.payout > 0) casino.addBalance(p.userId, p.username, p.payout, `Wie is JSON: gevonden in ${(elapsed / 1000).toFixed(1)} s (${p.mult}x)`);
+      if (p.payout > 0) casino.addBalance(p.userId, p.username, p.payout, `Wie is JSON: gevonden in ${(elapsed / 1000).toFixed(1)} s (${p.mult}x${p.penalty ? `, −${p.penalty} voor ${p.misses}× mis` : ''})`);
       casino.releaseStake('wieisjson', stakeRef(r, p.userId));
     })();
-    Object.assign(result, { hit: 'json', timeMs: elapsed, mult: p.mult, payout: p.payout, first, target: foundTarget(r) });
+    Object.assign(result, { hit: 'json', timeMs: elapsed, mult: p.mult, payout: p.payout, penalty: p.penalty, first, target: foundTarget(r) });
   }
   if (hitApple) {
     p.apple = true;

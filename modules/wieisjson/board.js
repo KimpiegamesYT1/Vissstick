@@ -16,16 +16,17 @@ const sharp = require('sharp');
 const art = require('./art');
 const { W, H, THEME_KEYS, buildScene } = require('./scenes');
 
-const RENDER_SCALE = 2;          // achtergrond/zoekplaat: 4000 x 2500 px, scherp bij inzoomen
-const SPRITE_SCALE = 3;
+const RENDER_SCALE = 2.5;        // achtergrond: 5000 x 3125 px, scherp bij inzoomen
+const SPRITE_SCALE = 4;
 const SPRITE = { cellW: 30, cellH: 50, originX: 15, originY: 47, cols: 16 };
 const PERSPECTIVE = [0.84, 0.28]; // schaal = a + b * (y / H): achteraan iets kleiner
-const LOOKALIKES = [4, 7];
-const WALKERS = 88;
-const WALK_STATIC = 50;
+const LOOKALIKES = [8, 12];
+const WALKERS = 130;           // wandelronde: iedereen loopt
+const AMBIENT_WALKERS = 70;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
+const WALK_STATIC = 70;
 const MIN_GAP_X = 7;
 const MIN_GAP_Y = 4;
-const DENSITY = 2.1;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
+const DENSITY = 2.8;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
 
 const scaleAt = y => PERSPECTIVE[0] + PERSPECTIVE[1] * (y / H);
 
@@ -91,7 +92,7 @@ function zoneArea(z) {
 // =====================================================
 // MENSEN NEERZETTEN
 // =====================================================
-function placeCrowd(scene, r, check, scale = DENSITY, max = 760) {
+function placeCrowd(scene, r, check, scale = DENSITY, max = 1100) {
   const people = [];
   const grid = new Map();
   const key = (gx, gy) => `${gx},${gy}`;
@@ -203,29 +204,7 @@ function generateBoard(seed, opts = {}) {
   const extras = extrasToPeople(scene, r);
   const board = { seed, themeKey, themeName: scene.themeName, time: scene.time.key, timeName: scene.time.name, mode: opts.walking ? 'walk' : 'static', width: W, height: H, scene };
 
-  if (!opts.walking) {
-    let people = placeCrowd(scene, r, check).concat(extras);
-    const json = pickSpot(people, scene, r, 'person');
-    json.spec = art.jsonSpec();
-    const apple = pickSpot(people, scene, r, 'apple', [json]);
-    apple.spec = { kind: 'apple' };
-    people = clearInFront(clearInFront(people, json), apple);
-    const lookalikes = [];
-    for (let i = r.int(LOOKALIKES[0], LOOKALIKES[1]); i > 0; i--) {
-      const p = pickSpot(people, scene, r, 'person', [json, apple, ...lookalikes]);
-      if (!p) break;
-      p.spec = art.lookalikeSpec(r);
-      lookalikes.push(p);
-    }
-    board.people = people;
-    board.json = { x: json.x, y: json.y, s: json.s, box: figureBox(json.x, json.y, json.s, 'person') };
-    board.apple = { x: apple.x, y: apple.y, s: apple.s, box: figureBox(apple.x, apple.y, apple.s, 'apple') };
-    board.lookalikes = lookalikes.map(p => figureBox(p.x, p.y, p.s, 'person'));
-    board.crowd = people.length;
-    return board;
-  }
-
-  // Wandelronde: lopers met paden + wat stilstaand volk op de achtergrond
+  const hasApple = Boolean(opts.apple);
   const duration = opts.durationMs || 120000;
   const zones = scene.zones.filter(z => zoneArea(z) > 20000);
   const weights = zones.map(z => [z, zoneArea(z) * z.d]);
@@ -236,27 +215,64 @@ function generateBoard(seed, opts = {}) {
     }
     return null;
   };
-  const specs = [{ spec: art.jsonSpec(), role: 'json' }, { spec: { kind: 'apple' }, role: 'apple' }];
-  for (let i = r.int(3, 5); i > 0; i--) specs.push({ spec: art.lookalikeSpec(r), role: 'lookalike' });
+  const buildWalkers = specs => {
+    const walkers = [];
+    for (const item of specs) {
+      let start = null, zone = null;
+      for (let i = 0; i < 10 && !start; i++) {
+        zone = r.weighted(weights);
+        start = pickStart(zone);
+      }
+      if (!start) continue;
+      const speed = item.role === 'apple' ? [34, 52] : [20, 42];
+      walkers.push({ ...item, pts: makePath(r, check, zone, start, duration, speed, item.role === 'apple' ? 0.15 : 0.35) });
+    }
+    // Willekeurige volgorde: de plek in de sprite sheet zegt niets over wie het is
+    return r.shuffle(walkers);
+  };
+  board.hasApple = hasApple;
+  board.anims = scene.anims || [];
+
+  if (!opts.walking) {
+    let people = placeCrowd(scene, r, check).concat(extras);
+    const json = pickSpot(people, scene, r, 'person');
+    json.spec = art.jsonSpec();
+    let apple = null;
+    if (hasApple) {
+      apple = pickSpot(people, scene, r, 'apple', [json]);
+      apple.spec = { kind: 'apple' };
+    }
+    people = clearInFront(people, json);
+    if (apple) people = clearInFront(people, apple);
+    const lookalikes = [];
+    for (let i = r.int(LOOKALIKES[0], LOOKALIKES[1]); i > 0; i--) {
+      const p = pickSpot(people, scene, r, 'person', [json, apple, ...lookalikes].filter(Boolean));
+      if (!p) break;
+      p.spec = art.lookalikeSpec(r);
+      lookalikes.push(p);
+    }
+    const ambient = [];
+    for (let i = 0; i < AMBIENT_WALKERS; i++) ambient.push({ spec: art.randomPerson(r, scene.style), role: 'crowd' });
+    board.walkers = buildWalkers(ambient);
+    board.people = people;
+    board.json = { x: json.x, y: json.y, s: json.s, box: figureBox(json.x, json.y, json.s, 'person') };
+    board.apple = apple ? { x: apple.x, y: apple.y, s: apple.s, box: figureBox(apple.x, apple.y, apple.s, 'apple') } : null;
+    board.lookalikes = lookalikes.map(p => figureBox(p.x, p.y, p.s, 'person'));
+    board.crowd = people.length + board.walkers.length;
+    return board;
+  }
+
+  // Wandelronde: lopers met paden + wat stilstaand volk op de achtergrond
+  const specs = [{ spec: art.jsonSpec(), role: 'json' }];
+  if (hasApple) specs.push({ spec: { kind: 'apple' }, role: 'apple' });
+  for (let i = r.int(6, 9); i > 0; i--) specs.push({ spec: art.lookalikeSpec(r), role: 'lookalike' });
   while (specs.length < WALKERS) specs.push({ spec: art.randomPerson(r, scene.style), role: 'crowd' });
 
-  const walkers = [];
-  for (const item of specs) {
-    let start = null, zone = null;
-    for (let i = 0; i < 10 && !start; i++) {
-      zone = r.weighted(weights);
-      start = pickStart(zone);
-    }
-    if (!start) continue;
-    const speed = item.role === 'apple' ? [34, 52] : [20, 42];
-    walkers.push({ ...item, pts: makePath(r, check, zone, start, duration, speed, item.role === 'apple' ? 0.15 : 0.35) });
-  }
-  // Willekeurige volgorde: de plek in de sprite sheet zegt niets over wie het is
-  r.shuffle(walkers);
-  const staticPeople = placeCrowd(scene, r, check, 0.6);
+  const walkers = buildWalkers(specs);
+  const staticPeople = placeCrowd(scene, r, check, 0.8);
   r.shuffle(staticPeople);
-  board.people = staticPeople.slice(0, WALK_STATIC).concat(extras);
   board.walkers = walkers;
+  board.people = staticPeople.slice(0, WALK_STATIC).concat(extras);
   board.jsonWalker = walkers.findIndex(w => w.role === 'json');
   board.appleWalker = walkers.findIndex(w => w.role === 'apple');
   board.lookalikeWalkers = walkers.map((w, i) => (w.role === 'lookalike' ? i : -1)).filter(i => i >= 0);
@@ -318,35 +334,54 @@ function fastOpacity(svg) {
   });
 }
 
-function rasterize(svg, scale, quality = 82) {
+function rasterize(svg, scale, quality = 85) {
   return sharp(Buffer.from(fastOpacity(svg)), { density: 72 * scale, limitInputPixels: false })
     .webp({ quality, alphaQuality: 90, effort: 2 })
     .toBuffer();
 }
 
+function animAtlas(anims) {
+  const PAD = 3;
+  const maxW = Math.max(2500, ...anims.map(a => a.w + PAD * 2));
+  let x = 0, y = 0, rowH = 0, parts = '';
+  const cells = [];
+  for (const a of anims) {
+    const cw = a.w + PAD * 2, ch = a.h + PAD * 2;
+    if (x + cw > maxW) { x = 0; y += rowH; rowH = 0; }
+    parts += `<g transform="translate(${x + PAD - a.x0} ${y + PAD - a.y0})">${a.svg}</g>`;
+    const { svg, ...rest } = a;
+    cells.push({ ...rest, u: x + PAD, v: y + PAD });
+    x += cw; rowH = Math.max(rowH, ch);
+  }
+  const height = y + rowH;
+  const defs = '';
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${maxW}" height="${height}" viewBox="0 0 ${maxW} ${height}">${defs}${parts}</svg>`, cells };
+}
+
 /**
- * Rendert de afbeeldingen van een bord.
- * @returns {Promise<{bg: Buffer, fg: Buffer|null, sprites: Buffer|null, meta: object}>}
+ * Rendert de afbeeldingen van een bord: achtergrond (met stilstaand volk), voorgrond (lucht/tint),
+ * een sprite sheet met alle lopers en een atlas met bewegende onderdelen (rad, carrousel, golven…).
+ * @returns {Promise<{bg: Buffer, fg: Buffer|null, sprites: Buffer|null, anim: Buffer|null, meta: object}>}
  */
 async function renderBoard(board) {
-  if (board.mode === 'static') {
-    const bg = await rasterize(sceneSvg(board), RENDER_SCALE, 80);
-    return { bg, fg: null, sprites: null, meta: { width: W, height: H, scale: RENDER_SCALE } };
-  }
   const hasOverlay = board.scene.overlay.length > 0;
   const sheet = spriteSheetSvg(board);
-  const [bg, fg, sprites] = await Promise.all([
-    rasterize(sceneSvg(board, { overlay: false }), RENDER_SCALE, 80),
-    hasOverlay ? rasterize(sceneSvg(board, { people: false, ground: false, objects: false }), RENDER_SCALE, 75) : Promise.resolve(null),
-    rasterize(sheet.svg, SPRITE_SCALE, 88)
+  const atlas = board.anims.length ? animAtlas(board.anims) : null;
+  const [bg, fg, sprites, anim] = await Promise.all([
+    rasterize(sceneSvg(board, { overlay: false }), RENDER_SCALE, 85),
+    hasOverlay ? rasterize(sceneSvg(board, { people: false, ground: false, objects: false }), RENDER_SCALE, 78) : Promise.resolve(null),
+    rasterize(sheet.svg, SPRITE_SCALE, 90),
+    atlas ? rasterize(atlas.svg, RENDER_SCALE, 88) : Promise.resolve(null)
   ]);
   return {
-    bg, fg, sprites,
+    bg, fg, sprites, anim,
     meta: {
       width: W, height: H, scale: RENDER_SCALE,
       sprite: { ...SPRITE, rows: sheet.rows, scale: SPRITE_SCALE },
       perspective: PERSPECTIVE,
-      walkers: board.walkers.map((w, i) => ({ c: i * 2, pts: w.pts }))
+      walkers: board.walkers.map((w, i) => ({ c: i * 2, pts: w.pts })),
+      anims: atlas ? atlas.cells : [],
+      animScale: RENDER_SCALE
     }
   };
 }

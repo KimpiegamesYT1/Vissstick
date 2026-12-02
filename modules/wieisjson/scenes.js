@@ -21,11 +21,22 @@ const H = 1250;
 // BASIS
 // =====================================================
 function newScene(r, key) {
-  return { r, key, defs: [], ground: [], objects: [], overlay: [], zones: [], extras: [], lights: [], style: 'normal', walkRects: null };
+  return { r, key, defs: [], ground: [], objects: [], overlay: [], zones: [], extras: [], lights: [], anims: [], style: 'normal', walkRects: null };
 }
 
 function obj(S, y, svg, block, cover) {
   S.objects.push({ y, svg, block: block || null, cover: cover || null });
+}
+
+/**
+ * Bewegend onderdeel. Wordt los van de plaat gerenderd en in de browser bewogen (zie web/wieisjson.html).
+ *   box [x0, y0, w, h] in bordcoördinaten, svg in diezelfde coördinaten.
+ *   spin    - draait om pivot (px, py), periode in ms (negatief = andersom)
+ *   orbit   - het ankerpunt loopt over een ellips (cx, cy, rx, ry) vanaf hoek ang0; het plaatje blijft rechtop (bob = op en neer)
+ *   bob     - zweeft heen en weer (ax, ay), draait (rot, rad) en rekt (sy) om (px, py)
+ */
+function anim(S, box, svg, params) {
+  S.anims.push({ x0: Math.floor(box[0]), y0: Math.floor(box[1]), w: Math.ceil(box[2]), h: Math.ceil(box[3]), svg, ...params });
 }
 
 const shadow = (x, y, rx, ry, op = 0.18) => `<ellipse cx="${n1(x)}" cy="${n1(y)}" rx="${n1(rx)}" ry="${n1(ry)}" fill="#000" opacity="${op}"/>`;
@@ -181,7 +192,8 @@ function fountain(S, x, y, rx) {
   svg += `<ellipse cx="${x}" cy="${y - 6}" rx="${rx}" ry="${ry}" fill="#9a958a"/><ellipse cx="${x}" cy="${y - 10}" rx="${rx}" ry="${ry}" fill="#c9c2b4"/>`;
   svg += `<ellipse cx="${x}" cy="${y - 10}" rx="${rx - 8}" ry="${ry - 5}" fill="#4aa3d1"/><ellipse cx="${x - rx * 0.3}" cy="${y - 13}" rx="${rx * 0.3}" ry="${ry * 0.25}" fill="#bfe8ff" opacity=".5"/>`;
   svg += rect(x - 6, y - 52, 12, 42, '#b8b0a2') + `<ellipse cx="${x}" cy="${y - 52}" rx="20" ry="6" fill="#c9c2b4"/>`;
-  svg += `<path d="M${x} ${y - 58}Q${x - 26} ${y - 80} ${x - 34} ${y - 16}M${x} ${y - 58}Q${x + 26} ${y - 80} ${x + 34} ${y - 16}M${x} ${y - 58}V${y - 74}" fill="none" stroke="#bfe8ff" stroke-width="3" opacity=".8"/>`;
+  anim(S, [x - 40, y - 84, 80, 74], `<path d="M${x} ${y - 58}Q${x - 26} ${y - 80} ${x - 34} ${y - 16}M${x} ${y - 58}Q${x + 26} ${y - 80} ${x + 34} ${y - 16}M${x} ${y - 58}V${y - 74}" fill="none" stroke="#bfe8ff" stroke-width="3" opacity=".8"/>`,
+    { type: 'bob', px: x, py: y - 16, period: 1100, phase: S.r.range(0, 6), ax: 0, ay: 0, rot: 0.03, sy: 0.07 });
   obj(S, y, svg, [x - rx - 4, y - ry - 12, x + rx + 4, y + 4], [x - rx, y - 80, x + rx, y]);
 }
 
@@ -245,7 +257,8 @@ function balloons(S, x, y, s = 1) {
     svg += `<ellipse cx="${n1(bx)}" cy="${n1(by)}" rx="${n1(5 * s)}" ry="${n1(6 * s)}" fill="${r.pick(colors)}"/>`;
     svg += circle(bx - 1.6 * s, by - 2 * s, 1.2 * s, '#fff', 'opacity=".5"');
   }
-  return svg;
+  anim(S, [x - 26 * s, y - 94 * s, 52 * s, 66 * s], svg, { type: 'bob', px: x, py: y - 30 * s, period: 2600, phase: r.range(0, 6), ax: 1.5, ay: 0, rot: 0.1, sy: 0 });
+  return '';
 }
 
 function cart(S, x, y, color = '#f2f2ee', umbrella = ['#e8508a', '#f2f2ee'], extra = '') {
@@ -357,8 +370,9 @@ function campfire(S, x, y) {
     svg += `<ellipse cx="${n1(x + Math.cos(a) * 12)}" cy="${n1(y + Math.sin(a) * 5)}" rx="4" ry="3" fill="#8a8f96"/>`;
   }
   svg += path(`M${x - 9} ${y + 1}L${x + 9} ${y - 5}M${x - 9} ${y - 5}L${x + 9} ${y + 1}`, 'none', 'stroke="#6b4226" stroke-width="3.4" stroke-linecap="round"');
-  svg += path(`M${x - 7} ${y - 2}Q${x - 8} ${y - 14} ${x - 1} ${y - 22}Q${x + 1} ${y - 12} ${x + 4} ${y - 16}Q${x + 9} ${y - 8} ${x + 7} ${y - 2}Z`, '#ff8a2a');
-  svg += path(`M${x - 3} ${y - 2}Q${x - 4} ${y - 9} ${x} ${y - 14}Q${x + 4} ${y - 8} ${x + 3} ${y - 2}Z`, '#ffe066');
+  const flame = path(`M${x - 7} ${y - 2}Q${x - 8} ${y - 14} ${x - 1} ${y - 22}Q${x + 1} ${y - 12} ${x + 4} ${y - 16}Q${x + 9} ${y - 8} ${x + 7} ${y - 2}Z`, '#ff8a2a')
+    + path(`M${x - 3} ${y - 2}Q${x - 4} ${y - 9} ${x} ${y - 14}Q${x + 4} ${y - 8} ${x + 3} ${y - 2}Z`, '#ffe066');
+  anim(S, [x - 12, y - 28, 24, 28], flame, { type: 'bob', px: x, py: y - 2, period: 420, phase: S.r.range(0, 6), ax: 0.8, ay: 0, rot: 0.08, sy: 0.16 });
   obj(S, y, svg, [x - 16, y - 7, x + 16, y + 7], [x - 16, y - 22, x + 16, y + 7]);
   S.lights.push([x, y - 8, 70, '#ffb050']);
 }
@@ -438,22 +452,25 @@ function swing(S, x, y) {
 function ferrisWheel(S, cx, baseY, rad) {
   const { r } = S;
   const cy = baseY - rad - 30;
+  const period = 42000;
   let svg = shadow(cx, baseY, rad * 0.7, 14);
   svg += path(`M${cx - rad * 0.55} ${baseY}L${cx} ${cy}L${cx + rad * 0.55} ${baseY}`, 'none', 'stroke="#c9c2b4" stroke-width="7"');
-  svg += circle(cx, cy, rad, 'none', 'stroke="#f2f2ee" stroke-width="5"') + circle(cx, cy, rad * 0.88, 'none', 'stroke="#d94b3d" stroke-width="2"');
+  svg += rect(cx - 50, baseY - 20, 100, 20, '#3d6fd9', 'rx="3"') + rect(cx - 46, baseY - 26, 92, 6, '#f3c623');
+  obj(S, baseY, svg, [cx - rad * 0.6, baseY - 24, cx + rad * 0.6, baseY + 4], [cx - rad - 14, cy - rad - 14, cx + rad + 14, baseY]);
+  // Het wiel zelf draait; de gondels hangen aan het rad en blijven rechtop
   const n = 16, colors = ['#d94b3d', '#f3c623', '#3d6fd9', '#2f9e5b', '#e8508a', '#e87d2f', '#7a4fbf', '#1fb5a8'];
+  let rim = circle(cx, cy, rad, 'none', 'stroke="#f2f2ee" stroke-width="5"') + circle(cx, cy, rad * 0.88, 'none', 'stroke="#d94b3d" stroke-width="2"');
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + 0.1;
     const gx = cx + Math.cos(a) * rad, gy = cy + Math.sin(a) * rad;
-    svg += path(`M${cx} ${cy}L${n1(gx)} ${n1(gy)}`, 'none', 'stroke="#f2f2ee" stroke-width="1.6"');
-    svg += circle(gx, gy, 3, '#ffe8a0');
-    const c = colors[i % colors.length];
-    svg += rect(gx - 12, gy + 4, 24, 18, c, 'rx="5"') + rect(gx - 9, gy + 6, 18, 8, '#2a3442', 'rx="2"') + path(`M${n1(gx)} ${n1(gy)}V${n1(gy + 4)}`, 'none', 'stroke="#555" stroke-width="1.4"');
-    if (r.chance(0.5)) svg += circle(gx + r.range(-4, 4), gy + 11, 2.6, r.pick(['#f6d3b3', '#a8714a', '#e0ac7e']));
+    rim += path(`M${cx} ${cy}L${n1(gx)} ${n1(gy)}`, 'none', 'stroke="#f2f2ee" stroke-width="1.6"');
+    let g = circle(gx, gy, 3, '#ffe8a0');
+    g += rect(gx - 12, gy + 4, 24, 18, colors[i % colors.length], 'rx="5"') + rect(gx - 9, gy + 6, 18, 8, '#2a3442', 'rx="2"') + path(`M${n1(gx)} ${n1(gy)}V${n1(gy + 4)}`, 'none', 'stroke="#555" stroke-width="1.4"');
+    if (r.chance(0.5)) g += circle(gx + r.range(-4, 4), gy + 11, 2.6, r.pick(['#f6d3b3', '#a8714a', '#e0ac7e']));
+    anim(S, [gx - 14, gy - 5, 28, 30], g, { type: 'orbit', cx, cy, rx: rad, ry: rad, ang0: a, period, bob: 0 });
   }
-  svg += circle(cx, cy, 12, '#9aa0a8') + circle(cx, cy, 5, '#555');
-  svg += rect(cx - 50, baseY - 20, 100, 20, '#3d6fd9', 'rx="3"') + rect(cx - 46, baseY - 26, 92, 6, '#f3c623');
-  obj(S, baseY, svg, [cx - rad * 0.6, baseY - 24, cx + rad * 0.6, baseY + 4], [cx - rad - 14, cy - rad - 14, cx + rad + 14, baseY]);
+  rim += circle(cx, cy, 12, '#9aa0a8') + circle(cx, cy, 5, '#555');
+  anim(S, [cx - rad - 6, cy - rad - 6, rad * 2 + 12, rad * 2 + 12], rim, { type: 'spin', px: cx, py: cy, period });
   for (let i = 0; i < 8; i++) S.lights.push([cx + Math.cos(i / 8 * Math.PI * 2) * rad, cy + Math.sin(i / 8 * Math.PI * 2) * rad, 30, '#ffd070']);
 }
 
@@ -464,12 +481,13 @@ function carousel(S, cx, baseY, rad) {
   svg += `<ellipse cx="${cx}" cy="${baseY - 4}" rx="${rad}" ry="${ry}" fill="#8a3b2a"/><ellipse cx="${cx}" cy="${baseY - 10}" rx="${rad}" ry="${ry}" fill="#c9a27a"/>`;
   const poles = 10;
   for (let i = 0; i < poles; i++) {
-    const a = (i / poles) * Math.PI;
+    const a = (i / poles) * Math.PI * 2;
     const px = cx + Math.cos(a) * rad * 0.82, py = baseY - 10 + Math.sin(a) * ry * 0.8;
-    svg += rect(px - 1.2, py - 70, 2.4, 70, '#f3c623');
+    let horse = rect(px - 1.2, py - 70, 2.4, 70, '#f3c623');
     const hy = py - 26 - r.range(0, 10);
-    svg += path(`M${n1(px - 12)} ${n1(hy)}Q${n1(px)} ${n1(hy - 6)} ${n1(px + 12)} ${n1(hy)}L${n1(px + 14)} ${n1(hy - 8)}L${n1(px + 10)} ${n1(hy - 10)}L${n1(px + 9)} ${n1(hy - 3)}Q${n1(px)} ${n1(hy - 10)} ${n1(px - 10)} ${n1(hy - 3)}Z`, r.pick(['#f2f2ee', '#f3c623', '#c97a2a', '#24262b']));
-    svg += path(`M${n1(px - 9)} ${n1(hy)}V${n1(hy + 8)}M${n1(px + 9)} ${n1(hy)}V${n1(hy + 8)}`, 'none', 'stroke="#555" stroke-width="1.4"');
+    horse += path(`M${n1(px - 12)} ${n1(hy)}Q${n1(px)} ${n1(hy - 6)} ${n1(px + 12)} ${n1(hy)}L${n1(px + 14)} ${n1(hy - 8)}L${n1(px + 10)} ${n1(hy - 10)}L${n1(px + 9)} ${n1(hy - 3)}Q${n1(px)} ${n1(hy - 10)} ${n1(px - 10)} ${n1(hy - 3)}Z`, r.pick(['#f2f2ee', '#f3c623', '#c97a2a', '#24262b']));
+    horse += path(`M${n1(px - 9)} ${n1(hy)}V${n1(hy + 8)}M${n1(px + 9)} ${n1(hy)}V${n1(hy + 8)}`, 'none', 'stroke="#555" stroke-width="1.4"');
+    anim(S, [px - 16, py - 74, 32, 86], horse, { type: 'orbit', cx, cy: baseY - 10, rx: rad * 0.82, ry: ry * 0.8, ang0: a, period: -9000, bob: 3 });
   }
   svg += rect(cx - 10, baseY - 92, 20, 82, '#d94b3d');
   const top = baseY - 92, segs = 12;
@@ -553,7 +571,7 @@ THEMES.strand = {
     }
     waves += path(wavy(0, W, seaY + 2, 6, 40, r), 'none', 'stroke="#fff" stroke-width="4" opacity=".85"');
     waves += path(wavy(0, W, seaY + 10, 4, 50, r), 'none', 'stroke="#fff" stroke-width="2" opacity=".5"');
-    S.ground.push(waves);
+    anim(S, [-30, 0, W + 60, seaY + 30], waves, { type: 'bob', px: W / 2, py: seaY, period: 7000, phase: 0, ax: 14, ay: 2, rot: 0, sy: 0 });
     // Zwemmers en drijfbanden in zee
     let swim = '';
     for (let i = 0; i < 18; i++) {
@@ -917,9 +935,9 @@ THEMES.haven = {
       const x = r.range(0, W), y = r.range(quay + 30, H);
       waves += path(wavy(x, x + r.range(40, 140), y, 3, 16), 'none', 'stroke="#fff" stroke-width="1.4" opacity=".25"');
     }
-    S.ground.push(waves);
     S.ground.push(rect(0, 0, W, quay, '#a8a39b') + rect(0, quay - 12, W, 16, '#6b6762'));
     speckle(S, 120, ['#9a958d', '#b8b3ab'], [0, 0, W, quay - 20], [10, 40], [0.2, 0.4]);
+    S.ground.push(waves);
     let lines = '';
     for (let x = 0; x < W; x += 260) lines += rect(x, 280, 120, 6, '#f3c623', 'opacity=".7"');
     S.ground.push(lines);

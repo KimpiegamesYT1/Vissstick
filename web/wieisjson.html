@@ -327,7 +327,7 @@
         <div class="warn">Pas op voor <b>nep-JSONs</b>: die lijken op hem, maar missen één of twee dingen. Een klik op een nep-JSON telt als mis.</div>
         <div class="applecard">
           <img src="/wieisjson/appel.svg" alt="De Appelman: een wandelende rode appel" width="52" height="65">
-          <div><b>De Appelman</b> loopt ook ergens rond. Vind je hem, dan krijg je <b id="appleBonusText">+50%</b> van je inzet extra én regent het 30 s appels op de hele site.</div>
+          <div><b>De Appelman</b> loopt in ongeveer <b id="appleChanceText">1 op 4</b> rondes mee. Vind je hem, dan krijg je <b id="appleBonusText">+25%</b> van je inzet extra én regent het even appels op de hele site.</div>
         </div>
       </div>
 
@@ -382,7 +382,7 @@
             <p class="lead">JSON verstopt zich in een drukke menigte. Iedereen zoekt tegelijk op hetzelfde bord. Hoe sneller je hem aanklikt, hoe meer je terugkrijgt.</p>
             <ul class="how">
               <li><i>1</i><span>Zet in en druk op <b>Doe mee</b>. Als iedereen klaar is (of de tijd om is) verschijnt het bord.</span></li>
-              <li><i>2</i><span>Zoom in, schuif rond en <b>klik op JSON</b>. Mis je, dan moet je 2 seconden wachten.</span></li>
+              <li><i>2</i><span>Zoom in, schuif rond en <b>klik op JSON</b>. Mis je, dan moet je 3 seconden wachten én kost het punten.</span></li>
               <li><i>3</i><span>Gevonden? Dan zie je de <b>cursors van de anderen</b> zoeken. Lukt het iedereen, dan slaat er een komeet in.</span></li>
               <li><i>4</i><span>Soms is het een <b>wandelronde</b>: dan loopt iedereen rond, JSON ook.</span></li>
             </ul>
@@ -468,10 +468,13 @@
   const joined = () => Boolean(myEntry());
   const elapsed = () => { const r = rnd(); return r && r.searchStartAt ? serverNow() - r.searchStartAt : 0; };
   const multAt = ms => cfg ? Math.round((cfg.mult.min + (cfg.mult.max - cfg.mult.min) * Math.exp(-Math.max(0, ms) / cfg.mult.decayMs)) * 100) / 100 : 1;
+  // Klaar met zoeken: JSON gevonden, en de Appelman ook (of die loopt deze ronde niet mee)
+  const appleInRound = () => { const r = rnd(); return Boolean(r && r.assets && r.assets.apple); };
+  const doneSearching = e => Boolean(e && e.found && (e.apple || !appleInRound()));
   const locked = () => Boolean(mine && mine.lockUntil && serverNow() < mine.lockUntil);
   function canClick() {
     const e = myEntry();
-    return linked() && phase() === 'search' && e && !(e.found && e.apple) && !locked();
+    return linked() && phase() === 'search' && e && !doneSearching(e) && !locked();
   }
 
   // =====================================================
@@ -494,6 +497,7 @@
       buildStake();
       renderOdds();
       $('appleBonusText').textContent = `+${Math.round(cfg.appleBonus * 100)}%`;
+      $('appleChanceText').textContent = `1 op ${Math.round(1 / (cfg.appleChance || 0.25))}`;
       connect();
     }
     renderAll();
@@ -611,7 +615,7 @@
     if (!linked()) { toast('Log in via /wieisjson in Discord om mee te zoeken.', false); return; }
     if (!joined()) { toast('Je kijkt mee. Doe mee met de volgende ronde!', false); return; }
     const e = myEntry();
-    if (e.found && e.apple) return;
+    if (doneSearching(e)) return;
     if (locked()) { sfx.locked(); return; }
     const at = serverNow();
     sfx.click();
@@ -646,7 +650,7 @@
     addMarker('found', bx, by);
     confetti(bx, by, 90);
     flash(`Gevonden in ${fmtS(res.timeMs)}!`, `${fmtX(res.mult)} · +${fmt(res.payout)} punten${res.first ? ' · EERSTE!' : ''}`, 'found');
-    setHelp('Gevonden! Je ziet nu de anderen zoeken. De Appelman loopt ook nog ergens…');
+    setHelp(appleInRound() ? 'Gevonden! Je ziet nu de anderen zoeken. De Appelman loopt ook nog ergens…' : 'Gevonden! Je ziet nu de anderen zoeken.');
   }
   function onApple(bx, by, bonus, alsoFound) {
     mine.appleAt = performance.now();
@@ -674,11 +678,12 @@
   function ensureBoard(r) {
     if (board && board.roundId === r.id) return;
     const a = r.assets;
-    board = { roundId: r.id, w: a.width, h: a.height, walk: a.walk, ready: false, failed: false, bg: null, fg: null, sprites: null, data: null };
+    board = { roundId: r.id, w: a.width, h: a.height, walk: a.walk, ready: false, failed: false, bg: null, fg: null, sprites: null, anim: null, data: null };
     const b = board;
     const jobs = [loadImage(`${a.base}/bg.webp`).then(img => { b.bg = img; })];
     if (a.fg) jobs.push(loadImage(`${a.base}/fg.webp`).then(img => { b.fg = img; }));
-    if (a.walk) {
+    if (a.anim) jobs.push(loadImage(`${a.base}/anim.webp`).then(img => { b.anim = img; }));
+    if (a.walkers) {
       jobs.push(loadImage(`${a.base}/sprites.webp`).then(img => { b.sprites = img; }));
       jobs.push(fetch(`${a.base}/walk.json`, { credentials: 'same-origin' }).then(res => res.json()).then(data => { b.data = prepWalk(data); }));
     }
@@ -938,6 +943,33 @@
     requestAnimationFrame(frame);
   }
 
+  // Bewegende onderdelen van de plaat (reuzenrad, carrousel, golven, vuur…). Zie scenes.js: anim().
+  function drawAnims(now) {
+    const S = board.data.animScale || 2;
+    for (const a of board.data.anims) {
+      const k = 2 * Math.PI * now / (a.period || 4000) + (a.phase || 0);
+      let dx = 0, dy = 0, rot = 0, sy = 1, px = a.px || 0, py = a.py || 0;
+      if (a.type === 'spin') {
+        rot = 2 * Math.PI * now / a.period;
+      } else if (a.type === 'orbit') {
+        const ang = a.ang0 + 2 * Math.PI * now / a.period;
+        dx = a.rx * (Math.cos(ang) - Math.cos(a.ang0));
+        dy = a.ry * (Math.sin(ang) - Math.sin(a.ang0)) + (a.bob ? a.bob * Math.sin(ang * 3) : 0);
+      } else {
+        const sn = Math.sin(k);
+        dx = (a.ax || 0) * sn; dy = (a.ay || 0) * Math.sin(k * 0.7 + 1);
+        rot = (a.rot || 0) * Math.sin(k * 1.3);
+        sy = 1 + (a.sy || 0) * (0.5 + 0.5 * Math.sin(k * 2.1));
+      }
+      ctx.save();
+      ctx.translate(px + dx, py + dy);
+      if (rot) ctx.rotate(rot);
+      if (sy !== 1) ctx.scale(1, sy);
+      ctx.drawImage(board.anim, a.u * S, a.v * S, a.w * S, a.h * S, a.x0 - px, a.y0 - py, a.w, a.h);
+      ctx.restore();
+    }
+  }
+
   function draw(now, dt) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0a0c0f';
@@ -952,7 +984,7 @@
     ctx.drawImage(board.bg, 0, 0, board.w, board.h);
 
     const t = ph === 'countdown' ? 0 : elapsed();
-    if (board.walk && board.data && board.sprites) {
+    if (board.data && board.sprites) {
       const { sprite, walkers } = board.data;
       const items = walkers.map((w, i) => ({ w, i, p: walkerAt(w, t) }));
       items.sort((a, b) => a.p.y - b.p.y);
@@ -969,6 +1001,7 @@
         ctx.restore();
       }
     }
+    if (board.anim && board.data) drawAnims(now);
     if (board.fg) ctx.drawImage(board.fg, 0, 0, board.w, board.h);
 
     const px = 1 / cam.z; // één schermpixel in bordmaat
@@ -982,7 +1015,7 @@
         if (board.walk && board.data) return walkerBox(mine.target.walker, t);
         return null;
       }
-      if (board.walk) return board.data ? walkerBox(reveal[`${which}Walker`], t) : null;
+      if (board.walk) return board.data && reveal[`${which}Walker`] >= 0 ? walkerBox(reveal[`${which}Walker`], t) : null;
       return reveal[which];
     };
     const pulse = 0.5 + 0.5 * Math.sin(now / 180);
@@ -1171,7 +1204,7 @@
       const left = Math.max(0, r.searchEndsAt - serverNow());
       const e = myEntry();
       title = e && e.found ? `Gevonden in ${fmtS(e.timeMs)}` : `Zoek JSON! ${Math.ceil(left / 1000)} s`;
-      sub = e ? (e.found ? (e.apple ? 'Je vond JSON én de Appelman!' : 'Zoek nog de Appelman, of kijk hoe de rest zoekt.') : `Nu: ${fmtX(multAt(elapsed()))} op je inzet van ${fmt(e.amount)}.`) : 'Je kijkt mee.';
+      sub = e ? (e.found ? (e.apple ? 'Je vond JSON én de Appelman!' : appleInRound() ? 'Zoek nog de Appelman, of kijk hoe de rest zoekt.' : 'Kijk hoe de rest zoekt.') : `Nu: ${fmtX(multAt(elapsed()))} op je inzet van ${fmt(e.amount)}.`) : 'Je kijkt mee.';
       bar = 1 - left / cfg.searchMs[r.mode];
     } else if (ph === 'comet') {
       label = 'INSLAG';
@@ -1240,7 +1273,7 @@
     box.replaceChildren(...list.map(p => {
       let right, sub;
       if (ph === 'lobby') { right = el('div', { class: 'rt' }, [`${fmt(p.amount)}`, el('small', { text: p.ready ? 'klaar' : 'wacht' })]); sub = 'doet mee'; }
-      else if (p.found) { right = el('div', { class: 'rt win' }, [`+${fmt(p.payout + p.appleBonus)}`, el('small', { text: fmtX(p.mult) })]); sub = `gevonden in ${fmtS(p.timeMs)}${p.first ? ' · eerste!' : ''}`; }
+      else if (p.found) { right = el('div', { class: 'rt win' }, [`+${fmt(p.payout + p.appleBonus)}`, el('small', { text: fmtX(p.mult) })]); sub = `gevonden in ${fmtS(p.timeMs)}${p.first ? ' · eerste!' : ''}${p.penalty ? ` · −${fmt(p.penalty)} voor missers` : ''}`; }
       else { right = el('div', { class: `rt ${ph === 'result' ? 'loss' : ''}` }, [ph === 'result' ? (p.appleBonus ? `+${fmt(p.appleBonus)}` : `−${fmt(p.amount)}`) : fmt(p.amount), el('small', { text: p.misses ? `${p.misses}× mis` : 'zoekt…' })]); sub = ph === 'result' ? 'niet gevonden' : 'zoekt…'; }
       const row = el('div', { class: `pl${p.userId === myId() ? ' me' : ''}${p.found ? ' found' : ''}` }, [
         avatarEl(p),
@@ -1272,7 +1305,7 @@
     rows.push(el('tr', {}, [el('td', { text: 'Niet gevonden' }), el('td', { text: '0×' })]));
     rows.push(el('tr', { class: 'bonus' }, [el('td', { text: 'Als eerste gevonden (2+ spelers)' }), el('td', { text: `+${fmtX(cfg.firstBonus)}` })]));
     rows.push(el('tr', { class: 'bonus' }, [el('td', { text: 'De Appelman gevonden' }), el('td', { text: `+${fmtX(cfg.appleBonus)}` })]));
-    rows.push(el('tr', {}, [el('td', { text: 'Mis geklikt' }), el('td', { text: `${(cfg.missLockMs / 1000).toLocaleString('nl-NL')} s wachten` })]));
+    rows.push(el('tr', {}, [el('td', { text: 'Mis geklikt' }), el('td', { text: `${(cfg.missLockMs / 1000).toLocaleString('nl-NL')} s wachten · −${Math.round(cfg.missPenalty * 100)}% inzet (max −${Math.round(cfg.missPenaltyMax * 100)}%)` })]));
     $('odds').replaceChildren(...rows);
   }
 
@@ -1359,7 +1392,7 @@
       if (ph === 'search' && sec <= 10 && sec > 0 && sec !== lastTick && e && !e.found) { lastTick = sec; sfx.tick(); }
     }
     cv.classList.toggle('locked', locked());
-    cv.classList.toggle('view', ph !== 'search' || !joined() || Boolean(myEntry() && myEntry().found && myEntry().apple));
+    cv.classList.toggle('view', ph !== 'search' || !joined() || doneSearching(myEntry()));
     // Zijbalk-timers zonder alles opnieuw te tekenen
     if (r && (ph === 'lobby' || ph === 'search' || ph === 'result')) {
       const now = Math.floor(serverNow() / 250);
