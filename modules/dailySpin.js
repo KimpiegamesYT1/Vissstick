@@ -116,6 +116,14 @@ function getStatus(user) {
 }
 
 /**
+ * Aantal spins dat vandaag nog over is, zonder een dagrij aan te maken (voor de navigatie)
+ */
+function countSpins(userId) {
+  const row = getDatabase().prepare('SELECT * FROM daily_spin_days WHERE user_id = ? AND day = ?').get(userId, dayKey());
+  return spinsLeft(row || { bonus_spins: 0, spins_used: 0 });
+}
+
+/**
  * Draai aan het rad
  * @param {{id: string, username: string}} user
  */
@@ -261,6 +269,7 @@ module.exports = {
   init,
   getWheel,
   getStatus,
+  countSpins,
   spin,
   setReminder,
   sendMorningReminders,

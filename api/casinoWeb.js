@@ -794,7 +794,7 @@ function createCasinoWebHandler() {
             return true;
           }
           casino.getOrCreateUser(user.id, user.username);
-          sendJson(res, 200, { linked: true, user, balance: casino.getUserBalance(user.id), washBelow: afwas.MAX_BALANCE, canWash: afwas.canWash(user.id), keys: crates.countKeys(user.id) });
+          sendJson(res, 200, { linked: true, user, balance: casino.getUserBalance(user.id), washBelow: afwas.MAX_BALANCE, canWash: afwas.canWash(user.id), keys: crates.countKeys(user.id), spins: dailySpin.countSpins(user.id) });
           return true;
         }
         case '/api/chat':

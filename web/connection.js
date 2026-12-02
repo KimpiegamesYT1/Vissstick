@@ -794,9 +794,18 @@
   let keyCount = 0;
   function setKeysLink(count) {
     if (Number.isFinite(count)) keyCount = count;
-    document.querySelectorAll('.nav a[href="/keys"]').forEach(link => {
-      link.classList.toggle('has-keys', keyCount > 0);
-      link.title = keyCount > 0 ? (keyCount === 1 ? 'Je hebt 1 key: open een kist!' : `Je hebt ${keyCount} keys: open een kist!`) : '';
+    setPulse('/keys', keyCount, keyCount === 1 ? 'Je hebt 1 key: open een kist!' : `Je hebt ${keyCount} keys: open een kist!`);
+  }
+
+  // Zelfde pulse bij Daily spin zolang je vandaag nog een spin hebt
+  function setSpinLink(count) {
+    setPulse('/spin', count, count === 1 ? 'Je daily spin staat klaar!' : `Je hebt nog ${count} spins vandaag!`);
+  }
+
+  function setPulse(href, count, title) {
+    document.querySelectorAll(`.nav a[href="${href}"]`).forEach(link => {
+      link.classList.toggle('has-pulse', count > 0);
+      link.title = count > 0 ? title : '';
     });
   }
 
@@ -807,6 +816,7 @@
       if (Number.isFinite(me.washBelow)) washBelow = me.washBelow;
       setWashLink(Boolean(me.canWash));
       setKeysLink(me.linked === false ? 0 : Number(me.keys) || 0);
+      setSpinLink(me.linked === false ? 0 : Number(me.spins) || 0);
     } catch (error) { /* knop blijft zoals hij is */ }
   }
 
@@ -817,6 +827,7 @@
     if (!String(res.headers.get('content-type') || '').includes('application/json')) return;
     res.clone().json().then(data => {
       if (data && data.linked !== false && Number.isFinite(data.balance)) setWashLink(data.balance < washBelow);
+      if (data && data.linked !== false && Number.isFinite(data.spinsLeft)) setSpinLink(data.spinsLeft);
       if (data && data.keys && typeof data.keys === 'object') setKeysLink(Object.values(data.keys).reduce((a, b) => a + (Number(b) || 0), 0));
     }).catch(() => {});
   }
@@ -827,10 +838,10 @@
     .nav a.wash-link:not(.locked):not(.active)::after { content: ''; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px;
       border-radius: 50%; background: #7fd3ff; animation: vsc-bub 1.8s ease-out infinite; }
     .nav a.wash-link.locked { display: none; }
-    .nav a.has-keys { position: relative; color: #ffd978; animation: vsc-keyglow 2s ease-in-out infinite; }
-    .nav a.has-keys::before { content: ''; position: absolute; inset: 0; border-radius: 999px; pointer-events: none;
+    .nav a.has-pulse { position: relative; color: #ffd978; animation: vsc-keyglow 2s ease-in-out infinite; }
+    .nav a.has-pulse::before { content: ''; position: absolute; inset: 0; border-radius: 999px; pointer-events: none;
       box-shadow: 0 0 0 0 rgba(242,193,78,.55); animation: vsc-keyring 2s ease-out infinite; }
-    .nav a.has-keys::after { content: ''; position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%;
+    .nav a.has-pulse::after { content: ''; position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%;
       background: #f2c14e; box-shadow: 0 0 8px #f2c14e; animation: vsc-keydot 1s ease-in-out infinite; }
     @keyframes vsc-keyring { 0% { box-shadow: 0 0 0 0 rgba(242,193,78,.55); } 70%, 100% { box-shadow: 0 0 0 10px rgba(242,193,78,0); } }
     @keyframes vsc-keyglow { 50% { text-shadow: 0 0 12px rgba(242,193,78,.8); } }
