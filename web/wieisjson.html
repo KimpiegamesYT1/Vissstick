@@ -359,7 +359,7 @@
         <button class="tbtn" id="zfit" type="button" title="Heel bord" aria-label="Heel bord">⤢</button>
         <button class="tbtn" id="fs" type="button" title="Volledig scherm" aria-label="Volledig scherm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       </div>
-      <div class="minihelp" id="minihelp">Scroll of knijp om te zoomen · sleep om te schuiven · klik op JSON</div>
+      <div class="minihelp" id="minihelp">Scroll of knijp om te zoomen · sleep of veeg met twee vingers om te schuiven · klik op JSON</div>
 
       <div class="intro" id="intro">
         <div class="wrap">
@@ -382,7 +382,7 @@
             <p class="lead">JSON verstopt zich in een drukke menigte. Iedereen zoekt tegelijk op hetzelfde bord. Hoe sneller je hem aanklikt, hoe meer je terugkrijgt.</p>
             <ul class="how">
               <li><i>1</i><span>Zet in en druk op <b>Doe mee</b>. Als iedereen klaar is (of de tijd om is) verschijnt het bord.</span></li>
-              <li><i>2</i><span>Zoom in, schuif rond en <b>klik op JSON</b>. Mis je, dan moet je 3 seconden wachten én kost het punten.</span></li>
+              <li><i>2</i><span>Zoom in, schuif rond en <b>klik op JSON</b>. Mis je, dan moet je 2 seconden wachten én kost het punten.</span></li>
               <li><i>3</i><span>Gevonden? Dan zie je de <b>cursors van de anderen</b> zoeken. Lukt het iedereen, dan slaat er een komeet in.</span></li>
               <li><i>4</i><span>Soms is het een <b>wandelronde</b>: dan loopt iedereen rond, JSON ook.</span></li>
             </ul>
@@ -675,19 +675,93 @@
       img.src = src;
     });
   }
-  function ensureBoard(r) {
-    if (board && board.roundId === r.id) return;
-    const a = r.assets;
-    board = { roundId: r.id, w: a.width, h: a.height, walk: a.walk, ready: false, failed: false, bg: null, fg: null, sprites: null, anim: null, data: null };
-    const b = board;
-    const jobs = [loadImage(`${a.base}/bg.webp`).then(img => { b.bg = img; })];
-    if (a.fg) jobs.push(loadImage(`${a.base}/fg.webp`).then(img => { b.fg = img; }));
-    if (a.anim) jobs.push(loadImage(`${a.base}/anim.webp`).then(img => { b.anim = img; }));
-    if (a.walkers) {
-      jobs.push(loadImage(`${a.base}/sprites.webp`).then(img => { b.sprites = img; }));
-      jobs.push(fetch(`${a.base}/walk.json`, { credentials: 'same-origin' }).then(res => res.json()).then(data => { b.data = prepWalk(data); }));
+  // Het bord wordt versleuteld al in de lobby gedownload (trage verbindingen hebben zo meer tijd). De sleutel
+  // komt pas mee vanaf het aftellen, dus vooraf zoeken kan niet. Zonder WebCrypto (geen https) halen we het
+  // platte bestand pas op zodra de sleutel er is.
+  const canCrypto = Boolean(window.crypto && crypto.subtle);
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const b64bytes = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
+
+  async function downloadFile(b, name) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (board !== b) return null;
+      try {
+        const res = await fetch(`${b.base}/${name}.enc`, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const chunks = [];
+        let got = 0;
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value); got += value.length;
+            b.progress[name] = got;
+          }
+        } else {
+          const buf = new Uint8Array(await res.arrayBuffer());
+          chunks.push(buf); got = buf.length; b.progress[name] = got;
+        }
+        const out = new Uint8Array(got);
+        let at = 0;
+        for (const c of chunks) { out.set(c, at); at += c.length; }
+        return out;
+      } catch (error) {
+        b.progress[name] = 0;
+        await sleep(500 * (attempt + 1));
+      }
     }
-    Promise.all(jobs).then(() => { b.ready = true; renderAll(); }).catch(() => {
+    throw new Error(`download ${name}`);
+  }
+
+  async function decodeImage(bytes) {
+    const blob = new Blob([bytes], { type: 'image/webp' });
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(blob); } catch (error) { /* val terug op <img> */ }
+    }
+    const url = URL.createObjectURL(blob);
+    try { return await loadImage(url); } finally { URL.revokeObjectURL(url); }
+  }
+
+  function boardPercent() {
+    if (!board || !board.total) return 0;
+    const got = Object.values(board.progress).reduce((sum, v) => sum + v, 0);
+    return Math.min(99, Math.floor(got / board.total * 100));
+  }
+
+  function ensureBoard(r) {
+    const a = r.assets;
+    if (board && board.roundId === r.id) { if (a.key && board.setKey) board.setKey(a.key); return; }
+    board = { roundId: r.id, w: a.width, h: a.height, walk: a.walk, base: a.base, ready: false, failed: false, bg: null, fg: null, sprites: null, anim: null, data: null, progress: {}, total: 0, key: null };
+    const b = board;
+    b.keyReady = new Promise(resolve => { b.setKey = k => { if (!b.key) { b.key = k; resolve(k); } }; });
+    if (a.key) b.setKey(a.key);
+    const files = [['bg.webp', 'bg'], ['sprites.webp', a.walkers && 'sprites'], ['walk.json', a.walkers && 'data'], ['anim.webp', a.anim && 'anim'], ['fg.webp', a.fg && 'fg']].filter(f => f[1]);
+    b.total = files.reduce((sum, [name]) => sum + ((a.sizes && a.sizes[name]) || 0), 0);
+
+    let cryptoKey = null;
+    const getCryptoKey = async () => {
+      if (!cryptoKey) cryptoKey = b.keyReady.then(k => crypto.subtle.importKey('raw', b64bytes(k), 'AES-GCM', false, ['decrypt']));
+      return cryptoKey;
+    };
+    const finish = async (name, slot, plain) => {
+      if (slot === 'data') b.data = prepWalk(JSON.parse(new TextDecoder().decode(plain)));
+      else b[slot] = await decodeImage(plain);
+    };
+    const fetchPlain = async (name, slot) => {
+      await b.keyReady;
+      if (slot === 'data') { b.data = prepWalk(await (await fetch(`${b.base}/${name}`, { credentials: 'same-origin' })).json()); return; }
+      b[slot] = await loadImage(`${b.base}/${name}`);
+    };
+    const jobs = files.map(async ([name, slot]) => {
+      if (!canCrypto) return fetchPlain(name, slot);
+      const bytes = await downloadFile(b, name);
+      if (!bytes) return;
+      const key = await getCryptoKey();
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
+      await finish(name, slot, plain);
+    });
+    Promise.all(jobs).then(() => { if (board === b) { b.ready = true; renderAll(); } }).catch(() => {
       b.failed = true;
       // Nog één keer proberen
       setTimeout(() => { if (board === b) { board = null; const cur = rnd(); if (cur && cur.assets) ensureBoard(cur); } }, 1500);
@@ -779,7 +853,20 @@
     event.preventDefault();
     camAnim = null;
     const rect = cv.getBoundingClientRect();
-    zoomAt(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0016)), event.clientX - rect.left, event.clientY - rect.top);
+    const sx = event.clientX - rect.left, sy = event.clientY - rect.top;
+    // Trackpad: knijpen komt binnen als wheel met ctrlKey (zoomen), twee vingers schuiven = verschuiven.
+    // Muiswiel: grote losse stappen (of regels) = zoomen.
+    const mouseWheel = event.deltaMode === 1 || (event.deltaX === 0 && Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50);
+    if (event.ctrlKey) {
+      zoomAt(Math.exp(-event.deltaY * 0.012), sx, sy);
+    } else if (mouseWheel) {
+      zoomAt(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0016)), sx, sy);
+    } else {
+      cam.x += event.deltaX / cam.z;
+      cam.y += event.deltaY / cam.z;
+      clampCam();
+      hideHelp();
+    }
   }, { passive: false });
 
   cv.addEventListener('pointerdown', event => {
@@ -1366,9 +1453,9 @@
         b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
         if (n <= 3) sfx.beep(false);
       }
-      $('countSub').textContent = board && board.ready ? `${r.theme} · ${r.mode === 'walk' ? 'iedereen loopt rond!' : 'zoek JSON!'}` : 'Bord laden…';
+      $('countSub').textContent = board && board.ready ? `${r.theme} · ${r.mode === 'walk' ? 'iedereen loopt rond!' : 'zoek JSON!'}` : `Bord laden… ${boardPercent()}%`;
     } else {
-      if (!count.hidden && lastCountNum !== null) { sfx.beep(true); setHelp('Scroll of knijp om te zoomen · sleep om te schuiven · klik op JSON'); }
+      if (!count.hidden && lastCountNum !== null) { sfx.beep(true); setHelp('Scroll of knijp om te zoomen · sleep of veeg met twee vingers om te schuiven · klik op JSON'); }
       count.hidden = true;
       lastCountNum = null;
     }
@@ -1384,7 +1471,7 @@
       if (e && e.found) parts.push(el('span', { class: 'pill ok', text: `Gevonden · ${fmtS(e.timeMs)} · +${fmt(e.payout)}` }));
       if (locked()) parts.push(el('span', { class: 'pill lock', text: `Wachten ${((mine.lockUntil - serverNow()) / 1000).toFixed(1)} s` }));
       if (!e && ph === 'search') parts.push(el('span', { class: 'pill', text: 'Je kijkt mee' }));
-      if (board && !board.ready && ph === 'search') parts.push(el('span', { class: 'pill' }, [el('span', { class: 'spinner' }), 'Laden…']));
+      if (board && !board.ready && ph === 'search') parts.push(el('span', { class: 'pill' }, [el('span', { class: 'spinner' }), `Laden… ${boardPercent()}%`]));
       const found = r.players.filter(p => p.found).length;
       parts.push(el('span', { class: 'pill', text: `${found}/${r.players.length} gevonden` }));
       const sig = parts.map(p => p.textContent + p.className).join('|');

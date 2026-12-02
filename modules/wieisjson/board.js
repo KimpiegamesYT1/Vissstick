@@ -20,13 +20,13 @@ const RENDER_SCALE = 2.5;        // achtergrond: 5000 x 3125 px, scherp bij inzo
 const SPRITE_SCALE = 4;
 const SPRITE = { cellW: 30, cellH: 50, originX: 15, originY: 47, cols: 16 };
 const PERSPECTIVE = [0.84, 0.28]; // schaal = a + b * (y / H): achteraan iets kleiner
-const LOOKALIKES = [8, 12];
-const WALKERS = 130;           // wandelronde: iedereen loopt
-const AMBIENT_WALKERS = 70;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
-const WALK_STATIC = 70;
+const LOOKALIKES = [5, 8];
+const WALKERS = 100;           // wandelronde: iedereen loopt
+const AMBIENT_WALKERS = 40;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
+const WALK_STATIC = 55;
 const MIN_GAP_X = 7;
 const MIN_GAP_Y = 4;
-const DENSITY = 2.8;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
+const DENSITY = 1.9;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
 
 const scaleAt = y => PERSPECTIVE[0] + PERSPECTIVE[1] * (y / H);
 
@@ -265,7 +265,7 @@ function generateBoard(seed, opts = {}) {
   // Wandelronde: lopers met paden + wat stilstaand volk op de achtergrond
   const specs = [{ spec: art.jsonSpec(), role: 'json' }];
   if (hasApple) specs.push({ spec: { kind: 'apple' }, role: 'apple' });
-  for (let i = r.int(6, 9); i > 0; i--) specs.push({ spec: art.lookalikeSpec(r), role: 'lookalike' });
+  for (let i = r.int(4, 6); i > 0; i--) specs.push({ spec: art.lookalikeSpec(r), role: 'lookalike' });
   while (specs.length < WALKERS) specs.push({ spec: art.randomPerson(r, scene.style), role: 'crowd' });
 
   const walkers = buildWalkers(specs);

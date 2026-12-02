@@ -51,7 +51,7 @@
  *   GET  /wieisjson/{json,appel,nep}.svg  de GEZOCHT-posters (JSON, de Appelman, nep-JSONs)
  *   GET  /api/wieisjson/status      instellingen, saldo, eigen stats en eigen deelname
  *   GET  /api/wieisjson/stream      Server-Sent Events met de gedeelde ronde (+ cursors voor wie JSON al vond)
- *   GET  /api/wieisjson/board/<ronde>/<token>/{bg.webp,fg.webp,sprites.webp,walk.json}  het bord (vanaf het aftellen)
+ *   GET  /api/wieisjson/board/<ronde>/<token>/{bg,fg,sprites,anim}.webp, walk.json  het bord (vanaf het aftellen); met .enc erachter versleuteld al in de lobby
  *   POST /api/wieisjson/{start,join,leave,ready,click,cursor}
  *   GET  /api/afwas/status          instellingen, saldo en eigen stats
  *   GET  /api/stats                 leaderboard + stats per speler (iedereen, 'me' gemarkeerd als ingelogd)
@@ -801,9 +801,12 @@ function createCasinoWebHandler() {
         handleTile(req, res, Number(tileMatch[1]), Number(tileMatch[2]), Number(tileMatch[3]));
         return true;
       }
-      const jsonBoardMatch = pathname.match(/^\/api\/wieisjson\/board\/([a-z0-9]{1,20})\/([A-Za-z0-9_-]{1,20})\/(bg\.webp|fg\.webp|sprites\.webp|walk\.json)$/);
+      const jsonBoardMatch = pathname.match(/^\/api\/wieisjson\/board\/([a-z0-9]{1,20})\/([A-Za-z0-9_-]{1,20})\/(bg\.webp|fg\.webp|sprites\.webp|anim\.webp|walk\.json)(\.enc)?$/);
       if (jsonBoardMatch) {
-        const asset = jsonAssetLimiter.check(`json:${getClientIp(req)}`).allowed ? wieIsJson.getAsset(jsonBoardMatch[1], jsonBoardMatch[2], jsonBoardMatch[3]) : null;
+        const allowed = jsonAssetLimiter.check(`json:${getClientIp(req)}`).allowed;
+        const asset = !allowed ? null
+          : jsonBoardMatch[4] ? wieIsJson.getEncryptedAsset(jsonBoardMatch[1], jsonBoardMatch[2], jsonBoardMatch[3])
+            : wieIsJson.getAsset(jsonBoardMatch[1], jsonBoardMatch[2], jsonBoardMatch[3]);
         setBaseHeaders(res);
         if (!asset) {
           res.statusCode = 404;

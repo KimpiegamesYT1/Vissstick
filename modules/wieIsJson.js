@@ -35,7 +35,7 @@ const LOBBY_MS = 20000;
 const LOBBY_MIN_MS = 4000;       // zo lang staat de lobby minstens open, ook als iedereen al klaar is
 const LOADING_MAX_MS = 20000;
 const COUNTDOWN_MS = 4000;
-const SEARCH_MS = { static: 90000, walk: 75000 };
+const SEARCH_MS = { static: 120000, walk: 100000 };
 const COMET_MS = 8000;
 const RESULT_MS = 16000;
 const WALK_CHANCE = 0.4;
@@ -43,12 +43,12 @@ const RECENT_THEMES = 3;
 const HISTORY_SIZE = 12;
 
 // Uitbetaling (inclusief inzet). Gevonden op tijd t (s): MIN + (MAX - MIN) * e^(-t / DECAY).
-// 5 s ≈ 1,9x · 10 s ≈ 1,3x · 15 s ≈ 0,9x · 20 s ≈ 0,7x · daarna richting 0,2x. Niet gevonden = 0.
+// 5 s ≈ 2,05x · 10 s ≈ 1,4x · 15 s ≈ 1,0x · 20 s ≈ 0,7x · 30 s ≈ 0,4x · daarna richting 0,2x. Niet gevonden = 0.
 // Elke misser kost MISS_PENALTY van je inzet (tot MISS_PENALTY_MAX). Snel en precies zoeken wint,
 // langzaam of klikken op goed geluk verliest. Geen vast huisvoordeel.
 const MULT_MAX = 3.0;
 const MULT_MIN = 0.2;
-const MULT_DECAY_MS = 9000;
+const MULT_DECAY_MS = 12000;
 const MISS_PENALTY = 0.05;       // per misser: 5% van je inzet van de uitbetaling af
 const MISS_PENALTY_MAX = 0.5;    // maximaal de helft van je inzet
 const FIRST_BONUS = 0.1;         // eerste vinder (met minstens 2 spelers): +0,1x inzet
@@ -56,8 +56,8 @@ const APPLE_CHANCE = 0.25;       // kans dat de Appelman in een ronde meeloopt
 const APPLE_BONUS = 0.25;        // Appelman gevonden: +0,25x inzet (minstens APPLE_MIN)
 const APPLE_MIN = 10;
 const APPLE_RAIN_MS = 3000;
-const MISS_LOCK_MS = 3000;
-const HIT_MARGIN = 5;            // klik mag zo veel pixels (bordmaat) naast het figuurtje vallen
+const MISS_LOCK_MS = 2000;
+const HIT_MARGIN = 6;            // klik mag zo veel pixels (bordmaat) naast het figuurtje vallen
 const CLICK_LAG_MS = 1500;       // wandelronde: de klik telt op het moment dat je klikte (tot zo lang terug)
 const CURSOR_FLUSH_MS = 120;
 const MAX_CURSOR_POINTS = 8;
@@ -135,6 +135,7 @@ function getPublicState() {
   const base = { serverNow: Date.now(), history, appleRain: getAppleRain() };
   if (!r) return { ...base, round: null };
   const showBoard = SHOW_BOARD.has(r.phase) && r.assets;
+  const hasFiles = r.assets && r.phase !== 'cancelled';
   return {
     ...base,
     round: {
@@ -151,7 +152,7 @@ function getPublicState() {
       endedAt: r.endedAt,
       nextAt: r.nextAt,
       players: [...r.players.values()].map(publicPlayer),
-      assets: showBoard ? {
+      assets: hasFiles ? {
         base: `/api/wieisjson/board/${r.id}/${r.assets.token}`,
         width: r.assets.meta.width,
         height: r.assets.meta.height,
@@ -159,7 +160,10 @@ function getPublicState() {
         walk: r.mode === 'walk',
         walkers: Boolean(r.assets.meta.walkers),
         anim: Boolean(r.assets.anim),
-        apple: r.board.hasApple
+        sizes: r.assets.sizes,
+        // Pas vanaf het aftellen: de sleutel waarmee de al gedownloade bestanden open gaan
+        key: showBoard ? r.assets.key.toString('base64') : null,
+        apple: showBoard ? r.board.hasApple : null
       } : null,
       reveal: r.phase === 'comet' || r.phase === 'result' ? revealOf(r) : null,
       outcome: r.outcome || null
@@ -182,6 +186,39 @@ function foundTarget(r) {
   return r.board.mode === 'static' ? { box: r.board.json.box } : { walker: r.board.jsonWalker };
 }
 
+/**
+ * Het bord wordt versleuteld (AES-256-GCM) al in de lobby aangeboden, zodat trage verbindingen tijd hebben om te
+ * downloaden. De sleutel komt pas met de status vanaf het aftellen mee (zie getPublicState), dus niemand kan
+ * vooraf zoeken. Formaat van een bestand: iv (12 bytes) + versleutelde bytes + tag (16 bytes).
+ */
+function sealAssets(assets) {
+  const key = crypto.randomBytes(32);
+  const files = { 'bg.webp': assets.bg, 'fg.webp': assets.fg, 'sprites.webp': assets.sprites, 'anim.webp': assets.anim };
+  if (assets.meta.walkers) {
+    const { sprite, perspective, walkers, anims, animScale } = assets.meta;
+    assets.walkJson = Buffer.from(JSON.stringify({ sprite, perspective, walkers, anims: anims || [], animScale }));
+    files['walk.json'] = assets.walkJson;
+  }
+  assets.key = key;
+  assets.enc = {};
+  assets.sizes = {};
+  for (const [name, body] of Object.entries(files)) {
+    if (!body) continue;
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    assets.enc[name] = Buffer.concat([iv, cipher.update(body), cipher.final(), cipher.getAuthTag()]);
+    assets.sizes[name] = assets.enc[name].length;
+  }
+}
+
+/** Bestanden van het huidige bord. Platte bestanden pas vanaf het aftellen, versleutelde (.enc) al in de lobby. */
+function getEncryptedAsset(roundId, token, name) {
+  const r = round;
+  if (!r || r.id !== roundId || !r.assets || r.assets.token !== token || r.phase === 'cancelled') return null;
+  const body = r.assets.enc[name];
+  return body ? { body, type: 'application/octet-stream' } : null;
+}
+
 /** Bestanden van het huidige bord (pas vanaf het aftellen beschikbaar) */
 function getAsset(roundId, token, name) {
   const r = round;
@@ -191,10 +228,6 @@ function getAsset(roundId, token, name) {
   if (name === 'sprites.webp' && r.assets.sprites) return { body: r.assets.sprites, type: 'image/webp' };
   if (name === 'anim.webp' && r.assets.anim) return { body: r.assets.anim, type: 'image/webp' };
   if (name === 'walk.json' && r.assets.meta.walkers) {
-    if (!r.assets.walkJson) {
-      const { sprite, perspective, walkers, anims, animScale } = r.assets.meta;
-      r.assets.walkJson = Buffer.from(JSON.stringify({ sprite, perspective, walkers, anims: anims || [], animScale }));
-    }
     return { body: r.assets.walkJson, type: 'application/json; charset=utf-8' };
   }
   return null;
@@ -258,6 +291,8 @@ function startRound(user, body = {}) {
     board.anims = null;
     r.board = board;
     r.assets = { token: crypto.randomBytes(9).toString('base64url'), ...img };
+    sealAssets(r.assets);
+    emitUpdate(); // clients kunnen het (versleutelde) bord nu alvast downloaden
   })();
   r.renderJob.catch(error => console.error('[WIEISJSON] Bord renderen mislukt:', error));
 
@@ -590,6 +625,7 @@ module.exports = {
   getPublicState,
   getMyEntry,
   getAsset,
+  getEncryptedAsset,
   getPoster,
   getAppleRain,
   startRound,
