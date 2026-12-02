@@ -54,9 +54,22 @@
   p { margin: 0; color: var(--muted); font-size: 14px; }
   code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
 
+  .shelf { display: grid; grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: center; gap: 14px; margin-bottom: 14px; }
+  .shelf .card { width: 100%; margin: 0; display: flex; flex-direction: column; }
+  .product h3 { font-size: 20px; font-weight: 900; letter-spacing: .3px; margin-bottom: 2px; }
+  .left { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 14px; }
+  #product-haribo { --glow: 242, 193, 78; }
+  #product-lolly { --glow: 224, 52, 90; }
+  .shelf .product { border-color: rgba(var(--glow), .28); box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.07);
+    background: radial-gradient(circle at 50% 30%, rgba(var(--glow), .13), transparent 62%), linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.012));
+    transition: transform .2s, border-color .2s; }
+  .shelf .product:not(.empty):hover { transform: translateY(-4px); border-color: rgba(var(--glow), .65); }
+  .shelf .product.empty { --glow: 239, 91, 76; }
+  .product .stock { flex: 1; align-content: center; }
+  #product-lolly .stock { display: grid; grid-template-columns: repeat(5, 30px); }
   .product { text-align: center; padding: 20px 22px 22px; border-radius: 28px; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012)); }
-  .art { position: relative; width: 230px; margin: 0 auto; }
-  .art::before { content: ''; position: absolute; inset: -6% -16%; background: radial-gradient(circle, rgba(242,193,78,.32), transparent 62%); animation: breathe 3.2s ease-in-out infinite; }
+  .art { position: relative; width: 230px; max-width: 100%; margin: 0 auto; }
+  .art::before { content: ''; position: absolute; inset: -6% -16%; background: radial-gradient(circle, rgba(var(--glow), .3), transparent 62%); animation: breathe 3.2s ease-in-out infinite; }
   .art svg { position: relative; display: block; width: 100%; height: auto; animation: floaty 4.2s ease-in-out infinite; }
   @keyframes breathe { 50% { transform: scale(1.12); opacity: .7; } }
   @keyframes floaty { 50% { transform: translateY(-9px); } }
@@ -67,7 +80,13 @@
   .stock svg.gone { filter: grayscale(1) opacity(.25); }
   .buy { width: 100%; margin-top: 16px; border: 0; border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums;
     background: linear-gradient(180deg, #ffe29a, var(--accent)); color: #241600; box-shadow: 0 10px 28px rgba(242,193,78,.35), inset 0 -3px 0 rgba(0,0,0,.18); }
+  .buy:not(:disabled) { transition: filter .15s, transform .15s; }
+  .buy:not(:disabled):hover { filter: brightness(1.08); }
+  .buy:not(:disabled):active { transform: scale(.98); }
   .buy:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; }
+  .empty .buy:disabled { background: linear-gradient(180deg, rgba(239,91,76,.22), rgba(239,91,76,.1)); color: #ff8a7d; letter-spacing: 2px; text-transform: uppercase;
+    border: 1px solid rgba(239,91,76,.7); animation: soldout 2.4s ease-in-out infinite; }
+  @keyframes soldout { 0%, 100% { box-shadow: 0 0 12px rgba(239,91,76,.3), inset 0 0 10px rgba(239,91,76,.15); } 50% { box-shadow: 0 0 28px rgba(239,91,76,.65), inset 0 0 14px rgba(239,91,76,.3); } }
   .message { margin-top: 10px; min-height: 18px; font-weight: 700; }
 
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -76,7 +95,19 @@
   input[type=checkbox] { width: 20px; height: 20px; margin: 0; vertical-align: middle; accent-color: var(--green); cursor: pointer; }
   #all td:first-child { width: 32px; }
   tr.done td { opacity: .45; }
-  @media (prefers-reduced-motion: reduce) { .art svg, .art::before { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .art svg, .art::before, .empty .buy:disabled { animation: none; } .empty .buy:disabled { box-shadow: 0 0 18px rgba(239,91,76,.45); } }
+  @media (max-width: 520px) {
+    .shelf { gap: 8px; }
+    .shelf .card { padding: 14px 8px; border-radius: 20px; }
+    .product h3 { font-size: 15px; }
+    .left { font-size: 10px; letter-spacing: .5px; }
+    .product .stock { gap: 4px; }
+    .stock svg { width: 22px; height: 26px; }
+    #product-lolly .stock { grid-template-columns: repeat(5, 22px); }
+    .buy { font-size: 14px; padding: 12px 4px; }
+    .empty .buy:disabled { letter-spacing: .5px; }
+    .message { font-size: 12px; }
+  }
   @media (max-width: 520px) {
     .app { padding: 10px; }
     header { flex-wrap: wrap; }
@@ -108,17 +139,23 @@
   </div>
 
   <div id="content" hidden>
-    <div class="card product" id="product-haribo">
-      <div class="art"></div>
-      <div class="stock" role="img"></div>
-      <button class="buy" type="button"></button>
-      <p class="message" role="status"></p>
-    </div>
-    <div class="card product" id="product-lolly">
-      <div class="art"></div>
-      <div class="stock" role="img"></div>
-      <button class="buy" type="button"></button>
-      <p class="message" role="status"></p>
+    <div class="shelf">
+      <div class="card product" id="product-haribo">
+        <h3>Haribo zakje</h3>
+        <p class="left"></p>
+        <div class="art"></div>
+        <div class="stock" role="img"></div>
+        <button class="buy" type="button"></button>
+        <p class="message" role="status"></p>
+      </div>
+      <div class="card product" id="product-lolly">
+        <h3>Lolly</h3>
+        <p class="left"></p>
+        <div class="art"></div>
+        <div class="stock" role="img"></div>
+        <button class="buy" type="button"></button>
+        <p class="message" role="status"></p>
+      </div>
     </div>
     <div class="card" id="history">
       <h3>Mijn aankopen</h3>
@@ -260,9 +297,10 @@
       part(item, '.stock').innerHTML = Array.from({ length: maxStock }, (_, i) => product.icon(i < stock)).join('');
       part(item, '.stock').setAttribute('aria-label', `Nog ${stock} van ${maxStock} ${product.unit} deze maand`);
       $(`product-${item}`).classList.toggle('empty', stock <= 0);
-      part(item, '.buy').textContent = `Koop · ${price}`;
+      part(item, '.left').textContent = stock > 0 ? `Nog ${stock} van ${maxStock}` : 'Op is op';
+      part(item, '.buy').textContent = stock > 0 ? `Koop · ${price} punten` : 'Uitverkocht';
       part(item, '.buy').disabled = busy || Boolean(reason);
-      part(item, '.message').textContent = reason || '';
+      part(item, '.message').textContent = stock > 0 ? reason || '' : 'Volgende maand weer te koop';
     }
     $('history').hidden = !shop.history.length;
     fill($('mine'), shop.history.map(p => [PRODUCTS[p.item].label + (p.delivered ? ' · gekregen' : ''), date(p.at)]));
