@@ -62,13 +62,13 @@
   @keyframes floaty { 50% { transform: translateY(-9px); } }
   .product.empty .art { filter: saturate(.25) brightness(.65); }
   .product.empty .art::before, .product.empty .art svg { animation: none; }
-  .stock { display: flex; justify-content: center; gap: 8px; margin: 14px 0 0; }
+  .stock { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 14px 0 0; }
   .stock svg { width: 30px; height: 34px; }
   .stock svg.gone { filter: grayscale(1) opacity(.25); }
-  #buy { width: 100%; margin-top: 16px; border: 0; border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums;
+  .buy { width: 100%; margin-top: 16px; border: 0; border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums;
     background: linear-gradient(180deg, #ffe29a, var(--accent)); color: #241600; box-shadow: 0 10px 28px rgba(242,193,78,.35), inset 0 -3px 0 rgba(0,0,0,.18); }
-  #buy:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; }
-  #message { margin-top: 10px; min-height: 18px; font-weight: 700; }
+  .buy:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; }
+  .message { margin-top: 10px; min-height: 18px; font-weight: 700; }
 
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 7px 0; border-top: 1px solid var(--line); }
@@ -108,11 +108,17 @@
   </div>
 
   <div id="content" hidden>
-    <div class="card product" id="product">
-      <div class="art" id="art"></div>
-      <div class="stock" id="stock" role="img"></div>
-      <button id="buy" type="button"></button>
-      <p id="message" role="status"></p>
+    <div class="card product" id="product-haribo">
+      <div class="art"></div>
+      <div class="stock" role="img"></div>
+      <button class="buy" type="button"></button>
+      <p class="message" role="status"></p>
+    </div>
+    <div class="card product" id="product-lolly">
+      <div class="art"></div>
+      <div class="stock" role="img"></div>
+      <button class="buy" type="button"></button>
+      <p class="message" role="status"></p>
     </div>
     <div class="card" id="history">
       <h3>Mijn aankopen</h3>
@@ -166,8 +172,35 @@
     </svg>`;
   }
 
-  const stockBear = left => `<svg class="${left ? '' : 'gone'}" viewBox="-21 -27 42 55" aria-hidden="true">${bear('#ef4050', 0, 0, 1)}</svg>`;
-  $('art').innerHTML = bagSVG();
+  function lollySVG() {
+    return `<svg viewBox="0 0 220 260" aria-hidden="true"><defs>
+      <radialGradient id="candy" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ff7a93"/><stop offset=".55" stop-color="#e0345a"/><stop offset="1" stop-color="#a5163a"/></radialGradient></defs>
+      <ellipse cx="110" cy="248" rx="52" ry="8" fill="#000" opacity=".35"/>
+      <rect x="103" y="160" width="14" height="86" rx="7" fill="#f4f1ea" stroke="#9a948a" stroke-width="2"/>
+      <path d="M108 180v56" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="110" cy="100" r="78" fill="url(#candy)" stroke="#7a0d28" stroke-width="2.5"/>
+      <path d="M110 100a8 8 0 0 1 16 0a18 18 0 0 1-36 0a28 28 0 0 1 56 0a38 38 0 0 1-76 0a48 48 0 0 1 96 0a58 58 0 0 1-116 0a68 68 0 0 1 136 0" fill="none" stroke="#fff4bd" stroke-width="8" stroke-linecap="round"/>
+      <path d="M50 82C58 55 80 36 108 32" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="7" stroke-linecap="round"/>
+      <g fill="#f6bd2c" stroke="#8a5a06" stroke-width="2" stroke-linejoin="round">
+        <path d="M110 186C92 166 72 170 74 186S94 204 110 188Z"/>
+        <path d="M110 186C128 166 148 170 146 186S126 204 110 188Z"/>
+        <path d="M105 191L90 216l12-3 5 10 7-30ZM115 191l15 25-12-3-5 10-7-30Z"/>
+        <circle cx="110" cy="187" r="8"/>
+      </g>
+    </svg>`;
+  }
+
+  const PRODUCTS = {
+    haribo: {
+      label: 'Zakje Haribo', unit: 'zakjes', art: bagSVG,
+      icon: left => `<svg class="${left ? '' : 'gone'}" viewBox="-21 -27 42 55" aria-hidden="true">${bear('#ef4050', 0, 0, 1)}</svg>`
+    },
+    lolly: {
+      label: 'Lolly', unit: "lolly's", art: lollySVG,
+      icon: left => `<svg class="${left ? '' : 'gone'}" viewBox="0 0 220 260" aria-hidden="true"><rect x="94" y="140" width="32" height="115" rx="16" fill="#f4f1ea"/><circle cx="110" cy="88" r="82" fill="#e0345a"/><path d="M110 88a14 14 0 0 1 28 0a30 30 0 0 1-60 0a46 46 0 0 1 92 0" fill="none" stroke="#fff4bd" stroke-width="18" stroke-linecap="round"/></svg>`
+    }
+  };
+  const part = (item, selector) => $(`product-${item}`).querySelector(selector);
 
   // Altijd textContent: gebruikersnamen mogen nooit als HTML gelezen worden
   function fill(table, rows) {
@@ -184,7 +217,7 @@
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = purchase.delivered;
-    box.setAttribute('aria-label', `${purchase.username} heeft het zakje gekregen`);
+    box.setAttribute('aria-label', `${purchase.username} heeft de ${PRODUCTS[purchase.item].label.toLowerCase()} gekregen`);
     box.addEventListener('change', async () => {
       box.disabled = true;
       let failed = true;
@@ -193,7 +226,7 @@
         failed = !res.ok;
       } catch (error) { /* melding hieronder */ }
       await load(); // toont wat er echt is opgeslagen
-      if (failed) $('message').textContent = 'Afvinken mislukt';
+      if (failed) alert('Afvinken mislukt');
     });
     return box;
   }
@@ -221,32 +254,38 @@
     renderUser(me);
     if (!me.linked) return;
 
-    const h = me.haribo;
-    $('stock').innerHTML = Array.from({ length: h.maxStock }, (_, i) => stockBear(i < h.stock)).join('');
-    $('stock').setAttribute('aria-label', `Nog ${h.stock} van ${h.maxStock} zakjes deze maand`);
-    $('product').classList.toggle('empty', h.stock <= 0);
-    $('buy').textContent = `Koop · ${h.price}`;
-    $('buy').disabled = busy || Boolean(h.reason);
-    $('message').textContent = h.reason || '';
-    $('history').hidden = !h.history.length;
-    fill($('mine'), h.history.map(p => [p.delivered ? 'Zakje Haribo · gekregen' : 'Zakje Haribo', date(p.at)]));
+    const shop = me.shop;
+    for (const [item, product] of Object.entries(PRODUCTS)) {
+      const { price, stock, maxStock, reason } = shop.items[item];
+      part(item, '.stock').innerHTML = Array.from({ length: maxStock }, (_, i) => product.icon(i < stock)).join('');
+      part(item, '.stock').setAttribute('aria-label', `Nog ${stock} van ${maxStock} ${product.unit} deze maand`);
+      $(`product-${item}`).classList.toggle('empty', stock <= 0);
+      part(item, '.buy').textContent = `Koop · ${price}`;
+      part(item, '.buy').disabled = busy || Boolean(reason);
+      part(item, '.message').textContent = reason || '';
+    }
+    $('history').hidden = !shop.history.length;
+    fill($('mine'), shop.history.map(p => [PRODUCTS[p.item].label + (p.delivered ? ' · gekregen' : ''), date(p.at)]));
     $('admin').hidden = !me.purchases;
-    if (me.purchases) fill($('all'), me.purchases.map(p => [checkbox(p), p.username, date(p.at)]));
+    if (me.purchases) fill($('all'), me.purchases.map(p => [checkbox(p), p.username, PRODUCTS[p.item].label, date(p.at)]));
   }
 
-  $('buy').addEventListener('click', async () => {
-    if (busy || !confirm('Zakje Haribo kopen?')) return;
-    busy = true;
-    $('buy').disabled = true;
-    let message = 'Er ging iets mis. Probeer het opnieuw.';
-    try {
-      const res = await fetch('/api/shop/buy', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      message = (await res.json()).message || message;
-    } catch (error) { /* melding hieronder */ }
-    busy = false;
-    await load();
-    $('message').textContent = message;
-  });
+  for (const [item, product] of Object.entries(PRODUCTS)) {
+    part(item, '.art').innerHTML = product.art();
+    part(item, '.buy').addEventListener('click', async () => {
+      if (busy || !confirm(`${product.label} kopen?`)) return;
+      busy = true;
+      for (const button of document.querySelectorAll('.buy')) button.disabled = true;
+      let message = 'Er ging iets mis. Probeer het opnieuw.';
+      try {
+        const res = await fetch('/api/shop/buy', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item }) });
+        message = (await res.json()).message || message;
+      } catch (error) { /* melding hieronder */ }
+      busy = false;
+      await load();
+      part(item, '.message').textContent = message;
+    });
+  }
 
   load();
 })();

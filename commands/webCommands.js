@@ -69,7 +69,7 @@ const webCommands = [
   { name: 'wieisjson', description: 'Krijg je link naar Wie is JSON: zoek JSON op een drukke zoekplaat, samen met de rest' },
   { name: 'fuik', description: 'Zet je fuiken uit en haal elk kwartier je vangst op voor punten' },
   { name: 'keys', description: 'Open je kisten met keys en draai aan het rad voor punten' },
-  { name: 'shop', description: 'Koop Haribo in de shop op de website' },
+  { name: 'shop', description: 'Koop Haribo of een lolly in de shop op de website' },
   { name: 'afwassen', description: 'Blut? Was borden af in de keuken voor punten (onder 50 punten)' }
 ];
 

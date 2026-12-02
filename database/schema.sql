@@ -200,7 +200,8 @@ CREATE TABLE IF NOT EXISTS bet_entries (
 CREATE TABLE IF NOT EXISTS shop_inventory (
     id INTEGER PRIMARY KEY CHECK(id = 1), -- Altijd maar 1 rij
     month_key TEXT NOT NULL, -- Format: YYYY-MM
-    haribo_stock INTEGER DEFAULT 4,
+    haribo_stock INTEGER DEFAULT 3,
+    lolly_stock INTEGER DEFAULT 10,
     last_updated DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -600,4 +601,4 @@ INSERT OR IGNORE INTO hok_state (id, is_open) VALUES (1, 0);
 
 -- Initialiseer shop inventory
 INSERT OR IGNORE INTO shop_inventory (id, month_key, haribo_stock) 
-VALUES (1, strftime('%Y-%m', 'now'), 4);
+VALUES (1, strftime('%Y-%m', 'now'), 3);

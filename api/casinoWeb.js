@@ -61,10 +61,10 @@
  *   GET  /keys                      Keys: kisten openen en aan het rad draaien
  *   GET  /api/keys/status           kisten, eigen keys, stats en laatste openingen
  *   POST /api/keys/open             een kist openen met een key (de server bepaalt de uitslag)
- *   GET  /shop                      Shop: Haribo kopen en aankopen bekijken
+ *   GET  /shop                      Shop: Haribo en lolly's kopen en aankopen bekijken
  *   GET  /api/shop/status           voorraad, eigen aankopen (en alle aankopen voor de admin)
- *   POST /api/shop/buy              koop een zakje Haribo
- *   POST /api/shop/delivered        admin: zakje als gegeven af- of uitvinken
+ *   POST /api/shop/buy              koop een zakje Haribo of een lolly ({ item })
+ *   POST /api/shop/delivered        admin: aankoop als gegeven af- of uitvinken
  *   GET  /api/chat                  laatste chatberichten (chat zit rechtsonder op elke pagina, live via /api/live)
  *   POST /api/chat/send             chatbericht plaatsen (met automatische moderatie)
  *   POST /api/logout
@@ -490,7 +490,7 @@ function createCasinoWebHandler() {
       case 'fuik/all': result = fuik.tapAll(user); break;
       case 'keys/open': result = crates.open(user, body.kind); break;
       case 'shop/buy': {
-        const bought = casino.buyHaribo(user.id, user.username);
+        const bought = casino.buyShopItem(user.id, user.username, body.item);
         result = { ok: bought.success, message: bought.success ? 'Gekocht!' : bought.error };
         break;
       }
@@ -499,7 +499,7 @@ function createCasinoWebHandler() {
           sendJson(res, 403, { ok: false, message: 'Alleen voor de admin.' });
           return;
         }
-        const done = Number.isInteger(body.id) && casino.setHariboDelivered(body.id, body.delivered === true);
+        const done = Number.isInteger(body.id) && casino.setPurchaseDelivered(body.id, body.delivered === true);
         result = { ok: done, message: done ? 'Opgeslagen.' : 'Aankoop niet gevonden.' };
         break;
       }
@@ -749,8 +749,8 @@ function createCasinoWebHandler() {
           const payload = { linked: Boolean(user) };
           if (user) {
             casino.getOrCreateUser(user.id, user.username);
-            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), haribo: casino.getHariboStatus(user.id) });
-            if (user.id === casino.SHOP_ADMIN_ID) payload.purchases = casino.getAllHariboPurchases();
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), shop: casino.getShopStatus(user.id) });
+            if (user.id === casino.SHOP_ADMIN_ID) payload.purchases = casino.getAllShopPurchases();
           }
           sendJson(res, 200, payload);
           return true;

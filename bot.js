@@ -196,8 +196,8 @@ let publicApiServer = null;
 let casinoWebHandler = null;
 
 // Aankopen in de web shop ook in het Discord logkanaal melden
-casino.shopEvents.on('haribo', ({ userId, username, remainingStock, maxStock }) => {
-  sendLog(client, LOG_CHANNEL_ID, `<@${userId}> (${username}) heeft een Haribo gekocht! Voorraad over: ${remainingStock}/${maxStock}`);
+casino.shopEvents.on('purchase', ({ userId, username, name, remainingStock, maxStock }) => {
+  sendLog(client, LOG_CHANNEL_ID, `<@${userId}> (${username}) heeft een ${name} gekocht! Voorraad over: ${remainingStock}/${maxStock}`);
 });
 
 function startPublicApiServer() {

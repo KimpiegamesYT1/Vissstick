@@ -66,6 +66,7 @@ function ensureColumn(db, table, column, definition) {
  */
 function runMigrations(db) {
   ensureColumn(db, 'shop_purchases', 'delivered_at', 'DATETIME'); // zakje echt overhandigd
+  ensureColumn(db, 'shop_inventory', 'lolly_stock', 'INTEGER DEFAULT 10');
   ensureColumn(db, 'rooster_pause_reminders', 'message_id', 'TEXT');
   ensureColumn(db, 'rooster_pause_reminders', 'channel_id', 'TEXT');
   ensureColumn(db, 'rooster_pause_reminders', 'starts_at', 'TEXT');

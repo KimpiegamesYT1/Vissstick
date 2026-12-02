@@ -58,7 +58,7 @@ All IDs in [`config.json`](config.json) (not committed, see [`config.example.jso
 BET_AMOUNT = 400       // Fixed per bet
 TAX_RATE = 0.10        // 10% of winnings
 MAX_PAYOUT = 1200      // 3x bet cap
-HARIBO_PRICE = 5000    // Shop item
+HARIBO_PRICE = 5000    // Shop item (lolly: 2000, see SHOP_ITEMS)
 // Quiz: 1 iron key per correct answer, 1 wood key for participating
 ```
 
