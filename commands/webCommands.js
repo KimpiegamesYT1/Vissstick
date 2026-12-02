@@ -21,6 +21,7 @@ const PAGES = {
   wieisjson: { path: '/wieisjson', label: 'Zoek JSON', intro: '🔎 **Wie is JSON** staat op de website: zoek JSON (gele vissershoed, turquoise jas met { }, paarse broek, ronde bril) op een drukke zoekplaat, samen met de rest. Hoe sneller je hem vindt, hoe meer je terugkrijgt. Vind je de Appelman, dan regent het appels!' },
   fuik: { path: '/fuik', label: 'Naar de vijver', intro: '🎣 **Fuiken** staan op de website: zet je fuiken uit, haal ze elke 15 minuten op voor een paar punten. Wacht niet te lang, anders zwemt je vangst weg!' },
   keys: { path: '/keys', label: 'Naar de kisten', intro: 'Je **keys** staan op de website: open een kist en draai aan het rad voor punten.' },
+  shop: { path: '/shop', label: 'Naar de shop', intro: '🍬 De **shop** staat op de website: koop daar je zakje Haribo en bekijk je aankopen.' },
   afwassen: { path: '/afwas', label: 'Naar de keuken', intro: '🧽 **Afwassen** doe je op de website: heb je minder dan 50 punten, dan verdien je 10 punten per schoon bord.' }
 };
 
@@ -68,6 +69,7 @@ const webCommands = [
   { name: 'wieisjson', description: 'Krijg je link naar Wie is JSON: zoek JSON op een drukke zoekplaat, samen met de rest' },
   { name: 'fuik', description: 'Zet je fuiken uit en haal elk kwartier je vangst op voor punten' },
   { name: 'keys', description: 'Open je kisten met keys en draai aan het rad voor punten' },
+  { name: 'shop', description: 'Koop Haribo in de shop op de website' },
   { name: 'afwassen', description: 'Blut? Was borden af in de keuken voor punten (onder 50 punten)' }
 ];
 

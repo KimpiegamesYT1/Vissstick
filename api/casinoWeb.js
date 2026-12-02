@@ -61,6 +61,9 @@
  *   GET  /keys                      Keys: kisten openen en aan het rad draaien
  *   GET  /api/keys/status           kisten, eigen keys, stats en laatste openingen
  *   POST /api/keys/open             een kist openen met een key (de server bepaalt de uitslag)
+ *   GET  /shop                      Shop: Haribo kopen en aankopen bekijken
+ *   GET  /api/shop/status           voorraad, eigen aankopen (en alle aankopen voor de admin)
+ *   POST /api/shop/buy              koop een zakje Haribo
  *   GET  /api/chat                  laatste chatberichten (chat zit rechtsonder op elke pagina, live via /api/live)
  *   POST /api/chat/send             chatbericht plaatsen (met automatische moderatie)
  *   POST /api/logout
@@ -111,9 +114,10 @@ const ONLINE_GAMES = {
   afwas: 'Afwassen',
   fuik: 'Fuiken',
   keys: 'Keys',
+  shop: 'Shop',
   stats: 'Stats'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/afwas', '/fuik', '/keys', '/stats'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/afwas', '/fuik', '/keys', '/shop', '/stats'];
 const VENDOR_FILES = {
   'three.module.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.module.js'),
   'three.core.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.core.js')
@@ -218,6 +222,7 @@ function createCasinoWebHandler() {
     afwas: fs.readFileSync(path.join(WEB_DIR, 'afwas.html')),
     fuik: fs.readFileSync(path.join(WEB_DIR, 'fuik.html')),
     keys: fs.readFileSync(path.join(WEB_DIR, 'keys.html')),
+    shop: fs.readFileSync(path.join(WEB_DIR, 'shop.html')),
     stats: fs.readFileSync(path.join(WEB_DIR, 'stats.html'))
   };
   const staticCache = new Map();
@@ -421,7 +426,7 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /mines, /fuik of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /mines, /fuik, /shop of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
     const limiter = action === 'plinko/drop' ? plinkoLimiter
@@ -483,6 +488,11 @@ function createCasinoWebHandler() {
       case 'fuik/tap': result = fuik.tap(user, body.slot); break;
       case 'fuik/all': result = fuik.tapAll(user); break;
       case 'keys/open': result = crates.open(user, body.kind); break;
+      case 'shop/buy': {
+        const bought = casino.buyHaribo(user.id, user.username);
+        result = { ok: bought.success, message: bought.success ? 'Gelukt! Je hebt een zakje Haribo gekocht.' : bought.error };
+        break;
+      }
       case 'blackjack/insurance': result = blackjackTable.insurance(user, Boolean(body.take), Number.isInteger(body.seat) ? body.seat : null); break;
       case 'spin/reminder':
         dailySpin.setReminder(user.id, Boolean(body.enabled));
@@ -720,6 +730,21 @@ function createCasinoWebHandler() {
           sendJson(res, 200, payload);
           return true;
         }
+        case '/shop':
+        case '/shop/':
+          sendPage(res, pages.shop);
+          return true;
+        case '/api/shop/status': {
+          const user = getUser(req);
+          const payload = { linked: Boolean(user) };
+          if (user) {
+            casino.getOrCreateUser(user.id, user.username);
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), haribo: casino.getHariboStatus(user.id) });
+            if (user.id === casino.SHOP_ADMIN_ID) payload.purchases = casino.getAllHariboPurchases();
+          }
+          sendJson(res, 200, payload);
+          return true;
+        }
         case '/stats':
         case '/stats/':
           sendPage(res, pages.stats);
@@ -836,7 +861,7 @@ function createCasinoWebHandler() {
       }
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/buy|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

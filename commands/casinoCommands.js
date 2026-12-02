@@ -151,33 +151,6 @@ const casinoCommands = [
     ]
   },
   {
-    name: 'shop',
-    description: 'Bekijk de shop of koop items',
-    options: [
-      {
-        name: 'bekijk',
-        description: 'Bekijk de shop',
-        type: 1 // SUB_COMMAND
-      },
-      {
-        name: 'buy',
-        description: 'Koop een item',
-        type: 1, // SUB_COMMAND
-        options: [
-          {
-            name: 'item',
-            description: 'Het item om te kopen',
-            type: 3, // STRING
-            required: true,
-            choices: [
-              { name: 'Haribo Zakje', value: 'haribo' }
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
     name: 'admin',
     description: 'Admin commands voor het casino',
     options: [
@@ -582,7 +555,7 @@ async function handleCasinoCommands(interaction, client, config) {
           value: [
             '**/balance** `[user]` — Bekijk een saldo',
             '**/leaderboard** — Top 10 spelers',
-            '**/shop bekijk** — Bekijk de shop, **/shop buy** — koop een item',
+            '**/shop** — Koop Haribo op de website',
             '**/stats** `[user]` — Alle statistieken'
           ].join('\n')
         }
@@ -652,50 +625,6 @@ async function handleCasinoCommands(interaction, client, config) {
       }
       
       return true;
-    }
-  }
-
-  // /shop
-  if (commandName === 'shop') {
-    const subCommand = interaction.options.getSubcommand();
-    
-    if (subCommand === 'bekijk') {
-      const embed = casino.buildShopEmbed();
-      await interaction.reply({ embeds: [embed] });
-      return true;
-    }
-    
-    if (subCommand === 'buy') {
-      const item = interaction.options.getString('item');
-      
-      if (item === 'haribo') {
-        const result = casino.buyHaribo(interaction.user.id, interaction.user.username);
-        
-        if (!result.success) {
-          await interaction.reply({ content: `❌ ${result.error}`, flags: 64 });
-          return true;
-        }
-        
-        await interaction.reply({ 
-          content: `🍬 **Gefeliciteerd!** Je hebt een Haribo zakje gekocht!\n💰 Nieuw saldo: ${result.newBalance} punten\n📦 Voorraad over: ${result.remainingStock}/${4}`,
-          flags: 64
-        });
-        
-        // Log naar log kanaal
-        const logEmbed = new EmbedBuilder()
-          .setTitle('🍬 Haribo Aankoop!')
-          .setColor('#FF69B4')
-          .setDescription(`**${interaction.user.username}** heeft een Haribo zakje gekocht!`)
-          .addFields(
-            { name: 'User ID', value: interaction.user.id, inline: true },
-            { name: 'Voorraad over', value: `${result.remainingStock}/4`, inline: true }
-          )
-          .setTimestamp();
-        
-        await sendLog(client, logChannelId, `<@${interaction.user.id}> heeft een Haribo gekocht! 🍬`, logEmbed);
-        
-        return true;
-      }
     }
   }
 

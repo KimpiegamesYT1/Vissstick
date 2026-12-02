@@ -195,6 +195,11 @@ const chatbotChannelQueues = new Map(); // Voorkom overlappende chatbot requests
 let publicApiServer = null;
 let casinoWebHandler = null;
 
+// Aankopen in de web shop ook in het Discord logkanaal melden
+casino.shopEvents.on('haribo', ({ userId, username, remainingStock, maxStock }) => {
+  sendLog(client, LOG_CHANNEL_ID, `<@${userId}> (${username}) heeft een Haribo gekocht! 🍬 Voorraad over: ${remainingStock}/${maxStock}`);
+});
+
 function startPublicApiServer() {
   if (!PUBLIC_API_ENABLED) {
     console.log('[PUBLIC_API] Uitgeschakeld via config (PUBLIC_API_ENABLED=false)');

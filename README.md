@@ -10,7 +10,7 @@ Discord bot voor het weergeven van het HOK van Syntaxis.
 - **Dagelijkse Quiz** - Elke dag om 7:00 een nieuwe vraag, antwoord om 17:00 (150 punten per goed antwoord)
 - **Dagelijkse Rekensom** - Elke dag 1x willekeurig tussen 07:00 en 16:00, eerste juiste chatantwoord wint 200 punten
 - **Casino Systeem** - Wedden op JA/NEE vragen, verdien punten
-- **Shop** - Koop Haribo zakjes met 5.000 punten
+- **Shop** - Koop op de website (`/shop`) Haribo zakjes voor 5.000 punten: max 2 per persoon en 4 in totaal per maand, 24 uur tussen twee zakjes
 - **Maandelijks Scoreboard** - Laatste dag om 18:00 resultaten + directe maandreset met top 3 startbonus (2000/1000/500 punten)
 - **Audio Player** - Speel MP3 bestanden af in voice channels
 - **Chat Responses** - Automatische grappige reacties

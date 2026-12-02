@@ -3,6 +3,7 @@
  * Bevat alle economie en betting logica
  */
 
+const { EventEmitter } = require('events');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { getDatabase } = require('../database');
 
@@ -12,6 +13,10 @@ const TAX_RATE = 0; // Belasting uitgeschakeld (voorheen 0.10)
 const MAX_PAYOUT = 1200; // 3x inzet
 const HARIBO_PRICE = 5000;
 const HARIBO_STOCK_PER_MONTH = 4;
+const HARIBO_MAX_PER_USER = 2; // per maand
+const HARIBO_COOLDOWN_MS = 24 * 60 * 60 * 1000; // wachttijd voor een tweede zakje, zodat anderen ook kans hebben
+const SHOP_ADMIN_ID = '617675043735863327'; // @kimpiegamesyt, ziet alle aankopen
+const shopEvents = new EventEmitter(); // 'haribo' na een aankoop (bot.js logt die in Discord)
 const QUIZ_REWARD = 150; // Punten per goed quiz antwoord
 
 // Startbonussen voor top 3
@@ -449,53 +454,101 @@ function getShopInventory() {
   return inventory;
 }
 
+/** SQLite CURRENT_TIMESTAMP (UTC) naar milliseconden */
+function sqliteTimeToMs(value) {
+  return Date.parse(`${value.replace(' ', 'T')}Z`);
+}
+
+/**
+ * Shop status voor een speler: voorraad, eigen aankopen en of kopen nu mag
+ */
+function getHariboStatus(userId) {
+  const db = getDatabase();
+  const monthKey = getCurrentMonthKey();
+  const stock = getShopInventory().haribo_stock;
+  const balance = getUserBalance(userId);
+
+  const history = db.prepare(`
+    SELECT price, month_key, purchased_at FROM shop_purchases
+    WHERE user_id = ? AND item = 'haribo' ORDER BY id DESC LIMIT 50
+  `).all(userId);
+
+  const boughtThisMonth = history.filter(p => p.month_key === monthKey).length;
+  const nextAllowedAt = history.length ? sqliteTimeToMs(history[0].purchased_at) + HARIBO_COOLDOWN_MS : 0;
+
+  let reason = null;
+  if (boughtThisMonth >= HARIBO_MAX_PER_USER) {
+    reason = `Je hebt deze maand al ${HARIBO_MAX_PER_USER} zakjes gekocht.`;
+  } else if (stock <= 0) {
+    reason = 'Sorry, de Haribo voorraad is op voor deze maand!';
+  } else if (Date.now() < nextAllowedAt) {
+    const when = new Date(nextAllowedAt).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'long', hour: '2-digit', minute: '2-digit' });
+    reason = `Er moet een dag tussen twee zakjes zitten. Je kunt weer kopen vanaf ${when}.`;
+  } else if (balance < HARIBO_PRICE) {
+    reason = `Je hebt niet genoeg punten! Je hebt ${balance} punten, maar Haribo kost ${HARIBO_PRICE} punten.`;
+  }
+
+  return {
+    price: HARIBO_PRICE,
+    stock,
+    maxStock: HARIBO_STOCK_PER_MONTH,
+    maxPerUser: HARIBO_MAX_PER_USER,
+    boughtThisMonth,
+    reason,
+    history: history.map(p => ({ price: p.price, at: sqliteTimeToMs(p.purchased_at) }))
+  };
+}
+
+/**
+ * Alle Haribo aankopen, nieuwste eerst (alleen voor de shop admin)
+ */
+function getAllHariboPurchases() {
+  return getDatabase().prepare(`
+    SELECT username, price, purchased_at FROM shop_purchases
+    WHERE item = 'haribo' ORDER BY id DESC LIMIT 200
+  `).all().map(p => ({ username: p.username, price: p.price, at: sqliteTimeToMs(p.purchased_at) }));
+}
+
 /**
  * Koop haribo
  */
 function buyHaribo(userId, username) {
   const db = getDatabase();
   const monthKey = getCurrentMonthKey();
-  
-  // Check inventory
-  const inventory = getShopInventory();
-  if (inventory.haribo_stock <= 0) {
-    return { success: false, error: 'Sorry, de Haribo voorraad is op voor deze maand!' };
+
+  getOrCreateUser(userId, username);
+  const { reason } = getHariboStatus(userId);
+  if (reason) {
+    return { success: false, error: reason };
   }
-  
-  // Check balance
-  const balance = getUserBalance(userId);
-  if (balance < HARIBO_PRICE) {
-    return { success: false, error: `Je hebt niet genoeg punten! Je hebt ${balance} punten, maar Haribo kost ${HARIBO_PRICE} punten.` };
-  }
-  
-  // Transaction
+
   const transaction = db.transaction(() => {
     // Trek punten af
     subtractBalance(userId, HARIBO_PRICE);
-    
+
     // Verlaag voorraad
     db.prepare(`
-      UPDATE shop_inventory 
+      UPDATE shop_inventory
       SET haribo_stock = haribo_stock - 1, last_updated = datetime('now')
       WHERE id = 1
     `).run();
-    
+
     // Log aankoop
     db.prepare(`
       INSERT INTO shop_purchases (user_id, username, item, price, month_key)
       VALUES (?, ?, 'haribo', ?, ?)
     `).run(userId, username, HARIBO_PRICE, monthKey);
   });
-  
+
   transaction();
-  
-  const newInventory = getShopInventory();
-  const newBalance = getUserBalance(userId);
-  
+
+  const remainingStock = getShopInventory().haribo_stock;
+  shopEvents.emit('haribo', { userId, username, remainingStock, maxStock: HARIBO_STOCK_PER_MONTH });
+
   return {
     success: true,
-    newBalance,
-    remainingStock: newInventory.haribo_stock
+    newBalance: getUserBalance(userId),
+    remainingStock
   };
 }
 
@@ -796,29 +849,6 @@ function buildSaldoEmbed(userId, username) {
 }
 
 /**
- * Bouw shop embed
- */
-function buildShopEmbed() {
-  const inventory = getShopInventory();
-  
-  const embed = new EmbedBuilder()
-    .setTitle('🛒 Vissstick Shop')
-    .setColor('#FF69B4')
-    .setDescription('Wissel je punten in voor echte beloningen!')
-    .addFields(
-      {
-        name: '🍬 Haribo Zakje',
-        value: `**Prijs:** ${HARIBO_PRICE} punten\n**Voorraad:** ${inventory.haribo_stock}/${HARIBO_STOCK_PER_MONTH} deze maand`,
-        inline: false
-      }
-    )
-    .setFooter({ text: 'Gebruik /shop buy haribo om te kopen' })
-    .setTimestamp();
-  
-  return embed;
-}
-
-/**
  * Bouw resolve resultaat embed
  */
 function buildResolveEmbed(result) {
@@ -915,6 +945,10 @@ module.exports = {
   // Shop functions
   getShopInventory,
   buyHaribo,
+  getHariboStatus,
+  getAllHariboPurchases,
+  shopEvents,
+  SHOP_ADMIN_ID,
   
   // Monthly reset
   performMonthlyReset,
@@ -925,7 +959,6 @@ module.exports = {
   buildBetEmbed,
   buildBetButtons,
   buildSaldoEmbed,
-  buildShopEmbed,
   buildResolveEmbed,
   buildClosedBetEmbed
 };

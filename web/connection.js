@@ -415,6 +415,7 @@
   const NAV_LINKS = [
     { key: 'spin', name: 'Daily spin' },
     { key: 'keys', name: 'Keys' },
+    { key: 'shop', name: 'Shop' },
     { key: 'afwas', name: 'Afwassen', cls: 'wash-link locked' },
     { key: 'stats', name: 'Stats' }
   ];
