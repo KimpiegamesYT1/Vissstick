@@ -96,8 +96,8 @@ const K = {
   muOilEdge: 0.12,       // wrijving op de olie helemaal aan de rand
   oilWideX: 0.1,         // tot hier vanaf het midden ligt de volle olie
   rollDrag: 0.08, // rolweerstand (m/s²)
-  deflect: 0.3,         // extra zijwaartse afbuiging van de bal per m/s onder deflectV
-  deflectV: 6.2,
+  deflect: 1.0,         // extra zijwaartse afbuiging van de bal per m/s onder deflectV
+  deflectV: 6.4,
   deflectFast: 1.0,      // ... per m/s boven deflectFastV
   deflectFastV: 7.4,
   deflectSkid: 0.6,      // ... per eenheid slip (|v-u|/v) bij de eerste kegel
