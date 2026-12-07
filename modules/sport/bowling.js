@@ -554,6 +554,12 @@ function aim(user, body = {}) {
   if (!Number.isFinite(x) || !Number.isFinite(angle)) return { ok: false };
   const max = physics.LANE.halfWidth - physics.BALL_R;
   aimPending = { gameId: g.id, seq: g.turn.seq, userId: user.id, x: Math.round(clamp(x, -max, max) * 1000) / 1000, angle: Math.round(clamp(angle, -8, 8) * 100) / 100, phase: String(body.phase || '').slice(0, 10) };
+  // Zwaai-status (optioneel) zodat kijkers de bowler zien uithalen: pull/fwd 0..1, twist -1..1
+  for (const [k, lo] of [['pull', 0], ['fwd', 0], ['twist', -1]]) {
+    const v = Number(body[k]);
+    if (Number.isFinite(v)) aimPending[k] = Math.round(clamp(v, lo, 1) * 100) / 100;
+  }
+  if (body.active !== undefined) aimPending.active = Boolean(body.active);
   if (!aimTimer) {
     aimTimer = setTimeout(() => {
       aimTimer = null;
