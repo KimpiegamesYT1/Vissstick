@@ -10,6 +10,7 @@ Discord bot voor het weergeven van het HOK van Syntaxis.
 - **Dagelijkse Quiz** - Elke dag om 7:00 een nieuwe vraag, antwoord om 17:00 (1 ijzeren key bij een goed antwoord, plus 1 houten key voor meedoen)
 - **Dagelijkse Rekensom** - Elke dag 1x willekeurig tussen 07:00 en 16:00, eerste juiste chatantwoord wint 200 punten
 - **Casino Systeem** - Wedden op JA/NEE vragen, verdien punten
+- **Wapentekenen** - Duel op de website (`/wapentekenen`): beide spelers tekenen een wapen en geven het een naam, een AI met beeldherkenning (Groq, `GROQ_API_KEY`, model instelbaar met `WAPEN_MODEL`) bekijkt de wapens. Daarna vechten de stickmannetjes in rondes met 100 HP: elke ronde typen de spelers zelf hun aanval, de AI bepaalt de schade (max 30, nooit in één klap) en kiest de animatie die precies laat zien wat er getypt is. De winnaar krijgt zijn inzet terug plus de inzet van de tegenstander
 - **Shop** - Koop op de website (`/shop`) Haribo zakjes voor 5.000 punten (max 2 per persoon en 3 in totaal per maand) en lolly's voor 2.000 punten (10 in totaal per maand), per product 24 uur tussen twee aankopen per persoon
 - **Maandelijks Scoreboard** - Laatste dag om 18:00 resultaten + directe maandreset met top 3 startbonus (2000/1000/500 punten)
 - **Audio Player** - Speel MP3 bestanden af in voice channels

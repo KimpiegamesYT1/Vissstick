@@ -58,6 +58,11 @@
  *   GET  /api/bowling/status        instellingen, saldo, eigen stats en eigen deelname
  *   GET  /api/bowling/stream        Server-Sent Events met het gedeelde potje (+ event 'aim': waar de gooier mikt)
  *   POST /api/bowling/{start,join,leave,ready,throw,aim}
+ *   GET  /wapentekenen              Wapentekenen (teken een wapen en vecht in rondes met zelfgetypte aanvallen, een AI is scheidsrechter)
+ *   GET  /api/wapentekenen/status   instellingen, saldo, eigen stats en eigen deelname
+ *   GET  /api/wapentekenen/stream   Server-Sent Events met het duel
+ *   GET  /api/wapentekenen/img/<duel>/<slot>/<token>.png  een tekening (pas na het tekenen)
+ *   POST /api/wapentekenen/{start,join,leave,submit,attack}
  *   GET  /api/afwas/status          instellingen, saldo en eigen stats
  *   GET  /api/stats                 leaderboard + stats per speler (iedereen, 'me' gemarkeerd als ingelogd)
  *   POST /api/afwas/{plate,clean,reject}  nieuw bord / bord schoon (+1) / bord afgekeurd
@@ -94,6 +99,7 @@ const sterrenrad = require('../modules/sterrenrad');
 const routegok = require('../modules/routegok');
 const wieIsJson = require('../modules/wieIsJson');
 const bowling = require('../modules/sport/bowling');
+const wapentekenen = require('../modules/wapentekenen');
 const afwas = require('../modules/afwas');
 const fuik = require('../modules/fuik');
 const crates = require('../modules/crates');
@@ -112,6 +118,7 @@ const MAX_STREAM_CLIENTS = 300;
 const HEARTBEAT_MS = 15000;
 const MAX_BODY_BYTES = 1024;
 const MAX_ROULETTE_BODY_BYTES = 8192; // een volle roulettetafel past niet in 1 kB
+const MAX_WAPEN_BODY_BYTES = 450 * 1024; // een tekening (PNG als data-URL)
 const ONLINE_WINDOW_MS = 45000; // zo lang na de laatste ping telt iemand als online
 const MAX_ONLINE_SHOWN = 50;
 // Spellen die in de online-lijst getoond worden (pad zonder '/' → naam)
@@ -126,6 +133,7 @@ const ONLINE_GAMES = {
   routegok: 'Routegok',
   wieisjson: 'Wie is JSON',
   sport: 'Vissstick Sports',
+  wapentekenen: 'Wapentekenen',
   spin: 'Daily spin',
   afwas: 'Afwassen',
   fuik: 'Fuiken',
@@ -133,7 +141,7 @@ const ONLINE_GAMES = {
   shop: 'Shop',
   stats: 'Stats'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/admin'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/admin'];
 const VENDOR_FILES = {
   'three.module.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.module.js'),
   'three.core.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.core.js')
@@ -236,6 +244,7 @@ function createCasinoWebHandler() {
     routegok: fs.readFileSync(path.join(WEB_DIR, 'routegok.html')),
     wieisjson: fs.readFileSync(path.join(WEB_DIR, 'wieisjson.html')),
     sport: fs.readFileSync(path.join(WEB_DIR, 'sport.html')),
+    wapentekenen: fs.readFileSync(path.join(WEB_DIR, 'wapentekenen.html')),
     afwas: fs.readFileSync(path.join(WEB_DIR, 'afwas.html')),
     fuik: fs.readFileSync(path.join(WEB_DIR, 'fuik.html')),
     keys: fs.readFileSync(path.join(WEB_DIR, 'keys.html')),
@@ -267,7 +276,8 @@ function createCasinoWebHandler() {
     sterrenrad: { clients: new Set(), getState: sterrenrad.getPublicState },
     routegok: { clients: new Set(), getState: routegok.getPublicState },
     wieisjson: { clients: new Set(), getState: wieIsJson.getPublicState },
-    bowling: { clients: new Set(), getState: bowling.getPublicState }
+    bowling: { clients: new Set(), getState: bowling.getPublicState },
+    wapentekenen: { clients: new Set(), getState: wapentekenen.getPublicState }
   };
   // Wie is JSON: welke speler hoort bij welke verbinding (cursors gaan alleen naar wie JSON al vond)
   const jsonStreamUsers = new Map();
@@ -314,6 +324,7 @@ function createCasinoWebHandler() {
     const text = `event: aim\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const res of streams.bowling.clients) res.write(text);
   });
+  wapentekenen.events.on('update', () => broadcast(streams.wapentekenen));
   wieIsJson.events.on('cursors', payload => {
     const text = `event: cursors\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const res of streams.wieisjson.clients) {
@@ -453,7 +464,7 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /mines, /fuik, /shop of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /fuik, /shop of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
     const limiter = action === 'plinko/drop' ? plinkoLimiter
@@ -461,7 +472,7 @@ function createCasinoWebHandler() {
       : action === 'wieisjson/cursor' ? jsonCursorLimiter
       : action === 'wieisjson/click' ? jsonClickLimiter
       : action === 'bowling/aim' ? jsonCursorLimiter
-      : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/') || action.startsWith('wieisjson/') || action.startsWith('bowling/')) ? rouletteLimiter
+      : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/') || action.startsWith('wieisjson/') || action.startsWith('bowling/') || action.startsWith('wapentekenen/')) ? rouletteLimiter
       : actionLimiter;
     if (!limiter.check(user.id).allowed) {
       sendJson(res, 429, { ok: false, message: 'Rustig aan! Probeer het over een paar seconden opnieuw.' });
@@ -470,7 +481,7 @@ function createCasinoWebHandler() {
 
     let body;
     try {
-      body = await readJsonBody(req, action === 'roulette/bet' ? MAX_ROULETTE_BODY_BYTES : MAX_BODY_BYTES);
+      body = await readJsonBody(req, action === 'roulette/bet' ? MAX_ROULETTE_BODY_BYTES : action === 'wapentekenen/submit' ? MAX_WAPEN_BODY_BYTES : MAX_BODY_BYTES);
     } catch (error) {
       sendJson(res, 400, { ok: false, message: 'Verkeerd verzoek.' });
       return;
@@ -520,6 +531,11 @@ function createCasinoWebHandler() {
         sendJson(res, 200, { ok: moved.ok });
         return;
       }
+      case 'wapentekenen/start': result = wapentekenen.start(user, body); break;
+      case 'wapentekenen/join': result = wapentekenen.join(user); break;
+      case 'wapentekenen/leave': result = wapentekenen.leave(user); break;
+      case 'wapentekenen/submit': result = await wapentekenen.submit(user, body); break;
+      case 'wapentekenen/attack': result = wapentekenen.attack(user, body); break;
       case 'afwas/plate': result = afwas.nextPlate(user); break;
       case 'afwas/clean': result = afwas.cleanPlate(user, body.plate); break;
       case 'afwas/reject': result = afwas.rejectPlate(user, body.plate); break;
@@ -829,6 +845,23 @@ function createCasinoWebHandler() {
         case '/api/wieisjson/stream':
           handleStream(req, res, streams.wieisjson);
           return true;
+        case '/wapentekenen':
+        case '/wapentekenen/':
+          sendPage(res, pages.wapentekenen);
+          return true;
+        case '/api/wapentekenen/status': {
+          const user = getUser(req);
+          const payload = { linked: Boolean(user), config: wapentekenen.getConfig(), serverNow: Date.now() };
+          if (user) {
+            casino.getOrCreateUser(user.id, user.username);
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: wapentekenen.getStats(user.id), mine: wapentekenen.getMyEntry(user.id) });
+          }
+          sendJson(res, 200, payload);
+          return true;
+        }
+        case '/api/wapentekenen/stream':
+          handleStream(req, res, streams.wapentekenen);
+          return true;
         case '/afwas':
         case '/afwas/':
           sendPage(res, pages.afwas);
@@ -1010,6 +1043,23 @@ function createCasinoWebHandler() {
         res.end(asset.body);
         return true;
       }
+      const wapenMatch = pathname.match(/^\/api\/wapentekenen\/img\/([a-z0-9]{1,20})\/([01])\/([A-Za-z0-9_-]{1,20})\.png$/);
+      if (wapenMatch) {
+        const body = jsonAssetLimiter.check(`wapen:${getClientIp(req)}`).allowed
+          ? wapentekenen.getImage(wapenMatch[1], Number(wapenMatch[2]), wapenMatch[3]) : null;
+        setBaseHeaders(res);
+        if (!body) {
+          res.statusCode = 404;
+          res.setHeader('Cache-Control', 'no-store');
+          res.end();
+          return true;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+        res.end(body);
+        return true;
+      }
       const audioMatch = pathname.match(/^\/audio\/([a-z0-9-]+\.mp3)$/);
       if (audioMatch) {
         const file = path.join(WEB_DIR, 'audio', audioMatch[1]);
@@ -1035,7 +1085,7 @@ function createCasinoWebHandler() {
       return true;
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

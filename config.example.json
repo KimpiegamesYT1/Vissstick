@@ -33,6 +33,7 @@
     "STARBOARD_CHANNEL_ID": "1481907064878923816",
     "CHATBOT_CHANNEL_ID": "your-chatbot-channel-id",
     "GROQ_API_KEY": "your-groq-api-key-here",
+    "WAPEN_MODEL": "qwen/qwen3.8-27b",
     "HANGMAN_WORDS": [
         "APPEL", "BOEK", "COMPUTER", "DEUR", "ENERGIE",
         "FIETS", "GEZICHT", "HOND", "IJZER", "JASJE",

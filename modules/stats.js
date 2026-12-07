@@ -137,6 +137,7 @@ function buildOverview() {
     sterrenrad: byUser(safeAll(db, 'SELECT * FROM sterrenrad_stats')),
     routegok: byUser(safeAll(db, 'SELECT * FROM routegok_stats')),
     wieisjson: byUser(safeAll(db, 'SELECT * FROM json_stats')),
+    wapentekenen: byUser(safeAll(db, 'SELECT * FROM wapen_stats')),
     mines: byUser(safeAll(db, 'SELECT * FROM mines_stats'))
   };
   const spins = byUser(safeAll(db, 'SELECT user_id, COUNT(*) AS spins, SUM(amount) AS won, MAX(amount) AS best, MAX(created_at) AS last FROM daily_spin_log GROUP BY user_id'));
@@ -204,6 +205,11 @@ function buildOverview() {
     if (wj && wj.games_played) {
       games.wieisjson = { played: wj.games_played, wins: wj.finds, bet: wj.total_bet, payout: wj.total_payout, biggest: wj.biggest_win, bestTimeMs: wj.best_time_ms, apples: wj.apples, comets: wj.comets };
       lastPlayed = Math.max(lastPlayed, toMs(wj.last_played));
+    }
+    const wt = tables.wapentekenen.get(id);
+    if (wt && wt.games_played) {
+      games.wapentekenen = { played: wt.games_played, wins: wt.wins, losses: wt.losses, bet: wt.total_bet, payout: wt.total_payout, biggest: wt.biggest_win };
+      lastPlayed = Math.max(lastPlayed, toMs(wt.last_played));
     }
     const m = tables.mines.get(id);
     if (m && m.games_played) {

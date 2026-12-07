@@ -1,6 +1,6 @@
 /**
  * Website commando's
- * Rocket, Plinko, Mines, Slots, Roulette, Sterrenrad, Routegok, Wie is JSON, Vissstick Sports, Afwassen, Fuiken, de dagelijkse spin en de blackjack tafel worden op de website gespeeld. Deze commando's geven een persoonlijke,
+ * Rocket, Plinko, Mines, Slots, Roulette, Sterrenrad, Routegok, Wie is JSON, Vissstick Sports, Wapentekenen, Afwassen, Fuiken, de dagelijkse spin en de blackjack tafel worden op de website gespeeld. Deze commando's geven een persoonlijke,
  * eenmalige inloglink waarmee je je Discord account aan de website koppelt.
  */
 
@@ -20,6 +20,7 @@ const PAGES = {
   routegok: { path: '/routegok', label: 'Naar Routegok', intro: '🗺️ **Routegok** staat op de website: een willekeurige route ergens op de wereld, met de auto, fiets of te voet. Raad hoeveel minuten hij duurt en in welk land hij ligt. Precies goed = JACKPOT (25x).' },
   wieisjson: { path: '/wieisjson', label: 'Zoek JSON', intro: '🔎 **Wie is JSON** staat op de website: zoek JSON (gele vissershoed, turquoise jas met { }, paarse broek, ronde bril) op een drukke zoekplaat, samen met de rest. Hoe sneller je hem vindt, hoe meer je terugkrijgt. Vind je de Appelman, dan regent het appels!' },
   sport: { path: '/sport', label: 'Naar Vissstick Sports', intro: '🎳 **Vissstick Sports** staat op de website: begin met **Bowlen** op één gedeelde baan. Speel om de beurt tegen de rest, met of zonder inzet. De hoogste score pakt de pot.' },
+  wapentekenen: { path: '/wapentekenen', label: 'Naar de arena', intro: '✏️ **Wapentekenen** staat op de website: daag iemand uit, teken allebei een wapen en geef het een naam. Daarna vechten jullie stickmannetjes in rondes: typ zelf je aanval ("Gooit de banaan als een boemerang") en een AI bepaalt de schade. Wie eerst knock-out gaat, verliest. De winnaar krijgt de inzet van de ander!' },
   fuik: { path: '/fuik', label: 'Naar de vijver', intro: '🎣 **Fuiken** staan op de website: zet je fuiken uit, haal ze elke 15 minuten op voor een paar punten. Wacht niet te lang, anders zwemt je vangst weg!' },
   keys: { path: '/keys', label: 'Naar de kisten', intro: 'Je **keys** staan op de website: open een kist en draai aan het rad voor punten.' },
   shop: { path: '/shop', label: 'Naar de shop', intro: 'De **shop** staat op de website.' },
@@ -69,6 +70,7 @@ const webCommands = [
   { name: 'routegok', description: 'Krijg je link naar Routegok: raad de reistijd van een route ergens op de wereld' },
   { name: 'wieisjson', description: 'Krijg je link naar Wie is JSON: zoek JSON op een drukke zoekplaat, samen met de rest' },
   { name: 'sport', description: 'Krijg je link naar Vissstick Sports: bowlen tegen de rest op de website' },
+  { name: 'wapentekenen', description: 'Krijg je link naar Wapentekenen: teken een wapen en vecht met zelfgetypte aanvallen' },
   { name: 'fuik', description: 'Zet je fuiken uit en haal elk kwartier je vangst op voor punten' },
   { name: 'keys', description: 'Open je kisten met keys en draai aan het rad voor punten' },
   { name: 'shop', description: 'Koop Haribo of een lolly in de shop op de website' },
