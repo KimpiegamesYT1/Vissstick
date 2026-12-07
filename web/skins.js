@@ -6,6 +6,9 @@
  *   VSkin.art(skin)                   alleen de SVG (voor voorbeelden in de shop)
  *   VSkin.draw(ctx, skin, x, y, size) tekent de skin op een canvas (x/y = linksboven van de foto)
  *
+ * Geen CSS-filters (drop-shadow e.d.): die moeten bij elke animatieframe opnieuw berekend worden en drukken de fps.
+ * Gloed en schaduw zijn gewone vormen in de SVG.
+ *
  * Alle art is getekend in de maat van de foto: de foto is het vierkant 0..100 x 0..100 (cirkel in het midden).
  * Het tekenvlak loopt van -30..130 x -70..90, dus art mag tot 70% van de fotohoogte boven de foto uitsteken
  * en schaalt vanzelf mee van een 26px-rondje tot een 96px-podiumfoto.
@@ -79,6 +82,7 @@
     },
 
     duivel(id) {
+      const shape = '<path d="M19 22 C8 10 2 -8 8 -30 C15 -15 28 -2 43 9 Q31 13 19 22 Z"/>';
       const horn = `
         <path d="M19 22 C8 10 2 -8 8 -30 C15 -15 28 -2 43 9 Q31 13 19 22 Z" fill="url(#${id}g)" stroke="#3a0008" stroke-opacity=".6" stroke-width="2.2" stroke-linejoin="round"/>
         <path d="M12 -4 C9 -12 8 -19 9 -24" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.6" stroke-linecap="round"/>
@@ -89,10 +93,12 @@
             <stop offset="0" stop-color="#c0182a"/><stop offset=".5" stop-color="#ee3344"/><stop offset="1" stop-color="#ff7a6b"/>
           </linearGradient>
         </defs>
-        <g class="vsk-glow">
-          <g>${horn}</g>
-          <g transform="matrix(-1 0 0 1 100 0)">${horn}</g>
+        <g class="vsk-glow" fill="none" stroke="#ff3b2f" stroke-linejoin="round">
+          <g stroke-width="7" stroke-opacity=".22">${shape}<g transform="matrix(-1 0 0 1 100 0)">${shape}</g></g>
+          <g stroke-width="3.5" stroke-opacity=".35">${shape}<g transform="matrix(-1 0 0 1 100 0)">${shape}</g></g>
         </g>
+        <g>${horn}</g>
+        <g transform="matrix(-1 0 0 1 100 0)">${horn}</g>
         <g class="vsk-fx">
           <circle class="vsk-ember" cx="6" cy="-38" r="2" fill="#ff9a3c"/>
           <circle class="vsk-ember vsk-d2" cx="94" cy="-34" r="1.6" fill="#ffd23f"/>
@@ -107,6 +113,7 @@
           </linearGradient>
         </defs>
         <g class="vsk-bob">
+          <ellipse cx="50" cy="-18" rx="36" ry="10" fill="none" stroke="#ffe27a" stroke-opacity=".14" stroke-width="18"/>
           <ellipse cx="50" cy="-18" rx="36" ry="10" fill="none" stroke="#fff2b0" stroke-opacity=".35" stroke-width="12"/>
           <ellipse cx="50" cy="-18" rx="36" ry="10" fill="none" stroke="url(#${id}g)" stroke-width="6.5"/>
           <ellipse cx="50" cy="-19.4" rx="34" ry="8.4" fill="none" stroke="#fffbe6" stroke-opacity=".85" stroke-width="1.6"/>
@@ -156,9 +163,6 @@
     .vsk > .vsk-art { position: absolute; left: -30%; top: -70%; width: 160%; height: 160%; overflow: visible; pointer-events: none; z-index: 2; }
     .vsk-glow, .vsk-bob, .vsk-twinkle, .vsk-ember, .vsk-wiggle { transform-box: fill-box; transform-origin: center; }
     .vsk.vsk-small .vsk-fx { display: none; }
-    .vsk-aureool > .vsk-art { filter: drop-shadow(0 0 2px rgba(255, 226, 122, .85)); }
-    .vsk-kroon > .vsk-art { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .45)); }
-    .vsk-feest > .vsk-art, .vsk-visser > .vsk-art { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .4)); }
     .vsk-glow { animation: vsk-glow 2.6s ease-in-out infinite; }
     .vsk-bob { animation: vsk-bob 3s ease-in-out infinite; }
     .vsk-twinkle { animation: vsk-twinkle 2.4s ease-in-out infinite; }
@@ -166,7 +170,7 @@
     .vsk-wiggle { animation: vsk-wiggle 2.8s ease-in-out infinite; }
     .vsk-shine { animation: vsk-shine 4.5s ease-in-out infinite; transform-box: view-box; transform-origin: 0 0; }
     .vsk-d2 { animation-delay: -.8s; } .vsk-d3 { animation-delay: -1.6s; } .vsk-d4 { animation-delay: -1.2s; }
-    @keyframes vsk-glow { 50% { filter: drop-shadow(0 0 3px rgba(255, 70, 50, .9)); } }
+    @keyframes vsk-glow { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
     @keyframes vsk-bob { 50% { transform: translateY(-4px); } }
     @keyframes vsk-twinkle { 0%, 100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1); } }
     @keyframes vsk-ember { 0% { opacity: 0; transform: translateY(14px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
