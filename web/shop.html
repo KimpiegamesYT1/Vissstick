@@ -86,6 +86,17 @@
   .buy:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; }
   .empty .buy:disabled { background: rgba(239,91,76,.12); color: #f0867b; box-shadow: 0 0 16px rgba(239,91,76,.18); }
   .message { margin-top: 10px; min-height: 18px; font-weight: 700; }
+  .message.good { color: var(--green); }
+  .message.bad { color: #f0867b; }
+  .price { display: inline-block; margin: 4px auto 6px; padding: 4px 12px; border-radius: 999px; background: rgba(242,193,78,.12); color: var(--gold); font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .rules { margin-top: 12px; font-size: 12px; line-height: 1.5; }
+  .rules b { color: var(--text); }
+  .buy.waiting:disabled { color: var(--text); }
+
+  .card.wide { max-width: 774px; }
+  .card h3 small { color: var(--muted); font-weight: 700; font-size: 13px; margin-left: 6px; }
+  .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(242,193,78,.14); color: var(--gold); }
+  .tag.done { background: rgba(76,212,123,.14); color: var(--green); }
 
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 7px 0; border-top: 1px solid var(--line); }
@@ -103,6 +114,8 @@
     .stock svg { width: 22px; height: 26px; }
     #product-lolly .stock { grid-template-columns: repeat(5, 22px); }
     .buy { font-size: 14px; padding: 12px 4px; }
+    .price { font-size: 12px; padding: 3px 8px; }
+    .rules { font-size: 11px; }
     .message { font-size: 12px; }
   }
   @media (max-width: 520px) {
@@ -139,27 +152,31 @@
     <div class="shelf">
       <div class="card product" id="product-haribo">
         <h3>Haribo zakje</h3>
+        <span class="price"></span>
         <p class="left"></p>
         <div class="art"></div>
         <div class="stock" role="img"></div>
         <button class="buy" type="button"></button>
         <p class="message" role="status"></p>
+        <p class="rules"></p>
       </div>
       <div class="card product" id="product-lolly">
         <h3>Lolly</h3>
+        <span class="price"></span>
         <p class="left"></p>
         <div class="art"></div>
         <div class="stock" role="img"></div>
         <button class="buy" type="button"></button>
         <p class="message" role="status"></p>
+        <p class="rules"></p>
       </div>
     </div>
-    <div class="card" id="history">
+    <div class="card wide" id="history">
       <h3>Mijn aankopen</h3>
       <table id="mine"></table>
     </div>
-    <div class="card" id="admin" hidden>
-      <h3>Alle aankopen</h3>
+    <div class="card wide" id="admin" hidden>
+      <h3>Alle aankopen <small id="todo"></small></h3>
       <table id="all"></table>
     </div>
   </div>
@@ -235,6 +252,19 @@
     }
   };
   const part = (item, selector) => $(`product-${item}`).querySelector(selector);
+  const points = n => `${n.toLocaleString('nl-NL')} punten`;
+  let status = null;        // laatste /api/shop/status
+  let lastLoad = 0;         // voorkomt herladen elke seconde als de klok net iets afwijkt
+  let clockOffset = 0;      // serverTijd - lokale tijd
+  const flash = {};         // item -> { text, good, until }: melding na een aankoop
+
+  // Wachttijd als 3d 04u (meer dan een dag) of 05:12:33
+  function wait(until) {
+    const s = Math.max(0, Math.floor((until - (Date.now() + clockOffset)) / 1000));
+    const pad = n => String(n).padStart(2, '0');
+    if (s >= 86400) return `${Math.floor(s / 86400)}d ${pad(Math.floor(s / 3600) % 24)}u`;
+    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  }
 
   // Altijd textContent: gebruikersnamen mogen nooit als HTML gelezen worden
   function fill(table, rows) {
@@ -245,6 +275,13 @@
       if (cells[0] && cells[0].checked) tr.className = 'done';
       return tr;
     }));
+  }
+
+  function tag(delivered) {
+    const span = document.createElement('span');
+    span.className = delivered ? 'tag done' : 'tag';
+    span.textContent = delivered ? 'Gekregen' : 'Nog niet gekregen';
+    return span;
   }
 
   function checkbox(purchase) {
@@ -273,7 +310,7 @@
     img.src = me.user.avatar || 'data:,';
     img.alt = '';
     const text = document.createElement('div');
-    for (const [cls, value] of [['name', me.user.username], ['balance', `${me.balance} punten`]]) {
+    for (const [cls, value] of [['name', me.user.username], ['balance', points(me.balance)]]) {
       const line = text.appendChild(document.createElement('div'));
       line.className = cls;
       line.textContent = value;
@@ -281,46 +318,119 @@
     box.replaceChildren(img, text);
   }
 
-  async function load() {
-    const me = await (await fetch('/api/shop/status', { credentials: 'same-origin' })).json();
-    $('login').hidden = me.linked;
-    $('content').hidden = !me.linked;
-    renderUser(me);
-    if (!me.linked) return;
+  // Knop en melding van een product; draait elke seconde zodat de aftelklok loopt
+  function renderButton(item) {
+    const { price, stock, maxPerUser, boughtThisMonth, reason, waitUntil } = status.shop.items[item];
+    const button = part(item, '.buy');
+    const message = part(item, '.message');
+    const short = status.balance < price;
+    button.disabled = busy || Boolean(reason);
+    button.classList.toggle('waiting', Boolean(waitUntil));
+    message.className = 'message';
+    if (stock <= 0) {
+      button.textContent = 'Uitverkocht';
+      message.textContent = `Nieuwe voorraad over ${wait(waitUntil)}`;
+    } else if (waitUntil) {
+      button.textContent = `Weer te koop over ${wait(waitUntil)}`;
+      message.textContent = maxPerUser && boughtThisMonth >= maxPerUser ? `Je hebt er deze maand al ${maxPerUser}` : 'Je kunt er één per dag kopen';
+    } else if (short) {
+      button.textContent = `Nog ${points(price - status.balance)} tekort`;
+      message.textContent = '';
+    } else {
+      button.textContent = 'Kopen';
+      message.textContent = reason || '';
+    }
+    const note = flash[item];
+    if (note && note.until > Date.now()) {
+      message.textContent = note.text;
+      message.classList.add(note.good ? 'good' : 'bad');
+    }
+  }
 
-    const shop = me.shop;
+  function render() {
+    const shop = status.shop;
     for (const [item, product] of Object.entries(PRODUCTS)) {
-      const { price, stock, maxStock, reason } = shop.items[item];
+      const { price, stock, maxStock, maxPerUser, boughtThisMonth, cooldownMs } = shop.items[item];
+      part(item, '.price').textContent = points(price);
       part(item, '.stock').innerHTML = Array.from({ length: maxStock }, (_, i) => product.icon(i < stock)).join('');
       part(item, '.stock').setAttribute('aria-label', `Nog ${stock} van ${maxStock} ${product.unit} deze maand`);
       $(`product-${item}`).classList.toggle('empty', stock <= 0);
       part(item, '.left').textContent = stock > 0 ? `Nog ${stock} van ${maxStock}` : 'Op is op';
-      part(item, '.buy').textContent = stock > 0 ? `Koop · ${price} punten` : 'Uitverkocht';
-      part(item, '.buy').disabled = busy || Boolean(reason);
-      part(item, '.message').textContent = stock > 0 ? reason || '' : 'Volgende maand weer te koop';
+
+      const rules = part(item, '.rules');
+      const perDay = cooldownMs >= 86400000 ? 'één per dag' : null;
+      const limit = maxPerUser ? `max ${maxPerUser} per persoon per maand` : null;
+      rules.replaceChildren([limit, perDay].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()));
+      if (maxPerUser) {
+        const mine = rules.appendChild(document.createElement('div'));
+        mine.append('Jij deze maand: ');
+        mine.appendChild(document.createElement('b')).textContent = `${boughtThisMonth}/${maxPerUser}`;
+      }
+      renderButton(item);
     }
+
     $('history').hidden = !shop.history.length;
-    fill($('mine'), shop.history.map(p => [PRODUCTS[p.item].label + (p.delivered ? ' · gekregen' : ''), date(p.at)]));
-    $('admin').hidden = !me.purchases;
-    if (me.purchases) fill($('all'), me.purchases.map(p => [checkbox(p), p.username, PRODUCTS[p.item].label, date(p.at)]));
+    fill($('mine'), shop.history.map(p => [PRODUCTS[p.item].label, date(p.at), tag(p.delivered)]));
+
+    $('admin').hidden = !status.purchases;
+    if (status.purchases) {
+      // Nog te geven bovenaan, daarna wat al gegeven is (beide nieuwste eerst)
+      const sorted = [...status.purchases].sort((a, b) => a.delivered - b.delivered);
+      const open = sorted.filter(p => !p.delivered).length;
+      $('todo').textContent = open ? `· ${open} nog te geven` : '· alles gegeven';
+      fill($('all'), sorted.map(p => [checkbox(p), p.username, PRODUCTS[p.item].label, date(p.at)]));
+    }
+  }
+
+  async function load() {
+    lastLoad = Date.now();
+    let me;
+    try {
+      me = await (await fetch('/api/shop/status', { credentials: 'same-origin' })).json();
+    } catch (error) {
+      return; // connection.js toont al een melding als de server weg is
+    }
+    $('login').hidden = me.linked;
+    $('content').hidden = !me.linked;
+    renderUser(me);
+    if (!me.linked) { status = null; return; }
+    clockOffset = me.shop.serverNow - Date.now();
+    status = me;
+    render();
   }
 
   for (const [item, product] of Object.entries(PRODUCTS)) {
     part(item, '.art').innerHTML = product.art();
     part(item, '.buy').addEventListener('click', async () => {
-      if (busy || !confirm(`${product.label} kopen?`)) return;
+      const price = status.shop.items[item].price;
+      if (busy || !confirm(`${product.label} kopen voor ${points(price)}?`)) return;
       busy = true;
       for (const button of document.querySelectorAll('.buy')) button.disabled = true;
-      let message = 'Er ging iets mis. Probeer het opnieuw.';
+      let result = { ok: false, message: 'Er ging iets mis. Probeer het opnieuw.' };
       try {
         const res = await fetch('/api/shop/buy', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item }) });
-        message = (await res.json()).message || message;
+        result = await res.json();
       } catch (error) { /* melding hieronder */ }
       busy = false;
+      flash[item] = {
+        text: result.ok ? `Gekocht! Je krijgt je ${product.label.toLowerCase()} zo snel mogelijk.` : result.message,
+        good: Boolean(result.ok),
+        until: Date.now() + 6000
+      };
       await load();
-      part(item, '.message').textContent = message;
     });
   }
+
+  // Aftelklokken bijwerken; is er een wachttijd voorbij, dan opnieuw laden
+  setInterval(() => {
+    if (!status || busy) return;
+    const now = Date.now() + clockOffset;
+    if (Object.values(status.shop.items).some(i => i.waitUntil && i.waitUntil <= now) && Date.now() - lastLoad > 5000) { load(); return; }
+    for (const item of Object.keys(PRODUCTS)) renderButton(item);
+  }, 1000);
+
+  // Terug naar het tabblad: voorraad kan intussen veranderd zijn
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 
   load();
 })();

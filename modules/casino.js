@@ -478,6 +478,10 @@ function getShopStatus(userId) {
     WHERE user_id = ? ORDER BY id DESC LIMIT 50
   `).all(userId);
 
+  // Eerste moment van volgende maand (zelfde klok als getCurrentMonthKey): dan wordt de voorraad aangevuld
+  const now = new Date();
+  const restockAt = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
+
   const items = {};
   for (const [item, { price, stock: maxStock, maxPerUser, cooldownMs }] of Object.entries(SHOP_ITEMS)) {
     const stock = inventory[`${item}_stock`];
@@ -485,23 +489,29 @@ function getShopStatus(userId) {
     const boughtThisMonth = own.filter(p => p.month_key === monthKey).length;
     const nextAllowedAt = own.length ? sqliteTimeToMs(own[0].purchased_at) + cooldownMs : 0;
 
+    // waitUntil: wanneer deze reden vanzelf verdwijnt (de pagina toont er een aftelklok voor)
     let reason = null;
+    let waitUntil = null;
     if (stock <= 0) {
       reason = 'Uitverkocht deze maand';
+      waitUntil = restockAt;
     } else if (maxPerUser && boughtThisMonth >= maxPerUser) {
-      reason = `Max ${maxPerUser} per maand bereikt`;
+      reason = `Je hebt er deze maand al ${maxPerUser}`;
+      waitUntil = restockAt;
     } else if (Date.now() < nextAllowedAt) {
-      const when = new Date(nextAllowedAt).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'long', hour: '2-digit', minute: '2-digit' });
-      reason = `Weer te koop vanaf ${when}`;
+      reason = 'Je kunt er maar één per dag kopen';
+      waitUntil = nextAllowedAt;
     } else if (balance < price) {
       reason = `Nog ${price - balance} punten tekort`;
     }
 
-    items[item] = { price, stock, maxStock, reason };
+    items[item] = { price, stock, maxStock, maxPerUser, boughtThisMonth, cooldownMs, reason, waitUntil };
   }
 
   return {
     items,
+    restockAt,
+    serverNow: Date.now(),
     history: history.map(p => ({ item: p.item, price: p.price, at: sqliteTimeToMs(p.purchased_at), delivered: Boolean(p.delivered_at) }))
   };
 }
