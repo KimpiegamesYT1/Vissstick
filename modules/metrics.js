@@ -362,11 +362,11 @@ function snapshotDiscord() {
 
 const KNOWN_API_GROUPS = new Set([
   'me', 'online', 'rocket', 'spin', 'blackjack', 'plinko', 'slots',
-  'roulette', 'sterrenrad', 'routegok', 'wieisjson', 'afwas', 'fuik', 'keys', 'stats', 'logout'
+  'roulette', 'sterrenrad', 'routegok', 'wieisjson', 'wapentekenen', 'afwas', 'fuik', 'keys', 'stats', 'logout'
 ]);
 const PAGE_PATHS = new Set([
   '', 'rocket', 'spin', 'daily', 'blackjack', 'plinko', 'slots',
-  'roulette', 'sterrenrad', 'routegok', 'wieisjson', 'afwas', 'fuik', 'keys', 'stats', 'login'
+  'roulette', 'sterrenrad', 'routegok', 'wieisjson', 'wapentekenen', 'afwas', 'fuik', 'keys', 'stats', 'login'
 ]);
 
 const httpStats = {

@@ -429,6 +429,20 @@ CREATE TABLE IF NOT EXISTS json_stats (
     last_played DATETIME
 );
 
+-- Wapentekenen (website): duels met getekende wapens, beoordeeld door een LLM
+CREATE TABLE IF NOT EXISTS wapen_stats (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    games_played INTEGER DEFAULT 0,
+    wins INTEGER DEFAULT 0,
+    losses INTEGER DEFAULT 0,
+    draws INTEGER DEFAULT 0,
+    total_bet INTEGER DEFAULT 0,
+    total_payout INTEGER DEFAULT 0,
+    biggest_win INTEGER DEFAULT 0,
+    last_played DATETIME
+);
+
 -- Routegok (website)
 CREATE TABLE IF NOT EXISTS routegok_stats (
     user_id TEXT PRIMARY KEY,

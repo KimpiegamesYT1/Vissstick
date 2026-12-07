@@ -410,6 +410,7 @@
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
     { key: 'routegok', name: 'Routegok', desc: 'Raad de reistijd van een route ergens op aarde', live: true },
     { key: 'wieisjson', name: 'Wie is JSON', desc: 'Zoek JSON in de menigte, hoe sneller hoe meer', live: true },
+    { key: 'wapentekenen', name: 'Wapentekenen', desc: 'Teken een wapen, de AI kiest wie het duel wint', live: true },
     { key: 'fuik', name: 'Fuiken', desc: 'Zet je fuiken uit en haal elk kwartier je vangst op' }
   ];
   const NAV_LINKS = [
@@ -601,6 +602,27 @@
     </svg>`;
   }
 
+  function wapentekenenArt() {
+    // Twee stickmannetjes op ruitjespapier: een getekend zwaard tegen een kladderige waterpistool-banaan
+    const grid = Array.from({ length: 9 }, (_, i) => `<path d="M0 ${i * 10 + 5}H160" stroke="#9fc3e8" stroke-width=".5"/>`).join('')
+      + Array.from({ length: 16 }, (_, i) => `<path d="M${i * 10 + 5} 0V90" stroke="#9fc3e8" stroke-width=".5"/>`).join('');
+    const stick = (x, dir, head) => `<g transform="translate(${x} 0)" stroke="#16181b" stroke-width="2.6" stroke-linecap="round" fill="none">
+        <path d="M0 44V64M0 64L-8 80M0 64L8 80M0 50L${dir * 12} 56M0 50L${-dir * 9} 60"/>
+        <circle cx="0" cy="33" r="10" fill="${head}"/><circle cx="${dir * 3}" cy="31" r="1.4" fill="#16181b" stroke="none"/></g>`;
+    return `<svg viewBox="0 0 160 90" aria-hidden="true">
+      <rect width="160" height="90" fill="#fbf8ef"/>${grid}<path d="M14 0V90" stroke="#ef8a8a" stroke-width="1"/>
+      <path d="M8 82Q80 78 152 83" stroke="#16181b" stroke-width="1.4" fill="none" stroke-dasharray="3 2"/>
+      ${stick(38, 1, '#f2c14e')}${stick(122, -1, '#5ec8ff')}
+      <g stroke-linecap="round" stroke-linejoin="round"><path d="M50 56L72 22" stroke="#7a7f87" stroke-width="5"/><path d="M50 56L72 22" stroke="#d9dde2" stroke-width="2.4"/>
+        <path d="M45 50L56 58" stroke="#a0522d" stroke-width="3.4"/><path d="M48 59L52 54" stroke="#6b3a1e" stroke-width="3"/></g>
+      <path d="M110 56Q100 54 96 46Q104 50 112 48Z" fill="#f7d33b" stroke="#a37d00" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M94 45Q88 40 80 41M93 47Q86 47 79 50M94 49Q88 54 82 57" stroke="#5ec8ff" stroke-width="1.8" stroke-linecap="round" fill="none" stroke-dasharray="2.5 3"/>
+      <path d="M72 18l3 -6M76 22l6 -2M68 16l-1 -6" stroke="#ff7a59" stroke-width="1.6" stroke-linecap="round"/>
+      <g transform="rotate(-8 80 14)"><rect x="66" y="5" width="28" height="15" rx="4" fill="#ff7a59"/><text x="80" y="16.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="900" fill="#fff">VS</text></g>
+      <path d="M130 70l12 -26l4 2l-12 26l-5 2z" fill="#f2c14e" stroke="#16181b" stroke-width="1.2" stroke-linejoin="round"/><path d="M130 70l-1 5l5 -3" fill="#16181b"/>
+    </svg>`;
+  }
+
   function fuikArt() {
     const bubbles = [[22, 70, 2.2], [30, 56, 1.4], [128, 64, 2], [138, 48, 1.3], [118, 30, 1.6], [48, 24, 1.2], [96, 74, 1.5]]
       .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#bff3e4" stroke-opacity=".55" stroke-width=".9"/>`).join('');
@@ -651,7 +673,7 @@
     </svg>`;
   }
 
-  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, fuik: fuikArt };
+  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
 
   const NAV_CSS = `
     .nav { display: flex; align-items: center; gap: 4px; background: var(--nav-bg, var(--panel, #16181b)); border: 1px solid var(--line, rgba(255,255,255,.07));

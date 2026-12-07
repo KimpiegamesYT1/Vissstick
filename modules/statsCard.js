@@ -25,6 +25,7 @@ const GAMES = {
   sterrenrad: { name: 'Sterrenrad', color: '#b98cff' },
   routegok: { name: 'Routegok', color: '#3fc6b0' },
   wieisjson: { name: 'Wie is JSON', color: '#1fb5a8' },
+  wapentekenen: { name: 'Wapentekenen', color: '#ff7a59' },
   slots: { name: 'Slots', color: '#ffb347' },
   plinko: { name: 'Plinko', color: '#ff5fa2' },
   mines: { name: 'Mines', color: '#5ec8ff' },
