@@ -14,6 +14,10 @@
  * Werkt door fetch en EventSource te omwikkelen, dus de pagina's zelf hoeven niets te doen: dit script moet
  * alleen vóór het eigen script van de pagina geladen worden.
  *
+ * De kopregel (menu, profiel, online-spelers) wordt al ingevuld terwijl de pagina nog laadt, met de gegevens van de
+ * vorige pagina uit localStorage: zo staat alles op elke pagina meteen op dezelfde plek en verspringt er niets.
+ * Je saldo in het profiel is live: de server meldt via /api/live (event 'me') elke verandering.
+ *
  * Toont daarnaast in de menubalk hoeveel ingelogde spelers er nu actief zijn (met hun profielfoto's en saldo).
  * Alleen een zichtbaar tabblad meldt zich als actief, dus wie wegklikt verdwijnt vanzelf uit de lijst.
  *
@@ -149,6 +153,7 @@
   // =====================================================
   window.fetch = async function (...args) {
     try {
+      noteRequest(args);
       const res = await nativeFetch(...args);
       if (DOWN_STATUS.has(res.status)) suspect();
       else watchBalance(args, res);
@@ -234,6 +239,7 @@
     .vso-btn { transition: padding .35s ease, gap .35s ease; }
     .vso.collapsed:not(:hover) .vso-btn { padding-right: 8px; gap: 6px; }
     .vso.collapsed:not(:hover) .vso-count { max-width: 0; opacity: 0; margin-left: -6px; }
+    .vso.instant .vso-btn, .vso.instant .vso-count { transition: none; }
     .vso-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; min-width: 200px; max-width: 260px; max-height: 320px; overflow: auto;
       background: var(--side, #1b1d21); border: 1px solid var(--line, rgba(255,255,255,.07)); border-radius: 12px; padding: 6px;
       box-shadow: 0 16px 40px rgba(0,0,0,.5); }
@@ -259,6 +265,10 @@
       .vso-btn { padding: 0 10px 0 4px; gap: 6px; }
       .vso-stack > :nth-child(n+3) { display: none; }
       .vso-label { display: none; }
+    }
+    @media (max-width: 400px) {
+      .vso-stack > :nth-child(n+2) { display: none; }
+      .vso-btn { padding: 0 9px 0 4px; }
     }
   `;
   let onlineUi = null;
@@ -317,7 +327,12 @@
       new ResizeObserver(match).observe(user);
       match();
     }
-    setTimeout(() => root.classList.add('collapsed'), ONLINE_COLLAPSE_MS);
+    // Alleen de eerste pagina van een bezoek toont de tekst even; daarna staat hij meteen ingeklapt (geen gespring bij elke klik)
+    let seen = false;
+    try { seen = sessionStorage.getItem('vso-seen') === '1'; sessionStorage.setItem('vso-seen', '1'); } catch (error) { /* geen opslag */ }
+    if (seen) root.classList.add('collapsed', 'instant');
+    else setTimeout(() => root.classList.add('collapsed'), ONLINE_COLLAPSE_MS);
+    root.addEventListener('pointerenter', () => root.classList.remove('instant'), { once: true });
     const ui = {
       root,
       button: root.querySelector('.vso-btn'),
@@ -405,12 +420,24 @@
     if (!document.hidden && !down) {
       try {
         const res = await nativeFetch(`${ONLINE_URL}?active=1&page=${encodeURIComponent(location.pathname)}&idle=${Date.now() - lastInput >= IDLE_MS ? 1 : 0}&t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
-        if (res.ok) renderOnline(await res.json());
+        if (res.ok) {
+          const data = await res.json();
+          renderOnline(data);
+          store.online = { at: Date.now(), data };
+          saveStore();
+        }
       } catch (error) {
         // Storingen worden al door de verbindingsbewaking afgehandeld
       }
     }
     onlineTimer = setTimeout(pollOnline, ONLINE_POLL_MS);
+  }
+
+  // Meteen tonen met de lijst van de vorige pagina (max. 2 minuten oud), de echte komt direct daarna
+  function startOnline() {
+    if (onlineUi) return;
+    onlineUi = buildOnline();
+    if (onlineUi && store.online && Date.now() - store.online.at < 120000) renderOnline(store.online.data);
   }
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOnline(); });
@@ -434,13 +461,6 @@
     { key: 'sport', name: 'Sports', desc: 'Vissstick Sports: bowlen tegen de rest, om de beurt', live: true },
     { key: 'wapentekenen', name: 'Wapentekenen', desc: 'Teken een wapen en vecht ermee in rondes', live: true },
     { key: 'fuik', name: 'Fuiken', desc: 'Zet je fuiken uit en haal elk kwartier je vangst op' }
-  ];
-  const NAV_LINKS = [
-    { key: 'spin', name: 'Daily spin' },
-    { key: 'keys', name: 'Keys' },
-    { key: 'shop', name: 'Shop' },
-    { key: 'afwas', name: 'Afwassen', cls: 'wash-link locked' },
-    { key: 'stats', name: 'Stats' }
   ];
 
   const r2 = n => Math.round(n * 100) / 100;
@@ -713,31 +733,50 @@
 
   const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
 
+  // ---------- Iconen voor de menuknoppen (op telefoon staan ze boven de tekst, als tabbalk) ----------
+  const ICONS = {
+    casino: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.6 2.3"/><circle cx="10" cy="10" r="3.6" fill="currentColor"/></svg>',
+    spin: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 11V4M10 11l6 3.5M10 11l-6 3.5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 1.5h5L10 5z" fill="currentColor"/></svg>',
+    keys: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 10h8M15 10v3.5M18 10v2.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    shop: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h12l-1.2 10.5H5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    stats: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 17.5h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4" y="10" width="3.2" height="5.5" rx="1" fill="currentColor"/><rect x="8.4" y="4" width="3.2" height="11.5" rx="1" fill="currentColor"/><rect x="12.8" y="7.5" width="3.2" height="8" rx="1" fill="currentColor"/></svg>',
+    afwas: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="11.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="15.5" cy="4.5" r="2" fill="currentColor"/></svg>',
+    admin: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l6.5 2.6v4.6c0 4.4-2.8 7.4-6.5 8.6-3.7-1.2-6.5-4.2-6.5-8.6V4.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 10l2.2 2.2L13.3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+
   const NAV_CSS = `
     .nav { display: flex; align-items: center; gap: 4px; background: var(--nav-bg, var(--panel, #16181b)); border: 1px solid var(--line, rgba(255,255,255,.07));
-      border-radius: 999px; padding: 4px; margin-right: auto; margin-left: 18px; backdrop-filter: var(--nav-blur, none); -webkit-backdrop-filter: var(--nav-blur, none); }
-    .nav > a, .vn-trigger { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted, #8d9299); text-decoration: none;
+      border-radius: 999px; padding: 4px; margin-right: auto; margin-left: 18px; backdrop-filter: var(--nav-blur, none); -webkit-backdrop-filter: var(--nav-blur, none);
+      -webkit-tap-highlight-color: transparent; }
+    .nav > a, .vn-trigger { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted, #8d9299); text-decoration: none;
       font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2; padding: 7px 14px; border-radius: 999px; white-space: nowrap;
-      background: none; border: 0; cursor: pointer; }
+      background: none; border: 0; cursor: pointer; box-sizing: border-box; transition: color .15s ease, background-color .15s ease; touch-action: manipulation; }
     .nav > a:hover, .vn-trigger:hover { color: var(--text, #eceae6); }
     .nav > a.active, .vn-trigger.active, .vn-trigger[aria-expanded="true"] { background: var(--raise, #262a2f); color: var(--text, #eceae6); }
+    .nav > a:focus-visible, .vn-trigger:focus-visible { outline: 2px solid var(--gold, #f2c14e); outline-offset: 1px; }
+    .nav .vn-ic { display: none; width: 18px; height: 18px; flex: none; }
+    .nav .vn-s { display: none; }
     .vn-trigger .vn-chip { width: 15px; height: 15px; flex: none; color: #f2c14e; }
     .vn-trigger .vn-chev { width: 10px; height: 10px; flex: none; opacity: .7; transition: transform .2s ease; }
     .vn-trigger[aria-expanded="true"] .vn-chev { transform: rotate(180deg); }
+    /* Alle spelnamen liggen op elkaar: de knop is dus altijd zo breed als de langste naam en verspringt nooit */
+    .vn-label { display: grid; justify-items: center; }
+    .vn-label > span { grid-area: 1 / 1; visibility: hidden; }
+    .vn-label > span.on { visibility: visible; }
     .brand .word b { white-space: nowrap; }
 
-    .vn-panel { position: absolute; top: 0; left: 0; z-index: 2147482000; box-sizing: border-box; padding: 14px; border-radius: 18px;
+    .vn-panel { position: absolute; top: 0; left: 0; z-index: 2147482000; box-sizing: border-box; padding: 14px; border-radius: 18px; overflow: auto; overscroll-behavior: contain;
       background: var(--side, #1b1d21); border: 1px solid var(--line, rgba(255,255,255,.07)); box-shadow: 0 24px 60px rgba(0,0,0,.55);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; color: var(--text, #eceae6);
       opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.985); transform-origin: top left;
-      transition: opacity .18s ease, transform .25s cubic-bezier(.2,1,.3,1), visibility 0s linear .25s; }
+      transition: opacity .16s ease, transform .22s cubic-bezier(.2,1,.3,1), visibility 0s linear .22s; }
     .vn-panel.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
     .vn-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 12px; }
     .vn-head span { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #8d9299); }
     .vn-head small { font-size: 12px; color: var(--muted, #8d9299); }
     .vn-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
     .vn-card { display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 10px; border-radius: 14px; text-decoration: none;
-      color: var(--text, #eceae6); border: 1px solid transparent; transition: background .15s ease, transform .15s ease, border-color .15s ease; }
+      color: var(--text, #eceae6); border: 1px solid transparent; transition: background .15s ease, transform .15s ease, border-color .15s ease; -webkit-tap-highlight-color: transparent; }
     .vn-card:hover, .vn-card:focus-visible { background: var(--raise, #262a2f); transform: translateY(-2px); outline: none; }
     .vn-card.active { border-color: rgba(242,193,78,.5); background: rgba(242,193,78,.06); }
     .vn-art { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; margin-bottom: 6px;
@@ -754,19 +793,44 @@
     .vn-desc { font-size: 12px; line-height: 1.3; color: var(--muted, #8d9299); padding: 0 4px; }
     @keyframes vn-pulse { 50% { opacity: .35; transform: scale(.7); } }
 
+    .vu-menu { position: absolute; z-index: 2147482000; box-sizing: border-box; width: 240px; padding: 8px; border-radius: 16px;
+      background: var(--side, #1b1d21); border: 1px solid var(--line, rgba(255,255,255,.07)); box-shadow: 0 20px 50px rgba(0,0,0,.55);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; color: var(--text, #eceae6);
+      opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: top right;
+      transition: opacity .15s ease, transform .2s cubic-bezier(.2,1,.3,1), visibility 0s linear .2s; }
+    .vu-menu.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+    .vu-top { padding: 10px 10px 12px; border-bottom: 1px solid var(--line, rgba(255,255,255,.07)); margin-bottom: 6px; }
+    .vu-name { font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vu-bal { margin-top: 4px; font-size: 22px; font-weight: 900; color: var(--gold, #f2c14e); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+    .vu-bal small { font-size: 12px; font-weight: 700; color: var(--muted, #8d9299); margin-left: 4px; letter-spacing: 0; }
+    .vu-live { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--muted, #8d9299); }
+    .vu-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green, #4cd47b); box-shadow: 0 0 0 3px rgba(76,212,123,.18); }
+    .vu-item { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 9px 10px; border: 0; border-radius: 10px; background: none;
+      font: inherit; font-size: 14px; font-weight: 700; color: var(--text, #eceae6); text-decoration: none; cursor: pointer; text-align: left; }
+    .vu-item:hover, .vu-item:focus-visible { background: var(--raise, #262a2f); outline: none; }
+    .vu-item svg { width: 16px; height: 16px; flex: none; color: var(--muted, #8d9299); }
+    .vu-item.out { color: #ff9a8f; }
+    .vu-item.out svg { color: currentColor; }
+
+    /* Saldo verandert live: kort oplichten */
+    #user .balance.vs-up { animation: vs-bal-up .9s ease-out; }
+    #user .balance.vs-down { animation: vs-bal-down .9s ease-out; }
+    @keyframes vs-bal-up { 0% { color: #4cd47b; text-shadow: 0 0 10px rgba(76,212,123,.8); } 100% { } }
+    @keyframes vs-bal-down { 0% { color: #ef5b4c; text-shadow: 0 0 10px rgba(239,91,76,.7); } 100% { } }
+
     @media (max-width: 760px) { .vn-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 640px) {
-      .nav > a, .vn-trigger { flex: 1; padding: 7px 4px; font-size: 12px; gap: 5px; }
-      .vn-trigger .vn-chip { display: none; }
-    }
-    @media (max-width: 480px) {
+    @media (max-width: 520px) {
       .vn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .vn-panel { padding: 10px; }
+      .vn-panel { padding: 10px; border-radius: 16px; }
       .vn-desc { display: none; }
+      .vn-name { font-size: 13px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .vn-panel, .vn-card, .vn-art svg, .vn-trigger .vn-chev { transition: none; }
     }
   `;
 
-  // Vóór de eigen stijl van de pagina, zodat die (bv. mobiele indeling van de kopregel) nog kan overschrijven
+  // Vóór de eigen stijl van de pagina, zodat die nog kan overschrijven
   const navStyle = document.createElement('style');
   navStyle.textContent = NAV_CSS;
   document.head.prepend(navStyle);
@@ -776,39 +840,70 @@
   const H = 'header:has(> nav.nav)';
   const SHELL_CSS = `
     html { scrollbar-gutter: stable; }
+    /* Wisselen tussen pagina's: de kopregel blijft staan, de rest vervaagt kort (Chrome/Edge/Safari) */
+    @view-transition { navigation: auto; }
+    ::view-transition-group(*) { animation-duration: .16s; }
+    ::view-transition-old(vs-nav), ::view-transition-new(vs-nav),
+    ::view-transition-old(vs-user), ::view-transition-new(vs-user),
+    ::view-transition-old(vs-online), ::view-transition-new(vs-online) { animation: none; mix-blend-mode: normal; }
+    ${H} > nav.nav { view-transition-name: vs-nav; }
+    ${H} > #user:not([hidden]) { view-transition-name: vs-user; }
+    ${H} > .vso:not([hidden]) { view-transition-name: vs-online; }
+
     ${H} { box-sizing: border-box; width: 100%; max-width: var(--vn-head-max, 1248px); margin-left: auto; margin-right: auto;
-      min-height: var(--vn-head-minh, 42px); display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; }
+      min-height: var(--vn-head-minh, 42px); display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; --vso-h: 42px; --vso-av: 26px; }
     ${H} > .brand { flex: none; width: 162px; min-height: 42px; margin-right: 0; }
     ${H} > .brand svg { width: 36px; height: 36px; }
     ${H} > nav.nav { flex: none; order: 0; width: auto; margin: 0 auto 0 6px; }
-    /* Vaste breedte (past 'Wie is JSON'), zodat de knoppen erna op elke pagina op dezelfde plek staan */
-    ${H} > nav.nav > .vn-trigger { box-sizing: border-box; min-width: 148px; justify-content: center; }
+    ${H} > nav.nav > a, ${H} > nav.nav > .vn-trigger { flex: none; }
     ${H} > :not(.brand):not(nav) { flex: none; order: 0; margin-left: 0; }
-    ${H} > .user { box-sizing: border-box; height: 42px; padding-top: 0; padding-bottom: 0; }
-    ${H} > .user > div { line-height: 1.2; }
+    /* Profiel: op elke pagina dezelfde pil (uitloggen zit in het menu dat opent als je erop klikt) */
+    ${H} > .user { box-sizing: border-box; height: 42px; padding: 0 14px 0 5px; gap: 10px; cursor: pointer; user-select: none; -webkit-user-select: none;
+      transition: background-color .15s ease, border-color .15s ease; -webkit-tap-highlight-color: transparent; }
+    ${H} > .user:hover, ${H} > .user[aria-expanded="true"] { border-color: rgba(255,255,255,.16); }
+    ${H} > .user:focus-visible { outline: 2px solid var(--gold, #f2c14e); outline-offset: 2px; }
+    ${H} > .user > button { display: none; }
+    ${H} > .user img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+    ${H} > .user > div { line-height: 1.2; min-width: 0; }
+    ${H} > .user .name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    ${H} > .user .balance { white-space: nowrap; font-variant-numeric: tabular-nums; }
     @media (max-width: 1140px) {
       ${H} > .brand { width: auto; }
       ${H} > .brand .word { display: none; }
     }
+    /* Tablet: menu op een eigen regel over de volle breedte, alles past zonder scrollen */
     @media (max-width: 960px) {
       ${H} { flex-wrap: wrap; gap: 10px; }
       ${H} > .brand { margin-right: auto; }
       ${H} > :not(.brand):not(nav) { order: 2; }
-      ${H} > nav.nav { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
-      ${H} > nav.nav::-webkit-scrollbar { display: none; }
-      ${H} > nav.nav > a, ${H} > nav.nav > .vn-trigger { flex: 1 0 auto; }
+      ${H} > nav.nav { order: 3; width: 100%; margin: 0; }
+      ${H} > nav.nav > a, ${H} > nav.nav > .vn-trigger { flex: 1 1 auto; min-width: 0; padding-left: 8px; padding-right: 8px; }
     }
-    @media (max-width: 640px) {
+    /* Telefoon: tabbalk met icoon boven een kort woord, alle knoppen even breed */
+    @media (max-width: 720px) {
       .app:has(> header > nav.nav) { padding-top: 10px; padding-left: 10px; padding-right: 10px; }
-      ${H} > nav.nav > a, ${H} > nav.nav > .vn-trigger { padding: 7px 9px; }
-      ${H} > nav.nav > .vn-trigger { min-width: 114px; }
+      ${H} { gap: 8px; }
+      ${H} > .user { padding: 0 12px 0 5px; gap: 8px; }
+      ${H} > .user .name { display: none; }
+      ${H} > .user .balance { font-size: 13px; }
+      ${H} > nav.nav { border-radius: 18px; padding: 4px; gap: 2px; }
+      ${H} > nav.nav > a, ${H} > nav.nav > .vn-trigger { flex: 1 1 0; flex-direction: column; gap: 3px; padding: 6px 2px 5px; border-radius: 14px;
+        font-size: 10.5px; letter-spacing: .01em; min-height: 46px; }
+      ${H} > nav.nav .vn-ic { display: block; }
+      ${H} > nav.nav .vn-t, ${H} > nav.nav .vn-label, ${H} > nav.nav .vn-chip, ${H} > nav.nav .vn-chev { display: none; }
+      ${H} > nav.nav .vn-s { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+      ${H} > nav.nav > .vn-trigger .vn-ic { color: #f2c14e; }
+      .nav a.has-pulse::before { border-radius: 14px; }
     }
   `;
   const shellStyle = document.createElement('style');
   shellStyle.textContent = SHELL_CSS;
   document.head.append(shellStyle);
   // Breedte van een vaste scrollbalk (0 bij zwevende scrollbalken), voor pagina's zonder scrollbalk-ruimte zoals Blackjack
+  let scrollbarMeasured = false;
   function measureScrollbar() {
+    if (scrollbarMeasured || !document.body) return;
+    scrollbarMeasured = true;
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;top:-999px;width:100px;height:100px;overflow:scroll;visibility:hidden';
     document.body.append(probe);
@@ -817,154 +912,400 @@
   }
   if (document.body) measureScrollbar(); else document.addEventListener('DOMContentLoaded', measureScrollbar);
 
-  function buildNav() {
-    const nav = document.querySelector('nav.nav');
-    if (!nav) return;
-    const current = location.pathname.replace(/\/+$/, '').split('/')[1] || 'rocket';
-    const activeGame = GAMES.find(game => game.key === current);
+  // =====================================================
+  // GEDEELDE STATUS (onthouden tussen pagina's, zodat de kopregel meteen compleet is)
+  // =====================================================
+  const STORE_KEY = 'vs-head-v1';
+  const store = (() => {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (error) { return {}; }
+  })();
+  let storeTimer = null;
+  function saveStore(now) {
+    clearTimeout(storeTimer);
+    const write = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (error) { /* privémodus */ } };
+    if (now) write(); else storeTimer = setTimeout(write, 400);
+  }
+  window.addEventListener('pagehide', () => saveStore(true));
 
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'vn-trigger' + (activeGame ? ' active' : '');
-    trigger.setAttribute('aria-haspopup', 'true');
-    trigger.setAttribute('aria-expanded', 'false');
-    trigger.setAttribute('aria-controls', 'vn-casino');
-    trigger.innerHTML = `<svg class="vn-chip" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3.1 1.9"/><circle cx="8" cy="8" r="3" fill="currentColor"/></svg>`
-      + `<span>${activeGame ? activeGame.name : 'Casino'}</span>`
-      + `<svg class="vn-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const CURRENT = location.pathname.replace(/\/+$/, '').split('/')[1] || 'rocket';
+  const fmtPoints = n => `${Number(n).toLocaleString('nl-NL')} punten`;
+  // Pagina's met een live spel tonen winst pas na hun eigen animatie: daar wachten we iets langer met bijwerken
+  const LIVE_PAGE = GAMES.some(game => game.key === CURRENT && game.live);
 
-    const links = NAV_LINKS.map(link =>
-      `<a href="/${link.key}" class="${[link.cls, link.key === current ? 'active' : ''].filter(Boolean).join(' ')}">${link.name}</a>`).join('');
-    nav.replaceChildren(trigger);
-    nav.insertAdjacentHTML('beforeend', links);
-    // De afwas-pagina zelf is nooit verborgen
-    const ownWash = nav.querySelector('a.wash-link.active');
-    if (ownWash) ownWash.classList.remove('locked');
-    // Op een smal scherm scrolt het menu: zorg dat de huidige pagina in beeld staat
-    requestAnimationFrame(() => {
-      const here = nav.querySelector('.active');
-      if (!here || nav.scrollWidth <= nav.clientWidth) return;
-      const a = here.getBoundingClientRect(), b = nav.getBoundingClientRect();
-      nav.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
-    });
+  // =====================================================
+  // MENU OPBOUWEN (zodra <nav> geparsed is, nog vóór het eerste beeld)
+  // =====================================================
+  let navEl = null;
+  let panel = null;
+  let trigger = null;
 
-    const panel = document.createElement('div');
+  function navLinksHtml() {
+    const links = [
+      { key: 'spin', name: 'Daily spin', short: 'Spin' },
+      { key: 'keys', name: 'Keys', short: 'Keys' },
+      { key: 'shop', name: 'Shop', short: 'Shop' },
+      { key: 'stats', name: 'Stats', short: 'Stats' },
+      // Afwassen en Beheer achteraan: verschijnen/verdwijnen ze, dan blijft de rest staan
+      { key: 'afwas', name: 'Afwassen', short: 'Afwas', cls: 'wash-link' + (store.canWash || CURRENT === 'afwas' ? '' : ' locked') }
+    ];
+    if (store.linked && store.isAdmin) links.push({ key: 'admin', name: 'Beheer', short: 'Beheer', cls: 'admin-link' });
+    return links.map(link => {
+      const cls = [link.cls, link.key === CURRENT ? 'active' : ''].filter(Boolean).join(' ');
+      return `<a href="/${link.key}"${cls ? ` class="${cls}"` : ''}${link.key === CURRENT ? ' aria-current="page"' : ''}>${ICONS[link.key]}<span class="vn-t">${link.name}</span><span class="vn-s">${link.short}</span></a>`;
+    }).join('');
+  }
+
+  function buildNav(nav) {
+    navEl = nav;
+    const activeGame = GAMES.find(game => game.key === CURRENT);
+    const names = GAMES.map(game => `<span${activeGame === game ? ' class="on"' : ''}>${game.name}</span>`).join('')
+      + `<span${activeGame ? '' : ' class="on"'}>Casino</span>`;
+    nav.innerHTML = `<button type="button" class="vn-trigger${activeGame ? ' active' : ''}" aria-haspopup="true" aria-expanded="false" aria-controls="vn-casino">`
+      + ICONS.casino
+      + `<svg class="vn-chip" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3.1 1.9"/><circle cx="8" cy="8" r="3" fill="currentColor"/></svg>`
+      + `<span class="vn-label">${names}</span><span class="vn-s">Casino</span>`
+      + `<svg class="vn-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
+      + navLinksHtml();
+    trigger = nav.firstElementChild;
+    applyNavState();
+
+    trigger.addEventListener('click', () => setOpen(!isOpen()));
+    // Paneel alvast klaarzetten zodra iemand richting de knop gaat: openen is dan meteen
+    for (const type of ['pointerenter', 'focus', 'touchstart']) trigger.addEventListener(type, ensurePanel, { passive: true, once: true });
+  }
+
+  function ensurePanel() {
+    if (panel || !document.body) return panel;
+    panel = document.createElement('div');
     panel.className = 'vn-panel';
     panel.id = 'vn-casino';
     panel.innerHTML = `<div class="vn-head"><span>Casino</span><small>${GAMES.length} spellen</small></div><div class="vn-grid">${
-      GAMES.map(game => `<a class="vn-card${game.key === current ? ' active' : ''}" href="/${game.key}">
-        <span class="vn-art">${GAME_ART[game.key] ? GAME_ART[game.key]() : ''}${game.live ? '<span class="vn-live">LIVE</span>' : ''}${game.key === current ? '<span class="vn-now">JE SPEELT</span>' : ''}</span>
+      GAMES.map(game => `<a class="vn-card${game.key === CURRENT ? ' active' : ''}" href="/${game.key}">
+        <span class="vn-art">${GAME_ART[game.key] ? GAME_ART[game.key]() : ''}${game.live ? '<span class="vn-live">LIVE</span>' : ''}${game.key === CURRENT ? '<span class="vn-now">JE SPEELT</span>' : ''}</span>
         <span class="vn-name">${game.name}</span><span class="vn-desc">${game.desc}</span></a>`).join('')
     }</div>`;
     document.body.append(panel);
-
-    // Het paneel hangt aan de body (de kopregel van Blackjack heeft een blur die 'fixed' zou breken) en wordt onder de knop gezet
-    function place() {
-      const rect = nav.getBoundingClientRect();
-      const vw = document.documentElement.clientWidth;
-      const width = Math.min(820, vw - 24);
-      panel.style.width = `${width}px`;
-      panel.style.left = `${Math.max(12, Math.min(rect.left, vw - width - 12)) + window.scrollX}px`;
-      panel.style.top = `${rect.bottom + window.scrollY + 8}px`;
-    }
-    function setOpen(open) {
-      if (open) place();
-      panel.classList.toggle('open', open);
-      trigger.setAttribute('aria-expanded', String(open));
-    }
-    const isOpen = () => panel.classList.contains('open');
-
-    trigger.addEventListener('click', () => setOpen(!isOpen()));
-    document.addEventListener('click', e => {
-      if (isOpen() && !panel.contains(e.target) && !trigger.contains(e.target)) setOpen(false);
-    });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && isOpen()) { setOpen(false); trigger.focus(); }
-    });
-    window.addEventListener('resize', () => { if (isOpen()) place(); });
+    return panel;
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildNav);
-  else buildNav();
+  // Het paneel hangt aan de body (de kopregel van Blackjack heeft een blur die 'fixed' zou breken) en wordt onder het menu gezet
+  function placePanel() {
+    const rect = navEl.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const width = Math.min(820, vw - 16);
+    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+    panel.style.width = `${width}px`;
+    panel.style.left = `${left + window.scrollX}px`;
+    panel.style.top = `${rect.bottom + window.scrollY + 8}px`;
+    panel.style.maxHeight = `${Math.max(220, window.innerHeight - rect.bottom - 16)}px`;
+  }
+  const isOpen = () => Boolean(panel && panel.classList.contains('open'));
+  function setOpen(open) {
+    if (open) { ensurePanel(); placePanel(); if (userMenuOpen()) setUserMenu(false); }
+    if (!panel) return;
+    panel.classList.toggle('open', open);
+    trigger.setAttribute('aria-expanded', String(open));
+  }
+  document.addEventListener('click', e => {
+    if (isOpen() && !panel.contains(e.target) && !trigger.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && isOpen()) { setOpen(false); trigger.focus(); }
+  });
+  window.addEventListener('resize', () => { if (isOpen()) placePanel(); });
+  // Terug naar deze pagina via de terugknop (bfcache): menu dicht
+  window.addEventListener('pageshow', () => { if (isOpen()) setOpen(false); });
+
+  // Links alvast ophalen zodra je erop gaat staan, zodat de volgende pagina direct klaar is
+  (() => {
+    if (HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules')) {
+      const rules = document.createElement('script');
+      rules.type = 'speculationrules';
+      rules.textContent = JSON.stringify({ prefetch: [{ where: { selector_matches: '.nav a[href^="/"], a.vn-card, a.vso-row' }, eagerness: 'moderate' }] });
+      document.head.append(rules);
+      return;
+    }
+    const done = new Set();
+    const warm = e => {
+      const a = e.target.closest && e.target.closest('.nav a[href^="/"], a.vn-card, a.vso-row');
+      if (!a || done.has(a.href) || a.href === location.href) return;
+      done.add(a.href);
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = a.href;
+      document.head.append(link);
+    };
+    document.addEventListener('pointerover', warm, { passive: true });
+    document.addEventListener('touchstart', warm, { passive: true });
+  })();
 
   // =====================================================
-  // AFWASSEN-KNOP IN DE NAVIGATIE
+  // KNOPPEN IN HET MENU (Afwassen, Beheer, pulse bij Keys en Daily spin)
   // =====================================================
-  let washBelow = 50;
+  function setLink(href, fn) {
+    if (navEl) navEl.querySelectorAll(`a[href="${href}"]`).forEach(fn);
+  }
 
-  function setWashLink(open) {
-    document.querySelectorAll('.nav a.wash-link').forEach(link => {
-      link.classList.toggle('locked', !open);
-      link.title = open
-        ? 'Blut? Was borden af voor punten'
-        : `Alleen beschikbaar als je minder dan ${washBelow} punten hebt`;
-      if (open) link.removeAttribute('aria-disabled');
-      else link.setAttribute('aria-disabled', 'true');
+  function applyNavState() {
+    if (!navEl) return;
+    const washBelow = Number.isFinite(store.washBelow) ? store.washBelow : 50;
+    const canWash = Boolean(store.linked && store.canWash) || CURRENT === 'afwas';
+    setLink('/afwas', link => {
+      link.classList.toggle('locked', !canWash);
+      link.title = canWash ? 'Blut? Was borden af voor punten' : `Alleen beschikbaar als je minder dan ${washBelow} punten hebt`;
+      if (canWash) link.removeAttribute('aria-disabled'); else link.setAttribute('aria-disabled', 'true');
     });
-  }
-
-  // Beheer-knop: alleen voor de super admin (/api/me geeft isAdmin), voor ieder ander bestaat hij niet
-  function setAdminLink(isAdmin) {
-    const nav = document.querySelector('nav.nav');
-    if (!nav) return;
-    const link = nav.querySelector('a.admin-link');
-    if (!isAdmin) { if (link) link.remove(); return; }
-    if (link) return;
-    const current = location.pathname.replace(/\/+$/, '').split('/')[1];
-    nav.insertAdjacentHTML('beforeend', `<a href="/admin" class="admin-link${current === 'admin' ? ' active' : ''}">Beheer</a>`);
-  }
-
-  // Pulse bij Keys in de navigatie zodra je een key hebt om een kist te openen
-  let keyCount = 0;
-  function setKeysLink(count) {
-    if (Number.isFinite(count)) keyCount = count;
-    setPulse('/keys', keyCount, keyCount === 1 ? 'Je hebt 1 key: open een kist!' : `Je hebt ${keyCount} keys: open een kist!`);
-  }
-
-  // Zelfde pulse bij Daily spin zolang je vandaag nog een spin hebt
-  function setSpinLink(count) {
-    setPulse('/spin', count, count === 1 ? 'Je daily spin staat klaar!' : `Je hebt nog ${count} spins vandaag!`);
+    const keys = store.linked ? Number(store.keys) || 0 : 0;
+    const spins = store.linked ? Number(store.spins) || 0 : 0;
+    setPulse('/keys', keys, keys === 1 ? 'Je hebt 1 key: open een kist!' : `Je hebt ${keys} keys: open een kist!`);
+    setPulse('/spin', spins, spins === 1 ? 'Je daily spin staat klaar!' : `Je hebt nog ${spins} spins vandaag!`);
+    // Beheer-knop: alleen voor de super admin
+    const admin = navEl.querySelector('a.admin-link');
+    const isAdmin = Boolean(store.linked && store.isAdmin);
+    if (!isAdmin && admin) admin.remove();
+    if (isAdmin && !admin) {
+      navEl.insertAdjacentHTML('beforeend', `<a href="/admin" class="admin-link${CURRENT === 'admin' ? ' active' : ''}">${ICONS.admin}<span class="vn-t">Beheer</span><span class="vn-s">Beheer</span></a>`);
+    }
   }
 
   function setPulse(href, count, title) {
-    document.querySelectorAll(`.nav a[href="${href}"]`).forEach(link => {
+    setLink(href, link => {
       link.classList.toggle('has-pulse', count > 0);
       link.title = count > 0 ? title : '';
     });
   }
 
-  async function refreshWashLink() {
+  // =====================================================
+  // PROFIEL + LIVE SALDO
+  // =====================================================
+  // Het profiel (#user) wordt door elke pagina zelf getekend, maar pas als zijn eigen /api/me binnen is.
+  // Tot die tijd laten we de vorige versie (uit localStorage) zien, zodat er niets verspringt.
+  // Het saldo erin houden we live bij via /api/live (de server meldt elke verandering).
+  let userEl = null;
+  let userObserver = null;
+  let loggedOut = false;
+  let serverBalance = Number.isFinite(store.balance) ? store.balance : null;
+  let serverAt = 0;
+  let lastActionAt = 0;
+  let reconcileTimer = null;
+  const SETTLE_MS = 9000;                    // na je eigen actie: de pagina toont de uitslag zelf (animaties)
+  const FRESH_MS = LIVE_PAGE ? 3000 : 400;   // een nieuw saldo eerst even laten bezinken
+
+  function hydrateUser(el) {
+    userEl = el;
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-haspopup', 'true');
+    el.setAttribute('aria-expanded', 'false');
+    el.setAttribute('aria-controls', 'vu-menu');
+    el.title = 'Jouw profiel';
+    if (store.linked && store.userHtml && !el.childElementCount) {
+      if (store.skin && window.VSkin) window.VSkin.wrap(document.createElement('span'), store.skin); // zet de skin-CSS klaar
+      el.innerHTML = store.userHtml;
+      el.hidden = false;
+      el.dataset.vsCached = '1';
+      const bal = el.querySelector('.balance');
+      if (bal && serverBalance !== null) bal.textContent = fmtPoints(serverBalance);
+    }
+    userObserver = new MutationObserver(onUserChange);
+    userObserver.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  function onUserChange() {
+    const el = userEl;
+    if (el.dataset.vsCached) {
+      if (!el.hidden && el.childElementCount) {
+        delete el.dataset.vsCached;            // de pagina heeft zijn eigen profiel getekend
+      } else if (store.linked && store.userHtml && !loggedOut) {
+        // De pagina verbergt het profiel alleen omdat zijn gegevens nog niet binnen zijn: laten staan
+        el.innerHTML = store.userHtml;
+        el.hidden = false;
+        const bal = el.querySelector('.balance');
+        if (bal && serverBalance !== null) bal.textContent = fmtPoints(serverBalance);
+        userObserver.takeRecords();
+        return;
+      } else {
+        delete el.dataset.vsCached;
+      }
+    }
+    if (el.hidden || !el.childElementCount) {
+      if (!el.dataset.vsCached && (loggedOut || store.linked === false)) { store.userHtml = null; saveStore(); }
+    } else {
+      store.userHtml = el.innerHTML;
+      saveStore();
+    }
+    reconcileBalance();
+  }
+
+  // Klik op je profiel: klein menu met je saldo (live), Stats en Uitloggen
+  let userMenu = null;
+  function buildUserMenu() {
+    userMenu = document.createElement('div');
+    userMenu.className = 'vu-menu';
+    userMenu.id = 'vu-menu';
+    userMenu.innerHTML = `<div class="vu-top"><div class="vu-name"></div><div class="vu-bal"></div><div class="vu-live">Live bijgewerkt</div></div>
+      <a class="vu-item" href="/stats"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="10" width="3.4" height="7" rx="1" fill="currentColor"/><rect x="8.3" y="4" width="3.4" height="13" rx="1" fill="currentColor"/><rect x="13.6" y="7.5" width="3.4" height="9.5" rx="1" fill="currentColor"/></svg>Ranglijst &amp; stats</a>
+      <a class="vu-item" href="/shop"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h12l-1.2 10.5H5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Skins &amp; shop</a>
+      <button class="vu-item out" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 16h3M12 6.5 15.5 10 12 13.5M15.5 10H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Uitloggen</button>`;
+    userMenu.querySelector('.out').addEventListener('click', logout);
+    document.body.append(userMenu);
+  }
+  function fillUserMenu() {
+    if (!userMenu || !userEl) return;
+    const name = userEl.querySelector('.name');
+    userMenu.querySelector('.vu-name').textContent = name ? name.textContent : '';
+    const bal = serverBalance !== null ? serverBalance : parsePoints((userEl.querySelector('.balance') || {}).textContent);
+    userMenu.querySelector('.vu-bal').innerHTML = bal === null ? '' : `${Number(bal).toLocaleString('nl-NL')}<small>punten</small>`;
+  }
+  const userMenuOpen = () => Boolean(userMenu && userMenu.classList.contains('open'));
+  function setUserMenu(open) {
+    if (open && !userMenu) buildUserMenu();
+    if (!userMenu) return;
+    if (open) {
+      if (isOpen()) setOpen(false);
+      fillUserMenu();
+      const rect = userEl.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      userMenu.style.left = `${Math.max(8, Math.min(rect.right - 240, vw - 248)) + window.scrollX}px`;
+      userMenu.style.top = `${rect.bottom + window.scrollY + 8}px`;
+    }
+    userMenu.classList.toggle('open', open);
+    userEl.setAttribute('aria-expanded', String(open));
+  }
+  async function logout() {
+    setUserMenu(false);
+    const own = !userEl.dataset.vsCached && userEl.querySelector(':scope > button');
+    if (own) { own.click(); return; }   // de pagina ruimt zelf op (auto-spel stoppen e.d.)
+    noteRequest(['/api/logout', { method: 'POST' }]);
+    try { await nativeFetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin' }); } catch (error) { /* toch herladen */ }
+    location.reload();
+  }
+  document.addEventListener('click', e => {
+    if (!userEl) return;
+    if (userEl.contains(e.target) && !userEl.hidden && userEl.childElementCount) {
+      if (e.target.closest('a, button')) return;
+      setUserMenu(!userMenuOpen());
+      return;
+    }
+    if (userMenuOpen() && !userMenu.contains(e.target)) setUserMenu(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (!userEl) return;
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === userEl) { e.preventDefault(); setUserMenu(!userMenuOpen()); }
+    if (e.key === 'Escape' && userMenuOpen()) { setUserMenu(false); userEl.focus(); }
+  });
+  window.addEventListener('resize', () => { if (userMenuOpen()) setUserMenu(false); });
+
+  const parsePoints = text => {
+    const digits = String(text || '').replace(/[^\d-]/g, '');
+    return digits ? Number(digits) : null;
+  };
+
+  // Zet het live saldo in het profiel, behalve vlak na je eigen actie (dan toont de pagina de uitslag zelf, op het juiste moment)
+  function reconcileBalance() {
+    clearTimeout(reconcileTimer);
+    if (!userEl || serverBalance === null || loggedOut) return;
+    const node = userEl.querySelector('.balance');
+    if (!node) return;
+    const shown = parsePoints(node.textContent);
+    if (shown === serverBalance) return;
+    const wait = Math.max(lastActionAt + SETTLE_MS, serverAt + FRESH_MS) - Date.now();
+    if (wait > 0) { reconcileTimer = setTimeout(reconcileBalance, wait + 30); return; }
+    node.textContent = fmtPoints(serverBalance);
+    if (shown !== null) {
+      node.classList.remove('vs-up', 'vs-down');
+      void node.offsetWidth;
+      node.classList.add(serverBalance > shown ? 'vs-up' : 'vs-down');
+    }
+    if (userObserver) userObserver.takeRecords();
+    store.userHtml = userEl.innerHTML;
+    saveStore();
+  }
+
+  // Nieuwe gegevens van de server (/api/me, de live stream of een actie)
+  function applyMe(data, full) {
+    if (!data) return;
+    if (full) {
+      store.linked = data.linked !== false;
+      if (!store.linked) { store.userHtml = null; serverBalance = null; }
+      if (data.user) store.skin = data.user.skin || null;
+      store.isAdmin = store.linked && data.isAdmin === true;
+    }
+    if (store.linked === false) {
+      // Niet (meer) ingelogd: een bewaard profiel weghalen
+      if (userEl && userEl.dataset.vsCached) { delete userEl.dataset.vsCached; userEl.replaceChildren(); userEl.hidden = true; }
+      saveStore();
+      applyNavState();
+      return;
+    }
+    if (Number.isFinite(data.washBelow)) store.washBelow = data.washBelow;
+    if (typeof data.canWash === 'boolean') store.canWash = data.canWash;
+    if (Number.isFinite(data.keys)) store.keys = data.keys;
+    if (Number.isFinite(data.spins)) store.spins = data.spins;
+    if (Number.isFinite(data.balance)) {
+      if (data.balance !== serverBalance) serverAt = Date.now();
+      serverBalance = data.balance;
+      store.balance = data.balance;
+      if (!Number.isFinite(data.washBelow) && typeof data.canWash !== 'boolean') store.canWash = data.balance < (store.washBelow || 50);
+    }
+    saveStore();
+    applyNavState();
+    reconcileBalance();
+    if (userMenuOpen()) fillUserMenu();
+    window.dispatchEvent(new CustomEvent('vs:me', { detail: { balance: serverBalance, keys: store.keys, spins: store.spins, canWash: store.canWash } }));
+  }
+
+  async function refreshMe() {
     try {
       const res = await nativeFetch(`${PROBE_URL}?t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
       const me = await res.json();
-      if (Number.isFinite(me.washBelow)) washBelow = me.washBelow;
-      setWashLink(Boolean(me.canWash));
-      setKeysLink(me.linked === false ? 0 : Number(me.keys) || 0);
-      setSpinLink(me.linked === false ? 0 : Number(me.spins) || 0);
-      setAdminLink(me.linked !== false && me.isAdmin === true);
-    } catch (error) { /* knop blijft zoals hij is */ }
+      loggedOut = me.linked === false;
+      applyMe(me, true);
+    } catch (error) { /* menu blijft zoals het is */ }
   }
 
-  // Na een gewonnen/verloren spel kan de knop open of dicht gaan
+  // Elke fetch van de pagina: acties onthouden (voor de wachttijd) en een meegestuurd saldo gebruiken
+  function noteRequest(args) {
+    const req = args[0];
+    const url = String(req && req.url ? req.url : req || '');
+    if (!url.includes('/api/')) return;
+    const method = String((args[1] && args[1].method) || (req && req.method) || 'GET').toUpperCase();
+    if (method !== 'GET') lastActionAt = Date.now();
+    if (/logout/.test(url)) { loggedOut = true; store.linked = false; store.userHtml = null; saveStore(true); }
+  }
+
   function watchBalance(args, res) {
     const url = String(args[0] && args[0].url ? args[0].url : args[0] || '');
-    if (!url.includes('/api/') || url.includes(PROBE_URL)) return;
+    // Beheer gaat over andere spelers: dat saldo is niet het jouwe (de live stream houdt het jouwe bij)
+    if (!url.includes('/api/') || url.includes(PROBE_URL) || url.includes('/api/online') || url.includes('/api/admin')) return;
     if (!String(res.headers.get('content-type') || '').includes('application/json')) return;
+    const method = String((args[1] && args[1].method) || (args[0] && args[0].method) || 'GET').toUpperCase();
     res.clone().json().then(data => {
-      if (data && data.linked !== false && Number.isFinite(data.balance)) setWashLink(data.balance < washBelow);
-      if (data && data.linked !== false && Number.isFinite(data.spinsLeft)) setSpinLink(data.spinsLeft);
-      if (data && data.keys && typeof data.keys === 'object') setKeysLink(Object.values(data.keys).reduce((a, b) => a + (Number(b) || 0), 0));
+      if (!data || data.linked === false) return;
+      if (method !== 'GET') lastActionAt = Date.now();
+      const update = {};
+      if (Number.isFinite(data.balance)) update.balance = data.balance;
+      if (Number.isFinite(data.spinsLeft)) update.spins = data.spinsLeft;
+      if (data.keys && typeof data.keys === 'object') update.keys = Object.values(data.keys).reduce((a, b) => a + (Number(b) || 0), 0);
+      if (Object.keys(update).length) applyMe(update, false);
     }).catch(() => {});
+  }
+
+  // Live: de server stuurt een 'me'-bericht zodra je saldo, keys, spins of afwas-status verandert (ook vanuit Discord of een ander tabblad)
+  if (liveSource) {
+    liveSource.addEventListener('me', event => {
+      if (loggedOut) return;
+      try { applyMe(JSON.parse(event.data), false); } catch (error) { /* kapot bericht */ }
+    });
   }
 
   const WASH_CSS = `
     .nav a.admin-link:not(.active) { color: var(--teal, #3fbf9f); }
-    .nav a.wash-link { position: relative; }
     .nav a.wash-link:not(.locked):not(.active) { color: #7fd3ff; }
     .nav a.wash-link:not(.locked):not(.active)::after { content: ''; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px;
       border-radius: 50%; background: #7fd3ff; animation: vsc-bub 1.8s ease-out infinite; }
     .nav a.wash-link.locked { display: none; }
-    .nav a.has-pulse { position: relative; color: #ffd978; text-shadow: 0 0 10px rgba(242,193,78,.45); }
+    .nav a.has-pulse { color: #ffd978; text-shadow: 0 0 10px rgba(242,193,78,.45); }
     .nav a.has-pulse::before { content: ''; position: absolute; inset: 0; border-radius: 999px; pointer-events: none;
       border: 2px solid rgba(242,193,78,.55); box-sizing: border-box; animation: vsc-keyring 2s ease-out infinite; }
     .nav a.has-pulse::after { content: ''; position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%;
@@ -972,18 +1313,56 @@
     @keyframes vsc-keyring { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(1.12, 1.5); opacity: 0; } }
     @keyframes vsc-keydot { 50% { transform: scale(1.35); opacity: .65; } }
     @keyframes vsc-bub { 50% { opacity: .4; transform: scale(.7); } }
+    @media (max-width: 720px) {
+      .nav a.has-pulse::before { border-radius: 14px; animation-name: vsc-keyring-tab; }
+      @keyframes vsc-keyring-tab { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(1.08, 1.15); opacity: 0; } }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .nav a.has-pulse::before, .nav a.has-pulse::after, .nav a.wash-link::after { animation: none; }
+    }
   `;
+  const washStyle = document.createElement('style');
+  washStyle.textContent = WASH_CSS;
+  document.head.append(washStyle);
 
-  document.addEventListener('DOMContentLoaded', () => {
-    const style = document.createElement('style');
-    style.textContent = WASH_CSS;
-    document.head.append(style);
-    document.addEventListener('click', e => {
-      if (e.target.closest && e.target.closest('.nav a.wash-link.locked')) e.preventDefault();
-    });
-    refreshWashLink();
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('.nav a.wash-link.locked')) e.preventDefault();
   });
-  window.addEventListener('focus', () => refreshWashLink());
+
+  // =====================================================
+  // ALLES ZO VROEG MOGELIJK NEERZETTEN
+  // =====================================================
+  // Dit script staat in de <head>: we kijken mee terwijl de browser de pagina inleest en vullen
+  // het menu, het profiel en de online-spelers in zodra ze bestaan, nog vóór het eerste beeld.
+  function earlyScan() {
+    measureScrollbar();
+    if (!navEl) {
+      const nav = document.querySelector('header nav.nav, nav.nav');
+      if (nav) buildNav(nav);
+    }
+    if (!userEl) {
+      const user = document.getElementById('user');
+      if (user) hydrateUser(user);
+    }
+    if (userEl && !onlineUi) startOnline();
+    return Boolean(navEl && userEl);
+  }
+  if (!earlyScan()) {
+    const scanner = new MutationObserver(() => { if (earlyScan()) scanner.disconnect(); });
+    scanner.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', () => {
+      scanner.disconnect();
+      earlyScan();
+      if (!onlineUi) startOnline();
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshMe);
+  else refreshMe();
+  window.addEventListener('focus', refreshMe);
+  // Panelen alvast bouwen als de browser niets te doen heeft
+  window.addEventListener('load', () => {
+    (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => ensurePanel(), { timeout: 4000 });
+  });
 
   // =====================================================
   // POPUP

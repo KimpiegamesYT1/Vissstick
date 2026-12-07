@@ -197,18 +197,23 @@
     .brand .word { display: none; }
     .user { margin-left: auto; }
     .nav { order: 3; width: 100%; margin: 0; }
-    .side-info { top: 112px; }
+    .side-info { top: 126px; }
     .info-pill { display: none; }
     .big-result .amount { font-size: 48px; }
     .act { min-width: 0; flex: 1; padding: 12px 8px; }
+    .snd { width: 36px; height: 36px; }
     .controls .sep { display: none; }
     .chipbtn { width: 46px; height: 46px; font-size: 12px; }
     .plate .n { max-width: 60px; }
     .plate { font-size: 11px; }
   }
+  @media (max-width: 359px) {
+    /* Hele smalle telefoons: geluidsknoppen onder het menu, zodat logo/profiel/menu op dezelfde plek staan als op de andere pagina's */
+    header:has(> nav.nav) > .snd.snd { order: 4; }
+  }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=30"></script>
+<script src="/connection.js?v=31"></script>
 </head>
 <body>
 <div id="scene"></div>
