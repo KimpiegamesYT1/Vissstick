@@ -53,11 +53,11 @@
  *   GET  /api/wieisjson/stream      Server-Sent Events met de gedeelde ronde (+ cursors voor wie JSON al vond)
  *   GET  /api/wieisjson/board/<ronde>/<token>/{bg,fg,sprites,anim}.webp, walk.json  het bord (vanaf het aftellen); met .enc erachter versleuteld al in de lobby
  *   POST /api/wieisjson/{start,join,leave,ready,click,cursor}
- *   GET  /wapentekenen              Wapentekenen (teken een wapen, een AI kiest wie wint, duel tussen twee spelers)
+ *   GET  /wapentekenen              Wapentekenen (teken een wapen en vecht in rondes met zelfgetypte aanvallen, een AI is scheidsrechter)
  *   GET  /api/wapentekenen/status   instellingen, saldo, eigen stats en eigen deelname
  *   GET  /api/wapentekenen/stream   Server-Sent Events met het duel
  *   GET  /api/wapentekenen/img/<duel>/<slot>/<token>.png  een tekening (pas na het tekenen)
- *   POST /api/wapentekenen/{start,join,leave,submit}
+ *   POST /api/wapentekenen/{start,join,leave,submit,attack}
  *   GET  /api/afwas/status          instellingen, saldo en eigen stats
  *   GET  /api/stats                 leaderboard + stats per speler (iedereen, 'me' gemarkeerd als ingelogd)
  *   POST /api/afwas/{plate,clean,reject}  nieuw bord / bord schoon (+1) / bord afgekeurd
@@ -498,6 +498,7 @@ function createCasinoWebHandler() {
       case 'wapentekenen/join': result = wapentekenen.join(user, body); break;
       case 'wapentekenen/leave': result = wapentekenen.leave(user); break;
       case 'wapentekenen/submit': result = await wapentekenen.submit(user, body); break;
+      case 'wapentekenen/attack': result = wapentekenen.attack(user, body); break;
       case 'afwas/plate': result = afwas.nextPlate(user); break;
       case 'afwas/clean': result = afwas.cleanPlate(user, body.plate); break;
       case 'afwas/reject': result = afwas.rejectPlate(user, body.plate); break;
@@ -920,7 +921,7 @@ function createCasinoWebHandler() {
       }
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|wapentekenen\/(?:start|join|leave|submit)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

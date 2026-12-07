@@ -2,13 +2,15 @@
  * Wapentekenen: een duel tussen twee spelers op de website (live via api/casinoWeb.js).
  *
  * Verloop van een duel:
- *   1. waiting  - iemand opent een duel met een inzet (gaat meteen van je saldo af en staat in open_stakes,
- *                 zodat een herstart hem terugstort). WAIT_MS lang kan iemand anders de uitdaging aannemen.
- *   2. drawing  - beide spelers tekenen een wapen en geven het een naam (DRAW_MS). Wie niets inlevert, verliest.
- *   3. judging  - een LLM met beeldherkenning (zie wapentekenen/judge.js) bekijkt de tekeningen en namen,
- *                 kiest de winnaar en schrijft het gevecht uit. Lukt dat niet, dan gaan de inzetten terug.
- *   4. fight    - iedereen ziet de stickmannetjes (profielfoto als hoofd) met hun wapens vechten.
- *   5. result   - uitslag. Na RESULT_MS kan het volgende duel.
+ *   1. waiting    - iemand opent een duel met een inzet (gaat meteen van je saldo af en staat in open_stakes,
+ *                   zodat een herstart hem terugstort). WAIT_MS lang kan iemand anders de uitdaging aannemen.
+ *   2. drawing    - beide spelers tekenen een wapen en geven het een naam (DRAW_MS). Wie niets inlevert, verliest.
+ *   3. inspecting - een LLM met beeldherkenning bekijkt beide wapens (wat is het, hoe sterk, waar hou je het vast).
+ *   4. battle     - rondes. Iedereen begint met START_HP. Elke ronde typen beide spelers een aanval; wie het eerst
+ *                   indient, valt als eerste aan. De LLM bepaalt de schade (max MAX_HIT, dus nooit in één klap dood)
+ *                   en maakt van elke aanval een animatie uit vaste bouwstenen (zie wapentekenen/attacks.js).
+ *                   Knock-out = gewonnen. Na MAX_ROUNDS wint wie de meeste HP over heeft.
+ *   5. result     - uitslag. Na RESULT_MS kan het volgende duel.
  *
  * Uitbetaling: de winnaar krijgt zijn eigen inzet terug plus de inzet van de tegenstander.
  * Gelijkspel of een fout: iedereen krijgt zijn inzet terug. Geen huisvoordeel.
@@ -22,6 +24,7 @@ const sharp = require('sharp');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
 const judge = require('./wapentekenen/judge');
+const attacks = require('./wapentekenen/attacks');
 
 const GAME = 'wapentekenen';
 const MIN_BET = 1;
@@ -29,21 +32,22 @@ const MAX_BET = 500;
 const CHIPS = [10, 25, 50, 100, 250, 500];
 const WAIT_MS = 180000;          // zo lang wacht een duel op een tegenstander
 const DRAW_MS = 100000;          // tekentijd
-const JUDGE_MAX_MS = 90000;
-const INTRO_MS = 3500;
-const BEAT_MS = 2800;
-const OUTRO_MS = 4500;
-const FIGHT_LEAD_MS = 600;       // even wachten zodat iedereen de tekeningen binnen heeft
+const INSPECT_MAX_MS = 45000;    // zo lang mag de LLM over de wapens doen
+const ROUND_JUDGE_MAX_MS = 30000;
+const START_HP = 100;
+const MAX_ROUNDS = 8;
+const ROUND_INPUT_MS = 35000;    // zo lang heb je om een aanval te typen
+const INTRO_MS = 3500;           // "VS" voor de eerste ronde
+const ROUND_LEAD_MS = 500;       // even wachten zodat iedereen de ronde binnen heeft
+const ATTACK_GAP_MS = 500;
+const IDLE_ROUNDS_MAX = 2;       // zo veel rondes achter elkaar niemand aanvallen = einde
+const OUTRO_MS = 5000;
 const RESULT_MS = 15000;
 const NAME_MAX = 40;
 const MAX_IMAGE_BYTES = 300 * 1024;
 const SPRITE_SIZE = 256;
-const MIN_BEATS = 3;
-const MAX_BEATS = 7;
 const HISTORY_SIZE = 10;
 
-const ATTACKS = ['slaan', 'steken', 'schieten', 'gooien', 'magie', 'ontploffen'];
-const OUTCOMES = ['raak', 'gemist', 'geblokt', 'ontweken'];
 const GRIPS = {
   linksboven: [0.15, 0.15], boven: [0.5, 0.12], rechtsboven: [0.85, 0.15],
   links: [0.12, 0.5], midden: [0.5, 0.5], rechts: [0.88, 0.5],
@@ -60,12 +64,14 @@ let duelSeq = 0;
 const emitUpdate = () => events.emit('update');
 const stakeRef = (d, userId) => `${d.id}:${userId}`;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const cleanText = attacks.cleanText;
 
 function getConfig() {
   return {
     minBet: MIN_BET, maxBet: MAX_BET, chips: CHIPS, waitMs: WAIT_MS, drawMs: DRAW_MS,
-    introMs: INTRO_MS, beatMs: BEAT_MS, outroMs: OUTRO_MS, resultMs: RESULT_MS,
-    nameMax: NAME_MAX, maxImageBytes: MAX_IMAGE_BYTES, judgeReady: judge.isAvailable()
+    startHp: START_HP, maxRounds: MAX_ROUNDS, roundInputMs: ROUND_INPUT_MS, maxHit: attacks.MAX_HIT,
+    introMs: INTRO_MS, outroMs: OUTRO_MS, resultMs: RESULT_MS,
+    nameMax: NAME_MAX, attackMax: attacks.TEXT_MAX, maxImageBytes: MAX_IMAGE_BYTES, judgeReady: judge.isAvailable()
   };
 }
 
@@ -73,21 +79,14 @@ function getStats(userId) {
   return getDatabase().prepare('SELECT games_played, wins, losses, draws, total_bet, total_payout, biggest_win FROM wapen_stats WHERE user_id = ?').get(userId) || null;
 }
 
-function cleanText(value, max) {
-  return String(value || '')
-    .replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max);
-}
-
 // =====================================================
 // PUBLIEKE STATUS
 // =====================================================
-const SHOW_WEAPONS = new Set(['judging', 'fight', 'result']);
+const SHOW_WEAPONS = new Set(['inspecting', 'battle', 'result']);
 
 function publicPlayer(d, p) {
   const show = SHOW_WEAPONS.has(d.phase) && p.submitted;
+  const settled = Boolean(d.verdict);
   return {
     userId: p.userId,
     username: p.username,
@@ -97,8 +96,23 @@ function publicPlayer(d, p) {
     submitted: p.submitted,
     weaponName: show ? p.weaponName : null,
     image: show ? { url: `/api/wapentekenen/img/${d.id}/${p.slot}/${d.token}.png`, w: p.size.w, h: p.size.h } : null,
-    payout: d.phase === 'result' || d.phase === 'fight' ? p.payout : null,
-    result: d.phase === 'result' || d.phase === 'fight' ? p.result : null
+    payout: settled ? p.payout : null,
+    result: settled ? p.result : null
+  };
+}
+
+function publicBattle(b) {
+  if (!b) return null;
+  return {
+    stage: b.stage,
+    round: b.round,
+    hp: b.hp,
+    introStartAt: b.introStartAt,
+    inputEndsAt: b.stage === 'input' ? b.inputEndsAt : null,
+    attacked: b.pending.map(Boolean),
+    rounds: b.rounds,
+    outroStartAt: b.outroStartAt,
+    outroEndsAt: b.outroEndsAt
   };
 }
 
@@ -115,11 +129,11 @@ function getPublicState() {
       startedBy: d.players[0] ? d.players[0].username : null,
       waitEndsAt: d.waitEndsAt,
       drawEndsAt: d.drawEndsAt,
-      fightStartAt: d.fightStartAt,
-      fightEndsAt: d.fightEndsAt,
       nextAt: d.nextAt,
       players: d.players.map(p => publicPlayer(d, p)),
-      verdict: d.phase === 'fight' || d.phase === 'result' ? d.verdict : null
+      weapons: d.weapons,
+      battle: publicBattle(d.battle),
+      verdict: d.verdict
     }
   };
 }
@@ -129,7 +143,8 @@ function getMyEntry(userId) {
   if (!d) return null;
   const p = d.players.find(q => q.userId === userId);
   if (!p) return null;
-  return { duelId: d.id, slot: p.slot, amount: p.amount, submitted: p.submitted, weaponName: p.weaponName };
+  const pending = d.battle && d.battle.stage === 'input' ? d.battle.pending[p.slot] : null;
+  return { duelId: d.id, slot: p.slot, amount: p.amount, submitted: p.submitted, weaponName: p.weaponName, attack: pending ? pending.text : null, round: d.battle ? d.battle.round : null };
 }
 
 /** Een tekening van het huidige duel (pas te zien zodra het tekenen voorbij is) */
@@ -185,8 +200,8 @@ function start(user, body = {}) {
     phase: 'waiting',
     players: [],
     waitEndsAt: Date.now() + WAIT_MS,
-    drawEndsAt: null, fightStartAt: null, fightEndsAt: null, nextAt: null,
-    verdict: null, message: null, timer: null
+    drawEndsAt: null, nextAt: null,
+    weapons: null, battle: null, verdict: null, message: null, timer: null
   };
   const taken = takeStake(d, user, checked.amount);
   if (!taken.ok) return taken;
@@ -260,7 +275,7 @@ async function submit(user, body = {}) {
   emitUpdate();
   if (d.players.length === 2 && d.players.every(q => q.submitted)) {
     clearTimeout(d.timer);
-    startJudging(d);
+    startInspecting(d);
   }
   return { ok: true, message: 'Ingeleverd! Wachten op je tegenstander…' };
 }
@@ -315,9 +330,9 @@ function refundPlayer(d, p, reason) {
   })();
 }
 
-/** Duel afbreken: wie nog niet is uitbetaald krijgt zijn inzet terug */
+/** Duel afbreken: iedereen krijgt zijn inzet terug (niet meer nadat er is afgerekend) */
 function cancel(d, message) {
-  if (d.phase === 'cancelled' || d.phase === 'fight' || d.phase === 'result') return;
+  if (d.phase === 'cancelled' || d.phase === 'result' || d.verdict) return;
   clearTimeout(d.timer);
   for (const p of d.players) refundPlayer(d, p, 'Wapentekenen: inzet teruggestort');
   d.phase = 'cancelled';
@@ -330,7 +345,7 @@ function endDrawing(d) {
   if (duel !== d || d.phase !== 'drawing') return;
   const done = d.players.filter(p => p.submitted);
   if (done.length === 2) {
-    startJudging(d);
+    startInspecting(d);
     return;
   }
   if (!done.length) {
@@ -340,165 +355,230 @@ function endDrawing(d) {
   // Eén van de twee leverde niets in: die verliest walkover
   const winner = done[0];
   const loser = d.players.find(p => p !== winner);
-  const verdict = {
-    winner: winner.slot,
-    forfeit: true,
-    explanation: `${loser.username} kwam met lege handen. ${winner.username} wint walkover!`,
-    weapons: d.players.map(p => p.submitted ? defaultWeapon(p.slot) : null),
-    beats: []
-  };
-  settle(d, verdict);
-}
-
-function startJudging(d) {
-  if (duel !== d || d.phase !== 'drawing') return;
-  d.phase = 'judging';
+  settle(d, { winner: winner.slot, forfeit: true, explanation: `${loser.username} kwam met lege handen. ${winner.username} wint walkover!` });
+  d.phase = 'result';
+  d.nextAt = Date.now() + RESULT_MS;
   emitUpdate();
-
-  // Willekeurige volgorde, zodat de LLM geen voorkeur voor "speler 1" kan hebben
-  const order = crypto.randomInt(0, 2) === 0 ? [0, 1] : [1, 0];
-  const entries = order.map(slot => ({ name: d.players[slot].weaponName, png: d.players[slot].judgePng }));
-  let timeout;
-  const deadline = new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), JUDGE_MAX_MS); });
-  Promise.race([judge.judge(entries), deadline])
-    .then(raw => {
-      clearTimeout(timeout);
-      if (duel !== d || d.phase !== 'judging') return;
-      safe(d, () => settle(d, buildVerdict(raw, order, d)));
-    })
-    .catch(error => {
-      clearTimeout(timeout);
-      console.error('[WAPENTEKENEN] Scheidsrechter faalde:', error && error.message ? error.message : error);
-      if (duel === d && d.phase === 'judging') cancel(d, 'De scheidsrechter (AI) kon niet beslissen. Alle inzetten zijn teruggestort.');
-    });
 }
 
-// =====================================================
-// UITSLAG VAN DE LLM CONTROLEREN EN HET GEVECHT OPBOUWEN
-// =====================================================
+// ---------- wapens bekijken ----------
 function defaultWeapon(slot) {
-  return { what: '', attack: 'slaan', grip: GRIPS.linksonder, color: DEFAULT_COLORS[slot] };
+  return { what: '', power: 5, grip: GRIPS.linksonder, color: DEFAULT_COLORS[slot] };
 }
 
 function cleanWeapon(raw, slot) {
   const w = defaultWeapon(slot);
   if (!raw || typeof raw !== 'object') return w;
   w.what = cleanText(raw.wat, 90);
-  if (ATTACKS.includes(raw.aanval)) w.attack = raw.aanval;
+  w.power = clamp(Math.round(Number(raw.kracht) || 5), 1, 10);
   const grip = String(raw.greep || '').toLowerCase().replace(/[^a-z]/g, '');
   if (GRIPS[grip]) w.grip = GRIPS[grip];
   if (/^#[0-9a-f]{6}$/i.test(String(raw.kleur || ''))) w.color = raw.kleur.toLowerCase();
   return w;
 }
 
-/**
- * @param {object} raw     antwoord van de LLM (speler 1/2 volgens `order`)
- * @param {number[]} order order[i] = slot van "speler i+1"
- */
-function buildVerdict(raw, order, d) {
-  if (!raw || typeof raw !== 'object') throw new Error('Leeg oordeel');
-  const toSlot = n => {
-    const i = Number(n) - 1;
-    return i === 0 || i === 1 ? order[i] : null;
-  };
-
-  const weapons = [defaultWeapon(0), defaultWeapon(1)];
-  const rawWeapons = Array.isArray(raw.wapens) ? raw.wapens : [];
-  rawWeapons.forEach((w, i) => {
-    const slot = toSlot(w && w.speler) ?? (i < 2 ? order[i] : null);
-    if (slot !== null) weapons[slot] = cleanWeapon(w, slot);
-  });
-
-  const winnerNumber = Number(raw.winnaar);
-  if (![0, 1, 2].includes(winnerNumber)) throw new Error(`Ongeldige winnaar: ${raw.winnaar}`);
-  const winner = winnerNumber === 0 ? -1 : toSlot(winnerNumber);
-  const convincing = clamp(Math.round(Number(raw.overtuigend) || 5), 1, 10);
-  const explanation = cleanText(raw.uitleg, 260) || (winner === -1 ? 'Ze zijn precies even sterk.' : `${d.players[winner].weaponName} is gewoon beter.`);
-
-  const beats = buildBeats(Array.isArray(raw.gevecht) ? raw.gevecht : [], toSlot, winner, weapons, convincing, d);
-  return { winner, forfeit: false, convincing, explanation, weapons, beats };
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); })
+  ]);
 }
 
-const FILLER_TEXT = {
-  raak: ['Pats, raak!', 'Dat kwam aan!', 'Recht in de roos.'],
-  gemist: ['Net mis!', 'Helemaal mis.', 'Whoosh… niks.'],
-  geblokt: ['Geblokt!', 'Netjes tegengehouden.'],
-  ontweken: ['Ontweken!', 'Snel opzij gesprongen.']
-};
-
-function buildBeats(rawBeats, toSlot, winner, weapons, convincing, d) {
-  const beats = [];
-  for (const b of rawBeats) {
-    if (!b || typeof b !== 'object') continue;
-    const by = toSlot(b.door);
-    if (by === null) continue;
-    const failed = b.aanval === 'mislukt';
-    const attack = failed ? 'mislukt' : (ATTACKS.includes(b.aanval) ? b.aanval : weapons[by].attack);
-    let outcome = OUTCOMES.includes(b.uitkomst) ? b.uitkomst : 'raak';
-    if (failed) outcome = 'gemist';
-    beats.push({ by, attack, outcome, text: cleanText(b.tekst, 110) });
-  }
-
-  const finisher = (by, text) => ({ by, attack: weapons[by].attack, outcome: 'raak', text });
-  if (winner >= 0) {
-    const last = beats[beats.length - 1];
-    if (!last || last.by !== winner || last.outcome !== 'raak' || last.attack === 'mislukt') {
-      beats.push(finisher(winner, `${d.players[winner].weaponName} maakt het af!`));
-    }
-  } else {
-    // Gelijkspel: allebei minstens één keer raak, en de laatste twee beurten raken ze elkaar
-    for (const slot of [0, 1]) {
-      if (!beats.some(b => b.by === slot && b.outcome === 'raak' && b.attack !== 'mislukt')) beats.push(finisher(slot, 'Raak!'));
-    }
-  }
-  // Te weinig beurten: vooraan aanvullen met wat heen-en-weer
-  while (beats.length < MIN_BEATS) {
-    const by = beats.length ? 1 - beats[0].by : (winner >= 0 ? 1 - winner : 0);
-    const outcome = ['gemist', 'geblokt', 'ontweken'][beats.length % 3];
-    beats.unshift({ by, attack: weapons[by].attack, outcome, text: '' });
-  }
-  // Te veel: de laatste beurten blijven (daar valt de beslissing)
-  while (beats.length > MAX_BEATS) beats.shift();
-
-  // Schade verdelen zodat de levensbalken precies bij de uitslag uitkomen
-  const hits = [0, 1].map(slot => beats.filter(b => b.by === slot && b.outcome === 'raak' && b.attack !== 'mislukt'));
-  const targetLeft = slot => {
-    if (winner === -1) return 20;
-    if (slot === winner) return hits[1 - slot].length ? clamp(15 + convincing * 7, 22, 85) : 100;
-    return 0;
-  };
-  for (const slot of [0, 1]) {
-    const victim = 1 - slot;
-    const total = 100 - targetLeft(victim);
-    const list = hits[slot];
-    if (!list.length) continue;
-    // De laatste klap telt dubbel zo zwaar
-    const weights = list.map((b, i) => (i === list.length - 1 ? 2 : 1));
-    const sum = weights.reduce((a, w) => a + w, 0);
-    let given = 0;
-    list.forEach((b, i) => {
-      b.damage = i === list.length - 1 ? total - given : Math.round((total * weights[i]) / sum);
-      given += b.damage;
+function startInspecting(d) {
+  if (duel !== d || d.phase !== 'drawing') return;
+  d.phase = 'inspecting';
+  emitUpdate();
+  // Willekeurige volgorde, zodat de LLM geen voorkeur voor "speler 1" kan hebben
+  const order = crypto.randomInt(0, 2) === 0 ? [0, 1] : [1, 0];
+  const entries = order.map(slot => ({ name: d.players[slot].weaponName, png: d.players[slot].judgePng }));
+  withTimeout(judge.inspect(entries), INSPECT_MAX_MS)
+    .then(raw => {
+      const weapons = [defaultWeapon(0), defaultWeapon(1)];
+      const list = raw && Array.isArray(raw.wapens) ? raw.wapens : [];
+      list.forEach((w, i) => {
+        const n = Number(w && w.speler) - 1;
+        const slot = n === 0 || n === 1 ? order[n] : (i < 2 ? order[i] : null);
+        if (slot !== null) weapons[slot] = cleanWeapon(w, slot);
+      });
+      return weapons;
+    })
+    .catch(error => {
+      // Zonder beschrijving kan het gevecht ook: de rondes worden dan op naam en getypte aanval beoordeeld
+      console.error('[WAPENTEKENEN] Wapens bekijken mislukt:', error && error.message ? error.message : error);
+      return [defaultWeapon(0), defaultWeapon(1)];
+    })
+    .then(weapons => {
+      if (duel !== d || d.phase !== 'inspecting') return;
+      safe(d, () => startBattle(d, weapons));
     });
+}
+
+// ---------- rondes ----------
+function startBattle(d, weapons) {
+  d.weapons = weapons;
+  d.phase = 'battle';
+  const now = Date.now();
+  d.battle = {
+    stage: 'input', round: 1, hp: [START_HP, START_HP],
+    introStartAt: now, inputEndsAt: now + INTRO_MS + ROUND_INPUT_MS,
+    pending: [null, null], rounds: [], idleRounds: 0,
+    outroStartAt: null, outroEndsAt: null
+  };
+  d.timer = setTimeout(() => safe(d, () => resolveRound(d)), d.battle.inputEndsAt - now);
+  emitUpdate();
+}
+
+function openInput(d) {
+  const b = d.battle;
+  b.round++;
+  b.stage = 'input';
+  b.pending = [null, null];
+  b.inputEndsAt = Date.now() + ROUND_INPUT_MS;
+  d.timer = setTimeout(() => safe(d, () => resolveRound(d)), ROUND_INPUT_MS);
+  emitUpdate();
+}
+
+/** Een aanval typen voor de huidige ronde */
+function attack(user, body = {}) {
+  const d = duel;
+  if (!d || d.phase !== 'battle' || d.battle.stage !== 'input') return { ok: false, code: 'closed', message: 'Je kunt nu niet aanvallen.' };
+  const p = d.players.find(q => q.userId === user.id);
+  if (!p) return { ok: false, code: 'spectator', message: 'Je doet niet mee met dit duel.' };
+  const b = d.battle;
+  if (b.pending[p.slot]) return { ok: false, message: 'Je hebt je aanval voor deze ronde al gekozen.' };
+  const checked = attacks.checkAttackText(body.text);
+  if (!checked.ok) return checked;
+  b.pending[p.slot] = { text: checked.text, at: Date.now() };
+  emitUpdate();
+  if (b.pending.every(Boolean)) {
+    clearTimeout(d.timer);
+    safe(d, () => resolveRound(d));
   }
-  const hp = [100, 100];
-  for (const b of beats) {
-    b.damage = b.damage || 0;
-    if (b.damage) hp[1 - b.by] = Math.max(0, hp[1 - b.by] - b.damage);
-    b.hp = [hp[0], hp[1]];
-    if (!b.text) {
-      const options = FILLER_TEXT[b.outcome] || FILLER_TEXT.raak;
-      b.text = options[crypto.randomInt(0, options.length)];
+  return { ok: true, message: 'Aanval gekozen!' };
+}
+
+function resolveRound(d) {
+  if (duel !== d || d.phase !== 'battle' || d.battle.stage !== 'input') return;
+  clearTimeout(d.timer);
+  const b = d.battle;
+  // Wie het eerst indiende, valt als eerste aan
+  const order = [0, 1].filter(slot => b.pending[slot]).sort((x, y) => b.pending[x].at - b.pending[y].at);
+  if (!order.length) {
+    b.idleRounds++;
+    b.rounds.push({ n: b.round, idle: true, startAt: Date.now(), endsAt: Date.now(), hpBefore: [...b.hp], hpAfter: [...b.hp], attacks: [] });
+    if (b.idleRounds >= IDLE_ROUNDS_MAX || b.round >= MAX_ROUNDS) finishBattle(d);
+    else openInput(d);
+    return;
+  }
+  b.idleRounds = 0;
+  b.stage = 'resolving';
+  emitUpdate();
+
+  const context = {
+    ronde: b.round,
+    max_rondes: MAX_ROUNDS,
+    spelers: d.players.map(p => ({
+      speler: p.slot + 1,
+      naam: p.username,
+      wapen: p.weaponName,
+      wat_is_getekend: d.weapons[p.slot].what || 'onbekend',
+      kracht: d.weapons[p.slot].power,
+      hp: b.hp[p.slot]
+    })),
+    vorige_ronde: b.rounds.length ? b.rounds[b.rounds.length - 1].attacks.map(a => ({ speler: a.by + 1, getypt: a.text, schade: a.damage })) : [],
+    aanvallen: order.map(slot => ({ speler: slot + 1, getypt: b.pending[slot].text }))
+  };
+  withTimeout(judge.judgeRound(context), ROUND_JUDGE_MAX_MS)
+    .then(raw => (raw && Array.isArray(raw.aanvallen) ? raw.aanvallen : []))
+    .catch(error => {
+      console.error('[WAPENTEKENEN] Ronde beoordelen mislukt, eenvoudige scheidsrechter:', error && error.message ? error.message : error);
+      return null;
+    })
+    .then(list => {
+      if (duel !== d || d.phase !== 'battle' || b.stage !== 'resolving') return;
+      safe(d, () => playRound(d, order, list));
+    });
+}
+
+function playRound(d, order, list) {
+  const b = d.battle;
+  const hpBefore = [...b.hp];
+  const now = Date.now();
+  let offset = 0;
+  const done = [];
+  order.forEach((slot, i) => {
+    const text = b.pending[slot].text;
+    const target = 1 - slot;
+    // Al knock-out door de eerste aanval? Dan komt de tweede er niet meer aan te pas
+    if (b.hp[slot] <= 0) {
+      done.push({ by: slot, text, skipped: true, damage: 0, story: `${d.players[slot].username} ligt al knock-out.`, offset, durMs: 0, steps: [] });
+      return;
     }
+    const raw = list ? (list.find(a => a && Number(a.speler) === slot + 1) || list[i]) : null;
+    const weapon = d.weapons[slot];
+    let result;
+    let fallback = false;
+    if (raw && typeof raw === 'object') {
+      const tooStrong = raw.te_sterk === true;
+      const damage = clamp(Math.round(Number(raw.schade) || 0), 0, tooStrong ? attacks.OP_MAX_HIT : attacks.MAX_HIT);
+      result = { damage, tooStrong, story: cleanText(raw.verhaal, 120), rawSteps: raw.stappen };
+    } else {
+      result = attacks.fallbackAttack(text, weapon);
+      fallback = true;
+    }
+    result.damage = Math.min(result.damage, b.hp[target]);
+    const built = attacks.buildSteps(result.rawSteps, { text, damage: result.damage, tooStrong: result.tooStrong, color: weapon.color });
+    b.hp[target] -= result.damage;
+    done.push({ by: slot, text, damage: result.damage, tooStrong: result.tooStrong, story: result.story, fallback, offset, durMs: built.durMs, steps: built.steps, hpAfter: [...b.hp] });
+    offset += built.durMs + ATTACK_GAP_MS;
+  });
+  const startAt = now + ROUND_LEAD_MS;
+  const endsAt = startAt + Math.max(0, offset - ATTACK_GAP_MS) + 300;
+  b.rounds.push({ n: b.round, startAt, endsAt, hpBefore, hpAfter: [...b.hp], attacks: done });
+  b.stage = 'animating';
+  emitUpdate();
+  d.timer = setTimeout(() => safe(d, () => {
+    if (duel !== d || d.phase !== 'battle' || b.stage !== 'animating') return;
+    if (b.hp.some(hp => hp <= 0) || b.round >= MAX_ROUNDS) finishBattle(d);
+    else openInput(d);
+  }), endsAt - Date.now());
+}
+
+function finishBattle(d) {
+  const b = d.battle;
+  const names = d.players.map(p => p.username);
+  let winner;
+  let explanation;
+  if (b.hp[0] <= 0 || b.hp[1] <= 0) {
+    winner = b.hp[0] <= 0 ? 1 : 0;
+    explanation = `${names[winner]} sloeg ${names[1 - winner]} knock-out in ronde ${b.round}, met nog ${b.hp[winner]} HP over.`;
+  } else if (b.hp[0] === b.hp[1]) {
+    winner = -1;
+    explanation = b.idleRounds >= IDLE_ROUNDS_MAX ? 'Niemand viel nog aan. Gelijkspel!' : `Na ${b.round} rondes hebben ze allebei nog ${b.hp[0]} HP. Gelijkspel!`;
+  } else {
+    winner = b.hp[0] > b.hp[1] ? 0 : 1;
+    const lead = b.idleRounds >= IDLE_ROUNDS_MAX ? `Niemand viel nog aan. ${names[winner]} heeft` : `Na ${b.round} rondes heeft ${names[winner]}`;
+    explanation = `${lead} nog ${b.hp[winner]} HP, ${names[1 - winner]} maar ${b.hp[1 - winner]}.`;
   }
-  return beats;
+  settle(d, { winner, forfeit: false, ko: b.hp.some(hp => hp <= 0), explanation });
+  b.stage = 'outro';
+  b.outroStartAt = Date.now();
+  b.outroEndsAt = b.outroStartAt + OUTRO_MS;
+  emitUpdate();
+  d.timer = setTimeout(() => {
+    if (duel !== d || d.phase !== 'battle') return;
+    d.phase = 'result';
+    d.nextAt = Date.now() + RESULT_MS;
+    emitUpdate();
+  }, OUTRO_MS);
 }
 
 // =====================================================
 // AFREKENEN
 // =====================================================
 function settle(d, verdict) {
-  if (duel !== d || (d.phase !== 'judging' && d.phase !== 'drawing')) return;
+  if (duel !== d || d.verdict) return;
   clearTimeout(d.timer);
   const db = getDatabase();
   const [a, b] = d.players;
@@ -549,26 +629,10 @@ function settle(d, verdict) {
     at: Date.now(),
     players: d.players.map(p => ({ username: p.username, weapon: p.weaponName, amount: p.amount })),
     winner: verdict.winner,
-    forfeit: verdict.forfeit
+    forfeit: verdict.forfeit,
+    rounds: d.battle ? d.battle.round : 0
   });
   if (history.length > HISTORY_SIZE) history.pop();
-
-  if (verdict.forfeit || !verdict.beats.length) {
-    d.phase = 'result';
-    d.nextAt = Date.now() + RESULT_MS;
-    emitUpdate();
-    return;
-  }
-  d.phase = 'fight';
-  d.fightStartAt = Date.now() + FIGHT_LEAD_MS;
-  d.fightEndsAt = d.fightStartAt + INTRO_MS + verdict.beats.length * BEAT_MS + OUTRO_MS;
-  emitUpdate();
-  d.timer = setTimeout(() => {
-    if (duel !== d || d.phase !== 'fight') return;
-    d.phase = 'result';
-    d.nextAt = Date.now() + RESULT_MS;
-    emitUpdate();
-  }, d.fightEndsAt - Date.now());
 }
 
 module.exports = {
@@ -582,7 +646,7 @@ module.exports = {
   join,
   leave,
   submit,
+  attack,
   // voor tests
-  _buildVerdict: buildVerdict,
   _processDrawing: processDrawing
 };

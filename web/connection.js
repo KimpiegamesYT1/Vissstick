@@ -410,7 +410,7 @@
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
     { key: 'routegok', name: 'Routegok', desc: 'Raad de reistijd van een route ergens op aarde', live: true },
     { key: 'wieisjson', name: 'Wie is JSON', desc: 'Zoek JSON in de menigte, hoe sneller hoe meer', live: true },
-    { key: 'wapentekenen', name: 'Wapentekenen', desc: 'Teken een wapen, de AI kiest wie het duel wint', live: true },
+    { key: 'wapentekenen', name: 'Wapentekenen', desc: 'Teken een wapen en vecht ermee in rondes', live: true },
     { key: 'fuik', name: 'Fuiken', desc: 'Zet je fuiken uit en haal elk kwartier je vangst op' }
   ];
   const NAV_LINKS = [
