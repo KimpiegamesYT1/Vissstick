@@ -121,32 +121,21 @@
     box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 -3px 0 rgba(0,0,0,.18);
     transition: transform .06s, filter .15s; animation: ready 2.4s ease-in-out infinite; transform: translateZ(30px);
   }
-  .crate .open::after { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; transform: skewX(-20deg);
+  .crate .open::after { content: ''; position: absolute; top: 0; left: 0; width: 40%; height: 100%; transform: translateX(-150%) skewX(-20deg);
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: sheen 3.2s ease-in-out infinite; }
-  @keyframes sheen { 0%, 55% { left: -60%; } 100% { left: 140%; } }
+  @keyframes sheen { 0%, 55% { transform: translateX(-150%) skewX(-20deg); } 100% { transform: translateX(350%) skewX(-20deg); } }
   @keyframes ready { 50% { box-shadow: 0 10px 44px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 -3px 0 rgba(0,0,0,.18); } }
   .crate .open:hover:not(:disabled) { filter: brightness(1.08); }
   .crate .open:active:not(:disabled) { transform: translateZ(30px) scale(.98); }
   .crate .open:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; animation: none; }
   .crate .open:disabled::after { display: none; }
 
-  /* Buit-voorproefje op de kaart */
-  .crate .loot { position: relative; display: flex; justify-content: center; gap: 8px; margin-top: 14px; transform: translateZ(25px); }
-  .crate .mini { --c: #9aa7b4; width: 56px; padding: 5px 3px 4px; border-radius: 11px; overflow: hidden; position: relative;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 30%, #15151c), #0d0d12); border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
-    box-shadow: 0 6px 14px rgba(0,0,0,.4), inset 0 0 12px color-mix(in srgb, var(--c) 25%, transparent);
-    animation: miniBob 3s ease-in-out infinite; animation-delay: calc(var(--i) * -.45s); }
-  .crate .mini svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .crate .mini b { display: block; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 8px var(--c); }
-  .crate .mini::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; transform: skewX(-18deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.3), transparent); animation: cardSheen 3.4s ease-in-out infinite; animation-delay: calc(var(--i) * .3s); }
-  .crate:not(.has) .mini { filter: saturate(.35) brightness(.7); animation: none; }
-  .crate:not(.has) .mini::after { display: none; }
-  @keyframes miniBob { 50% { transform: translateY(-5px); } }
-
   /* Het podium (openen) */
   .stage { position: fixed; inset: 0; z-index: 1000; overflow: hidden; --k: 1; --acc: #f2c14e; --cardW: 140px; --cardH: 174px;
     background: radial-gradient(ellipse at 50% 22%, color-mix(in srgb, var(--acc) 18%, #15121d), #040407 72%); animation: fadeIn .2s ease; }
   .stage.fast { --k: .5; }
+  body.staging .app, body.staging .bg, body.staging #dust { visibility: hidden; }
+  body.staging .app *, body.staging .bg i { animation-play-state: paused !important; }
   @keyframes fadeIn { from { opacity: 0; } }
   .stage .rays { position: absolute; left: 50%; top: 52%; width: 190vmax; height: 190vmax; margin: -95vmax 0 0 -95vmax; opacity: 0; pointer-events: none;
     background: repeating-conic-gradient(from 0deg, var(--ray, #f2c14e) 0 6deg, transparent 6deg 18deg);
@@ -185,9 +174,8 @@
   .chest .lid { transition: transform calc(.48s * var(--k)) cubic-bezier(.2,1.8,.4,1); transform-origin: 28px 80px; }
   .chest .glow { opacity: 0; transition: opacity calc(.3s * var(--k)); }
   .chestBox.open .chest .lid { transform: rotate(-58deg) translate(-10px, -16px); }
-  .chestBox.open .chest .glow { opacity: 1; animation: glowPulse 1.3s ease-in-out infinite; }
-  @keyframes glowPulse { 50% { opacity: .6; } }
-  .chest .sparkle, .tw { animation: twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .chestBox.open .chest .glow { opacity: 1; }
+  .chest .sparkle, .card.win .tw { animation: twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .chest .sparkle:nth-of-type(2), .tw:nth-of-type(2) { animation-delay: -.6s; }
   .chest .sparkle:nth-of-type(3), .tw:nth-of-type(3) { animation-delay: -1.2s; }
   @keyframes twinkle { 0%, 100% { opacity: .2; transform: scale(.5); } 50% { opacity: 1; transform: scale(1.1); } }
@@ -198,8 +186,8 @@
   .chestBox.open .halo { opacity: .55; transform: translate(-50%, -50%) scale(1); animation: haloSpin 9s linear infinite; }
   @keyframes haloSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
   .chestBox .beam { position: absolute; left: 50%; bottom: 48%; width: 150%; height: 70vh; transform: translateX(-50%) scaleY(0); transform-origin: 50% 100%; pointer-events: none; opacity: 0;
-    background: linear-gradient(0deg, color-mix(in srgb, var(--acc) 70%, #fff), color-mix(in srgb, var(--acc) 25%, transparent) 45%, transparent 85%);
-    clip-path: polygon(0 0, 100% 0, 60% 100%, 40% 100%); filter: blur(5px); mix-blend-mode: screen;
+    background: linear-gradient(0deg, color-mix(in srgb, var(--acc) 55%, transparent), color-mix(in srgb, var(--acc) 18%, transparent) 45%, transparent 85%);
+    clip-path: polygon(0 0, 100% 0, 60% 100%, 40% 100%); 
     transition: transform calc(.5s * var(--k)) cubic-bezier(.2,1,.3,1), opacity .4s; }
   .chestBox.open .beam { opacity: .5; transform: translateX(-50%) scaleY(1); animation: beam 1.7s ease-in-out .5s infinite; }
   @keyframes beam { 50% { opacity: .3; } }
@@ -238,8 +226,9 @@
   .stage.k-gold .rail::before { content: ''; position: absolute; inset: -4px 0; border-block: 4px solid transparent; pointer-events: none;
     border-image: linear-gradient(90deg, transparent, #fff8d6, transparent) 1; background-size: 200% 100%; animation: goldRun 2.4s linear infinite; opacity: .8; }
   @keyframes goldRun { from { clip-path: inset(0 100% 0 0); } 50% { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
-  .reel .view { position: absolute; inset: 0; overflow: hidden;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
+  .reel .view { position: absolute; inset: 0; overflow: hidden; contain: strict; }
+  .reel .edges { position: absolute; inset: 4px 0; z-index: 3; pointer-events: none;
+    background: linear-gradient(90deg, #040407, rgba(4,4,7,.85) 6%, transparent 18%, transparent 82%, rgba(4,4,7,.85) 94%, #040407); }
   .reel .track { position: absolute; left: 50%; top: 22px; width: 0; height: var(--cardH); perspective: 900px; }
   .reel .shine { position: absolute; inset: 4px 0 auto; height: 38%; pointer-events: none; z-index: 3; background: linear-gradient(180deg, rgba(255,255,255,.1), transparent); }
   .marker { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 4px; margin-left: -2px; z-index: 4; border-radius: 2px; pointer-events: none;
@@ -254,22 +243,23 @@
   .card { --c: #9aa7b4; position: absolute; left: calc(var(--cardW) / -2); top: 0; width: var(--cardW); height: var(--cardH); border-radius: 14px; overflow: hidden;
     background: linear-gradient(180deg, color-mix(in srgb, var(--c) 32%, #15151c), #0b0b10 92%);
     border: 2px solid color-mix(in srgb, var(--c) 75%, #000); box-shadow: 0 10px 24px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18);
-    will-change: transform, opacity; backface-visibility: hidden; transition: box-shadow .3s, border-color .3s; }
+    will-change: transform, opacity; backface-visibility: hidden; contain: layout paint; }
   .card .glowbg { position: absolute; inset: -40%; pointer-events: none; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 65%, transparent), transparent 42%); }
-  .card.r-epic .glowbg, .card.r-legendary .glowbg { animation: spinRays 7s linear infinite;
+  .card.win .glowbg { animation: spinRays 7s linear infinite; }
+  .card.r-epic .glowbg, .card.r-legendary .glowbg {
     background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c) 65%, transparent), transparent 40%),
       repeating-conic-gradient(from 0deg at 50% 50%, color-mix(in srgb, var(--c) 30%, transparent) 0 9deg, transparent 9deg 27deg); }
   .card .art { position: relative; width: 74%; margin: 7% auto 0; }
-  .card .art svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
+  .card .art svg { display: block; width: 100%; height: auto; overflow: visible; }
   .card .val { position: absolute; left: 0; right: 0; bottom: 11%; text-align: center; font-weight: 900; font-size: calc(var(--cardW) * .15); line-height: 1; color: #fff; white-space: nowrap;
     text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 14px var(--c); font-variant-numeric: tabular-nums; }
   .card .val small { display: block; font-size: .5em; letter-spacing: 1.5px; opacity: .8; margin-top: 2px; }
   .card.key .val { font-size: calc(var(--cardW) * .11); }
   .card .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 6%; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 65%, #fff), var(--c)); box-shadow: 0 0 16px var(--c); }
-  .card::after { content: ''; position: absolute; top: -20%; bottom: -20%; width: 35%; left: -60%; transform: skewX(-18deg); pointer-events: none;
+  .card::after { content: ''; position: absolute; top: -20%; bottom: -20%; width: 35%; left: 0; transform: translateX(-180%) skewX(-18deg); pointer-events: none;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.3), transparent); }
-  .card.r-legendary::after, .card.key::after, .card.win::after { animation: cardSheen 2.4s ease-in-out infinite; }
-  @keyframes cardSheen { 0%, 45% { left: -60%; } 100% { left: 140%; } }
+  .card.win::after { animation: cardSheen 2.4s ease-in-out infinite; }
+  @keyframes cardSheen { 0%, 45% { transform: translateX(-180%) skewX(-18deg); } 100% { transform: translateX(400%) skewX(-18deg); } }
   .card.win { z-index: 3; border-color: #fff; box-shadow: 0 0 0 3px var(--c), 0 0 46px var(--c), 0 0 110px color-mix(in srgb, var(--c) 60%, transparent); }
   .card.win .art svg { animation: lootPop .8s cubic-bezier(.2,1.6,.4,1), lootBob 2.2s ease-in-out .8s infinite; }
   @keyframes lootPop { 0% { transform: scale(.5) rotate(-14deg); } 60% { transform: scale(1.22) rotate(6deg); } }
@@ -316,7 +306,7 @@
     .nav { order: 3; width: 100%; margin: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .crate .art, .crate .open, .crate .aura, .crate .mini, .bg i { animation: none; }
+    .crate .art, .crate .open, .crate .aura, .bg i { animation: none; }
   }
 </style>
 <script src="/connection.js?v=22"></script>
@@ -357,7 +347,6 @@
   <linearGradient id="lgCrown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c4"/><stop offset=".5" stop-color="#f2c14e"/><stop offset="1" stop-color="#a86c12"/></linearGradient>
   <linearGradient id="lgRuby" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc2cf"/><stop offset="1" stop-color="#c0183f"/></linearGradient>
   <linearGradient id="lgEmer" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c8ffe6"/><stop offset="1" stop-color="#119a5c"/></linearGradient>
-  <filter id="mblur" x="-20%" y="0" width="140%" height="100%"><feGaussianBlur id="mblurDev" stdDeviation="0 0"/></filter>
 </defs></svg>
 
 <div class="stage" id="stage" hidden>
@@ -372,6 +361,7 @@
     <div class="reel" id="reel">
       <div class="rail"></div>
       <div class="view"><div class="track" id="track"></div></div>
+      <div class="edges"></div>
       <div class="shine"></div>
       <div class="marker" id="marker"></div>
     </div>
@@ -663,7 +653,6 @@
         ]),
         el('h3', { text: c.name }),
         el('div', { class: 'tag', html: `${coinSVG()}<span>tot ${fmt(top)}</span>` }),
-        el('div', { class: 'loot', html: lootPreview(c) }),
         el('div', { class: 'have', html: `${keySVG(c.key, true)}<b>${n}</b>` }),
         el('button', { class: 'open', type: 'button', text: n > 0 ? 'Openen' : 'Geen key', disabled: n < 1 || busy, onclick: () => openCrate(c.key) })
       );
@@ -766,22 +755,40 @@
     node.innerHTML = `<div class="glowbg"></div><div class="art">${lootSVG(seg)}</div><div class="val">${val}</div><div class="bar"></div>`;
     return node;
   }
-  function lootPreview(c) {
-    const top = c.segments.filter(sg => !sg.prize).sort((a, b) => b.points - a.points).slice(0, 3);
-    const key = c.segments.filter(sg => sg.prize).sort((a, b) => a.chance - b.chance)[0];
-    const list = key ? [...top, key] : top;
-    return list.map((sg, i) => `<div class="mini" style="--c:${RARITY[sg.rarity].color};--i:${i}">${lootSVG(sg)}<b>${sg.prize ? 'KEY' : fmt(sg.points)}</b></div>`).join('');
-  }
 
   // =====================================================
   // HET OPENEN: kist knalt open, de buit rolt voorbij
   // =====================================================
   const stage = $('stage'), fx = $('fx'), fctx = fx.getContext('2d');
-  const reel = $('reel'), track = $('track'), marker = $('marker'), scene = $('scene'), blurDev = $('mblurDev');
+  const reel = $('reel'), track = $('track'), marker = $('marker'), scene = $('scene');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let dpr = 1, cardW = 140, pitch = 154;
   let R = { cards: [], p: 0, prevP: 0, speed: 0, spin: null, win: -1, winT: 0, tickIdx: 0 };
-  let kick = 0, particles = [], looping = false, closable = true, lastTickSnd = 0, blurOn = false;
+  let kick = 0, particles = [], looping = false, closable = true, lastTickSnd = 0, reelRect = null, markerRect = null;
+
+  // Voorgetekende plaatjes voor de deeltjes: drawImage is veel goedkoper dan shadowBlur of een verloop per frame
+  const sprites = new Map();
+  function glowSprite(color) {
+    let c = sprites.get(color);
+    if (c) return c;
+    c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    let hex = color.slice(1); if (hex.length === 3) hex = hex.replace(/./g, ch => ch + ch);
+    const n = parseInt(hex, 16), rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+    gr.addColorStop(0, '#fff'); gr.addColorStop(.18, `rgb(${rgb})`); gr.addColorStop(.45, `rgba(${rgb},.4)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    sprites.set(color, c);
+    return c;
+  }
+  const coinSprite = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 48;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(4, 4, 44, 44);
+    gr.addColorStop(0, '#fff0a8'); gr.addColorStop(1, '#d79a22');
+    g.fillStyle = gr; g.beginPath(); g.arc(24, 24, 20, 0, TAU); g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#8a5a06'; g.stroke();
+    g.lineWidth = 2; g.strokeStyle = '#b88418'; g.beginPath(); g.arc(24, 24, 12, 0, TAU); g.stroke();
+    return c;
+  })();
 
   Object.assign(sfx, {
     slam() { tone(110, 38, .45, 'sine', .3); noise(.28, .35, 1600, 180); },
@@ -791,7 +798,7 @@
   });
 
   function sizeStage() {
-    dpr = Math.min(2, devicePixelRatio || 1);
+    dpr = Math.min(1.5, devicePixelRatio || 1);
     cardW = Math.round(clamp(Math.min(innerWidth / 7.2, (innerHeight - 420) / 1.24), 92, 150));
     pitch = Math.round(cardW * 1.1);
     stage.style.setProperty('--cardW', `${cardW}px`);
@@ -799,7 +806,8 @@
     fx.width = Math.round(innerWidth * dpr);
     fx.height = Math.round(innerHeight * dpr);
   }
-  addEventListener('resize', () => { if (!stage.hidden) { sizeStage(); layoutReel(); } });
+  function measure() { reelRect = reel.getBoundingClientRect(); markerRect = marker.getBoundingClientRect(); }
+  addEventListener('resize', () => { if (!stage.hidden) { sizeStage(); layoutReel(); measure(); } });
 
   function pickSeg(segs) {
     let r = Math.random();
@@ -849,17 +857,14 @@
   function drawParticles() {
     const w = fx.width, h = fx.height;
     fctx.clearRect(0, 0, w, h);
-    if (particles.length > 1400) particles.splice(0, particles.length - 1400);
+    if (particles.length > 700) particles.splice(0, particles.length - 700);
     particles = particles.filter(p => p.life > 0 && p.y < innerHeight + 60 && p.x > -300 && p.x < innerWidth + 300);
     for (const p of particles) {
       p.life--;
       if (p.kind === 'coin') {
         p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.vy += .42; p.vx *= .995;
-        fctx.save(); fctx.translate(p.x * dpr, p.y * dpr); fctx.scale(Math.max(.12, Math.abs(Math.cos(p.rot))), 1);
-        const s = p.size * dpr, g = fctx.createLinearGradient(-s, -s, s, s);
-        g.addColorStop(0, '#fff0a8'); g.addColorStop(1, '#d79a22');
-        fctx.fillStyle = g; fctx.beginPath(); fctx.arc(0, 0, s, 0, TAU); fctx.fill();
-        fctx.lineWidth = s * .2; fctx.strokeStyle = '#8a5a06'; fctx.stroke(); fctx.restore();
+        const s = p.size * dpr, sx = Math.max(.12, Math.abs(Math.cos(p.rot)));
+        fctx.drawImage(coinSprite, p.x * dpr - s * sx, p.y * dpr - s, 2 * s * sx, 2 * s);
       } else if (p.kind === 'conf') {
         p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.vy += .06; p.vx += Math.sin(p.rot) * .05;
         fctx.save(); fctx.translate(p.x * dpr, p.y * dpr); fctx.rotate(p.rot); fctx.fillStyle = p.color;
@@ -867,21 +872,20 @@
       } else if (p.kind === 'spark' || p.kind === 'ember') {
         p.x += p.vx; p.y += p.vy; p.vy += p.g; p.vx *= .97; p.vy *= p.kind === 'spark' ? .97 : 1;
         if (p.kind === 'ember') p.vx += Math.sin(p.life * .05) * .02;
-        const a = clamp(p.life / p.max, 0, 1);
-        fctx.save(); fctx.globalCompositeOperation = 'lighter'; fctx.globalAlpha = p.kind === 'ember' ? a * .7 : a;
-        fctx.shadowColor = p.color; fctx.shadowBlur = 10 * dpr; fctx.fillStyle = p.color;
-        fctx.beginPath(); fctx.arc(p.x * dpr, p.y * dpr, p.size * dpr * (.4 + .6 * a), 0, TAU); fctx.fill(); fctx.restore();
+        const a = clamp(p.life / p.max, 0, 1), s = p.size * dpr * (.4 + .6 * a) * 3.2;
+        fctx.globalCompositeOperation = 'lighter'; fctx.globalAlpha = p.kind === 'ember' ? a * .7 : a;
+        fctx.drawImage(glowSprite(p.color), p.x * dpr - s, p.y * dpr - s, 2 * s, 2 * s);
+        fctx.globalCompositeOperation = 'source-over'; fctx.globalAlpha = 1;
       } else if (p.kind === 'streak') {
         p.x += p.vx;
-        fctx.save(); fctx.globalCompositeOperation = 'lighter'; fctx.globalAlpha = clamp(p.life / 12, 0, 1) * .5;
-        const g = fctx.createLinearGradient(p.x * dpr, 0, (p.x + p.len) * dpr, 0);
-        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, p.color);
-        fctx.strokeStyle = g; fctx.lineWidth = p.size * dpr; fctx.beginPath(); fctx.moveTo(p.x * dpr, p.y * dpr); fctx.lineTo((p.x + p.len) * dpr, p.y * dpr); fctx.stroke(); fctx.restore();
+        fctx.save(); fctx.globalCompositeOperation = 'lighter'; fctx.globalAlpha = clamp(p.life / 12, 0, 1) * .4;
+        fctx.strokeStyle = p.color; fctx.lineWidth = p.size * dpr; fctx.beginPath(); fctx.moveTo(p.x * dpr, p.y * dpr); fctx.lineTo((p.x + p.len) * dpr, p.y * dpr); fctx.stroke(); fctx.restore();
       } else if (p.kind === 'ring') {
         p.r += p.vr; p.vr *= .93;
-        fctx.save(); fctx.globalAlpha = clamp(p.life / p.max, 0, 1); fctx.strokeStyle = p.color; fctx.lineWidth = p.w * dpr * (p.life / p.max) + 1;
-        fctx.shadowColor = p.color; fctx.shadowBlur = 20 * dpr;
-        fctx.beginPath(); fctx.arc(p.x * dpr, p.y * dpr, p.r * dpr, 0, TAU); fctx.stroke(); fctx.restore();
+        const a = clamp(p.life / p.max, 0, 1), lw = p.w * dpr * a + 1;
+        fctx.save(); fctx.strokeStyle = p.color; fctx.beginPath(); fctx.arc(p.x * dpr, p.y * dpr, p.r * dpr, 0, TAU);
+        fctx.globalAlpha = a * .25; fctx.lineWidth = lw * 3.5; fctx.stroke();
+        fctx.globalAlpha = a; fctx.lineWidth = lw; fctx.stroke(); fctx.restore();
       }
     }
   }
@@ -915,24 +919,21 @@
       if (idx !== R.tickIdx) {
         R.tickIdx = idx; kick = 1;
         if (t - lastTickSnd > 28) { sfx.tick(clamp(R.speed / 4000, 0, 1)); lastTickSnd = t; }
-        if (R.speed < 2200) {
-          const r = marker.getBoundingClientRect();
+        if (R.speed < 2200 && markerRect) {
+          const r = markerRect;
           for (let i = 0; i < 6; i++) particles.push({ kind: 'spark', x: r.left + 2, y: Math.random() < .5 ? r.top + 6 : r.bottom - 6, vx: rand(-3, 3), vy: rand(-3, 3), g: .08, size: rand(1.2, 2.6), color: acc, life: rand(14, 28), max: 28 });
         }
       }
       kick *= .8;
       marker.style.transform = `scaleX(${(1 + kick * .9).toFixed(3)})`;
 
-      // Bewegingsonscherpte en snelheidsstrepen
-      const b = reduce ? 0 : clamp((R.speed - 500) / 380, 0, 12);
-      if (b > .4) { blurDev.setAttribute('stdDeviation', `${b.toFixed(1)} 0`); if (!blurOn) { track.style.filter = 'url(#mblur)'; blurOn = true; } }
-      else if (blurOn) { track.style.filter = ''; blurOn = false; }
-      if (R.speed > 1400 && !reduce) {
-        const r = reel.getBoundingClientRect();
+      // Snelheidsstrepen
+      if (R.speed > 1400 && !reduce && reelRect) {
+        const r = reelRect;
         for (let i = 0; i < 2; i++) particles.push({ kind: 'streak', x: rand(0, innerWidth), y: rand(r.top + 8, r.bottom - 8), vx: -R.speed / 60 * rand(.7, 1.2), len: R.speed / 30 * rand(.5, 1), size: rand(1, 2.5), color: Math.random() < .5 ? acc : '#ffffff', life: 12 });
       }
       // Gloeiende stofjes die altijd omhoog zweven
-      if (!reduce && Math.random() < .5) particles.push({ kind: 'ember', x: rand(0, innerWidth), y: innerHeight + 5, vx: rand(-.3, .3), vy: -rand(.6, 1.8), g: 0, size: rand(1, 2.6), color: Math.random() < .7 ? acc : '#ffffff', life: rand(220, 420), max: 300 });
+      if (!reduce && Math.random() < .25) particles.push({ kind: 'ember', x: rand(0, innerWidth), y: innerHeight + 5, vx: rand(-.3, .3), vy: -rand(.6, 1.8), g: 0, size: rand(1, 2.6), color: Math.random() < .7 ? acc : '#ffffff', life: rand(220, 420), max: 300 });
 
       if (R.win >= 0) R.winT = Math.min(1, R.winT + dt * 2.4);
       layoutReel();
@@ -957,7 +958,6 @@
     track.replaceChildren();
     R = { kind, cards: [], p: start, prevP: start, speed: 0, spin: null, win: -1, winT: 0, tickIdx: start };
     for (let i = 0; i < WIN + 9; i++) { const node = cardEl(c.segments[pickSeg(c.segments)]); node._v = true; track.append(node); R.cards.push(node); }
-    track.style.filter = ''; blurOn = false;
     kick = 0;
     stage.className = `stage k-${kind}${fast ? ' fast' : ''}`;
     stage.style.setProperty('--acc', THEME[kind].accent);
@@ -976,6 +976,7 @@
   function closeStage() {
     if (!closable) return;
     stage.hidden = true;
+    document.body.classList.remove('staging');
     busy = false;
     renderAll();
   }
@@ -1024,6 +1025,7 @@
     sizeStage();
     resetStage(kind, fast);
     stage.hidden = false;
+    document.body.classList.add('staging');
     startLoop();
 
     // De server bepaalt de uitslag meteen; alles hieronder is alleen show
@@ -1035,6 +1037,7 @@
       if (res) applyStatus(res);
       setClosable(true);
       stage.hidden = true; busy = false;
+      document.body.classList.remove('staging');
       renderAll();
       return;
     }
@@ -1045,6 +1048,7 @@
     track.replaceChild(node, R.cards[WIN]); R.cards[WIN] = node;
 
     await wait(fast ? 60 : 160);
+    measure();
     sfx.reelStart();
     await spinReel(WIN, fast ? 3200 : 4600);
 
