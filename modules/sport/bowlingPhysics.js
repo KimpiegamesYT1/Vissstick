@@ -97,9 +97,9 @@ const K = {
   oilWideX: 0.1,         // tot hier vanaf het midden ligt de volle olie
   rollDrag: 0.08, // rolweerstand (m/s²)
   deflect: 0.3,         // extra zijwaartse afbuiging van de bal per m/s onder deflectV
-  deflectV: 7.6,
-  deflectFast: 0.5,      // ... per m/s boven deflectFastV
-  deflectFastV: 9.2,
+  deflectV: 6.2,
+  deflectFast: 1.0,      // ... per m/s boven deflectFastV
+  deflectFastV: 7.4,
   deflectSkid: 0.6,      // ... per eenheid slip (|v-u|/v) bij de eerste kegel
   deflectAngle: 0.06,    // ... per graad invalshoek onder angleIdeal
   angleIdeal: 5,
@@ -396,7 +396,7 @@ function simulate(input, rack, rand = Math.random) {
       // (vol op kegel 1 telt niet: die bal gaat sowieso recht door het midden)
       const side = Math.abs(ball.x) < 0.03 ? 0 : Math.sign(ball.x);
       const into = side ? Math.atan2(-side * ball.vx, ball.vz) * 180 / Math.PI : K.angleIdeal;   // graden richting het midden
-      ball.drive = 1 + K.deflect * Math.max(0, K.deflectV - bs) + K.deflectFast * Math.max(0, bs - K.deflectFastV) +
+      ball.drive = !side ? 1 : 1 + K.deflect * Math.max(0, K.deflectV - bs) + K.deflectFast * Math.max(0, bs - K.deflectFastV) +
         K.deflectSkid * slip + K.deflectAngle * Math.max(0, K.angleIdeal - into);
     }
     // Alleen het zijwaartse deel van de stoot op de bal wordt versterkt

@@ -36,7 +36,7 @@ const TURN_MS = FAST ? 5000 : 25000;
 const TURN_AFK_MS = FAST ? 1500 : 6000;   // na twee gemiste beurten op rij wordt er sneller voor je gegooid
 // Na de simulatie: zo lang blijft de uitslag van een worp in beeld voor de volgende beurt begint.
 // Sluit aan op het afspelen in de browser: aanloop (APPROACH_MS in sport.html) + simulatie + uitslag in beeld.
-const AFTER_THROW_MS = 3200;
+const AFTER_THROW_MS = 2600;   // = APPROACH_MS 850 + 1600 ms uitslag (zie frame() in sport.html) + marge
 const RESULT_MS = FAST ? 4000 : 20000;
 const AIM_MS = 70;              // live mikken/zwaaien gaat zo vaak (gebundeld) naar de rest
 const HISTORY_SIZE = 10;

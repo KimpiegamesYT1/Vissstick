@@ -2575,7 +2575,6 @@ function releasePointerSwing(g) {
   } else if (k === 0) ms = p.t - fw[0].t;
   else ms = -Math.min(600, (p.y - g.y0) / Math.max(1e-6, v * g.H) * 1000);
   const lateX = g.lateX === null ? p.x : g.lateX;
-  window.__dbg = { v, pos, ms, dt, n: g.pts.length, H: g.H, lowX: g.lowX, lateX: g.lateX };
   const r = evaluate({
     pos, ms,
     powerRaw: (v - SW.vMin) / (SW.vMax - SW.vMin),
