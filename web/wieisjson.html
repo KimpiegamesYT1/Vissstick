@@ -53,7 +53,14 @@
     display: grid; grid-template-columns: 340px minmax(0, 1fr);
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
     overflow: hidden; height: clamp(640px, calc(100vh - 90px), 960px);
+    transition: grid-template-columns .35s ease;
   }
+  /* Tijdens het zoeken klapt de zijbalk weg */
+  .game.playing { grid-template-columns: 0 minmax(0, 1fr); }
+  .game.playing .sidebar { overflow: hidden; border-right-color: transparent; }
+  /* Automatisch volledig scherm tijdens het spel */
+  body.bigscreen { overflow: hidden; }
+  body.bigscreen .main { position: fixed; inset: 0; z-index: 50; background: #000; }
   .sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
   .box { padding: 16px; border-bottom: 1px solid var(--line); }
   .box[hidden] { display: none; }
@@ -198,6 +205,13 @@
   .lobbybar .msg { font-size: 13px; color: var(--muted); font-weight: 700; }
   .introcta { display: flex; gap: 8px; flex-wrap: wrap; }
   .introcta .play { width: auto; margin-top: 0; padding: 12px 20px; }
+  .fsopt { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; font-weight: 700; color: #c4c8cd; cursor: pointer; user-select: none; }
+  .fsopt input { position: absolute; opacity: 0; pointer-events: none; }
+  .fsopt .sw { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); transition: background .2s; flex: none; }
+  .fsopt .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #c4c8cd; transition: transform .2s, background .2s; }
+  .fsopt input:checked + .sw { background: var(--teal); border-color: var(--teal); }
+  .fsopt input:checked + .sw::after { transform: translateX(16px); background: #fff; }
+  .fsopt input:focus-visible + .sw { outline: 2px solid var(--hat); outline-offset: 2px; }
 
   .count { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; }
   .count[hidden] { display: none; }
@@ -264,6 +278,7 @@
     .game { grid-template-columns: minmax(0, 1fr); height: auto; }
     .main { order: -1; height: min(120vw, 620px); min-height: 400px; border-bottom: 1px solid var(--line); }
     .sidebar { border-right: 0; overflow: visible; }
+    .game.playing .sidebar { display: none; }
     .results { top: auto; bottom: 12px; max-height: 60%; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -389,6 +404,7 @@
             <div class="nep"><small>DIT ZIJN NEP-JSONS</small><img src="/wieisjson/nep.svg" alt="Drie nep-JSONs: een met een pet in plaats van een hoed, een zonder { } op de jas, en een met een spijkerbroek zonder bril"></div>
             <div class="lobbybar" id="lobbybar" hidden><span class="t" id="lobbyT"></span><div class="who" id="lobbyWho"></div><span class="msg" id="lobbyMsg"></span></div>
             <div class="introcta" id="introcta" style="margin-top:16px"></div>
+            <label class="fsopt"><input type="checkbox" id="autoFs"><span class="sw"></span>Speel altijd op volledig scherm</label>
           </div>
         </div>
       </div>
@@ -441,7 +457,7 @@
   let me = null, cfg = null, state = null, balance = 0;
   let mine = null;            // {roundId, amount, ready, found, lockUntil, apple, target}
   let posting = false;
-  const settings = { amount: 50, muted: false };
+  const settings = { amount: 50, muted: false, autoFs: false };
   try { Object.assign(settings, JSON.parse(localStorage.getItem('wieisjson_settings') || '{}')); } catch (error) { /* geen opslag */ }
   function save() { try { localStorage.setItem('wieisjson_settings', JSON.stringify(settings)); } catch (error) { /* geen opslag */ } }
 
@@ -824,6 +840,8 @@
     clampCam();
   }
   addEventListener('resize', resize);
+  // Zijbalk die inklapt of volledig scherm: canvas meeschalen; tijdens het aftellen het hele bord in beeld houden
+  if (window.ResizeObserver) new ResizeObserver(() => { resize(); if (phase() === 'countdown') resetCamera(); }).observe($('main'));
 
   const bw = () => (board ? board.w : 2000), bh = () => (board ? board.h : 1250);
   const fitZ = () => Math.min(W / bw(), H / bh());
@@ -930,12 +948,37 @@
     if (document.fullscreenElement) document.exitFullscreen();
     else if (main.requestFullscreen) main.requestFullscreen().catch(() => {});
   });
-  document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
+  document.addEventListener('fullscreenchange', () => {
+    setTimeout(resize, 50);
+    // Esc tijdens automatisch volledig scherm: deze ronde niet opnieuw openen
+    if (!document.fullscreenElement && autoFs.real) { autoFs.real = false; if (autoFs.on) { autoFs.skip = autoFs.round; setAutoFs(false); } }
+  });
+  $('autoFs').checked = !!settings.autoFs;
+  $('autoFs').addEventListener('change', event => { settings.autoFs = event.target.checked; save(); });
+
+  // Automatisch volledig scherm: tijdens aftellen en zoeken, daarna weer terug
+  const autoFs = { on: false, real: false, round: null, skip: null };
+  function setAutoFs(on) {
+    if (on === autoFs.on) return;
+    autoFs.on = on;
+    document.body.classList.toggle('bigscreen', on);
+    if (on) {
+      // Lukt echt volledig scherm niet (geen klik vlak ervoor), dan vult het spel in elk geval het hele venster
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().then(() => { autoFs.real = true; if (!autoFs.on) document.exitFullscreen().catch(() => {}); }).catch(() => {});
+      }
+    } else if (autoFs.real && document.fullscreenElement) {
+      autoFs.real = false;
+      document.exitFullscreen().catch(() => {});
+    }
+    setTimeout(resize, 50);
+  }
   addEventListener('keydown', event => {
     if (event.target && (event.target.tagName === 'INPUT' || event.target.isContentEditable)) return;
     if (event.key === '+' || event.key === '=') zoomAt(1.4);
     else if (event.key === '-') zoomAt(1 / 1.4);
     else if (event.key === '0') flyTo(bw() / 2, bh() / 2, fitZ(), 400);
+    else if (event.key === 'Escape' && autoFs.on) { autoFs.skip = autoFs.round; setAutoFs(false); }
   });
 
   let helpHidden = false;
@@ -1478,6 +1521,12 @@
       if (hud.dataset.sig !== sig) { hud.dataset.sig = sig; hud.replaceChildren(...parts); }
       if (ph === 'search' && sec <= 10 && sec > 0 && sec !== lastTick && e && !e.found) { lastTick = sec; sfx.tick(); }
     }
+    // Spel bezig: zijbalk weg en eventueel volledig scherm
+    const playing = !!r && (ph === 'countdown' || ph === 'search' || ph === 'comet');
+    const game = document.querySelector('.game');
+    if (game.classList.contains('playing') !== playing) game.classList.toggle('playing', playing);
+    autoFs.round = r ? r.id : null;
+    setAutoFs(!!settings.autoFs && !!r && (ph === 'countdown' || ph === 'search') && autoFs.skip !== r.id);
     cv.classList.toggle('locked', locked());
     cv.classList.toggle('view', ph !== 'search' || !joined() || doneSearching(myEntry()));
     // Zijbalk-timers zonder alles opnieuw te tekenen
