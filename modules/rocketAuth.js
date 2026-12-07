@@ -7,6 +7,7 @@
 
 const crypto = require('crypto');
 const { getDatabase } = require('../database');
+const skins = require('./skins');
 
 const DEFAULT_CODE_TTL_MS = 10 * 60 * 1000;
 
@@ -50,7 +51,7 @@ function redeemLoginCode(code) {
 }
 
 /**
- * @returns {{id: string, username: string, avatar: string|null}|null}
+ * @returns {{id: string, username: string, avatar: string|null, skin: string|null}|null}
  */
 function getSessionUser(token) {
   if (!token) return null;
@@ -59,7 +60,7 @@ function getSessionUser(token) {
   const row = db.prepare('SELECT user_id, username, avatar_url FROM rocket_web_sessions WHERE token_hash = ?').get(hash);
   if (!row) return null;
   db.prepare(`UPDATE rocket_web_sessions SET last_seen = datetime('now') WHERE token_hash = ?`).run(hash);
-  return { id: row.user_id, username: row.username, avatar: row.avatar_url };
+  return { id: row.user_id, username: row.username, avatar: row.avatar_url, skin: skins.skinOf(row.user_id) };
 }
 
 function deleteSession(token) {

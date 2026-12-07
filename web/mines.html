@@ -203,7 +203,8 @@
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <!-- Eigen tekeningen voor de tegels -->
@@ -478,7 +479,7 @@
     box.hidden = false;
     const img = el('img', { alt: '' });
     if (me.user.avatar) img.src = me.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, me.user.skin),
       el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', id: 'balance' })]),
       el('button', { text: 'Uitloggen', onclick: async () => { stopAuto(); await post('/api/logout'); selected.clear(); result = null; loadStatus(); } }));
     renderBalance();

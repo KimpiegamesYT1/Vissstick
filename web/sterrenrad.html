@@ -223,9 +223,9 @@
   .side { padding: 10px 12px; display: flex; flex-direction: column; min-height: 0; contain: size; transition: padding .55s cubic-bezier(.2,.8,.2,1); }
   .betpanel { transition: padding .55s cubic-bezier(.2,.8,.2,1); }
   .side h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; display: flex; justify-content: space-between; max-height: 20px; overflow: hidden; transition: max-height .5s cubic-bezier(.2,.8,.2,1), opacity .3s, margin .5s cubic-bezier(.2,.8,.2,1); }
-  .players { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; scrollbar-width: thin; }
+  .players { flex: 1 1 auto; padding-top: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; scrollbar-width: thin; }
   .pl { display: flex; align-items: center; gap: 8px; background: var(--field); border: 0; border-radius: 9px; padding: 4px 9px 4px 5px; min-height: 32px; flex: none; animation: fadeIn .3s; }
-  .pl > img { width: 24px; height: 24px; border-radius: 50%; background: var(--raise); flex: none; object-fit: cover; }
+  .pl img { width: 24px; height: 24px; border-radius: 50%; background: var(--raise); flex: none; object-fit: cover; }
   .pl .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; }
   .pl .nm > span:first-child { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 30px; }
   .pl .btags { margin-top: 0; flex-wrap: nowrap; overflow: hidden; flex: 0 1 auto; }
@@ -257,10 +257,10 @@
   .app.show-mode .spot .others { opacity: 0; transform: scale(.6); pointer-events: none; }
   .app.show-mode .spot .mychip { width: 24px; min-width: 24px; height: 24px; font-size: 8px; left: 6px; bottom: 7px; }
   .app.show-mode .spot .comet { top: 9px; right: 6px; padding: 1px 6px; font-size: 10px; animation: none; }
-  .app.show-mode .players { flex: 1; flex-direction: row; align-items: center; gap: 6px; height: 38px; min-height: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .app.show-mode .players { flex: 1; flex-direction: row; align-items: center; gap: 6px; height: 48px; padding-top: 10px; min-height: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .app.show-mode .players::-webkit-scrollbar { display: none; }
   .app.show-mode .pl { flex: none; height: 38px; padding: 0 10px 0 6px; gap: 7px; border-radius: 9px; animation: none; }
-  .app.show-mode .pl > img, .app.show-mode .pl > .avf { width: 24px; height: 24px; }
+  .app.show-mode .pl img, .app.show-mode .pl .avf { width: 24px; height: 24px; }
   .app.show-mode .pl .nm { display: flex; align-items: center; gap: 6px; font-size: 13px; }
   .app.show-mode .pl .btags { margin-top: 0; flex-wrap: nowrap; }
   .app.show-mode .pl .amt { font-size: 13px; }
@@ -271,7 +271,8 @@
     background: rgba(8,6,22,.55); font-size: 11px; font-weight: 900; opacity: 0; transform: scale(.6); transition: opacity .3s ease, transform .35s cubic-bezier(.2,1.6,.4,1); }
   .spot .others.on { opacity: 1; transform: none; }
   .spot .others .avs { display: flex; }
-  .spot .others .avs > * { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #fff; margin-left: -6px; object-fit: cover; flex: none; }
+  .spot .others .avs > * { margin-left: -6px; flex: none; }
+  .spot .others .avs img, .spot .others .avs .avf { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #fff; object-fit: cover; flex: none; }
   .spot .others .avs > :first-child { margin-left: 0; }
   .avf { display: grid; place-items: center; border-radius: 50%; font-size: 10px; font-weight: 1000; color: #fff; flex: none; }
   .btags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
@@ -280,7 +281,7 @@
   .btag img { width: 11px; height: 11px; }
   .results .btags { gap: 2px; margin-top: 2px; }
   .btag .k { display: inline-flex; align-items: center; margin-left: -5px; padding: 0 4px; height: 16px; border-radius: 4px; background: rgba(0,0,0,.28); }
-  .pl > .avf { width: 24px; height: 24px; }
+  .pl .avf { width: 24px; height: 24px; }
   .pl.me { box-shadow: inset 3px 0 0 var(--gold); }
   .btag img { flex: none; }
 
@@ -293,7 +294,7 @@
   .results .rhead { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 8px; }
   .results .rhead b { font-size: 13px; letter-spacing: 3px; font-weight: 1000; color: var(--gold); }
   .results .rhead small { font-size: 12px; font-weight: 800; color: var(--muted); }
-  .results .rlist { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
+  .results .rlist { padding-top: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
   .results .rrow { display: grid; grid-template-columns: 14px 26px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 5px 9px 5px 6px; border-radius: 10px;
     background: rgba(255,255,255,.045); border: 0; position: relative; opacity: 0; transform: translateX(24px); animation: rowIn .45s cubic-bezier(.2,1,.3,1) forwards;
     animation-delay: calc(.15s + var(--i) * .08s); }
@@ -304,7 +305,7 @@
   .results .rrow.me::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--gold); }
   .results .rank { font-size: 11px; font-weight: 1000; color: var(--muted); text-align: center; }
   .results .rrow.top .rank { color: var(--gold); }
-  .results .rrow > img, .results .rrow > .avf { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--raise); }
+  .results .rrow img, .results .rrow .avf { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--raise); }
   .results .rname { min-width: 0; }
   .results .rname b { display: block; font-size: 13px; line-height: 1.2; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .results .rnet { text-align: right; font-size: 15px; font-weight: 1000; font-variant-numeric: tabular-nums; line-height: 1.05; }
@@ -336,7 +337,7 @@
     .players { flex-direction: row; overflow-x: auto; overflow-y: hidden; min-height: 0; gap: 6px; scrollbar-width: none; }
     .players::-webkit-scrollbar { display: none; }
     .pl { flex: none; padding: 3px 10px 3px 4px; animation: none; }
-    .pl > img, .pl > .avf { width: 22px; height: 22px; }
+    .pl img, .pl .avf { width: 22px; height: 22px; }
     .pl .nm small { display: none; }
     .empty { padding: 2px 4px; font-size: 12px; }
     .app.show-mode .side { height: 52px; }
@@ -361,7 +362,7 @@
     .spot .others { display: none; }
     .results { width: min(260px, 70%); top: 60px; padding: 9px; }
     .results .rrow { grid-template-columns: 12px 22px minmax(0, 1fr) auto; padding: 4px 7px 4px 4px; }
-    .results .rrow > img, .results .rrow > .avf { width: 22px; height: 22px; }
+    .results .rrow img, .results .rrow .avf { width: 22px; height: 22px; }
     .results .rnet { font-size: 13px; }
     .betpanel { padding: 6px; }
     .betbar { gap: 6px; margin-top: 6px; flex-wrap: nowrap; }
@@ -447,7 +448,8 @@
 </style>
 </head>
 <body>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 <div class="intro" id="intro" aria-hidden="true">
   <div class="istars"></div><div class="istars s2"></div><div class="istars s3"></div>
   <div class="istage">
@@ -3419,7 +3421,7 @@ function renderUser() {
   if (!linked()) { box.hidden = true; return; }
   box.hidden = false;
   const img = el('img', { alt: '' }); if (me.user.avatar) img.src = me.user.avatar;
-  box.append(img, el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', id: 'balance' })]),
+  box.append(VSkin.wrap(img, me.user.skin), el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', id: 'balance' })]),
     el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); location.reload(); } }));
   renderBalance();
 }
@@ -3459,12 +3461,12 @@ function renderPlayers() {
       el('div', { class: `amt${settled ? (net >= 0 ? ' win' : ' loss') : ''}`, text: settled ? `${net >= 0 ? '+' : ''}${fmt(net)}` : fmt(p.total) })]);
   }));
 }
-// Profielfoto, of een gekleurd rondje met de eerste letter
+// Profielfoto, of een gekleurd rondje met de eerste letter; met de skin van de speler erboven (web/skins.js)
 function avatarEl(p) {
-  if (p.avatar) { const img = el('img', { alt: '' }); img.src = p.avatar; return img; }
-  const f = el('span', { class: 'avf', text: (p.username || '?').charAt(0).toUpperCase() });
-  f.style.background = playerColor(p.userId);
-  return f;
+  let av;
+  if (p.avatar) { av = el('img', { alt: '' }); av.src = p.avatar; }
+  else { av = el('span', { class: 'avf', text: (p.username || '?').charAt(0).toUpperCase() }); av.style.background = playerColor(p.userId); }
+  return VSkin.wrap(av, p.skin, { small: true });
 }
 // Gekleurde labels: waar en hoeveel iemand inzette
 function betTags(bets) {

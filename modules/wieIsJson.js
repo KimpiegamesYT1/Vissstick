@@ -26,6 +26,7 @@ const { getDatabase } = require('../database');
 const casino = require('./casino');
 const boards = require('./wieisjson/board');
 const art = require('./wieisjson/art');
+const skins = require('./skins');
 
 const MIN_BET = 1;
 const MAX_BET = 500;
@@ -115,6 +116,7 @@ function publicPlayer(p) {
     userId: p.userId,
     username: p.username,
     avatar: p.avatar,
+    skin: skins.skinOf(p.userId),
     amount: p.amount,
     ready: p.ready,
     found: p.foundAt !== null,

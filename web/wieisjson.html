@@ -200,8 +200,9 @@
   .lobbybar[hidden] { display: none; }
   .lobbybar .t { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--hat); min-width: 52px; }
   .lobbybar .who { display: flex; flex: 1; min-width: 0; }
-  .lobbybar .who img, .lobbybar .who .ph { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #0d1013; background: var(--raise); margin-left: -8px; }
-  .lobbybar .who img:first-child, .lobbybar .who .ph:first-child { margin-left: 0; }
+  .lobbybar .who img, .lobbybar .who .ph { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #0d1013; background: var(--raise); }
+  .lobbybar .who > * { margin-left: -8px; }
+  .lobbybar .who > :first-child { margin-left: 0; }
   .lobbybar .msg { font-size: 13px; color: var(--muted); font-weight: 700; }
   .introcta { display: flex; gap: 8px; flex-wrap: wrap; }
   .introcta .play { width: auto; margin-top: 0; padding: 12px 20px; }
@@ -286,7 +287,8 @@
     .count b, .flash.show { animation-duration: .01s; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="app">
@@ -446,9 +448,12 @@
     [].concat(children).forEach(child => { if (child !== null && child !== undefined && child !== false) node.append(child); });
     return node;
   }
+  // Profielfoto met de skin van de speler erboven (web/skins.js)
   function avatarEl(p, cls) {
-    if (p && p.avatar) return el('img', { src: p.avatar, alt: '', class: cls, referrerpolicy: 'no-referrer' });
-    return el('span', { class: `ph ${cls || ''}` });
+    const av = p && p.avatar
+      ? el('img', { src: p.avatar, alt: '', class: cls, referrerpolicy: 'no-referrer' })
+      : el('span', { class: `ph ${cls || ''}` });
+    return VSkin.wrap(av, p && p.skin);
   }
 
   // =====================================================
@@ -1295,7 +1300,7 @@
     box.hidden = false;
     const img = el('img', { alt: '' });
     if (me.user.avatar) img.src = me.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, me.user.skin),
       el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', text: `${fmt(balance)} punten` })]),
       el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); location.reload(); } }));
   }

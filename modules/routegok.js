@@ -26,6 +26,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
+const skins = require('./skins');
 
 const ROUTER_URL = 'https://routing.openstreetmap.de';
 const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
@@ -233,6 +234,7 @@ function getPublicState() {
         userId: p.userId,
         username: p.username,
         avatar: p.avatar,
+        skin: skins.skinOf(p.userId),
         amount: p.amount,
         ready: p.ready,
         guess: secret ? null : p.guess,

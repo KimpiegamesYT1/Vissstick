@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Vissstick Beheer</title>
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --field: #111315;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --teal: #3fbf9f;
+    --blue: #4d8dff;
+    --radius: 14px;
+    --wood: #c08a52;
+    --iron: #a9b4c0;
+    --goldkey: #f2c14e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #14201d, var(--bg) 60%) fixed; }
+  button, input, select { font: inherit; color: inherit; }
+  .app { max-width: 1280px; margin: 0 auto; padding: 14px 16px 40px; }
+  [hidden] { display: none !important; }
+
+  /* Kopregel (zelfde als de andere pagina's) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px 4px 4px; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) {
+    header { flex-wrap: wrap; }
+    .nav { order: 3; width: 100%; margin: 0; }
+  }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .card h2 .extra { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 600; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Bovenste rij: bot + kerncijfers */
+  .top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 2fr); gap: 14px; margin-bottom: 14px; }
+  .bot { display: flex; flex-direction: column; gap: 12px; }
+  .bot-head { display: flex; align-items: center; gap: 12px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(76,212,123,.15); flex: none; }
+  .dot.down { background: var(--red); box-shadow: 0 0 0 4px rgba(239,91,76,.18); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .bot-head b { font-size: 18px; }
+  .bot-head small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .fact { background: var(--field); border-radius: 10px; padding: 8px 10px; }
+  .fact span { display: block; font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: .5px; }
+  .fact b { font-size: 15px; }
+  .commit { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .commit code { color: var(--text); background: var(--raise); padding: 1px 6px; border-radius: 5px; }
+
+  .restart { border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: linear-gradient(180deg, #ff7d6f, var(--red)); color: #2a0703; box-shadow: 0 10px 26px rgba(239,91,76,.28), inset 0 -3px 0 rgba(0,0,0,.18); transition: filter .15s, transform .15s; }
+  .restart svg { width: 18px; height: 18px; }
+  .restart:hover:not(:disabled) { filter: brightness(1.08); }
+  .restart:active:not(:disabled) { transform: scale(.98); }
+  .restart.armed { background: linear-gradient(180deg, #ffd36f, #f29a1e); color: #2a1600; animation: pulse 0.9s infinite; }
+  .restart:disabled { background: var(--raise); color: var(--muted); box-shadow: none; cursor: default; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(242,154,30,.25); } }
+
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; justify-content: center; }
+  .tile span { font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: .5px; }
+  .tile b { font-size: 26px; font-weight: 900; margin-top: 4px; }
+  .tile small { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .tile.keys { grid-column: span 3; flex-direction: row; justify-content: space-around; align-items: center; gap: 10px; }
+  .tile.keys div { display: flex; align-items: center; gap: 10px; }
+  .tile.keys b { font-size: 22px; margin: 0; }
+
+  /* Key-icoontje (kleur per soort) */
+  .key { width: 18px; height: 18px; flex: none; }
+  .key.wood { color: var(--wood); } .key.iron { color: var(--iron); } .key.gold { color: var(--goldkey); }
+
+  /* Midden: spelers + bewerken */
+  .main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(330px, 1fr); gap: 14px; align-items: start; }
+  .side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 14px; }
+
+  .search { display: flex; gap: 8px; margin-bottom: 10px; }
+  .search .field { position: relative; flex: 1; }
+  .search .field input { width: 100%; padding: 10px 40px 10px 36px; }
+  .search .field svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--muted); }
+  .search kbd { position: absolute; right: 10px; top: 50%; translate: 0 -50%; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+  input[type=number], input[type=search], input[type=text], select { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; outline: none; min-width: 0; }
+  input:focus, select:focus { border-color: rgba(63,191,159,.6); box-shadow: 0 0 0 3px rgba(63,191,159,.15); }
+  input[type=number]::-webkit-inner-spin-button { opacity: .4; }
+  .toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+  .toggle input { accent-color: var(--teal); width: 16px; height: 16px; margin: 0; }
+
+  .table-wrap { max-height: 620px; overflow: auto; border-radius: 10px; border: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th { position: sticky; top: 0; background: var(--side); z-index: 1; text-align: left; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); padding: 9px 10px; cursor: pointer; user-select: none; white-space: nowrap; }
+  thead th.r, td.r { text-align: right; }
+  thead th.sorted { color: var(--text); }
+  thead th.sorted::after { content: ' ↓'; }
+  thead th.sorted.asc::after { content: ' ↑'; }
+  tbody tr { cursor: pointer; border-top: 1px solid var(--line); }
+  tbody tr:hover { background: rgba(255,255,255,.03); }
+  tbody tr.sel { background: rgba(63,191,159,.12); box-shadow: inset 3px 0 0 var(--teal); }
+  td { padding: 8px 10px; white-space: nowrap; }
+  td.name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  td.name .tag { font-size: 10px; font-weight: 800; letter-spacing: .5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; margin-left: 6px; }
+  td.zero { color: rgba(255,255,255,.2); }
+  td.bal { color: var(--gold); font-weight: 700; }
+  .empty-row td { color: var(--muted); text-align: center; padding: 24px; cursor: default; }
+
+  /* Bewerken */
+  .who { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .who .avatar { width: 44px; height: 44px; border-radius: 12px; background: var(--raise); display: grid; place-items: center; font-weight: 900; font-size: 18px; color: var(--teal); flex: none; }
+  .who b { font-size: 18px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who small { color: var(--muted); font-size: 12px; cursor: copy; }
+  .who .big { margin-left: auto; text-align: right; }
+  .who .big b { color: var(--gold); font-size: 22px; }
+  .who .big small { cursor: default; }
+  .placeholder { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 10px; }
+  .section-label { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > input { flex: 1; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .chip { background: var(--raise); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .chip:hover { border-color: rgba(255,255,255,.2); }
+  .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .btn { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-weight: 800; cursor: pointer; background: var(--raise); transition: filter .15s, transform .1s; white-space: nowrap; }
+  .btn:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.add { background: rgba(76,212,123,.16); color: var(--green); border-color: rgba(76,212,123,.3); }
+  .btn.remove { background: rgba(239,91,76,.14); color: #f0867b; border-color: rgba(239,91,76,.3); }
+  .btn.set { background: rgba(77,141,255,.15); color: #8fb6ff; border-color: rgba(77,141,255,.3); }
+  .btn.go { background: linear-gradient(180deg, #5fe3be, var(--teal)); color: #052119; border: 0; }
+  .btn.armed { background: linear-gradient(180deg, #ffd36f, #f29a1e); color: #2a1600; border: 0; animation: pulse .9s infinite; }
+  .btn.small { padding: 6px 10px; font-size: 13px; min-width: 38px; }
+  .keyrow { display: grid; grid-template-columns: 22px 1fr auto auto auto auto; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .keyrow:first-of-type { border-top: 0; }
+  .keyrow .count { font-weight: 900; font-size: 17px; min-width: 34px; text-align: center; }
+  .keyrow .label { font-size: 14px; font-weight: 600; }
+  .keys-amount { width: 64px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .foot .hint { font-size: 12px; color: var(--muted); }
+
+  /* Iedereen */
+  .bulk { display: flex; flex-direction: column; gap: 14px; }
+  .bulk .block { background: var(--field); border-radius: 12px; padding: 12px; }
+  .bulk .block b { display: block; font-size: 14px; margin-bottom: 8px; }
+  .bulk .block .row { flex-wrap: wrap; }
+  .bulk .block .row input[type=number] { width: 110px; flex: none; }
+  .bulk .opts { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+  .bulk .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { background: none; border: 0; border-radius: 7px; padding: 6px 10px; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .seg button.on { background: var(--raise); color: var(--text); }
+  .seg .key { width: 15px; height: 15px; }
+
+  /* Log */
+  .log { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; }
+  .log li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .log li:first-child { border-top: 0; }
+  .log time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 1px; }
+  .log .restart-entry { color: #f0867b; }
+  .log .fresh { animation: fresh 2s; }
+  @keyframes fresh { from { background: rgba(63,191,159,.2); } }
+
+  /* Meldingen linksonder (rechtsonder zit de chat) */
+  .toasts { position: fixed; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 60; max-width: min(420px, calc(100vw - 32px)); }
+  .toast { background: var(--side); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 10px; padding: 10px 14px; font-size: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.45); animation: slide .25s ease-out; }
+  .toast.bad { border-left-color: var(--red); }
+  .toast.out { opacity: 0; transform: translateY(6px); transition: .3s; }
+  @keyframes slide { from { opacity: 0; transform: translateY(10px); } }
+
+  /* Herstart-overlay */
+  .overlay { position: fixed; inset: 0; background: rgba(8,9,10,.78); backdrop-filter: blur(4px); display: grid; place-items: center; z-index: 80; }
+  .overlay .box { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px 30px; text-align: center; min-width: 300px; }
+  .overlay .spinner { width: 46px; height: 46px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid var(--raise); border-top-color: var(--teal); animation: spin 0.8s linear infinite; }
+  .overlay.done .spinner { animation: none; border-color: var(--green); }
+  .overlay.failed .spinner { animation: none; border-color: var(--red); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay b { font-size: 18px; display: block; }
+  .overlay p { color: var(--muted); margin: 6px 0 0; font-size: 14px; }
+
+  @media (max-width: 1000px) {
+    .top, .main { grid-template-columns: 1fr; }
+    .side { position: static; }
+  }
+  @media (max-width: 560px) {
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .tile.keys { grid-column: span 2; flex-wrap: wrap; }
+    .facts { grid-template-columns: 1fr 1fr; }
+    .hide-sm { display: none; }
+  }
+</style>
+<script src="/connection.js?v=22"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/admin" aria-label="Vissstick Beheer">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#3fbf9f"/>
+        <path d="M20 8l10 4v7c0 7-4.3 11.6-10 13.5C14.3 30.6 10 26 10 19v-7z" fill="#052119"/>
+        <path d="M15.5 20l3.2 3.2 6-6.4" fill="none" stroke="#3fbf9f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>Beheer</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <div class="top">
+    <section class="card bot" aria-labelledby="bot-title">
+      <div class="bot-head">
+        <span class="dot" id="bot-dot"></span>
+        <div><b id="bot-title">Bot draait</b><small id="bot-since"></small></div>
+      </div>
+      <div class="facts">
+        <div class="fact"><span>Uptime</span><b class="num" id="uptime">-</b></div>
+        <div class="fact"><span>Geheugen</span><b class="num" id="memory">-</b></div>
+        <div class="fact"><span>Nu online</span><b class="num" id="online">-</b></div>
+      </div>
+      <div class="commit" id="commit"></div>
+      <button class="restart" id="restart" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Herstart bot</span>
+      </button>
+    </section>
+    <div class="tiles">
+      <div class="tile"><span>Casinospelers</span><b class="num" id="t-players">-</b><small id="t-users"></small></div>
+      <div class="tile"><span>Punten in omloop</span><b class="num" id="t-balance">-</b><small>bij casinospelers</small></div>
+      <div class="tile"><span>Gemiddeld saldo</span><b class="num" id="t-avg">-</b><small>per casinospeler</small></div>
+      <div class="tile keys" id="t-keys" aria-label="Keys in omloop"></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <section class="card" aria-labelledby="players-title">
+      <h2 id="players-title">Spelers <span class="extra" id="players-count"></span></h2>
+      <div class="search">
+        <div class="field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <input type="search" id="search" placeholder="Zoek op naam of ID" autocomplete="off" spellcheck="false" aria-label="Zoek speler">
+          <kbd class="hide-sm">/</kbd>
+        </div>
+        <label class="toggle"><input type="checkbox" id="only-casino" checked> Alleen casino</label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-sort="username">Naam</th>
+            <th data-sort="balance" class="r">Saldo</th>
+            <th data-sort="wood" class="r" title="Houten keys"><svg class="key wood" aria-label="Houten keys"><use href="#key"/></svg></th>
+            <th data-sort="iron" class="r" title="IJzeren keys"><svg class="key iron" aria-label="IJzeren keys"><use href="#key"/></svg></th>
+            <th data-sort="gold" class="r" title="Gouden keys"><svg class="key gold" aria-label="Gouden keys"><use href="#key"/></svg></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="side">
+      <section class="card" aria-labelledby="edit-title">
+        <h2 id="edit-title">Speler bewerken</h2>
+        <div id="edit-empty" class="placeholder">Kies links een speler (of zoek met <b>/</b> en druk op Enter).</div>
+        <div id="edit" hidden>
+          <div class="who">
+            <div class="avatar" id="e-initial"></div>
+            <div style="min-width:0">
+              <b id="e-name"></b>
+              <small id="e-id" title="Klik om het ID te kopiëren"></small>
+            </div>
+            <div class="big"><b class="num" id="e-balance"></b><small>punten</small></div>
+          </div>
+
+          <div class="section-label">Saldo</div>
+          <div class="row"><input type="number" id="amount" min="0" step="1" inputmode="numeric" placeholder="Aantal punten" aria-label="Aantal punten"></div>
+          <div class="chips" id="chips"></div>
+          <div class="btns">
+            <button class="btn add" type="button" data-mode="add">+ Erbij</button>
+            <button class="btn remove" type="button" data-mode="remove">− Eraf</button>
+            <button class="btn set" type="button" data-mode="set">= Zetten</button>
+          </div>
+
+          <div class="section-label">Keys</div>
+          <div id="keyrows"></div>
+
+          <div class="foot">
+            <label class="toggle"><input type="checkbox" id="notify" checked> Speler een DM sturen</label>
+            <span class="hint">Alles komt ook in het logkanaal</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card bulk" aria-labelledby="bulk-title">
+        <h2 id="bulk-title" style="margin:0">Iedereen <span class="extra" id="bulk-count"></span></h2>
+        <div class="block">
+          <b>Keyall</b>
+          <div class="row">
+            <div class="seg" id="keyall-kind" role="radiogroup" aria-label="Soort key"></div>
+            <input type="number" id="keyall-amount" min="1" step="1" value="1" aria-label="Aantal keys per speler">
+            <button class="btn go" type="button" id="keyall-go">Uitdelen</button>
+          </div>
+          <div class="opts">
+            <label class="toggle"><input type="checkbox" id="keyall-dm" checked> DM's sturen</label>
+            <label class="toggle"><input type="checkbox" id="keyall-announce" checked> Melden in casinokanaal</label>
+          </div>
+        </div>
+        <div class="block">
+          <b>Punten</b>
+          <div class="row">
+            <div class="seg" id="ball-mode" role="radiogroup" aria-label="Wat doen">
+              <button type="button" data-mode="add" class="on">+ Erbij</button>
+              <button type="button" data-mode="set">= Zetten</button>
+            </div>
+            <input type="number" id="ball-amount" min="0" step="1" placeholder="Punten" aria-label="Aantal punten voor iedereen">
+            <button class="btn go" type="button" id="ball-go">Uitvoeren</button>
+          </div>
+          <div class="note" id="ball-note"></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="log-title">
+        <h2 id="log-title">Logboek <span class="extra">acties uit dit paneel</span></h2>
+        <ul class="log" id="log"></ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="overlay" id="overlay" hidden><div class="box"><div class="spinner"></div><b id="ov-title">Bot herstart…</b><p id="ov-text"></p></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="7.5" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 12h10M18 12v4M21.5 12v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+</svg>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const nf = new Intl.NumberFormat('nl-NL');
+  const fmt = n => nf.format(n);
+  const KEY_SVG = kind => `<svg class="key ${kind}" aria-hidden="true"><use href="#key"/></svg>`;
+  const CHIPS = [100, 500, 1000, 5000, 10000, 50000];
+
+  let data = null;          // laatste /api/admin/overview
+  let selectedId = /^#\d{5,25}$/.test(location.hash) ? location.hash.slice(1) : null;
+  let sort = { key: 'balance', asc: false };
+  let keyallKind = 'wood';
+  let ballMode = 'add';
+  let clockOffset = 0;
+  let seenLogId = 0;
+  let busy = false;
+
+  // =====================================================
+  // HULPJES
+  // =====================================================
+  function toast(text, good = true) {
+    const el = document.createElement('div');
+    el.className = good ? 'toast' : 'toast bad';
+    el.textContent = text;
+    $('toasts').append(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 350); }, good ? 3500 : 6000);
+  }
+
+  function duration(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+    if (d) return `${d}d ${h}u`;
+    if (h) return `${h}u ${m}m`;
+    return `${m}m ${s % 60}s`;
+  }
+
+  // Twee keer klikken om te bevestigen: snel, maar nooit per ongeluk
+  function armed(button, label, run) {
+    const original = button.innerHTML;
+    let timer = null;
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      if (!button.classList.contains('armed')) {
+        const text = typeof label === 'function' ? label() : label;
+        if (!text) return;
+        button.classList.add('armed');
+        button.textContent = text;
+        timer = setTimeout(reset, 4000);
+        return;
+      }
+      reset();
+      await run();
+    });
+    function reset() {
+      clearTimeout(timer);
+      button.classList.remove('armed');
+      button.innerHTML = original;
+    }
+    return reset;
+  }
+
+  async function post(action, body) {
+    if (busy) return null;
+    busy = true;
+    document.body.style.cursor = 'progress';
+    let result = { ok: false, message: 'Geen verbinding met de server.' };
+    try {
+      const res = await fetch(`/api/admin/${action}`, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {})
+      });
+      result = await res.json().catch(() => ({ ok: false, message: `Fout ${res.status}` }));
+    } catch (error) { /* melding hieronder */ }
+    busy = false;
+    document.body.style.cursor = '';
+    toast(result.message || (result.ok ? 'Gelukt.' : 'Mislukt.'), Boolean(result.ok));
+    return result;
+  }
+
+  // =====================================================
+  // LADEN
+  // =====================================================
+  async function load() {
+    let res;
+    try {
+      res = await fetch('/api/admin/overview', { credentials: 'same-origin', cache: 'no-store' });
+    } catch (error) {
+      return false; // connection.js toont al een melding als de server weg is
+    }
+    if (res.status === 404) { location.href = '/rocket'; return false; } // sessie weg of geen admin
+    if (!res.ok) return false;
+    data = await res.json();
+    clockOffset = data.status.serverNow - Date.now();
+    render();
+    return true;
+  }
+
+  function render() {
+    renderUser();
+    renderBot();
+    renderTiles();
+    renderTable();
+    renderEditor();
+    renderBulk();
+    renderLog();
+  }
+
+  function renderUser() {
+    const box = $('user');
+    box.hidden = false;
+    const img = document.createElement('img');
+    img.src = data.user.avatar || '';
+    img.alt = '';
+    img.hidden = !data.user.avatar;
+    const text = document.createElement('div');
+    for (const [cls, value] of [['name', data.user.username], ['balance', `${fmt(data.balance)} punten`]]) {
+      const line = text.appendChild(document.createElement('div'));
+      line.className = cls;
+      line.textContent = value;
+    }
+    box.replaceChildren(img, text);
+  }
+
+  function renderBot() {
+    const s = data.status;
+    $('bot-since').textContent = `Gestart ${new Date(s.startedAt).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })} · ${s.service}`;
+    $('memory').textContent = `${s.memoryMb} MB`;
+    $('online').textContent = fmt(data.online);
+    $('commit').replaceChildren();
+    if (s.commit) {
+      const [hash, ...msg] = s.commit.split(' ');
+      const code = document.createElement('code');
+      code.textContent = hash;
+      $('commit').append('Versie ', code, ` ${msg.join(' ')}`);
+      $('commit').title = s.commit;
+    }
+    tickUptime();
+  }
+
+  function tickUptime() {
+    if (!data) return;
+    $('uptime').textContent = duration(Date.now() + clockOffset - data.status.startedAt);
+  }
+
+  function renderTiles() {
+    const t = data.totals;
+    $('t-players').textContent = fmt(t.casinoPlayers);
+    $('t-users').textContent = `${fmt(t.users)} in de database`;
+    $('t-balance').textContent = fmt(t.balance);
+    $('t-avg').textContent = t.casinoPlayers ? fmt(Math.round(t.balance / t.casinoPlayers)) : '0';
+    $('t-keys').innerHTML = data.kinds.map(k => `<div title="${k.plural} in omloop">${KEY_SVG(k.key)}<span>${k.plural}</span><b class="num">${fmt(t.keys[k.key])}</b></div>`).join('');
+  }
+
+  // ---------- Spelerslijst ----------
+  function visiblePlayers() {
+    const q = $('search').value.trim().toLowerCase();
+    const onlyCasino = $('only-casino').checked;
+    const list = data.players.filter(p => (!onlyCasino || p.casino || p.id === selectedId)
+      && (!q || p.username.toLowerCase().includes(q) || p.id.includes(q)));
+    const value = p => sort.key === 'username' ? p.username.toLowerCase() : sort.key === 'balance' ? p.balance : p.keys[sort.key];
+    list.sort((a, b) => {
+      const va = value(a), vb = value(b);
+      const cmp = va < vb ? -1 : va > vb ? 1 : 0;
+      return (sort.asc ? cmp : -cmp) || a.username.localeCompare(b.username);
+    });
+    // Wie precies zo heet bovenaan, dan Enter = die
+    if (q) list.sort((a, b) => (b.username.toLowerCase() === q) - (a.username.toLowerCase() === q));
+    return list;
+  }
+
+  function renderTable() {
+    const list = visiblePlayers();
+    $('players-count').textContent = `${fmt(list.length)} getoond`;
+    for (const th of document.querySelectorAll('thead th')) {
+      th.classList.toggle('sorted', th.dataset.sort === sort.key);
+      th.classList.toggle('asc', th.dataset.sort === sort.key && sort.asc);
+    }
+    const rows = list.map(p => {
+      const tr = document.createElement('tr');
+      tr.dataset.id = p.id;
+      if (p.id === selectedId) tr.className = 'sel';
+      const name = tr.appendChild(document.createElement('td'));
+      name.className = 'name';
+      name.textContent = p.username; // altijd textContent: namen nooit als HTML
+      if (!p.casino) name.insertAdjacentHTML('beforeend', '<span class="tag">geen casino</span>');
+      const bal = tr.appendChild(document.createElement('td'));
+      bal.className = 'r num bal';
+      bal.textContent = fmt(p.balance);
+      for (const k of ['wood', 'iron', 'gold']) {
+        const td = tr.appendChild(document.createElement('td'));
+        td.className = 'r num' + (p.keys[k] ? '' : ' zero');
+        td.textContent = p.keys[k];
+      }
+      return tr;
+    });
+    if (!rows.length) {
+      const tr = document.createElement('tr');
+      tr.className = 'empty-row';
+      tr.innerHTML = '<td colspan="5">Niemand gevonden</td>';
+      rows.push(tr);
+    }
+    $('rows').replaceChildren(...rows);
+  }
+
+  function select(id) {
+    selectedId = id;
+    history.replaceState(null, '', `#${id}`); // na verversen blijft dezelfde speler open
+    renderTable();
+    renderEditor();
+    if (matchMedia('(max-width: 1000px)').matches) $('edit-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('amount').focus({ preventScroll: true });
+  }
+
+  // ---------- Bewerken ----------
+  function selected() {
+    return data && data.players.find(p => p.id === selectedId) || null;
+  }
+
+  function renderEditor() {
+    const p = selected();
+    $('edit').hidden = !p;
+    $('edit-empty').hidden = Boolean(p);
+    if (!p) return;
+    $('e-initial').textContent = (p.username[0] || '?').toUpperCase();
+    $('e-name').textContent = p.username;
+    $('e-id').textContent = p.id;
+    $('e-balance').textContent = fmt(p.balance);
+    $('amount').max = data.limits.maxPoints;
+    $('keyrows').replaceChildren(...data.kinds.map(k => {
+      const row = document.createElement('div');
+      row.className = 'keyrow';
+      row.innerHTML = `${KEY_SVG(k.key)}<span class="label"></span><span class="count num"></span>
+        <button class="btn small remove" type="button" data-delta="-1" title="Eén afpakken">−1</button>
+        <button class="btn small add" type="button" data-delta="1" title="Eén geven">+1</button>
+        <span class="row"><input class="keys-amount" type="number" min="1" max="${data.limits.maxKeys}" step="1" placeholder="#" aria-label="Aantal ${k.plural}"><button class="btn small go" type="button" data-custom="1">Geef</button></span>`;
+      row.querySelector('.label').textContent = k.plural;
+      row.querySelector('.count').textContent = p.keys[k.key];
+      row.querySelector('.btn.remove').disabled = !p.keys[k.key];
+      row.dataset.kind = k.key;
+      return row;
+    }));
+  }
+
+  async function doBalance(mode) {
+    const p = selected();
+    const amount = Number($('amount').value);
+    if (!p) return;
+    if ($('amount').value === '' || !Number.isSafeInteger(amount) || amount < (mode === 'set' ? 0 : 1)) {
+      toast('Vul eerst een geldig aantal punten in.', false);
+      $('amount').focus();
+      return;
+    }
+    const result = await post('balance', { userId: p.id, mode, amount, notify: $('notify').checked });
+    if (result && result.ok) $('amount').value = '';
+    await load();
+  }
+
+  async function doKeys(kind, delta) {
+    const p = selected();
+    if (!p) return;
+    await post('keys', { userId: p.id, kind, delta, notify: $('notify').checked });
+    await load();
+  }
+
+  // ---------- Iedereen ----------
+  function renderBulk() {
+    $('bulk-count').textContent = `${fmt(data.totals.casinoPlayers)} casinospelers`;
+    const seg = $('keyall-kind');
+    if (!seg.children.length) {
+      seg.innerHTML = data.kinds.map(k => `<button type="button" role="radio" data-kind="${k.key}">${KEY_SVG(k.key)}${k.name.split(' ')[0]}</button>`).join('');
+    }
+    for (const b of seg.children) {
+      b.classList.toggle('on', b.dataset.kind === keyallKind);
+      b.setAttribute('aria-checked', String(b.dataset.kind === keyallKind));
+    }
+    $('keyall-amount').max = data.limits.maxKeys;
+    for (const b of $('ball-mode').children) b.classList.toggle('on', b.dataset.mode === ballMode);
+    $('ball-note').textContent = ballMode === 'set'
+      ? 'Let op: zet het saldo van álle casinospelers op dit bedrag (geen DM, wel in het logkanaal).'
+      : 'Iedere casinospeler krijgt dit erbij (geen DM, wel in het logkanaal).';
+  }
+
+  // ---------- Log ----------
+  function renderLog() {
+    const items = data.log.map(entry => {
+      const li = document.createElement('li');
+      const time = li.appendChild(document.createElement('time'));
+      const at = new Date(entry.at);
+      time.dateTime = at.toISOString();
+      time.textContent = at.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const text = li.appendChild(document.createElement('span'));
+      text.textContent = entry.text;
+      if (entry.action === 'restart') text.className = 'restart-entry';
+      if (seenLogId && entry.id > seenLogId) li.classList.add('fresh');
+      return li;
+    });
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.textContent = 'Nog niets gedaan via het paneel.';
+      li.style.color = 'var(--muted)';
+      li.style.display = 'block';
+      items.push(li);
+    }
+    $('log').replaceChildren(...items);
+    seenLogId = data.log.length ? data.log[0].id : seenLogId;
+  }
+
+  // =====================================================
+  // HERSTARTEN
+  // =====================================================
+  async function restart() {
+    const button = $('restart');
+    button.disabled = true;
+    const before = data.bootId;
+    const result = await post('restart');
+    if (!result || !result.ok) {
+      button.disabled = false;
+      return;
+    }
+    const overlay = $('overlay');
+    overlay.hidden = false;
+    overlay.className = 'overlay';
+    $('ov-title').textContent = 'Bot herstart…';
+    const started = Date.now();
+    $('bot-dot').classList.add('down');
+    $('bot-title').textContent = 'Bot herstart…';
+
+    // Wachten tot er een nieuwe opstart (bootId) antwoordt
+    const deadline = started + 120000;
+    while (Date.now() < deadline) {
+      $('ov-text').textContent = `${Math.floor((Date.now() - started) / 1000)} seconden…`;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      try {
+        const res = await fetch('/api/admin/status', { credentials: 'same-origin', cache: 'no-store' });
+        if (res.ok) {
+          const s = await res.json();
+          if (s.bootId && s.bootId !== before) {
+            overlay.classList.add('done');
+            $('ov-title').textContent = 'Weer online';
+            $('ov-text').textContent = `Terug na ${((Date.now() - started) / 1000).toFixed(1)} seconden.`;
+            $('bot-dot').classList.remove('down');
+            $('bot-title').textContent = 'Bot draait';
+            await load();
+            setTimeout(() => { overlay.hidden = true; }, 1500);
+            button.disabled = false;
+            return;
+          }
+        }
+      } catch (error) { /* nog niet terug */ }
+    }
+    overlay.classList.add('failed');
+    $('ov-title').textContent = 'Bot is niet teruggekomen';
+    $('ov-text').textContent = 'Na 2 minuten nog geen antwoord. Kijk op de server: journalctl -u discord-bot.service -n 50';
+    overlay.addEventListener('click', () => { overlay.hidden = true; }, { once: true });
+    button.disabled = false;
+  }
+
+  // =====================================================
+  // KNOPPEN EN TOETSEN
+  // =====================================================
+  armed($('restart'), 'Zeker? Klik nogmaals om te herstarten', restart);
+
+  for (const button of document.querySelectorAll('.btns .btn')) {
+    button.addEventListener('click', () => doBalance(button.dataset.mode));
+  }
+  $('amount').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doBalance(e.shiftKey ? 'remove' : 'add'); }
+  });
+  $('chips').innerHTML = CHIPS.map(n => `<button class="chip num" type="button" data-n="${n}">${fmt(n)}</button>`).join('');
+  $('chips').addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    $('amount').value = chip.dataset.n;
+    $('amount').focus();
+  });
+  $('e-id').addEventListener('click', () => {
+    navigator.clipboard?.writeText(selectedId).then(() => toast('ID gekopieerd.'), () => {});
+  });
+
+  $('keyrows').addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    const row = button.closest('.keyrow');
+    if (button.dataset.custom) {
+      const input = row.querySelector('.keys-amount');
+      const n = Number(input.value);
+      if (!Number.isSafeInteger(n) || n < 1) { toast('Vul een aantal keys in.', false); input.focus(); return; }
+      doKeys(row.dataset.kind, n);
+    } else {
+      doKeys(row.dataset.kind, Number(button.dataset.delta));
+    }
+  });
+  $('keyrows').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.classList.contains('keys-amount')) {
+      e.preventDefault();
+      e.target.closest('.keyrow').querySelector('[data-custom]').click();
+    }
+  });
+
+  $('rows').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-id]');
+    if (tr) select(tr.dataset.id);
+  });
+  for (const th of document.querySelectorAll('thead th')) {
+    th.addEventListener('click', () => {
+      sort = sort.key === th.dataset.sort ? { key: sort.key, asc: !sort.asc } : { key: th.dataset.sort, asc: th.dataset.sort === 'username' };
+      renderTable();
+    });
+  }
+  $('search').addEventListener('input', () => data && renderTable());
+  $('only-casino').addEventListener('change', () => data && renderTable());
+  $('search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const first = visiblePlayers()[0];
+      if (first) select(first.id);
+    } else if (e.key === 'Escape') {
+      $('search').value = '';
+      renderTable();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+    if (e.key === '/' && !typing) { e.preventDefault(); $('search').focus(); $('search').select(); }
+  });
+
+  $('keyall-kind').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    keyallKind = b.dataset.kind;
+    renderBulk();
+  });
+  armed($('keyall-go'), () => {
+    const n = Number($('keyall-amount').value);
+    if (!Number.isSafeInteger(n) || n < 1) { toast('Vul een aantal keys in.', false); return null; }
+    const kind = data.kinds.find(k => k.key === keyallKind);
+    return `Zeker? ${n}× ${kind.name.toLowerCase()} → ${fmt(data.totals.casinoPlayers)} spelers`;
+  }, async () => {
+    await post('keyall', {
+      kind: keyallKind, amount: Number($('keyall-amount').value),
+      notify: $('keyall-dm').checked, announce: $('keyall-announce').checked
+    });
+    await load();
+  });
+
+  $('ball-mode').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    ballMode = b.dataset.mode;
+    renderBulk();
+  });
+  armed($('ball-go'), () => {
+    const n = Number($('ball-amount').value);
+    if ($('ball-amount').value === '' || !Number.isSafeInteger(n) || n < (ballMode === 'set' ? 0 : 1)) { toast('Vul een aantal punten in.', false); return null; }
+    return ballMode === 'set' ? `Zeker? Iedereen op ${fmt(n)}` : `Zeker? +${fmt(n)} voor ${fmt(data.totals.casinoPlayers)} spelers`;
+  }, async () => {
+    const result = await post('balanceall', { mode: ballMode, amount: Number($('ball-amount').value) });
+    if (result && result.ok) $('ball-amount').value = '';
+    await load();
+  });
+
+  // Uptime loopt mee; elke 20 s verse cijfers (niet als je net aan het typen bent of iets doet)
+  setInterval(tickUptime, 1000);
+  setInterval(() => {
+    if (!busy && !document.hidden && $('overlay').hidden && !document.querySelector('.armed') && !$('edit').contains(document.activeElement)) load();
+  }, 20000);
+
+  load();
+})();
+</script>
+</body>
+</html>

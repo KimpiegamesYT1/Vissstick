@@ -9,6 +9,7 @@ const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const rocket = require('./rocket');
 const casino = require('./casino');
 const stats = require('./stats');
+const skins = require('./skins');
 
 const LOBBY_DURATION = 20000; // 20 seconden om mee te doen
 const CRASH_COOLDOWN = 6000;  // crash + uitslag blijven even staan voordat er een nieuwe ronde kan starten
@@ -95,6 +96,7 @@ function getPublicState() {
         userId: p.userId,
         username: p.username,
         avatar: p.avatar,
+        skin: skins.skinOf(p.userId),
         bet: p.bet,
         balance: casino.getUserBalance(p.userId),
         autoCashout: p.autoCashout,

@@ -203,7 +203,8 @@
     .plate { font-size: 11px; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div id="scene"></div>
@@ -1969,7 +1970,7 @@ function renderUser() {
   box.hidden = false;
   const img = el('img', { alt: '' });
   if (me.user.avatar) img.src = me.user.avatar;
-  box.append(img,
+  box.append(VSkin.wrap(img, me.user.skin),
     el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', text: `${fmt(me.balance)} punten` })]),
     el('button', { text: 'Uitloggen', onclick: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); loadMe(); } }));
 }
@@ -2075,12 +2076,12 @@ function renderOverlay() {
     const isMe = me && me.linked && seat.userId === me.user.id;
     const turn = active && active.seat === i;
     const streak = seat.streak || 0;
-    const sig = [seat.userId, seat.balance, isMe, turn, seat.leaving, streak].join('|');
+    const sig = [seat.userId, seat.balance, isMe, turn, seat.leaving, streak, seat.skin].join('|');
     setTag(seen, `seat-${i}`, sig, world, () => {
       const img = el('img', { alt: '' });
       if (seat.avatar) img.src = seat.avatar;
       const plate = el('div', { class: `plate ${isMe ? 'me' : ''} ${turn ? 'turn' : ''} ${seat.leaving ? 'leaving' : ''} ${streak >= 3 ? 'hot' : ''}` }, [
-        img,
+        VSkin.wrap(img, seat.skin),
         el('div', {}, [el('div', { class: 'n', text: seat.username }), el('div', { class: 'b', text: `${fmt(seat.balance)}` })])
       ]);
       if (streak >= 2) {

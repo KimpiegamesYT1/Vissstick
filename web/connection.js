@@ -224,7 +224,7 @@
     .vso-stack { display: flex; }
     .vso-av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; background: var(--raise, #262a2f);
       border: 2px solid var(--panel, #16181b); display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--muted, #8d9299); }
-    .vso-stack .vso-av + .vso-av { margin-left: -9px; }
+    .vso-stack > * + * { margin-left: -9px; }
     .vso-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green, #4cd47b); box-shadow: 0 0 0 3px rgba(76,212,123,.18); flex: none; }
     .vso-stack:empty + .vso-dot { margin-left: 6px; }
     .vso-count { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; max-width: 90px;
@@ -248,14 +248,14 @@
     .vso-bal { margin-left: auto; padding-left: 8px; flex: none; font-size: 12px; font-weight: 800; color: var(--gold, #f2c14e);
       font-variant-numeric: tabular-nums; white-space: nowrap; }
     .vso-row.idle { opacity: .55; }
-    .vso-row.idle .vso-av { filter: grayscale(1); }
+    .vso-row.idle .vso-av, .vso-row.idle .vsk { filter: grayscale(1); }
     .vso-idle { margin-left: auto; padding-left: 8px; flex: none; font-size: 12px; font-weight: 700; color: var(--muted, #8d9299); }
     .vso-more { padding: 6px 8px; font-size: 12px; color: var(--muted, #8d9299); }
     @media (max-width: 640px) {
       .vso { margin-left: auto; }
       .vso + .user { margin-left: 0 !important; }
       .vso-btn { padding: 0 10px 0 4px; gap: 6px; }
-      .vso-stack .vso-av:nth-child(n+3) { display: none; }
+      .vso-stack > :nth-child(n+3) { display: none; }
       .vso-label { display: none; }
     }
   `;
@@ -277,6 +277,12 @@
     span.className = 'vso-av';
     span.textContent = (user.username || '?').charAt(0).toUpperCase();
     return span;
+  }
+
+  // Profielfoto met de skin van die speler erboven (web/skins.js)
+  function skinnedAvatar(user) {
+    const av = avatarEl(user);
+    return window.VSkin ? window.VSkin.wrap(av, user.skin, { small: true }) : av;
   }
 
   function buildOnline() {
@@ -324,7 +330,7 @@
     const users = Array.isArray(data.users) ? data.users : [];
     const count = Number(data.count) || 0;
     onlineUi.root.hidden = users.length === 0;
-    onlineUi.stack.replaceChildren(...users.filter(user => !user.idle).slice(0, ONLINE_AVATARS).map(avatarEl));
+    onlineUi.stack.replaceChildren(...users.filter(user => !user.idle).slice(0, ONLINE_AVATARS).map(skinnedAvatar));
     onlineUi.count.innerHTML = '';
     onlineUi.count.append(String(count));
     const label = document.createElement('span');
@@ -353,7 +359,7 @@
         where.textContent = game.name;
         info.append(where);
       }
-      row.append(avatarEl(user), info);
+      row.append(skinnedAvatar(user), info);
       if (user.idle) {
         const tag = document.createElement('span');
         tag.className = 'vso-idle';

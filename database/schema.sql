@@ -216,6 +216,22 @@ CREATE TABLE IF NOT EXISTS shop_purchases (
     purchased_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Skins boven je profielfoto: één keer kopen, voor altijd (maandreset raakt dit niet)
+CREATE TABLE IF NOT EXISTS skin_purchases (
+    user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    skin TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    purchased_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, skin)
+);
+
+-- Welke skin iemand nu draagt
+CREATE TABLE IF NOT EXISTS skin_equipped (
+    user_id TEXT PRIMARY KEY,
+    skin TEXT NOT NULL
+);
+
 -- Maandelijkse reset log (voor top 3 bonussen)
 CREATE TABLE IF NOT EXISTS monthly_reset_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

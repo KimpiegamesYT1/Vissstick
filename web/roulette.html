@@ -452,7 +452,8 @@
   @keyframes izoom { to { transform: scale(2.6); opacity: 0; filter: blur(6px); } }
   @media (prefers-reduced-motion: reduce) { .intro { display: none; } }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="intro" id="intro" aria-hidden="true">
@@ -842,7 +843,7 @@
     box.hidden = false;
     const img = el('img', { alt: '' });
     if (me.user.avatar) img.src = me.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, me.user.skin),
       el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', id: 'balance' })]),
       el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); location.reload(); } }));
     renderBalance();
@@ -957,7 +958,7 @@
         amt = el('span', { class: 'amt', text: fmt(p.total) });
       }
       return el('div', { class: `prow${p.userId === myId() ? ' me' : ''}` }, [
-        av,
+        VSkin.wrap(av, p.skin),
         el('div', { class: 'nm' }, [p.username, el('small', { text: `${p.bets.length} ${p.bets.length === 1 ? 'inzet' : 'inzetten'}` })]),
         amt
       ]);

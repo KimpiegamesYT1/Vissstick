@@ -104,6 +104,33 @@
   input[type=checkbox] { width: 20px; height: 20px; margin: 0; vertical-align: middle; accent-color: var(--green); cursor: pointer; }
   #all td:first-child { width: 32px; }
   tr.done td { opacity: .45; }
+  /* Skins: art boven je profielfoto (zie web/skins.js) */
+  .skins { max-width: 774px; margin: 22px auto 14px; }
+  .skins-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 4px 12px; }
+  .skins-head h2 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .3px; }
+  .skins-head p { font-size: 13px; }
+  .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .skin { --r: var(--common); position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 12px 14px; border-radius: 20px;
+    background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--r) 18%, transparent), transparent 65%), linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012));
+    border: 1px solid color-mix(in srgb, var(--r) 30%, transparent); box-shadow: 0 14px 32px rgba(0,0,0,.3); transition: transform .2s, border-color .2s; }
+  .skin:hover { transform: translateY(-3px); }
+  .skin.on { border-color: var(--r); box-shadow: 0 0 0 1px var(--r), 0 0 26px color-mix(in srgb, var(--r) 35%, transparent), 0 14px 32px rgba(0,0,0,.3); }
+  .skin.uncommon { --r: var(--uncommon); } .skin.rare { --r: var(--rare); } .skin.epic { --r: var(--epic); } .skin.legendary { --r: var(--legendary); }
+  .skin .rarity { align-self: stretch; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--r); }
+  .skin .stage { height: 118px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; }
+  .skin .stage .pic { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--raise); display: grid; place-items: center;
+    font-size: 26px; font-weight: 800; color: var(--muted); box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px color-mix(in srgb, var(--r) 55%, transparent); }
+  .skin h4 { margin: 4px 0 2px; font-size: 16px; font-weight: 900; }
+  .skin .price { margin: 2px auto 10px; white-space: nowrap; font-size: 13px; }
+  .skin .worn { display: inline-flex; align-items: center; gap: 5px; margin: 2px auto 10px; font-size: 12px; font-weight: 800; color: var(--green); }
+  .skin-btn { width: 100%; margin-top: auto; border: 0; border-radius: 12px; padding: 10px 6px; font-size: 14px; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #ffe29a, var(--accent)); color: #241600; box-shadow: 0 8px 20px rgba(242,193,78,.25), inset 0 -3px 0 rgba(0,0,0,.18); transition: filter .15s, transform .15s; }
+  .skin-btn:not(:disabled):hover { filter: brightness(1.08); }
+  .skin-btn:not(:disabled):active { transform: scale(.97); }
+  .skin-btn.ghost { background: var(--raise); color: var(--text); box-shadow: none; }
+  .skin-btn:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; }
+  .skin .message { margin-top: 8px; min-height: 0; font-size: 12px; }
+  .skin .message:empty { display: none; }
   @media (prefers-reduced-motion: reduce) { .art svg, .art::before { animation: none; } }
   @media (max-width: 520px) {
     .shelf { gap: 8px; }
@@ -126,7 +153,8 @@
     .nav { order: 3; width: 100%; margin: 0; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="app">
@@ -171,6 +199,13 @@
         <p class="rules"></p>
       </div>
     </div>
+    <section class="skins" id="skins" aria-labelledby="skins-title">
+      <div class="skins-head">
+        <h2 id="skins-title">Skins</h2>
+        <p>Art boven je profielfoto, overal te zien. Eén keer kopen en hij blijft van jou.</p>
+      </div>
+      <div class="skin-grid" id="skin-grid"></div>
+    </section>
     <div class="card wide" id="history">
       <h3>Mijn aankopen</h3>
       <table id="mine"></table>
@@ -315,7 +350,7 @@
       line.className = cls;
       line.textContent = value;
     }
-    box.replaceChildren(img, text);
+    box.replaceChildren(VSkin.wrap(img, me.user.skin), text);
   }
 
   // Knop en melding van een product; draait elke seconde zodat de aftelklok loopt
@@ -347,6 +382,95 @@
     }
   }
 
+  // =====================================================
+  // SKINS
+  // =====================================================
+  const RARITY = { common: 'Gewoon', uncommon: 'Ongewoon', rare: 'Zeldzaam', epic: 'Episch', legendary: 'Legendarisch' };
+  const skinFlash = {}; // skin-id -> { text, good, until }
+
+  function skinPreview(skin) {
+    const user = status.user;
+    let pic;
+    if (user.avatar) {
+      pic = document.createElement('img');
+      pic.src = user.avatar;
+      pic.alt = '';
+      pic.referrerPolicy = 'no-referrer';
+    } else {
+      pic = document.createElement('span');
+      pic.textContent = (user.username || '?').charAt(0).toUpperCase();
+    }
+    pic.className = 'pic';
+    return VSkin.wrap(pic, skin);
+  }
+
+  async function skinAction(action, skin) {
+    busy = true;
+    for (const button of document.querySelectorAll('.skin-btn, .buy')) button.disabled = true;
+    let result = { ok: false, message: 'Er ging iets mis. Probeer het opnieuw.' };
+    try {
+      const res = await fetch(`/api/skins/${action}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skin }) });
+      result = await res.json();
+    } catch (error) { /* melding hieronder */ }
+    busy = false;
+    if (!result.ok || action === 'buy') skinFlash[skin] = { text: result.message, good: Boolean(result.ok), until: Date.now() + 6000 };
+    await load();
+  }
+
+  function renderSkins() {
+    const { items } = status.skins;
+    $('skin-grid').replaceChildren(...items.map(item => {
+      const card = document.createElement('div');
+      card.className = `skin ${item.rarity}${item.equipped ? ' on' : ''}`;
+      const rarity = card.appendChild(document.createElement('span'));
+      rarity.className = 'rarity';
+      rarity.textContent = RARITY[item.rarity] || item.rarity;
+      const stage = card.appendChild(document.createElement('div'));
+      stage.className = 'stage';
+      stage.append(skinPreview(item.id));
+      card.appendChild(document.createElement('h4')).textContent = item.name;
+
+      const sub = card.appendChild(document.createElement('span'));
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'skin-btn';
+      button.disabled = busy;
+      if (item.equipped) {
+        sub.className = 'worn';
+        sub.textContent = 'Draag je nu';
+        button.textContent = 'Afzetten';
+        button.classList.add('ghost');
+        button.addEventListener('click', () => skinAction('equip', null));
+      } else if (item.owned) {
+        sub.className = 'worn';
+        sub.textContent = 'In bezit';
+        button.textContent = 'Dragen';
+        button.addEventListener('click', () => skinAction('equip', item.id));
+      } else {
+        sub.className = 'price';
+        sub.textContent = points(item.price);
+        const short = status.balance < item.price;
+        button.textContent = short ? `Nog ${points(item.price - status.balance)} tekort` : 'Kopen';
+        button.disabled = busy || short;
+        button.addEventListener('click', () => {
+          if (busy || !confirm(`Skin ${item.name} kopen voor ${points(item.price)}? Je houdt hem voor altijd.`)) return;
+          skinAction('buy', item.id);
+        });
+      }
+      card.append(button);
+
+      const message = card.appendChild(document.createElement('p'));
+      message.className = 'message';
+      message.setAttribute('role', 'status');
+      const note = skinFlash[item.id];
+      if (note && note.until > Date.now()) {
+        message.textContent = note.text;
+        message.classList.add(note.good ? 'good' : 'bad');
+      }
+      return card;
+    }));
+  }
+
   function render() {
     const shop = status.shop;
     for (const [item, product] of Object.entries(PRODUCTS)) {
@@ -368,6 +492,7 @@
       }
       renderButton(item);
     }
+    renderSkins();
 
     $('history').hidden = !shop.history.length;
     fill($('mine'), shop.history.map(p => [PRODUCTS[p.item].label, date(p.at), tag(p.delivered)]));

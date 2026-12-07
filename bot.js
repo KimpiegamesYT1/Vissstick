@@ -15,7 +15,8 @@ const { handleCountingMessage } = require('./modules/tellen.js');
 const { allCommands, handleCommands } = require('./commands');
 const { handleChatResponse } = require('./modules/chatResponses.js');
 const { createHokPublicApiHandler } = require('./api/hokPublicApi');
-const { updateCasinoEmbed, sendLog, handleBetButton, handleDoubleOrNothingButton, handleApprovalButton } = require('./commands/casinoCommands.js');
+const { updateCasinoEmbed, sendLog, handleBetButton, handleDoubleOrNothingButton, handleApprovalButton, handleAdminWebAction } = require('./commands/casinoCommands.js');
+const adminPanel = require('./modules/adminPanel.js');
 const { handleConnectFourButton } = require('./commands/connectFourCommands.js');
 const { handleHangmanButton } = require('./commands/hangmanCommands.js');
 const rocketGame = require('./modules/rocketGame.js');
@@ -196,6 +197,15 @@ let publicApiServer = null;
 let casinoWebHandler = null;
 
 // Aankopen in de web shop ook in het Discord logkanaal melden
+casino.shopEvents.on('skin', ({ userId, username, name, price }) => {
+  sendLog(client, LOG_CHANNEL_ID, `<@${userId}> (${username}) heeft de skin ${name} gekocht voor ${price} punten!`);
+});
+
+// Acties uit het beheerpaneel (/admin op de website): logkanaal + DM's, zelfde als de /admin commando's
+adminPanel.events.on('action', entry => {
+  handleAdminWebAction(client, config, entry).catch(error => console.error('[ADMIN] Discord-melding mislukt:', error));
+});
+
 casino.shopEvents.on('purchase', ({ userId, username, name, remainingStock, maxStock }) => {
   sendLog(client, LOG_CHANNEL_ID, `<@${userId}> (${username}) heeft een ${name} gekocht! Voorraad over: ${remainingStock}/${maxStock}`);
 });

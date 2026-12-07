@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
+const skins = require('./skins');
 const host = require('./sterrenradHost');
 
 const MIN_CHIP = 1;
@@ -372,6 +373,7 @@ function getPublicState() {
         userId: p.userId,
         username: p.username,
         avatar: p.avatar,
+        skin: skins.skinOf(p.userId),
         bets: p.bets,
         total: p.total,
         payout: p.payout,

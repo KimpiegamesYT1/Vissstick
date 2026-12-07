@@ -8,6 +8,7 @@ const quiz = require('../modules/quiz');
 const crates = require('../modules/crates');
 const playerStats = require('../modules/stats');
 const { renderStatsCard } = require('../modules/statsCard');
+const rocketAuth = require('../modules/rocketAuth');
 const { getDatabase } = require('../database');
 
 // =====================================================
@@ -367,6 +368,11 @@ const casinoCommands = [
         name: 'reset',
         description: 'Voer maandelijkse reset uit (TEST)',
         type: 1 // SUB_COMMAND
+      },
+      {
+        name: 'panel',
+        description: 'Inloglink naar het beheerpaneel op de website (alleen de super admin)',
+        type: 1 // SUB_COMMAND
       }
     ]
   },
@@ -509,6 +515,51 @@ async function announceKeyall(client, config, kind, amount) {
 }
 
 
+// =====================================================
+// BEHEERPANEEL OP DE WEBSITE (/admin)
+// =====================================================
+// modules/adminPanel.js doet de wijziging in de database; hier volgen dezelfde DM's en logregels als bij de /admin commando's.
+async function handleAdminWebAction(client, config, entry) {
+  const logChannelId = config.LOG_CHANNEL_ID;
+  const by = `${entry.actor} (webpaneel)`;
+  const dm = async (userId, text) => {
+    try {
+      await (await client.users.fetch(userId)).send(text);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  };
+
+  if (entry.type === 'balance') {
+    const { user, mode, amount, before, after } = entry;
+    if (entry.notify) {
+      if (mode === 'add') await dm(user.id, `💰 Je hebt ${amount} punten ontvangen van een admin! Nieuw saldo: ${after}`);
+      else if (mode === 'remove') await dm(user.id, `💸 ${before - after} punten zijn van je account verwijderd. Nieuw saldo: ${after}`);
+      else await dm(user.id, `⚙️ Je balance is ingesteld op ${after} punten.`);
+    }
+    const what = mode === 'add' ? `${amount} punten toegevoegd aan` : mode === 'remove' ? `${before - after} punten verwijderd van` : `de balance gezet naar ${after} van`;
+    await sendLog(client, logChannelId, `⚙️ Admin ${by} heeft ${what} ${user.username} (${before} → ${after})`);
+  } else if (entry.type === 'keys') {
+    const c = crates.CRATES[entry.kind];
+    if (entry.notify) await sendKeyDm(client, entry.user.id, entry.user.username, entry.kind, entry.delta);
+    await sendLog(client, logChannelId, entry.delta > 0
+      ? `${by} gaf ${entry.delta} ${c.keyNamePlural} aan ${entry.user.username}`
+      : `${by} haalde ${-entry.delta} ${c.keyNamePlural} weg bij ${entry.user.username}`);
+  } else if (entry.type === 'keyall') {
+    const c = crates.CRATES[entry.kind];
+    await sendLog(client, logChannelId, `${by} deelde ${entry.amount} ${c.keyNamePlural} uit aan ${entry.recipients.length} casinospelers (keyall)`);
+    if (entry.notify) sendKeyDmsInBackground(client, config, entry.recipients, entry.kind, entry.amount, by).catch(error => console.error('Keyall DM-wachtrij mislukt:', error));
+    if (entry.announce) announceKeyall(client, config, entry.kind, entry.amount).catch(() => {});
+  } else if (entry.type === 'balanceall') {
+    await sendLog(client, logChannelId, entry.mode === 'add'
+      ? `💰 Admin ${by} gaf ${entry.amount} punten aan ${entry.count} casinospelers`
+      : `⚙️ Admin ${by} zette het saldo van ${entry.count} casinospelers op ${entry.amount}`);
+  } else if (entry.type === 'restart') {
+    await sendLog(client, logChannelId, `🔄 ${by} herstart de bot.`);
+  }
+}
+
 async function sendLog(client, logChannelId, message, embed = null) {
   try {
     const channel = await client.channels.fetch(logChannelId);
@@ -641,6 +692,29 @@ async function handleCasinoCommands(interaction, client, config) {
     
     // Check of dit de super admin is - zo ja, direct uitvoeren
     const isSuperAdmin = interaction.user.id === SUPER_ADMIN_ID;
+
+    // /admin panel: inloglink naar het beheerpaneel, nooit via goedkeuring (het paneel is alleen voor de super admin)
+    if (subCommand === 'panel' && !subCommandGroup) {
+      const webUrl = (config.ROCKET_WEB_URL || '').replace(/\/+$/, '');
+      if (!isSuperAdmin) {
+        await interaction.reply({ content: '❌ Het beheerpaneel is alleen voor de super admin.', flags: 64 });
+      } else if (!webUrl) {
+        await interaction.reply({ content: 'De website is nog niet ingesteld (`ROCKET_WEB_URL` in config.json).', flags: 64 });
+      } else {
+        const link = rocketAuth.createLoginLink(webUrl, {
+          id: interaction.user.id,
+          username: interaction.user.username,
+          avatar: interaction.user.displayAvatarURL({ extension: 'png', size: 64 })
+        }, '/admin');
+        const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Open beheerpaneel').setStyle(ButtonStyle.Link).setURL(link));
+        await interaction.reply({
+          content: `Persoonlijke link naar het beheerpaneel (één keer te gebruiken, 10 minuten geldig). Daarna blijf je ingelogd en kun je gewoon naar ${webUrl}/admin.`,
+          components: [row],
+          flags: 64
+        });
+      }
+      return true;
+    }
     
     // Als het niet de super admin is, vraag approval
     if (!isSuperAdmin) {
@@ -1688,5 +1762,6 @@ module.exports = {
   handleDoubleOrNothingButton,
   handleApprovalButton,
   updateCasinoEmbed,
+  handleAdminWebAction,
   sendLog
 };

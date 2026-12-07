@@ -152,7 +152,8 @@
     .stage { padding: 12px 8px 18px; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="app">
@@ -311,7 +312,7 @@
     box.hidden = false;
     const img = el('img', { alt: '' });
     if (status.user.avatar) img.src = status.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, status.user.skin),
       el('div', {}, [el('div', { class: 'name', text: status.user.username }), el('div', { class: 'balance', text: `${fmtPoints(status.balance)} punten` })]),
       el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); loadStatus(); } }));
   }

@@ -11,6 +11,7 @@
 
 const crypto = require('crypto');
 const { getDatabase } = require('../database');
+const skins = require('./skins');
 
 const CACHE_MS = 15000;
 const HALL_OF_FAME_MONTHS = 12;
@@ -254,6 +255,7 @@ function buildOverview() {
       userId: id,
       name: username,
       avatar: av ? av.avatar_url : null,
+      skin: skins.skinOf(id),
       balance,
       wagered,
       net,
@@ -285,6 +287,7 @@ function buildOverview() {
       position: row.position,
       name: player ? player.name : row.username,
       avatar: player ? player.avatar : null,
+      skin: player ? player.skin : null,
       key: player ? player.key : null,
       balance: row.final_balance
     });

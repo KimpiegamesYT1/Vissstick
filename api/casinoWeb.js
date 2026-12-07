@@ -12,6 +12,7 @@
  *   GET  /fuik                      Fuiken (elke 15 minuten ophalen voor een paar punten)
  *   GET  /stats                     Statistieken en leaderboard van alle spelers
  *   GET  /connection.js             verbindingspopup voor alle casino-pagina's
+ *   GET  /skins.js                  art van de skins boven profielfoto's (VSkin.wrap), op elke pagina
  *   GET  /vendor/three/*.js         three.js (uit node_modules)
  *   GET  /cards/<naam>.png          kaartafbeeldingen
  *   GET  /audio/<naam>.mp3          achtergrondmuziek (web/audio)
@@ -61,13 +62,19 @@
  *   GET  /keys                      Keys: kisten openen en aan het rad draaien
  *   GET  /api/keys/status           kisten, eigen keys, stats en laatste openingen
  *   POST /api/keys/open             een kist openen met een key (de server bepaalt de uitslag)
- *   GET  /shop                      Shop: Haribo en lolly's kopen en aankopen bekijken
+ *   GET  /shop                      Shop: Haribo, lolly's en skins kopen en aankopen bekijken
  *   GET  /api/shop/status           voorraad, eigen aankopen (en alle aankopen voor de admin)
  *   POST /api/shop/buy              koop een zakje Haribo of een lolly ({ item })
  *   POST /api/shop/delivered        admin: aankoop als gegeven af- of uitvinken
+ *   POST /api/skins/buy             koop een skin voor boven je profielfoto ({ skin }), je draagt hem meteen
+ *   POST /api/skins/equip           draag een gekochte skin ({ skin }) of zet hem af ({ skin: null })
  *   GET  /api/chat                  laatste chatberichten (chat zit rechtsonder op elke pagina, live via /api/live)
  *   POST /api/chat/send             chatbericht plaatsen (met automatische moderatie)
  *   POST /api/logout
+ *   GET  /admin                     beheerpaneel (alleen de super admin, voor ieder ander 404)
+ *   GET  /api/admin/overview        status van de bot, alle spelers met saldo en keys, actielog
+ *   GET  /api/admin/status          alleen de botstatus (om te zien wanneer hij na een herstart terug is)
+ *   POST /api/admin/{balance,keys,keyall,balanceall,restart}
  */
 
 const fs = require('fs');
@@ -89,6 +96,8 @@ const rocketAuth = require('../modules/rocketAuth');
 const casino = require('../modules/casino');
 const stats = require('../modules/stats');
 const chat = require('../modules/chat');
+const adminPanel = require('../modules/adminPanel');
+const skins = require('../modules/skins');
 const { createRateLimiter, getClientIp } = require('./security');
 
 const WEB_DIR = path.join(__dirname, '..', 'web');
@@ -118,7 +127,7 @@ const ONLINE_GAMES = {
   shop: 'Shop',
   stats: 'Stats'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/afwas', '/fuik', '/keys', '/shop', '/stats'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/admin'];
 const VENDOR_FILES = {
   'three.module.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.module.js'),
   'three.core.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.core.js')
@@ -224,7 +233,8 @@ function createCasinoWebHandler() {
     fuik: fs.readFileSync(path.join(WEB_DIR, 'fuik.html')),
     keys: fs.readFileSync(path.join(WEB_DIR, 'keys.html')),
     shop: fs.readFileSync(path.join(WEB_DIR, 'shop.html')),
-    stats: fs.readFileSync(path.join(WEB_DIR, 'stats.html'))
+    stats: fs.readFileSync(path.join(WEB_DIR, 'stats.html')),
+    admin: fs.readFileSync(path.join(WEB_DIR, 'admin.html'))
   };
   const staticCache = new Map();
   const actionLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 40 });
@@ -240,6 +250,7 @@ function createCasinoWebHandler() {
   const jsonClickLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 60 });
   const jsonCursorLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 120 });
   const jsonAssetLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 60 });
+  const adminLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 30 });
 
   // Live streams per spel
   const streams = {
@@ -338,6 +349,7 @@ function createCasinoWebHandler() {
       users: users.slice(0, MAX_ONLINE_SHOWN).map(({ id, username, avatar, game, idle }) => ({
         username,
         avatar,
+        skin: skins.skinOf(id),
         idle,
         balance: casino.getUserBalance(id),
         game: game ? { name: ONLINE_GAMES[game], path: `/${game}` } : null
@@ -494,6 +506,16 @@ function createCasinoWebHandler() {
         result = { ok: bought.success, message: bought.success ? 'Gekocht!' : bought.error };
         break;
       }
+      case 'skins/buy': {
+        const bought = skins.buySkin(user.id, user.username, body.skin);
+        result = { ok: bought.success, message: bought.success ? 'Gekocht! Je draagt hem nu.' : bought.error };
+        break;
+      }
+      case 'skins/equip': {
+        const done = skins.equipSkin(user.id, body.skin === null ? null : String(body.skin || ''));
+        result = { ok: done.success, message: done.success ? 'Opgeslagen.' : done.error };
+        break;
+      }
       case 'shop/delivered': {
         if (user.id !== casino.SHOP_ADMIN_ID) {
           sendJson(res, 403, { ok: false, message: 'Alleen voor de admin.' });
@@ -524,6 +546,73 @@ function createCasinoWebHandler() {
     }
 
     sendJson(res, result.ok ? 200 : 400, { ...result, balance: casino.getUserBalance(user.id) });
+  }
+
+  // =====================================================
+  // BEHEER (/admin)
+  // =====================================================
+  // Alleen de super admin, op Discord-ID. Voor ieder ander bestaat het paneel niet (404, zelfde als een onbekende pagina).
+  function getAdmin(req) {
+    const user = getUser(req);
+    return user && user.id === casino.SHOP_ADMIN_ID ? user : null;
+  }
+
+  function notFound(res) {
+    sendJson(res, 404, { error: 'not_found' });
+  }
+
+  // Extra slot tegen verzoeken vanaf een andere site (naast SameSite=Lax en het verplichte JSON content-type)
+  function isSameOrigin(req) {
+    const site = req.headers['sec-fetch-site'];
+    if (site && site !== 'same-origin') return false;
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      return new URL(origin).host === req.headers.host;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function handleAdminAction(req, res, action) {
+    const admin = getAdmin(req);
+    if (!admin) {
+      notFound(res);
+      return;
+    }
+    if (!String(req.headers['content-type'] || '').startsWith('application/json') || !isSameOrigin(req)) {
+      sendJson(res, 403, { ok: false, message: 'Verzoek geweigerd.' });
+      return;
+    }
+    if (!adminLimiter.check(`admin:${admin.id}`).allowed) {
+      sendJson(res, 429, { ok: false, message: 'Rustig aan, probeer het zo opnieuw.' });
+      return;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, { ok: false, message: 'Verkeerd verzoek.' });
+      return;
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) body = {};
+
+    let result;
+    switch (action) {
+      case 'balance': result = adminPanel.changeBalance(admin, body); break;
+      case 'keys': result = adminPanel.changeKeys(admin, body); break;
+      case 'keyall': result = adminPanel.keyAll(admin, body); break;
+      case 'balanceall': result = adminPanel.balanceAll(admin, body); break;
+      case 'restart':
+        result = await adminPanel.restart(admin);
+        if (result.ok) result.bootId = BOOT_ID;
+        break;
+      default:
+        notFound(res);
+        return;
+    }
+    console.log(`[ADMIN] ${admin.username} ${action}: ${result.message}`);
+    sendJson(res, result.ok ? 200 : 400, result);
   }
 
   /**
@@ -749,7 +838,7 @@ function createCasinoWebHandler() {
           const payload = { linked: Boolean(user) };
           if (user) {
             casino.getOrCreateUser(user.id, user.username);
-            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), shop: casino.getShopStatus(user.id) });
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), shop: casino.getShopStatus(user.id), skins: skins.getSkinStatus(user.id) });
             if (user.id === casino.SHOP_ADMIN_ID) payload.purchases = casino.getAllShopPurchases();
           }
           sendJson(res, 200, payload);
@@ -758,6 +847,27 @@ function createCasinoWebHandler() {
         case '/stats':
         case '/stats/':
           sendPage(res, pages.stats);
+          return true;
+        case '/admin':
+        case '/admin/':
+          if (!getAdmin(req)) return false;
+          sendPage(res, pages.admin);
+          return true;
+        case '/api/admin/overview': {
+          const admin = getAdmin(req);
+          if (!admin) {
+            notFound(res);
+            return true;
+          }
+          sendJson(res, 200, { user: admin, balance: casino.getUserBalance(admin.id), bootId: BOOT_ID, online: getOnline().count, ...adminPanel.getOverview() });
+          return true;
+        }
+        case '/api/admin/status':
+          if (!getAdmin(req)) {
+            notFound(res);
+            return true;
+          }
+          sendJson(res, 200, { bootId: BOOT_ID, ...adminPanel.getStatus() });
           return true;
         case '/api/stats': {
           const user = getUser(req);
@@ -781,6 +891,9 @@ function createCasinoWebHandler() {
           return true;
         case '/connection.js':
           sendStatic(res, readStatic(path.join(WEB_DIR, 'connection.js')), 'text/javascript; charset=utf-8');
+          return true;
+        case '/skins.js':
+          sendStatic(res, readStatic(path.join(WEB_DIR, 'skins.js')), 'text/javascript; charset=utf-8');
           return true;
         case '/rocket/login':
           url.searchParams.set('next', '/rocket');
@@ -871,7 +984,16 @@ function createCasinoWebHandler() {
       }
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|chat\/send|logout|rocket\/logout)$/);
+    const adminMatch = pathname.match(/^\/api\/admin\/(balance|keys|keyall|balanceall|restart)$/);
+    if (adminMatch && req.method === 'POST') {
+      handleAdminAction(req, res, adminMatch[1]).catch(error => {
+        console.error('[CASINO_WEB] Fout bij admin-actie:', error);
+        if (!res.headersSent) sendJson(res, 500, { ok: false, message: `Er ging iets mis: ${error.message}` });
+      });
+      return true;
+    }
+
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

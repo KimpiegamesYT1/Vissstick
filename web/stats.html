@@ -273,7 +273,8 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="app">
@@ -404,9 +405,9 @@
     if (p && p.avatar) {
       const img = el('img', { class: `av ${extra}`, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: p.avatar });
       img.addEventListener('error', () => img.replaceWith(avatar({ name: p.name }, extra)), { once: true });
-      return img;
+      return VSkin.wrap(img, p.skin); // skin van de speler erboven (web/skins.js)
     }
-    return el('span', { class: `av ${extra}`, 'aria-hidden': 'true', text: ((p && p.name) || '?').charAt(0).toUpperCase() });
+    return VSkin.wrap(el('span', { class: `av ${extra}`, 'aria-hidden': 'true', text: ((p && p.name) || '?').charAt(0).toUpperCase() }), p && p.skin);
   }
 
   // Eigen iconen (geen emoji's): 24x24, lijnen in currentColor
@@ -495,7 +496,7 @@
     box.hidden = false;
     const img = el('img', { alt: '', referrerpolicy: 'no-referrer' });
     if (data.user.avatar) img.src = data.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, data.user.skin),
       el('div', {}, [el('div', { class: 'name', text: data.user.username }), el('div', { class: 'balance', text: `${fmt(data.balance)} punten` })]),
       el('button', { text: 'Uitloggen', onclick: async () => {
         await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin' });
@@ -517,7 +518,7 @@
     const top = ranked().slice(0, 3);
     $('podium').replaceChildren(...top.map((p, i) => {
       const wrap = el('div', { class: 'av-wrap' }, avatar(p));
-      if (i === 0) wrap.insertAdjacentHTML('afterbegin', CROWN);
+      if (i === 0 && !p.skin) wrap.insertAdjacentHTML('afterbegin', CROWN); // met een skin is die skin de versiering
       const val = el('div', { class: `pval num ${METRICS[metric].signed ? cls(metricValue(p)) : ''}` });
       countUp(val, metricValue(p), v => metricText({ ...p, balance: v, net: v, wagered: v, played: v, biggest: { amount: v } }));
       return el('button', { type: 'button', class: `pod p${i + 1}`, onclick: () => openPlayer(p.key), 'aria-label': `${p.name}, plek ${i + 1}` }, [

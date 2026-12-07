@@ -233,7 +233,8 @@
     body.shake { animation: none; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="app">
@@ -370,9 +371,12 @@
     children.forEach(child => node.append(child));
     return node;
   }
+  // Profielfoto met de skin van de speler erboven (web/skins.js)
   function avatarEl(p, cls) {
-    if (p && p.avatar) return el('img', { src: p.avatar, alt: '', class: cls, referrerpolicy: 'no-referrer' });
-    return el('span', { class: `ph ${cls || ''}` });
+    const av = p && p.avatar
+      ? el('img', { src: p.avatar, alt: '', class: cls, referrerpolicy: 'no-referrer' })
+      : el('span', { class: `ph ${cls || ''}` });
+    return VSkin.wrap(av, p && p.skin);
   }
 
   function niceDuration(minutes) {
@@ -1248,7 +1252,7 @@
     box.hidden = false;
     const img = el('img', { alt: '' });
     if (me.user.avatar) img.src = me.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, me.user.skin),
       el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', id: 'balance', text: `${fmt(balance)} punten` })]),
       el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); location.reload(); } }));
   }
@@ -1718,6 +1722,7 @@
       if (!winner || !loser) return;
       const box = $('laugh'), cv = $('laughCanvas'), ctx = cv.getContext('2d');
       const wImg = loadImg(winner.avatar), lImg = loadImg(loser.avatar);
+      VSkin.image(winner.skin); VSkin.image(loser.skin); // alvast laden voor de canvas
       const rng = seeded(`${r.id}:laugh`);
       const meteors = [];
       for (let t = 1.1; t < 8.1; t += 0.22 + rng() * 0.35) {
@@ -1730,7 +1735,7 @@
       box.classList.add('show');
       const diff = Math.abs(loser.guess - r.result.minutes);
 
-      function person(x, ground, s, img, name, mood, t, soot) {
+      function person(x, ground, s, img, name, mood, t, soot, skin) {
         const shakeX = mood === 'scared' ? Math.sin(t * 60) * 3 * s : 0;
         const bounce = mood === 'laugh' ? Math.abs(Math.sin(t * 13)) * 12 * s : 0;
         ctx.save();
@@ -1796,6 +1801,8 @@
             }
           }
         }
+        // skin boven het hoofd (draait mee met het hoofd)
+        VSkin.draw(ctx, skin, hx - hr, hy - hr, hr * 2);
         ctx.restore();
         ctx.restore();
         return { hx: x, hy: ground - bounce + hy };
@@ -1852,8 +1859,8 @@
         ctx.restore();
 
         const soot = clamp(meteors.filter(m => t > m.t + m.dur).length / meteors.length, 0, 1);
-        const wp = person(wx, ground, s * 1.05, wImg, winner.username, 'laugh', t, 0);
-        const lp = person(lx, ground, s, lImg, loser.username, 'scared', t, soot);
+        const wp = person(wx, ground, s * 1.05, wImg, winner.username, 'laugh', t, 0, winner.skin);
+        const lp = person(lx, ground, s, lImg, loser.username, 'scared', t, soot, loser.skin);
 
         // HAHAHA
         has.forEach(hh => {

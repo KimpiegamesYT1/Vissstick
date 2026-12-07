@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const casino = require('./casino');
 const stats = require('./stats');
+const skins = require('./skins');
 
 const SEATS = 7;
 const DECKS = 6;
@@ -234,6 +235,7 @@ function getPublicState() {
       userId: s.userId,
       username: s.username,
       avatar: s.avatar,
+      skin: skins.skinOf(s.userId),
       bet: s.bet,
       lastBet: s.lastBet,
       balance: casino.getUserBalance(s.userId),
@@ -252,7 +254,7 @@ function getPublicState() {
     activeHandId: table.activeHandId,
     awaitingDecision: Boolean(decisionWaiter),
     allowed: decisionWaiter && activeHand() ? allowedActions(activeHand()) : null,
-    queue: table.queue.map(q => ({ userId: q.userId, username: q.username, avatar: q.avatar })),
+    queue: table.queue.map(q => ({ userId: q.userId, username: q.username, avatar: q.avatar, skin: skins.skinOf(q.userId) })),
     message: table.message
   };
 }

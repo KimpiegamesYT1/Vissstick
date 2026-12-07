@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
+const skins = require('./skins');
 
 const MIN_CHIP = 1;
 const MAX_TOTAL_BET = 500;
@@ -108,6 +109,7 @@ function getPublicState() {
         userId: p.userId,
         username: p.username,
         avatar: p.avatar,
+        skin: skins.skinOf(p.userId),
         total: p.total,
         bets: p.bets,
         payout: p.payout,

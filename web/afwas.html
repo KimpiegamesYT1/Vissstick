@@ -177,7 +177,8 @@
     .tool svg { width: 28px; height: 28px; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=23"></script>
 </head>
 <body>
 <div class="app">
@@ -362,7 +363,7 @@
     box.hidden = false;
     const img = el('img', { alt: '' });
     if (me.user.avatar) img.src = me.user.avatar;
-    box.append(img,
+    box.append(VSkin.wrap(img, me.user.skin),
       el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', {}, [el('span', { class: 'balance', id: 'balance' })])]),
       el('button', { text: 'Uitloggen', onclick: async () => { endShift(null); await post('/api/logout'); loadStatus(); } }));
     renderBalance();
