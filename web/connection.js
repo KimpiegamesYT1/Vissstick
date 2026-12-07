@@ -6,6 +6,7 @@
  * (saldo, lopende rondes) weer klopt met de server.
  *
  * Bouwt ook de navigatie op (Casino-menu met alle spellen, incl. Fuiken, + Daily spin + Keys + Afwassen + Stats), zie GAMES hieronder.
+ * De super admin krijgt daar ook een Beheer-knop naar /admin (zie setAdminLink).
  *
  * Daarnaast regelt dit script de "Afwassen" knop in de navigatie: die is verborgen, behalve als je
  * minder dan 50 punten hebt. Het saldo komt uit /api/me en uit elke actie die een saldo teruggeeft.
@@ -217,13 +218,14 @@
   const ONLINE_CSS = `
     .vso { position: relative; pointer-events: auto; font-family: inherit; }
     .vso[hidden] { display: none; }
-    .vso-btn { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 6px; border-radius: 999px; cursor: pointer;
+    .vso-btn { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--vso-h, 38px); padding: 0 12px 0 6px; border-radius: 999px; cursor: pointer;
       background: var(--panel, #16181b); border: 1px solid var(--line, rgba(255,255,255,.07)); color: var(--text, #eceae6);
       font: inherit; font-size: 13px; font-weight: 700; }
     .vso-btn:hover { background: var(--raise, #262a2f); }
     .vso-stack { display: flex; }
     .vso-av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; background: var(--raise, #262a2f);
       border: 2px solid var(--panel, #16181b); display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--muted, #8d9299); }
+    .vso-stack .vso-av { width: var(--vso-av, 26px); height: var(--vso-av, 26px); }
     .vso-stack > * + * { margin-left: -9px; }
     .vso-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green, #4cd47b); box-shadow: 0 0 0 3px rgba(76,212,123,.18); flex: none; }
     .vso-stack:empty + .vso-dot { margin-left: 6px; }
@@ -302,6 +304,19 @@
       <div class="vso-pop" hidden><h3></h3><div class="vso-list"></div></div>`;
     const user = header.querySelector('#user');
     if (user) header.insertBefore(root, user); else header.append(root);
+    // Even hoog als de gebruikerspil ernaast, met profielfoto's van dezelfde maat
+    if (user && window.ResizeObserver) {
+      const match = () => {
+        const h = Math.round(user.getBoundingClientRect().height);
+        if (h < 28) return;
+        root.style.setProperty('--vso-h', `${h}px`);
+        const img = user.querySelector('img');
+        const av = img ? Math.round(img.getBoundingClientRect().height) : h - 12;
+        root.style.setProperty('--vso-av', `${Math.max(20, av - 4)}px`);
+      };
+      new ResizeObserver(match).observe(user);
+      match();
+    }
     setTimeout(() => root.classList.add('collapsed'), ONLINE_COLLAPSE_MS);
     const ui = {
       root,
@@ -796,6 +811,17 @@
     });
   }
 
+  // Beheer-knop: alleen voor de super admin (/api/me geeft isAdmin), voor ieder ander bestaat hij niet
+  function setAdminLink(isAdmin) {
+    const nav = document.querySelector('nav.nav');
+    if (!nav) return;
+    const link = nav.querySelector('a.admin-link');
+    if (!isAdmin) { if (link) link.remove(); return; }
+    if (link) return;
+    const current = location.pathname.replace(/\/+$/, '').split('/')[1];
+    nav.insertAdjacentHTML('beforeend', `<a href="/admin" class="admin-link${current === 'admin' ? ' active' : ''}">Beheer</a>`);
+  }
+
   // Pulse bij Keys in de navigatie zodra je een key hebt om een kist te openen
   let keyCount = 0;
   function setKeysLink(count) {
@@ -823,6 +849,7 @@
       setWashLink(Boolean(me.canWash));
       setKeysLink(me.linked === false ? 0 : Number(me.keys) || 0);
       setSpinLink(me.linked === false ? 0 : Number(me.spins) || 0);
+      setAdminLink(me.linked !== false && me.isAdmin === true);
     } catch (error) { /* knop blijft zoals hij is */ }
   }
 
@@ -839,6 +866,7 @@
   }
 
   const WASH_CSS = `
+    .nav a.admin-link:not(.active) { color: var(--teal, #3fbf9f); }
     .nav a.wash-link { position: relative; }
     .nav a.wash-link:not(.locked):not(.active) { color: #7fd3ff; }
     .nav a.wash-link:not(.locked):not(.active)::after { content: ''; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px;

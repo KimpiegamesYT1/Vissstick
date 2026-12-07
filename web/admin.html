@@ -208,7 +208,8 @@
     .hide-sm { display: none; }
   }
 </style>
-<script src="/connection.js?v=22"></script>
+<script src="/skins.js?v=1"></script>
+<script src="/connection.js?v=24"></script>
 </head>
 <body>
 <div class="app">
@@ -471,7 +472,7 @@
       line.className = cls;
       line.textContent = value;
     }
-    box.replaceChildren(img, text);
+    box.replaceChildren(VSkin.wrap(img, data.user.skin), text);
   }
 
   function renderBot() {
