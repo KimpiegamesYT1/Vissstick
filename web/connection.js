@@ -1022,10 +1022,12 @@
   // CHAT (rechtsonder, op elke pagina)
   // =====================================================
   // Een klein glazen bolletje dat de kleuren van de pagina volgt (--panel/--line/--text/--raise/--gold).
-  // In rust is het doorzichtig; een nieuw bericht schuift er even naast uit en klapt daarna weer in.
+  // In rust is het doorzichtig; nieuwe berichten verschijnen als losse bubbels erboven die na een paar seconden vervagen,
+  // zodat meerdere berichten kort na elkaar op elkaar stapelen in plaats van elkaar te vervangen.
   // Berichten komen live binnen via de /api/live stream, versturen gaat via POST /api/chat/send.
   const CHAT_MAX_SHOWN = 60;
-  const CHAT_PREVIEW_MS = 6000;
+  const CHAT_TOAST_MS = 5000;
+  const CHAT_TOAST_MAX = 4;
   const CHAT_CSS = `
     .vch { position: fixed; right: 16px; bottom: 16px; z-index: 2147481000; font-family: inherit; color: var(--text, #eceae6); pointer-events: none;
       display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -1037,12 +1039,17 @@
       box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: opacity .25s ease, background .25s ease, color .25s ease; }
     .vch-btn:hover, .vch-btn:focus-visible, .vch.open .vch-btn, .vch.peek .vch-btn { opacity: 1; color: var(--text, #eceae6); }
     .vch-btn svg { width: 17px; height: 17px; flex: none; }
-    .vch-peek { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; opacity: 0;
-      transition: max-width .35s ease, opacity .25s ease; font-weight: 600; }
-    .vch-peek b { color: var(--gold, #f2c14e); font-weight: 800; }
-    .vch.peek:not(.open) .vch-peek { max-width: 230px; opacity: 1; margin-left: 8px; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.35;
-      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; }
-    .vch.peek:not(.open) .vch-btn { height: auto; min-height: 38px; padding: 8px 12px; border-radius: 19px; }
+    .vch > .vch-toasts { pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .vch-toasts:empty, .vch.open .vch-toasts { display: none; }
+    .vch-toast { pointer-events: auto; cursor: pointer; max-width: 260px; padding: 8px 12px; box-sizing: border-box; border-radius: 16px;
+      background: color-mix(in srgb, var(--panel, #16181b) 78%, transparent); border: 1px solid var(--line, rgba(255,255,255,.07));
+      backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 6px 20px rgba(0,0,0,.25);
+      font-size: 13px; font-weight: 600; line-height: 1.35; text-align: left; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden;
+      animation: vch-in .25s ease; transition: opacity .35s ease, transform .35s ease; }
+    .vch-toast b { font-weight: 800; margin-right: 6px; }
+    .vch-toast.out { opacity: 0; transform: translateY(4px) scale(.97); }
+    @keyframes vch-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
     .vch-badge { margin-left: 6px; }
     .vch-badge { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: var(--gold, #f2c14e); color: #1a1405;
       font-size: 11px; font-weight: 900; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
@@ -1077,7 +1084,7 @@
       .vch { right: 10px; bottom: 10px; }
       .vch-list { height: 180px; }
     }
-    @media (prefers-reduced-motion: reduce) { .vch *, .vch { transition: none !important; } }
+    @media (prefers-reduced-motion: reduce) { .vch *, .vch { transition: none !important; animation: none !important; } }
   `;
   const CHAT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>';
 
@@ -1099,8 +1106,9 @@
           <button type="submit">Stuur</button>
         </form>
       </div>
+      <div class="vch-toasts" aria-hidden="true"></div>
       <button class="vch-btn" type="button" aria-expanded="false" title="Chat">
-        ${CHAT_ICON}<span class="vch-peek"></span><span class="vch-badge" hidden></span>
+        ${CHAT_ICON}<span class="vch-badge" hidden></span>
       </button>`;
     document.body.append(root);
 
@@ -1111,13 +1119,12 @@
     const input = form.querySelector('input');
     const sendBtn = form.querySelector('button');
     const btn = root.querySelector('.vch-btn');
-    const peek = root.querySelector('.vch-peek');
+    const toasts = root.querySelector('.vch-toasts');
     const badge = root.querySelector('.vch-badge');
 
     let open = false;
     let unread = 0;
     let lastId = 0;
-    let peekTimer = null;
     let noteTimer = null;
     let sending = false;
     let loggedIn = null;
@@ -1163,14 +1170,33 @@
         unread++;
         badge.hidden = false;
         badge.textContent = unread > 9 ? '9+' : String(unread);
-        peek.replaceChildren();
-        const who = document.createElement('b');
-        who.textContent = msg.username;
-        peek.append(who, ` ${msg.text}`);
-        root.classList.add('peek');
-        clearTimeout(peekTimer);
-        peekTimer = setTimeout(() => root.classList.remove('peek'), CHAT_PREVIEW_MS);
+        showToast(msg);
       }
+    }
+
+    // Elk nieuw bericht krijgt een eigen bubbel boven het knopje; oudere schuiven omhoog en verdwijnen na CHAT_TOAST_MS
+    function removeToast(toast) {
+      if (toast.classList.contains('out')) return;
+      toast.classList.add('out');
+      setTimeout(() => {
+        toast.remove();
+        if (!toasts.children.length) root.classList.remove('peek');
+      }, 350);
+    }
+
+    function showToast(msg) {
+      const toast = document.createElement('div');
+      toast.className = 'vch-toast';
+      const who = document.createElement('b');
+      who.textContent = msg.username;
+      who.style.color = colorFor(String(msg.username));
+      toast.append(who, document.createTextNode(msg.text));
+      toast.addEventListener('click', () => setOpen(true));
+      toasts.append(toast);
+      root.classList.add('peek');
+      const live = [...toasts.children].filter(el => !el.classList.contains('out'));
+      for (const old of live.slice(0, Math.max(0, live.length - CHAT_TOAST_MAX))) removeToast(old);
+      setTimeout(() => removeToast(toast), CHAT_TOAST_MS);
     }
 
     function renderEmpty() {
@@ -1211,6 +1237,7 @@
         unread = 0;
         badge.hidden = true;
         root.classList.remove('peek');
+        toasts.replaceChildren();
         list.scrollTop = list.scrollHeight;
         if (loggedIn === null) checkLogin();
         if (loggedIn) setTimeout(() => input.focus(), 50);
@@ -1224,7 +1251,15 @@
     root.querySelector('.vch-close').addEventListener('click', () => setOpen(false));
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && open) setOpen(false); });
     // Toetsen in het invoerveld mogen nooit de sneltoetsen van een spel activeren (spatie, pijltjes, enz.)
-    for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, event => event.stopPropagation());
+    // Escape sluit de chat ook als het invoerveld focus heeft (daar komt hij anders nooit bij document aan)
+    for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, event => {
+      event.stopPropagation();
+      if (type === 'keydown' && event.key === 'Escape' && open) {
+        event.preventDefault();
+        setOpen(false);
+        btn.focus();
+      }
+    });
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
