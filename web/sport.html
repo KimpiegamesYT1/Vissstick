@@ -116,9 +116,10 @@
   .wbtn.big { font-size: 19px; padding: 13px 28px; width: 100%; }
   .wbtn.sq { width: 46px; height: 46px; padding: 0; font-size: 20px; }
 
-  .back { position: absolute; left: 14px; bottom: 14px; z-index: 5; }
-  .quit { position: absolute; left: 120px; bottom: 14px; z-index: 5; }
-  @media (max-width: 700px) { .controls { bottom: 70px; } .hint { bottom: 150px; } }
+  .corner { position: absolute; left: 14px; bottom: 14px; z-index: 5; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+  .corner > * { pointer-events: auto; }
+  /* Telefoon: het speelvlak past precies onder de kopregel (geen scrollen tijdens het gooien) */
+  @media (max-width: 700px) { .stage { height: max(470px, calc(100svh - 128px)); } }
 
   /* Scorebord */
   .score {
@@ -140,9 +141,18 @@
   .fr .rolls i { font-style: normal; width: 17px; display: grid; place-items: center; font-size: 11px; font-weight: 900; border-left: 2px solid var(--wii-line); border-bottom: 2px solid var(--wii-line); }
   .fr .rolls i.x { color: #e8413c; }
   .fr .rolls i.sp { color: var(--wii-dark); }
-  .fr .cum { text-align: center; font-weight: 900; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .fr .cum { text-align: center; font-weight: 900; font-size: 14px; line-height: 20px; min-height: 20px; font-variant-numeric: tabular-nums; }
+  .srow.head > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Veel spelers: compacter, zodat de baan zichtbaar blijft */
+  .score.many { gap: 2px; padding: 6px 8px; }
+  .score.many .sname { font-size: 12px; padding: 1px 6px; }
+  .score.many .sname img, .score.many .sname .ph { width: 16px; height: 16px; }
+  .score.many .fr .rolls { height: 14px; }
+  .score.many .fr .rolls i { font-size: 10px; }
+  .score.many .fr .cum { line-height: 15px; min-height: 15px; font-size: 12px; }
+  .score.many .tot { font-size: 15px; }
   .tot { display: grid; place-items: center; font-weight: 900; font-size: 18px; border-radius: 8px; background: var(--wii-ink); color: #fff; font-variant-numeric: tabular-nums; }
-  @media (max-width: 760px) { .srow { grid-template-columns: 34px repeat(var(--frames), minmax(0, 1fr)) 40px; } .sname span { display: none; } .sname { padding: 3px; justify-content: center; } .fr .rolls i { width: 12px; font-size: 9px; } .fr .cum { font-size: 11px; } .tot { font-size: 13px; } }
+  @media (max-width: 760px) { .score { padding: 6px; } .srow { grid-template-columns: 52px repeat(var(--frames), minmax(0, 1fr)) 34px; gap: 2px; } .sname img, .sname .ph, .score.many .sname img, .score.many .sname .ph { display: none; } .sname, .score.many .sname { padding: 2px 5px; font-size: 10px; border-radius: 8px; } .fr { border-radius: 6px; } .fr .rolls i { width: 12px; font-size: 9px; } .fr .cum { font-size: 11px; } .tot { font-size: 13px; } }
 
   /* Beurt-balk */
   .turn {
@@ -197,20 +207,69 @@
   .podium .pl .rk { width: 26px; text-align: center; font-size: 18px; color: var(--wii-soft); }
   .podium .pl.win { background: #fff7d6; border-color: #f2c14e; }
 
-  /* Bediening onderin */
-  .controls { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 14px; }
-  .cgroup { display: flex; flex-direction: column; align-items: center; gap: 5px; background: rgba(255,255,255,.88); border: 3px solid var(--wii-line); border-radius: 20px; padding: 7px 9px; }
-  .cgroup .lb { font-size: 10px; font-weight: 900; letter-spacing: 1.5px; color: var(--wii-soft); }
+  /* Bediening onderin: drie stappen, de actieve is blauw */
+  .controls { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; }
+  .cgroup { display: flex; flex-direction: column; align-items: center; gap: 5px; background: rgba(255,255,255,.9); border: 3px solid var(--wii-line); border-radius: 20px; padding: 6px 9px 8px; transition: border-color .15s ease, transform .15s ease; }
+  .cgroup .lb { border: 0; background: none; padding: 0 4px; cursor: pointer; font-family: var(--round); font-size: 11px; font-weight: 900; letter-spacing: 1.5px; color: var(--wii-soft); }
   .cgroup .bt { display: flex; gap: 6px; }
-  .hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(77,89,99,.82); color: #fff; font-weight: 800; font-size: 13px; padding: 7px 14px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
-  @media (max-width: 700px) { .hint { white-space: normal; text-align: center; width: calc(100% - 30px); bottom: 104px; } }
+  .cgroup.on { border-color: var(--wii); box-shadow: 0 0 0 4px rgba(52,189,239,.25); transform: translateY(-3px); }
+  .cgroup.on .lb { color: var(--wii-dark); }
+  .cgroup:not(.on) .wbtn.blue { background: linear-gradient(#fff, #eef4f8); color: var(--wii-ink); border-color: var(--wii-line); box-shadow: 0 4px 0 #c3d1db; text-shadow: none; }
+  .wbtn.sq.help { width: 42px; height: 42px; font-size: 20px; }
+  #c.swingc { cursor: ns-resize; }
 
-  .meter { position: absolute; right: 18px; bottom: 18px; width: 30px; height: 190px; border-radius: 99px; background: rgba(255,255,255,.9); border: 3px solid var(--wii-line); overflow: hidden; pointer-events: none; }
-  .meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #2bb24c, #f5a623 70%, #e8413c); }
-  .meter.spin { width: 190px; height: 30px; }
-  .meter.spin i { top: 0; bottom: 0; left: 50%; width: 6px; height: auto; margin-left: -3px; background: var(--wii-dark); border-radius: 3px; }
-  .meter.spin::before { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 2px; background: var(--wii-line); }
-  .meterlab { position: absolute; right: 14px; font-size: 11px; font-weight: 900; color: var(--wii-ink); background: rgba(255,255,255,.9); padding: 2px 8px; border-radius: 99px; pointer-events: none; }
+  /* Instructieregel per stap (en na de worp: wat er goed/fout ging) */
+  .hint {
+    position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+    background: rgba(61,74,84,.88); color: #fff; padding: 8px 20px 8px 10px; border-radius: 99px; pointer-events: none;
+    max-width: calc(100% - 24px); box-shadow: 0 6px 18px rgba(40,70,90,.22);
+  }
+  .hint .hi { flex: none; width: 50px; height: 38px; display: grid; place-items: center; background: var(--wii); border-radius: 99px; }
+  .hint .hi svg { width: 40px; height: 32px; overflow: visible; }
+  .hint .ht { display: flex; flex-direction: column; min-width: 0; }
+  .hint b { font-size: 19px; font-weight: 900; line-height: 1.15; }
+  .hint small { font-size: 13px; font-weight: 800; opacity: .85; line-height: 1.25; }
+  .hint.fb { padding: 10px 22px; }
+  .hint.fb b { font-size: 18px; }
+  .hint.fb.good { background: rgba(29,138,57,.92); }
+  .hint.fb.meh { background: rgba(214,129,20,.92); }
+  .hint.fb.bad { background: rgba(200,52,47,.92); }
+  .a-slide { animation: aSlide 1.6s ease-in-out infinite; }
+  .a-rot { transform-origin: 24px 27px; animation: aRot 1.8s ease-in-out infinite; }
+  .a-swing { animation: aSwing 1.6s ease-in infinite; }
+  @keyframes aSlide { 0%, 100% { transform: translateX(-11px); } 50% { transform: translateX(11px); } }
+  @keyframes aRot { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(28deg); } }
+  @keyframes aSwing { 0% { transform: translateY(0); opacity: 1; } 40% { transform: translateY(16px); } 72% { transform: translateY(-8px); opacity: 1; } 82%, 100% { transform: translateY(-10px); opacity: 0; } }
+
+  /* Uitleg-overlay */
+  .tut { position: absolute; inset: 0; z-index: 15; display: grid; place-items: center; background: rgba(40,60,75,.35); padding: 14px; }
+  .tbox { position: relative; width: min(400px, 100%); max-height: 100%; overflow-y: auto; background: #fff; border: 4px solid var(--wii-line); border-radius: 26px; padding: 16px 20px 18px; text-align: center; box-shadow: 0 20px 50px rgba(40,70,90,.3); }
+  .tbox .tnum { position: absolute; top: 12px; right: 16px; font-size: 12px; font-weight: 900; color: var(--wii-soft); }
+  .tbox .tart { background: #eef7fc; border-radius: 18px; padding: 8px; }
+  .tbox .tart svg { width: 100%; max-width: 260px; height: auto; display: block; margin: 0 auto; }
+  .tbox .tt { display: block; font-size: 24px; font-weight: 900; color: var(--wii-dark); margin-top: 10px; }
+  .tbox p { margin: 6px 0 0; font-size: 15px; font-weight: 800; line-height: 1.4; color: var(--wii-ink); }
+  .tbox p.tsmall { font-size: 13px; color: var(--wii-soft); }
+  .tdots { display: flex; justify-content: center; gap: 6px; margin: 12px 0; }
+  .tdots i { width: 9px; height: 9px; border-radius: 50%; background: var(--wii-line); }
+  .tdots i.on { background: var(--wii); }
+  .a-slide2 { animation: aSlide2 2s ease-in-out infinite; }
+  .a-rot2 { transform-origin: 110px 112px; animation: aRot 2.2s ease-in-out infinite; }
+  .a-swing2 { animation: aSwing2 2.2s ease-in-out infinite; }
+  @keyframes aSlide2 { 0%, 100% { transform: translateX(-26px); } 50% { transform: translateX(26px); } }
+  @keyframes aSwing2 { 0% { transform: translateY(0); opacity: 1; } 35% { transform: translateY(44px); } 70% { transform: translateY(-16px); opacity: 1; } 80%, 100% { transform: translateY(-22px); opacity: 0; } }
+
+  @media (max-width: 700px) {
+    .controls { bottom: 64px; gap: 6px; }
+    .cgroup { padding: 5px 6px 7px; border-radius: 16px; }
+    .cgroup .lb { font-size: 10px; letter-spacing: .5px; }
+    .wbtn.sq { width: 42px; height: 42px; }
+    #swingBtn { padding: 9px 12px; }
+    .hint { bottom: 152px; padding: 7px 14px 7px 8px; gap: 9px; width: max-content; }
+    .hint b { font-size: 16px; }
+    .hint small { font-size: 12px; }
+    .hint .hi { width: 42px; height: 34px; }
+  }
 
   /* Grote tekst (STRIKE!) */
   .bigtext {
@@ -219,11 +278,9 @@
     text-shadow: 0 -3px 0 #fff, 3px 0 0 #fff, -3px 0 0 #fff, 0 4px 0 #fff, 0 10px 0 rgba(0,0,0,.14);
     opacity: 0; transform: scale(.4);
   }
-  .bigtext small { display: block; font-size: 22px; letter-spacing: 0; color: var(--wii-ink); font-style: normal; text-shadow: 0 1px 0 #fff; margin-top: 6px; }
+  .bigtext small { display: table; margin: 10px auto 0; font-size: clamp(15px, 2.2vw, 21px); letter-spacing: 0; color: var(--wii-ink); font-style: normal; text-shadow: none; background: rgba(255,255,255,.92); border: 3px solid var(--wii-line); padding: 3px 16px; border-radius: 99px; }
   .bigtext.show { animation: pop 2s cubic-bezier(.2, 1.6, .4, 1) forwards; }
   @keyframes pop { 0% { opacity: 0; transform: scale(.4) rotate(-6deg); } 14% { opacity: 1; transform: scale(1.06) rotate(-3deg); } 22% { transform: scale(1) rotate(-3deg); } 82% { opacity: 1; transform: scale(1) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.15) rotate(-3deg); } }
-  .speed { position: absolute; right: 18px; top: 50%; background: rgba(255,255,255,.92); border: 3px solid var(--wii-line); border-radius: 16px; padding: 6px 12px; text-align: center; font-weight: 900; font-size: 22px; font-variant-numeric: tabular-nums; }
-  .speed small { display: block; font-size: 10px; letter-spacing: 1.5px; color: var(--wii-soft); }
 
   .toast { position: absolute; left: 50%; top: 18px; transform: translate(-50%, -60px); opacity: 0; background: #fff; color: var(--wii-ink); border: 3px solid #e8413c; padding: 9px 16px; border-radius: 99px; font-weight: 900; font-size: 14px; transition: transform .25s ease, opacity .25s ease; z-index: 20; pointer-events: none; max-width: calc(100% - 30px); text-align: center; }
   .toast.ok { border-color: #2bb24c; }
@@ -270,16 +327,17 @@
         <div class="card" id="card" hidden></div>
         <div class="hint" id="hint" hidden></div>
         <div class="controls" id="controls" hidden>
-          <div class="cgroup"><span class="lb">PLEK</span><span class="bt"><button class="wbtn sq" id="posL" aria-label="Naar links">◀</button><button class="wbtn sq" id="posR" aria-label="Naar rechts">▶</button></span></div>
-          <div class="cgroup"><span class="lb">RICHTING</span><span class="bt"><button class="wbtn sq" id="angL" aria-label="Draai naar links">↺</button><button class="wbtn sq" id="angR" aria-label="Draai naar rechts">↻</button></span></div>
-          <div class="cgroup"><span class="lb">GOOIEN</span><span class="bt"><button class="wbtn blue" id="throwBtn">Gooi!</button></span></div>
+          <div class="cgroup" data-step="pos"><button class="lb" type="button">1 · PLEK</button><span class="bt"><button class="wbtn sq" id="posL" type="button" aria-label="Naar links">◀</button><button class="wbtn sq" id="posR" type="button" aria-label="Naar rechts">▶</button></span></div>
+          <div class="cgroup" data-step="dir"><button class="lb" type="button">2 · RICHTING</button><span class="bt"><button class="wbtn sq" id="angL" type="button" aria-label="Draai naar links">↺</button><button class="wbtn sq" id="angR" type="button" aria-label="Draai naar rechts">↻</button></span></div>
+          <div class="cgroup" data-step="swing"><button class="lb" type="button">3 · ZWAAI</button><span class="bt"><button class="wbtn blue" id="swingBtn" type="button">Zwaaien</button></span></div>
         </div>
-        <div class="meter" id="meter" hidden><i id="meterFill"></i></div>
-        <div class="meterlab" id="meterLab" hidden></div>
-        <div class="speed" id="speed" hidden></div>
         <div class="bigtext" id="big"></div>
-        <button class="wbtn back" id="backBtn">◀ Menu</button>
-        <button class="wbtn quit" id="quitBtn" hidden>Opgeven</button>
+        <div class="corner">
+          <button class="wbtn back" id="backBtn">◀ Menu</button>
+          <button class="wbtn sq help" id="helpBtn" type="button" aria-label="Uitleg" title="Uitleg: zo gooi je">?</button>
+          <button class="wbtn quit" id="quitBtn" hidden>Opgeven</button>
+        </div>
+        <div class="tut" id="tut" hidden></div>
         <div class="toast" id="toast"></div>
       </div>
     </section>
@@ -454,18 +512,76 @@ async function post(path, body = {}) {
   }
 }
 
+let stream = null, streamRetry = null, streamLost = false;
 function connect() {
-  const es = new EventSource('/api/bowling/stream');
+  clearTimeout(streamRetry);
+  if (stream) stream.close();
+  const es = stream = new EventSource('/api/bowling/stream');
+  es.onopen = () => {
+    // Weer verbonden na een onderbreking: saldo en eigen deelname opnieuw ophalen (de status zelf komt via de stream)
+    if (streamLost) { streamLost = false; loadStatus(); }
+  };
+  es.onerror = () => {
+    streamLost = true;
+    // De browser probeert het zelf opnieuw, behalve als de server de stream weigert (bv. te veel verbindingen)
+    if (es.readyState === EventSource.CLOSED && stream === es) streamRetry = setTimeout(connect, 3000);
+  };
   es.onmessage = event => {
-    const data = JSON.parse(event.data);
-    addClockSample(data.serverNow - Date.now());
+    let data;
+    try { data = JSON.parse(event.data); } catch (e) { return; }
+    if (Number.isFinite(data.serverNow)) addClockSample(data.serverNow - Date.now());
     applyState(data);
   };
-  es.addEventListener('time', event => addClockSample(JSON.parse(event.data).serverNow - Date.now()));
+  es.addEventListener('time', event => { try { addClockSample(JSON.parse(event.data).serverNow - Date.now()); } catch (e) { /* kapot */ } });
   es.addEventListener('aim', event => { try { onAim(JSON.parse(event.data)); } catch (e) { /* kapot */ } });
 }
 
-let lastGameId = null, lastPhase = null, lastTurnSeq = null, lastThrowSeq = null;
+// ---------- De baan bij de status houden ----------
+// Elke worp en elke beurt gaat precies één keer naar de baan (op volgnummer). Staat de baan niet in beeld
+// (menu open, tabblad op de achtergrond: dan staat requestAnimationFrame stil), dan sturen we niets en zetten we
+// de baan bij terugkomst in één keer goed: een oude worp wordt dan niet alsnog (of door elkaar) afgespeeld.
+let lastGameId = null, lastPhase = null, lastTurnSeq = null, lastThrowSeq = null, laneStale = true, idleTimer = null, hiddenAt = 0;
+const laneLive = () => Boolean(lane && !$('bowl').hidden && !document.hidden);
+
+/** Nieuwe worp en/of nieuwe beurt naar de baan. Hoort de worp bij deze beurt (bal rolt nog), dan eerst de beurt. */
+function feedLane(g, th, turn, immediate) {
+  if (turn && th && th.turnSeq === turn.seq) {
+    lane.setTurn(turn, g, immediate);
+    lane.playThrow(th, g);
+  } else {
+    if (th) lane.playThrow(th, g);
+    if (turn) lane.setTurn(turn, g, immediate);
+  }
+  if ((g && g.phase !== 'playing') || lane.busy()) idleWhenDone();
+}
+
+/**
+ * Wacht tot de baan klaar is met afspelen en werk dan bij: na het potje de baan leeg/klaar zetten (idle() doet niets
+ * zolang er een worp loopt) en anders de knoppen tonen (begon de volgende beurt al terwijl de worp nog liep, dan
+ * kwam er geen nieuwe status meer om de besturing te laten verschijnen).
+ */
+function idleWhenDone() {
+  clearTimeout(idleTimer);
+  if (!laneLive()) return;
+  if (lane.busy()) { idleTimer = setTimeout(idleWhenDone, 120); return; }
+  const g = G();
+  if (!g || g.phase !== 'playing') lane.idle(g);
+  renderAll();
+}
+
+/** De baan helemaal opnieuw bij de huidige status zetten (openen, tabblad terug, herladen) */
+function resyncLane() {
+  if (!laneLive()) return;
+  laneStale = false;
+  const g = G();
+  lastThrowSeq = g && g.throw ? g.throw.seq : null;
+  lastTurnSeq = g && g.phase === 'playing' && g.turn ? g.turn.seq : lastTurnSeq;
+  if (!g) { lane.idle(null); return; }
+  // Een worp uit een afgebroken of al lang afgelopen potje hoeft niet meer
+  const th = g.throw && g.phase !== 'cancelled' && !(g.phase === 'result' && serverNow() - g.throw.at > 8000) ? g.throw : null;
+  feedLane(g, th, g.phase === 'playing' ? g.turn : null, true);
+}
+
 function applyState(data) {
   state = data;
   const g = G();
@@ -477,21 +593,28 @@ function applyState(data) {
     if (ph === 'result' && prev === 'playing') onResult(g);
     if (ph === 'lobby' && prev !== null) audio.select();
   }
-  if (g && g.throw && g.throw.seq !== lastThrowSeq) {
-    lastThrowSeq = g.throw.seq;
-    if (lane) lane.playThrow(g.throw, g);
+  const th = g && g.throw && g.throw.seq !== lastThrowSeq ? g.throw : null;
+  const turn = g && g.phase === 'playing' && g.turn && g.turn.seq !== lastTurnSeq ? g.turn : null;
+  const firstTurn = lastTurnSeq === null;
+  if (th) lastThrowSeq = th.seq;
+  if (turn) lastTurnSeq = turn.seq;
+  if (laneLive() && !laneStale) feedLane(g, th, turn, firstTurn);
+  else if (laneLive()) resyncLane();
+  else if (th || turn || !g || g.phase !== 'playing') laneStale = true;
+  if (turn) {
+    if (turn.ball === 0 && !firstTurn && turn.userId === myId()) audio.turn();
+    if (turn.userId === myId()) resetAim();
   }
-  if (g && g.turn && g.turn.seq !== lastTurnSeq) {
-    const firstSeen = lastTurnSeq === null;
-    lastTurnSeq = g.turn.seq;
-    if (lane) lane.setTurn(g.turn, g, firstSeen);
-    if (g.turn.ball === 0 && !firstSeen && g.turn.userId === myId()) audio.turn();
-    if (g.turn.userId === myId()) resetAim();
-  }
-  if (!g || g.phase !== 'playing') { if (lane) lane.idle(g); }
+  if ((!g || g.phase !== 'playing') && laneLive()) idleWhenDone();
   renderAll();
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  // Terug op het tabblad: wat er intussen gebeurde in één keer bijwerken (geen achterstand inhalen)
+  if (laneStale || Date.now() - hiddenAt > 1000) { laneStale = true; resyncLane(); }
+  renderAll();
+});
 addEventListener('focus', () => { if (me && !posting) loadStatus(); });
 
 // =====================================================
@@ -555,16 +678,13 @@ function showView() {
   $('menu').hidden = bowl;
   $('bowl').hidden = !bowl;
   if (bowl) {
+    if (!lane && !cfg) return;   // status nog niet binnen: loadStatus() roept showView() straks opnieuw aan
     if (!lane) lane = createLane();
     lane.resize();
     lane.start();
-    const g = G();
-    if (g) {
-      if (g.turn) lane.setTurn(g.turn, g, true);
-      if (g.throw && g.phase === 'playing') lane.playThrow(g.throw, g);
-      if (g.phase !== 'playing') lane.idle(g);
-    }
-  } else if (lane) lane.stop();
+    laneStale = true;
+    resyncLane();
+  } else if (lane) { lane.stop(); laneStale = true; }
   renderAll();
 }
 addEventListener('popstate', showView);
@@ -580,389 +700,1331 @@ function createLane() {
   const BALL_R = cfg.ballR;
   const SAMPLE = cfg.sample;
   const PIN_H = 0.381;
-  const APPROACH_MS = 850;      // aanloop van de speler voordat de bal de baan op gaat
+  const APPROACH_MS = 1000;     // aanloop (vier passen + glijden) voordat de bal de baan op gaat
+  const RELEASE_T = 0.84;       // deel van de aanloop waarop de bal de hand verlaat
+  const POST_MIN = 1.2;         // na de simulatie minstens zo lang (s) de reactie tonen als de volgende beurt al wacht
+  const POST_MAX = 2.6;         // ... en hooguit zo lang als er (nog) geen volgende beurt is
+  const SETTER_S = 2.9;         // duur van een volledige ronde van de kegelzetter (s)
   const canvas = $('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let pixelRatio = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#bfdcec');
-  scene.fog = new THREE.Fog('#bfdcec', 26, 48);
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 80);
+  const HALL = new THREE.Color('#dfeef7');
+  scene.background = HALL;
+  scene.fog = new THREE.Fog('#e4f0f7', 32, 70);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 90);
+  camera.layers.enable(1);
+  // Alles staat in `world`: voor de spiegeling in de glanzende baan tekenen we die (gespiegeld) nog een keer
+  const world = new THREE.Group();
+  scene.add(world);
+  const REFL = 1;   // laag met wat er in de baan weerspiegelt
+  const refl = obj => { obj.traverse(o => o.layers.enable(REFL)); return obj; };
 
-  scene.add(new THREE.HemisphereLight('#ffffff', '#c8a27a', 1.25));
-  const sun = new THREE.DirectionalLight('#ffffff', 1.4);
-  sun.position.set(2, 8, 4);
-  scene.add(sun);
-  const pinLight = new THREE.PointLight('#fff6e0', 6, 6, 1.5);
-  pinLight.position.set(0, 1.4, -18.6);
-  scene.add(pinLight);
+  // ---------- Licht ----------
+  const hemi = refl(new THREE.HemisphereLight('#f6faff', '#e0c196', 1.05));
+  world.add(hemi);
+  const key = refl(new THREE.DirectionalLight('#fff8ec', 1.7));
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -2.8, right: 2.8, top: 2.8, bottom: -2.8, near: 0.5, far: 16 });
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.02;
+  key.shadow.radius = 5;
+  key.shadow.camera.updateProjectionMatrix();
+  world.add(key, key.target);
+  const deckLight = refl(new THREE.SpotLight('#fff1d6', 9, 6, 0.95, 0.7, 1.3));
+  deckLight.position.set(0, 0.86, -17.45);
+  deckLight.target.position.set(0, 0, -18.9);
+  world.add(deckLight, deckLight.target);
 
   // ---------- Texturen ----------
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   function canvasTex(w, h, draw, repeat) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     draw(c.getContext('2d'), w, h);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = maxAniso;
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
     return t;
   }
-  const LANE_LEN = L.pitZ + 0.2;       // foullijn tot de put
-  const APPROACH = 4.6;
-  const laneTex = canvasTex(512, 4096, (g, w, h) => {
-    const boards = 39;
-    for (let i = 0; i < boards; i++) {
-      const x0 = i * w / boards;
-      const pine = (i < 0) ? false : true;
-      const base = 205 + ((i * 37) % 9) * 3;
-      g.fillStyle = `rgb(${base + 22}, ${base - 22}, ${base - 85})`;
-      g.fillRect(x0, 0, w / boards + 1, h);
-      for (let k = 0; k < 60; k++) {
-        g.fillStyle = `rgba(150, 95, 40, ${0.04 + Math.random() * 0.06})`;
-        g.fillRect(x0 + Math.random() * (w / boards), Math.random() * h, 1.2, 30 + Math.random() * 200);
+  // Vaste "willekeur" zodat de hal er altijd hetzelfde uitziet
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  const ROUND = '"Nunito", "Varela Round", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+
+  // Esdoornhout: 39 planken, fijne nerf, lichte kleurverschillen per plank
+  function woodDraw(light) {
+    return (g, w, h) => {
+      const boards = 39;
+      for (let i = 0; i < boards; i++) {
+        const x0 = i * w / boards, bw = w / boards;
+        const v = (rnd() - 0.5) * 18;
+        const r = 228 + v + light, gg = 176 + v * 0.9 + light, b = 112 + v * 0.7 + light * 0.8;
+        g.fillStyle = `rgb(${r | 0}, ${gg | 0}, ${b | 0})`;
+        g.fillRect(x0, 0, bw + 1, h);
+        for (let k = 0; k < 70; k++) {
+          g.fillStyle = `rgba(${150 + rnd() * 40 | 0}, ${90 + rnd() * 30 | 0}, 40, ${0.03 + rnd() * 0.06})`;
+          g.fillRect(x0 + rnd() * bw, rnd() * h, 0.8 + rnd(), 20 + rnd() * 160);
+        }
+        for (let k = 0; k < 3; k++) {
+          const y = rnd() * h;
+          const grd = g.createLinearGradient(0, y - 40, 0, y + 40);
+          grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, `rgba(255,240,210,${0.1 + rnd() * 0.1})`); grd.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = grd; g.fillRect(x0, y - 40, bw, 80);
+        }
+        g.fillStyle = 'rgba(120, 72, 28, .32)';
+        g.fillRect(x0, 0, 1, h);
+        // korte dwarsnaden (planken zijn niet oneindig lang)
+        g.fillStyle = 'rgba(120, 72, 28, .22)';
+        g.fillRect(x0, rnd() * h, bw, 1);
       }
-      g.fillStyle = 'rgba(110, 70, 30, .35)';
-      g.fillRect(x0, 0, 1, h);
-      void pine;
-    }
-    // Vlekken voor de pinnen (aan het einde iets lichter)
-    const zToY = z => h - (z / LANE_LEN) * h;
-    // Stippen (2,1 m) en pijlen (4,6 m) op planken 5, 10, 15, 20, 25, 30, 35
-    g.fillStyle = '#2f5aa8';
-    for (const b of [3, 5, 8, 11, 28, 31, 34, 36]) { g.beginPath(); g.arc((b + 0.5) * w / boards, zToY(2.1), 4, 0, Math.PI * 2); g.fill(); }
-    for (const b of [5, 10, 15, 20, 25, 30, 35]) {
-      const cx = (b - 0.5) * w / boards, cy = zToY(4.6 + Math.abs(b - 20) * 0.03);
-      g.beginPath(); g.moveTo(cx, cy - 34); g.lineTo(cx - 6, cy + 10); g.lineTo(cx + 6, cy + 10); g.closePath(); g.fill();
-    }
-    // Kegelplekken
-    g.fillStyle = 'rgba(60, 40, 20, .35)';
-    for (const s of cfg.spots) { g.beginPath(); g.arc(w / 2 + (s.x / (L.halfWidth * 2)) * w, zToY(s.z), 4, 0, Math.PI * 2); g.fill(); }
-  });
-  const approachTex = canvasTex(512, 256, (g, w, h) => {
-    for (let i = 0; i < 39; i++) {
-      const base = 200 + ((i * 53) % 7) * 4;
-      g.fillStyle = `rgb(${base + 22}, ${base - 25}, ${base - 90})`;
-      g.fillRect(i * w / 39, 0, w / 39 + 1, h);
-    }
-    g.fillStyle = '#2f5aa8';
-    for (const b of [5, 10, 15, 20, 25, 30, 35]) for (const y of [0.25, 0.65]) { g.beginPath(); g.arc((b - 0.5) * w / 39, y * h, 4, 0, Math.PI * 2); g.fill(); }
-  });
-  const maskTex = canvasTex(1024, 256, (g, w, h) => {
-    const grd = g.createLinearGradient(0, 0, 0, h);
-    grd.addColorStop(0, '#2aa7e0'); grd.addColorStop(1, '#1477b5');
-    g.fillStyle = grd; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,.18)';
-    for (let i = -4; i < 20; i++) { g.beginPath(); g.moveTo(i * 80, h); g.lineTo(i * 80 + 40, h); g.lineTo(i * 80 + 160, 0); g.lineTo(i * 80 + 120, 0); g.fill(); }
-    g.font = 'italic 900 120px "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 14; g.strokeStyle = '#0d4f80'; g.strokeText('VISSSTICK', w / 2, h / 2 + 6);
-    g.fillStyle = '#fff'; g.fillText('VISSSTICK', w / 2, h / 2 + 6);
-  });
+    };
+  }
+  const laneTex = canvasTex(512, 1024, woodDraw(0), [1, 7]);
+  const deckTex = canvasTex(512, 256, woodDraw(10), [1, 1]);
+  const approachTex = canvasTex(512, 512, woodDraw(8), [9, 2]);
   const blobTex = canvasTex(64, 64, (g, w) => {
     const grd = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
-    grd.addColorStop(0, 'rgba(40,25,10,.55)'); grd.addColorStop(1, 'rgba(40,25,10,0)');
+    grd.addColorStop(0, 'rgba(30,22,12,.6)'); grd.addColorStop(0.55, 'rgba(30,22,12,.25)'); grd.addColorStop(1, 'rgba(30,22,12,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, w);
+  });
+  const glowTex = canvasTex(64, 64, (g, w) => {
+    const grd = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.4, 'rgba(255,255,255,.5)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grd; g.fillRect(0, 0, w, w);
   });
 
-  // ---------- De banen (onze in het midden, buren erlangs voor de sfeer) ----------
-  const laneMat = new THREE.MeshPhongMaterial({ map: laneTex, shininess: 90, specular: '#8a7a6a' });
-  const approachMat = new THREE.MeshPhongMaterial({ map: approachTex, shininess: 40, specular: '#555' });
-  const gutterMat = new THREE.MeshPhongMaterial({ color: '#9aa8b4', shininess: 80, specular: '#ffffff', side: THREE.DoubleSide });
-  const capMat = new THREE.MeshPhongMaterial({ color: '#2b3a48', shininess: 30 });
-  const deckMat = new THREE.MeshPhongMaterial({ color: '#efe2c9', shininess: 70 });
-  const pitMat = new THREE.MeshBasicMaterial({ color: '#141a20' });
-  const wallMat = new THREE.MeshBasicMaterial({ color: '#d7e9f4' });
-  const maskMat = new THREE.MeshBasicMaterial({ map: maskTex });
-  const PITCH = 2 * (L.halfWidth + L.gutter) + 0.34;
-  const neighbourRacks = [];
-
-  function buildLane(offset) {
-    const grp = new THREE.Group();
-    grp.position.x = offset;
-    const lw = L.halfWidth * 2;
-    const surface = new THREE.Mesh(new THREE.PlaneGeometry(lw, LANE_LEN), laneMat);
-    surface.rotation.x = -Math.PI / 2;
-    surface.position.set(0, 0, -LANE_LEN / 2);
-    grp.add(surface);
-    const app = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter + 0.34, APPROACH), approachMat);
-    app.rotation.x = -Math.PI / 2;
-    app.position.set(0, 0.001, APPROACH / 2);
-    grp.add(app);
-    // Foullijn
-    const foul = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter, 0.03), new THREE.MeshBasicMaterial({ color: '#c0392b' }));
-    foul.rotation.x = -Math.PI / 2; foul.position.set(0, 0.002, 0);
-    grp.add(foul);
-    // Goten (halve buizen)
-    for (const side of [-1, 1]) {
-      const geo = new THREE.CylinderGeometry(L.gutter / 2, L.gutter / 2, LANE_LEN, 18, 1, true, -Math.PI / 2, Math.PI);
-      const gut = new THREE.Mesh(geo, gutterMat);
-      gut.rotation.x = Math.PI / 2;
-      gut.rotation.y = 0;
-      gut.position.set(side * (L.halfWidth + L.gutter / 2), 0, -LANE_LEN / 2);
-      grp.add(gut);
-      // Scheiding tussen de banen
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.06, LANE_LEN), capMat);
-      cap.position.set(side * (L.halfWidth + L.gutter + 0.085), 0.0, -LANE_LEN / 2);
-      grp.add(cap);
-      // Zijwanden bij de kegels
-      const kick = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 2.2), capMat);
-      kick.position.set(side * (L.halfWidth + L.gutter + 0.03), 0.37, -(L.headPinZ + 0.3));
-      grp.add(kick);
-    }
-    const deck = new THREE.Mesh(new THREE.PlaneGeometry(lw, L.pitZ - L.deckZ), deckMat);
-    deck.rotation.x = -Math.PI / 2; deck.position.set(0, 0.0015, -(L.deckZ + L.pitZ) / 2);
-    grp.add(deck);
-    const pit = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter, 1.4), pitMat);
-    pit.position.set(0, 0.3, -(L.pitZ + 0.9));
-    grp.add(pit);
-    const pitFloor = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter, 1), pitMat);
-    pitFloor.rotation.x = -Math.PI / 2; pitFloor.position.set(0, -0.4, -(L.pitZ + 0.4));
-    grp.add(pitFloor);
-    const mask = new THREE.Mesh(new THREE.PlaneGeometry(PITCH, PITCH * 0.25), maskMat);
-    mask.position.set(0, 0.95 + PITCH * 0.125, -(L.headPinZ - 0.25));
-    grp.add(mask);
-    scene.add(grp);
-    return grp;
+  // ---------- Omgeving (voor glans en reflecties) ----------
+  {
+    const env = new THREE.Scene();
+    env.background = new THREE.Color().setRGB(0.75, 0.84, 0.92);
+    const box = (w, h, d, color, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
+      m.position.set(x, y, z); env.add(m);
+    };
+    const bright = new THREE.Color().setRGB(5, 5, 4.6);
+    box(40, 0.2, 60, new THREE.Color().setRGB(0.95, 0.96, 0.98), 0, 5, 0);           // plafond
+    box(40, 0.2, 60, new THREE.Color().setRGB(0.62, 0.45, 0.28), 0, -0.2, 0);        // houten vloer
+    for (let z = -24; z <= 8; z += 4) box(14, 0.05, 0.8, bright, 0, 4.85, z);        // lichtbanen
+    box(0.2, 6, 60, new THREE.Color().setRGB(0.55, 0.75, 0.92), -9, 2, 0);
+    box(0.2, 6, 60, new THREE.Color().setRGB(0.55, 0.75, 0.92), 9, 2, 0);
+    box(20, 3, 0.2, new THREE.Color().setRGB(0.3, 0.6, 0.9), 0, 1.6, -20);
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(env, 0.03).texture;
+    scene.environmentIntensity = 0.75;
+    pm.dispose();
   }
-  for (let i = -3; i <= 3; i++) buildLane(i * PITCH);
-  // Achterwand, plafond en vloer
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 9, 6), wallMat);
-  back.position.set(0, 3.0 + 0.95, -(L.headPinZ - 0.2));
-  scene.add(back);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 9, 10), new THREE.MeshPhongMaterial({ color: '#7fa7c2' }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.01, 9.5);
-  scene.add(floor);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 9, 30), new THREE.MeshBasicMaterial({ color: '#eef6fb' }));
-  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 4.2, -6);
-  scene.add(ceil);
-  for (let z = 2; z > -18; z -= 4) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 7, 0.25), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-    strip.rotation.x = Math.PI / 2; strip.position.set(0, 4.19, z);
-    scene.add(strip);
+
+  // ---------- Spiegeling in de baan ----------
+  // We tekenen `world` gespiegeld (y → -y) in een halve-resolutie buffer en mengen die in het baanmateriaal
+  // op dezelfde schermplek. Goedkoop en precies: alleen de dingen op laag REFL (kegels, bal, bowler, maskering...).
+  const reflRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 });
+  const reflSize = new THREE.Vector2(1, 1);
+  const clipBelow = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.001)];
+  let reflOn = true;
+  function reflective(mat, k) {
+    mat.userData.reflK = { value: k };
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.tRefl = { value: reflRT.texture };
+      sh.uniforms.uReflSize = { value: reflSize };
+      sh.uniforms.uReflK = mat.userData.reflK;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;\nuniform vec2 uReflSize;\nuniform float uReflK;')
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+          {
+            vec2 ruv = gl_FragCoord.xy / uReflSize;
+            vec4 rc = texture2D(tRefl, ruv) * 0.5 + texture2D(tRefl, ruv + vec2(0.0, 1.5 / uReflSize.y)) * 0.25 + texture2D(tRefl, ruv - vec2(0.0, 1.5 / uReflSize.y)) * 0.25;
+            float fres = 0.6 + 0.4 * pow(1.0 - clamp(abs(normalize(vViewPosition).y), 0.0, 1.0), 2.0);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, rc.rgb, clamp(rc.a, 0.0, 1.0) * uReflK * fres);
+          }`);
+    };
+    return mat;
+  }
+
+  // ---------- Maten van de hal ----------
+  const LANE_LEN = L.deckZ;                 // foullijn tot het kegeldek
+  const CAP_W = 0.24;                       // kap tussen twee goten
+  const PITCH = 2 * (L.halfWidth + L.gutter) + CAP_W;
+  const LANES = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+  const HALF_HALL = 4.5 * PITCH;            // rand van de buitenste baan
+  const WALL_X = HALF_HALL + 1.15;
+  const CEIL = 5.0;
+  const APPROACH_END = 5.0;
+  const BACK_Z = 12.5;
+  const MASK_Z = -17.55, MASK_Y0 = 0.92, MASK_Y1 = 2.3;
+  const PIT_BACK = -(L.pitZ + 0.95);
+  const START_Z = 1.55;                     // waar de bowler klaarstaat (wereld-z)
+  const GUT_R = L.gutter / 2;
+  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpS = new THREE.Vector3(1, 1, 1);
+  const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), upV = new THREE.Vector3(0, 1, 0);
+  function instanced(geo, mat, list, { shadow = false, receive = false, reflect = false } = {}) {
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((p, i) => {
+      tmpQ.setFromEuler(new THREE.Euler(p.rx || 0, p.ry || 0, p.rz || 0));
+      tmpS.set(p.sx || 1, p.sy || 1, p.sz || 1);
+      tmpM.compose(tmpV.set(p.x || 0, p.y || 0, p.z || 0), tmpQ, tmpS);
+      m.setMatrixAt(i, tmpM);
+      if (p.color) m.setColorAt(i, new THREE.Color(p.color));
+    });
+    m.castShadow = shadow; m.receiveShadow = receive;
+    if (reflect) refl(m);
+    world.add(m);
+    return m;
+  }
+
+  // ---------- Materialen ----------
+  const std = (o) => new THREE.MeshStandardMaterial(o);
+  const laneMat = reflective(std({ map: laneTex, roughness: 0.22, metalness: 0, envMapIntensity: 0.9 }), 0.34);
+  const deckMat = reflective(std({ map: deckTex, roughness: 0.2, color: '#fff7ea', envMapIntensity: 0.9 }), 0.3);
+  const approachMat = reflective(std({ map: approachTex, roughness: 0.32, color: '#fff3e4', envMapIntensity: 0.7 }), 0.14);
+  const gutterMat = std({ color: '#a7b3bf', roughness: 0.32, metalness: 0.75, side: THREE.DoubleSide });
+  const capMat = std({ color: '#4a5d72', roughness: 0.4 });
+  const capTrimMat = std({ color: '#7fd0f5', roughness: 0.4 });
+  const markMat = std({ color: '#6b3c1a', roughness: 0.4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const foulMat = std({ color: '#d33b2f', roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const darkMat = std({ color: '#1d2733', roughness: 0.9 });
+  const pitMat = new THREE.MeshBasicMaterial({ color: '#0e141b' });
+  const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+  // ---------- Banen ----------
+  const lw = L.halfWidth * 2;
+  const laneXs = LANES.map(i => i * PITCH);
+  instanced(new THREE.PlaneGeometry(lw, LANE_LEN).rotateX(-Math.PI / 2), laneMat, laneXs.map(x => ({ x, z: -LANE_LEN / 2 })), { receive: true });
+  instanced(new THREE.PlaneGeometry(lw, L.pitZ - L.deckZ).rotateX(-Math.PI / 2), deckMat, laneXs.map(x => ({ x, y: 0.0005, z: -(L.deckZ + L.pitZ) / 2 })), { receive: true });
+  // Aanloop: één brede houten vloer over alle banen
+  {
+    const geo = new THREE.PlaneGeometry(2 * WALL_X, APPROACH_END).rotateX(-Math.PI / 2);
+    const app = new THREE.Mesh(geo, approachMat);
+    app.position.set(0, 0, APPROACH_END / 2); app.receiveShadow = true;
+    approachTex.repeat.set(2 * WALL_X / lw, APPROACH_END / 2.2);
+    world.add(app);
+  }
+  // Goten: halve buizen
+  {
+    const geo = new THREE.CylinderGeometry(GUT_R, GUT_R, L.pitZ, 20, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
+    const list = [];
+    for (const x of laneXs) for (const s of [-1, 1]) list.push({ x: x + s * (L.halfWidth + GUT_R), z: -L.pitZ / 2 });
+    instanced(geo, gutterMat, list, { receive: true });
+  }
+  // Kappen tussen de banen (afgeronde bovenkant met een gekleurde bies) en de zijwanden bij de kegels
+  {
+    const shape = new THREE.Shape();
+    const hw = CAP_W / 2;
+    shape.moveTo(-hw, -0.02); shape.lineTo(-hw, 0.015); shape.quadraticCurveTo(-hw, 0.05, -hw + 0.04, 0.05);
+    shape.lineTo(hw - 0.04, 0.05); shape.quadraticCurveTo(hw, 0.05, hw, 0.015); shape.lineTo(hw, -0.02); shape.closePath();
+    const capLen = L.headPinZ - 1.0;
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: capLen, bevelEnabled: false, curveSegments: 6 });
+    const capXs = [];
+    for (let k = -5; k <= 4; k++) capXs.push((k + 0.5) * PITCH);
+    instanced(geo, capMat, capXs.map(x => ({ x, z: -capLen })), { receive: true });
+    instanced(new THREE.BoxGeometry(0.025, 0.008, capLen), capTrimMat, capXs.map(x => ({ x, y: 0.051, z: -capLen / 2 })));
+    // foullampjes op de kappen
+    instanced(new THREE.BoxGeometry(0.14, 0.05, 0.1), std({ color: '#2a3542', roughness: 0.4 }), capXs.map(x => ({ x, y: 0.09, z: 0.05 })));
+    // Zijwanden (kickbacks) bij het kegeldek
+    const kickTex = canvasTex(256, 128, (g, w, h) => {
+      g.fillStyle = '#f7f9fb'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#3fb6ea'; g.fillRect(0, h * 0.55, w, h * 0.16);
+      g.fillStyle = '#ffc83d'; g.fillRect(0, h * 0.74, w, h * 0.08);
+      const grd = g.createLinearGradient(0, h * 0.82, 0, h);
+      grd.addColorStop(0, '#d8dee6'); grd.addColorStop(1, '#8a97a6');
+      g.fillStyle = grd; g.fillRect(0, h * 0.85, w, h * 0.15);
+    });
+    const kickLen = -PIT_BACK - (L.headPinZ - 1.0);
+    instanced(new THREE.BoxGeometry(CAP_W, MASK_Y0, kickLen), std({ map: kickTex, roughness: 0.45 }),
+      capXs.map(x => ({ x, y: MASK_Y0 / 2, z: -(L.headPinZ - 1.0) - kickLen / 2 })), { reflect: true });
+  }
+  // Put en achterdoek
+  instanced(new THREE.BoxGeometry(PITCH, 0.02, -PIT_BACK - L.pitZ), pitMat, laneXs.map(x => ({ x, y: -0.45, z: -(L.pitZ - PIT_BACK) / 2 - L.pitZ + (L.pitZ) })));
+  {
+    const curtTex = canvasTex(256, 128, (g, w, h) => {
+      g.fillStyle = '#121b26'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 8) { g.fillStyle = `rgba(255,255,255,${0.02 + (x % 16 ? 0.02 : 0)})`; g.fillRect(x, 0, 4, h); }
+      const grd = g.createLinearGradient(0, 0, 0, h);
+      grd.addColorStop(0, 'rgba(0,0,0,.5)'); grd.addColorStop(0.4, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    });
+    instanced(new THREE.PlaneGeometry(PITCH, MASK_Y0 + 0.5), std({ map: curtTex, roughness: 1 }), laneXs.map(x => ({ x, y: (MASK_Y0 - 0.5) / 2, z: PIT_BACK })));
+    // donkere binnenkant van de kegelmachine boven de kegels
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(2 * HALF_HALL, -MASK_Z + PIT_BACK).rotateX(Math.PI / 2), darkMat);
+    roof.position.set(0, MASK_Y0 + 0.3, (MASK_Z + PIT_BACK) / 2);
+    world.add(roof);
+    // put-rand (vloer voor de put, zwart)
+    instanced(new THREE.BoxGeometry(lw + 2 * L.gutter, 0.45, 0.04), pitMat, laneXs.map(x => ({ x, y: -0.225, z: -L.pitZ })));
+  }
+  // Pijlen, stippen, kegelplekken en aanloopstippen (één geometrie per baan, 9 keer)
+  {
+    const pos = [];
+    const tri = (a, b, c) => pos.push(a[0], 0, a[1], b[0], 0, b[1], c[0], 0, c[1]);
+    const disc = (cx, cz, r, n = 10) => { for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; tri([cx, cz], [cx + Math.cos(a1) * r, cz + Math.sin(a1) * r], [cx + Math.cos(a0) * r, cz + Math.sin(a0) * r]); } };
+    const board = b => -L.halfWidth + (b - 0.5) * lw / 39;   // plank b (1..39) van links
+    for (const b of [5, 10, 15, 20, 25, 30, 35]) {
+      const cz = -(4.6 + Math.abs(b - 20) * 0.03), cx = board(b);
+      tri([cx, cz - 0.17], [cx + 0.028, cz + 0.06], [cx - 0.028, cz + 0.06]);
+      tri([cx, cz - 0.1], [cx + 0.012, cz + 0.03], [cx - 0.012, cz + 0.03]);
+    }
+    for (const b of [3, 5, 8, 11, 29, 32, 35, 37]) disc(board(b), -2.1, 0.011);
+    for (const b of [10, 30]) for (const z of [-10.4, -10.9]) disc(board(b), z, 0.009);      // range finders
+    for (const s of cfg.spots) disc(s.x, -s.z, 0.028, 14);
+    for (const b of [5, 10, 15, 20, 25, 30, 35]) for (const z of [0.9, 1.9, 3.4]) disc(board(b), z, 0.013);   // aanloop
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    instanced(geo, markMat, laneXs.map(x => ({ x, y: 0.0012 })));
+    instanced(new THREE.PlaneGeometry(lw + 2 * L.gutter, 0.035).rotateX(-Math.PI / 2), foulMat, laneXs.map(x => ({ x, y: 0.0015, z: 0 })));
+  }
+
+  // ---------- Maskering boven de kegels (met baannummers en VISSSTICK) ----------
+  const THEMES = [['#3fb6ea', '#1e8fd0'], ['#ffc83d', '#f39c1f'], ['#4fd1a5', '#22a87c'], ['#ff7a6b', '#e04f4f'], ['#a98bf0', '#7a5ce0']];
+  function drawFish(g, x, y, s, color) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.fillStyle = color;
+    g.beginPath(); g.ellipse(0, 0, 30, 18, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(24, 0); g.lineTo(48, -16); g.lineTo(44, 0); g.lineTo(48, 16); g.closePath(); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(-14, -4, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1b2a3a'; g.beginPath(); g.arc(-15, -4, 3, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  {
+    const PW = 400, PH = Math.round(PW * (MASK_Y1 - MASK_Y0) / PITCH);
+    const tex = canvasTex(PW * LANES.length, PH, (g, w, h) => {
+      LANES.forEach((ln, k) => {
+        const x0 = k * PW, [c0, c1] = THEMES[(k + 1) % THEMES.length];
+        const grd = g.createLinearGradient(0, 0, 0, h);
+        grd.addColorStop(0, c0); grd.addColorStop(1, c1);
+        g.fillStyle = '#f6f9fc'; g.fillRect(x0, 0, PW, h);
+        g.fillStyle = grd; roundRect(g, x0 + 10, 10, PW - 20, h - 20, 34); g.fill();
+        g.save(); roundRect(g, x0 + 10, 10, PW - 20, h - 20, 34); g.clip();
+        // golven en bubbels
+        g.fillStyle = 'rgba(255,255,255,.22)';
+        g.beginPath(); g.moveTo(x0, h * 0.78);
+        for (let i = 0; i <= 8; i++) g.quadraticCurveTo(x0 + (i + 0.5) * PW / 8, h * (i % 2 ? 0.7 : 0.86), x0 + (i + 1) * PW / 8, h * 0.78);
+        g.lineTo(x0 + PW, h); g.lineTo(x0, h); g.fill();
+        for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.beginPath(); g.arc(x0 + 20 + rnd() * (PW - 40), 20 + rnd() * h * 0.6, 4 + rnd() * 9, 0, Math.PI * 2); g.stroke(); }
+        drawFish(g, x0 + PW * 0.2, h * 0.68, 0.9, 'rgba(255,255,255,.85)');
+        drawFish(g, x0 + PW * 0.82, h * 0.3, -0.6, 'rgba(255,255,255,.6)');
+        g.restore();
+        // baannummer in een rondje
+        const n = k + 1;
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(x0 + PW / 2, h * 0.36, h * 0.2, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 6; g.strokeStyle = c1; g.stroke();
+        g.fillStyle = c1; g.font = `900 ${Math.round(h * 0.26)}px ${ROUND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(n), x0 + PW / 2, h * 0.37);
+        g.font = `italic 900 ${Math.round(h * 0.17)}px ${ROUND}`;
+        g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.18)'; g.strokeText('VISSSTICK', x0 + PW / 2, h * 0.75);
+        g.fillStyle = '#fff'; g.fillText('VISSSTICK', x0 + PW / 2, h * 0.73);
+      });
+    });
+    const mask = new THREE.Mesh(new THREE.PlaneGeometry(LANES.length * PITCH, MASK_Y1 - MASK_Y0), std({ map: tex, roughness: 0.6, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25 }));
+    mask.position.set(0, (MASK_Y0 + MASK_Y1) / 2, MASK_Z);
+    world.add(refl(mask));
+    // afgeronde lijst onder en boven de maskering
+    const rail = new THREE.CylinderGeometry(0.05, 0.05, 2 * HALF_HALL + 0.4, 12).rotateZ(Math.PI / 2);
+    const railMat = std({ color: '#ffffff', roughness: 0.3 });
+    for (const y of [MASK_Y0, MASK_Y1]) { const r = new THREE.Mesh(rail, railMat); r.position.set(0, y, MASK_Z + 0.03); world.add(refl(r)); }
+    // afsluiting naast de buitenste banen
+    const endMat = std({ color: '#cfe8f7', roughness: 0.8 });
+    for (const sd of [-1, 1]) {
+      const pnl = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X - HALF_HALL, MASK_Y1), endMat);
+      pnl.position.set(sd * (HALF_HALL + WALL_X) / 2, MASK_Y1 / 2, MASK_Z);
+      world.add(pnl);
+    }
+  }
+  // Wand boven de maskering met een groot bord
+  {
+    const tex = canvasTex(2048, 320, (g, w, h) => {
+      const grd = g.createLinearGradient(0, 0, 0, h);
+      grd.addColorStop(0, '#f3f8fc'); grd.addColorStop(1, '#d6e9f6');
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 70; i++) {
+        g.fillStyle = ['#3fb6ea', '#ffc83d', '#4fd1a5', '#ff7a6b', '#a98bf0'][i % 5];
+        g.globalAlpha = 0.35; const x = rnd() * w, y = rnd() * h, r = 3 + rnd() * 6;
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = '#fff'; roundRect(g, w / 2 - 430, h * 0.2, 860, h * 0.62, 90); g.fill();
+      g.lineWidth = 10; g.strokeStyle = '#3fb6ea'; g.stroke();
+      g.font = `italic 900 130px ${ROUND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#1e8fd0'; g.fillText('VISSSTICK BOWL', w / 2, h * 0.53);
+      drawFish(g, w / 2 - 520, h * 0.5, 1.4, '#ffc83d');
+      drawFish(g, w / 2 + 520, h * 0.5, -1.4, '#ff7a6b');
+    });
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(2 * WALL_X, CEIL - MASK_Y1), std({ map: tex, roughness: 0.8, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.15 }));
+    wall.position.set(0, (MASK_Y1 + CEIL) / 2, MASK_Z - 0.6);
+    world.add(wall);
+    // bovenkant van de maskering (schuin naar achteren)
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(2 * WALL_X, 0.62).rotateX(-Math.PI / 2), std({ color: '#e9f1f7', roughness: 0.8 }));
+    top.position.set(0, MASK_Y1, MASK_Z - 0.3);
+    world.add(top);
+  }
+
+  // ---------- Wanden, plafond, lampen ----------
+  {
+    const wallTex = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#f2f6f9'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#cfe8f7'; g.fillRect(0, h * 0.55, w, h * 0.45);
+      g.fillStyle = '#3fb6ea'; g.fillRect(0, h * 0.53, w, h * 0.035);
+      g.fillStyle = '#ffc83d'; g.fillRect(0, h * 0.575, w, h * 0.015);
+      // afgeronde panelen
+      g.fillStyle = 'rgba(255,255,255,.75)'; roundRect(g, w * 0.12, h * 0.08, w * 0.76, h * 0.36, 40); g.fill();
+      g.strokeStyle = 'rgba(63,182,234,.35)'; g.lineWidth = 6; g.stroke();
+      const grd = g.createLinearGradient(0, h * 0.9, 0, h);
+      grd.addColorStop(0, 'rgba(40,60,80,0)'); grd.addColorStop(1, 'rgba(40,60,80,.35)');
+      g.fillStyle = grd; g.fillRect(0, h * 0.9, w, h * 0.1);
+    }, [8, 1]);
+    const wallMat = std({ map: wallTex, roughness: 0.85 });
+    const len = BACK_Z - (MASK_Z - 0.6);
+    for (const s of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(len, CEIL).rotateY(-s * Math.PI / 2), wallMat);
+      wall.position.set(s * WALL_X, CEIL / 2, (BACK_Z + MASK_Z - 0.6) / 2);
+      world.add(wall);
+    }
+    // vloer naast de buitenste banen en de vloer onder de banen (tegen doorkijk)
+    const sideFloor = std({ color: '#c9b08c', roughness: 0.7 });
+    for (const s of [-1, 1]) {
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X - HALF_HALL, -MASK_Z).rotateX(-Math.PI / 2), sideFloor);
+      f.position.set(s * (HALF_HALL + WALL_X) / 2, 0.001, MASK_Z / 2);
+      world.add(f);
+    }
+    // Plafond
+    const ceilTex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#f5f8fb'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(120,150,180,.18)'; g.lineWidth = 3;
+      g.strokeRect(0, 0, w, h);
+    }, [12, 20]);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(2 * WALL_X, BACK_Z - MASK_Z + 1).rotateX(Math.PI / 2), std({ map: ceilTex, roughness: 0.9 }));
+    ceil.position.set(0, CEIL, (BACK_Z + MASK_Z) / 2);
+    world.add(ceil);
+    // Lichtbanen over de hele breedte en ronde spotjes
+    const panelMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(1.6, 1.58, 1.5) });
+    const panels = [];
+    for (let z = 4; z >= -15; z -= 3.2) for (const x of laneXs) panels.push({ x, y: CEIL - 0.03, z });
+    instanced(new THREE.BoxGeometry(1.1, 0.04, 0.55), panelMat, panels, { reflect: true });
+    const beams = [];
+    for (let z = 5.6; z >= -16; z -= 3.2) beams.push({ x: 0, y: CEIL - 0.12, z });
+    instanced(new THREE.BoxGeometry(2 * WALL_X, 0.24, 0.16), std({ color: '#bfe1f4', roughness: 0.6 }), beams);
+    const spots = [];
+    for (let z = 11; z >= 6; z -= 2.2) for (let x = -WALL_X + 1.2; x < WALL_X; x += 2.4) spots.push({ x, y: CEIL - 0.02, z });
+    instanced(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 20), panelMat, spots);
+    // Achterwand (achter de zitjes)
+    const backTex = canvasTex(1024, 256, (g, w, h) => {
+      g.fillStyle = '#f2f6f9'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#ffd36a'; g.fillRect(0, h * 0.62, w, h * 0.38);
+      g.fillStyle = '#ff9a3c'; g.fillRect(0, h * 0.6, w, h * 0.03);
+      for (let i = 0; i < 5; i++) {
+        const x = w * (0.1 + i * 0.2);
+        g.fillStyle = '#d4ecfa'; roundRect(g, x - 70, h * 0.12, 140, h * 0.38, 26); g.fill();
+        g.strokeStyle = '#fff'; g.lineWidth = 8; g.stroke();
+        g.fillStyle = THEMES[i % 5][0]; g.beginPath(); g.arc(x, h * 0.31, 24, 0, Math.PI * 2); g.fill();
+      }
+      const grd = g.createLinearGradient(0, h * 0.9, 0, h);
+      grd.addColorStop(0, 'rgba(40,60,80,0)'); grd.addColorStop(1, 'rgba(40,60,80,.3)');
+      g.fillStyle = grd; g.fillRect(0, h * 0.9, w, h * 0.1);
+    });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(2 * WALL_X, CEIL).rotateY(Math.PI), std({ map: backTex, roughness: 0.85 }));
+    back.position.set(0, CEIL / 2, BACK_Z);
+    world.add(back);
+    // Tapijt achter de aanloop
+    const carpetTex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#2f9fb3'; g.fillRect(0, 0, w, h);
+      const cols = ['#ffc83d', '#ff7a6b', '#ffffff', '#a98bf0', '#7fe0c0'];
+      for (let i = 0; i < 46; i++) {
+        g.fillStyle = cols[i % cols.length]; g.globalAlpha = 0.75;
+        const x = rnd() * w, y = rnd() * h, s = 4 + rnd() * 7;
+        g.save(); g.translate(x, y); g.rotate(rnd() * 6);
+        if (i % 3 === 0) { g.beginPath(); g.arc(0, 0, s * 0.6, 0, Math.PI * 2); g.fill(); }
+        else if (i % 3 === 1) g.fillRect(-s, -s * 0.25, s * 2, s * 0.5);
+        else { g.beginPath(); g.moveTo(0, -s); g.lineTo(s, s); g.lineTo(-s, s); g.fill(); }
+        g.restore();
+      }
+      g.globalAlpha = 1;
+    }, [10, 4]);
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(2 * WALL_X, BACK_Z - APPROACH_END).rotateX(-Math.PI / 2), std({ map: carpetTex, roughness: 1 }));
+    carpet.position.set(0, 0.002, (BACK_Z + APPROACH_END) / 2); carpet.receiveShadow = true;
+    world.add(carpet);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(2 * WALL_X, 0.03, 0.08), std({ color: '#3fb6ea', roughness: 0.5 }));
+    edge.position.set(0, 0.012, APPROACH_END);
+    world.add(edge);
+  }
+
+  // ---------- Scoreschermen boven de aanloop ----------
+  const PAIRS = [-3.5, -1.5, 0.5, 2.5];
+  {
+    const frameMat = std({ color: '#25303d', roughness: 0.4, metalness: 0.2 });
+    const rodMat = std({ color: '#b8c4cf', roughness: 0.3, metalness: 0.8 });
+    PAIRS.forEach((p, k) => {
+      const a = Math.round(p - 0.5) + 5, b = a + 1;
+      const tex = canvasTex(512, 300, (g, w, h) => {
+        const grd = g.createLinearGradient(0, 0, 0, h);
+        grd.addColorStop(0, '#2aa9ec'); grd.addColorStop(1, '#1873c0');
+        g.fillStyle = grd; g.fillRect(0, 0, w, h);
+        g.fillStyle = 'rgba(255,255,255,.12)';
+        for (let i = 0; i < 12; i++) g.fillRect(0, i * 26, w, 13);
+        g.font = `900 46px ${ROUND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        for (const [i, n] of [[0, a], [1, b]]) {
+          const y = 70 + i * 120;
+          g.fillStyle = '#fff'; roundRect(g, 18, y - 42, 84, 84, 20); g.fill();
+          g.fillStyle = '#1873c0'; g.fillText(String(n), 60, y + 2);
+          for (let f = 0; f < 5; f++) {
+            g.fillStyle = 'rgba(255,255,255,.92)'; roundRect(g, 118 + f * 76, y - 40, 70, 80, 10); g.fill();
+            g.fillStyle = '#ffc83d'; g.fillRect(118 + f * 76 + 40, y - 40, 30, 28);
+          }
+        }
+        if (k === 2) { g.fillStyle = '#ffc83d'; g.font = `italic 900 30px ${ROUND}`; g.fillText('★ VISSSTICK ★', w / 2, h - 22); }
+      });
+      const grp = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.84, 0.1), frameMat);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.72), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color().setRGB(1.1, 1.1, 1.1) }));
+      scr.position.z = 0.051;
+      grp.add(box, scr);
+      grp.position.set(p * PITCH, 3.05, -0.9);
+      grp.rotation.x = 0.2;
+      world.add(grp);
+      for (const s of [-0.45, 0.45]) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, CEIL - 3.4, 6), rodMat);
+        rod.position.set(p * PITCH + s, (CEIL + 3.4) / 2, -0.95);
+        world.add(rod);
+      }
+    });
+  }
+
+  // ---------- Ballenretour met een rek gekleurde ballen ----------
+  const BALL_COLORS = ['#e8413c', '#2f7bf5', '#2bb24c', '#f5a623', '#9b51e0', '#16b3c2', '#ff6fae', '#1e2a38'];
+  const ballGeo = new THREE.SphereGeometry(BALL_R, 40, 28);
+  {
+    const hoodMat = std({ color: '#f7f9fb', roughness: 0.3 });
+    const bandMat = std({ color: '#3fb6ea', roughness: 0.4 });
+    const railMat = std({ color: '#c8d2db', roughness: 0.25, metalness: 0.9 });
+    const hood = new THREE.CapsuleGeometry(0.2, 0.5, 6, 16).rotateX(Math.PI / 2).scale(1.1, 1.25, 1);
+    const band = new THREE.TorusGeometry(0.205, 0.03, 8, 24, Math.PI);
+    const rail = new THREE.CylinderGeometry(0.018, 0.018, 0.75, 8).rotateX(Math.PI / 2);
+    const post = new THREE.CylinderGeometry(0.02, 0.02, 0.4, 8);
+    const balls = [];
+    PAIRS.forEach((p, k) => {
+      const x = p * PITCH;
+      const h = new THREE.Mesh(hood, hoodMat); h.position.set(x, 0.2, APPROACH_END - 0.55); h.castShadow = true; world.add(h);
+      const b = new THREE.Mesh(band, bandMat); b.position.set(x, 0.2, APPROACH_END - 0.55 - 0.2); b.scale.set(1.12, 1.25, 1); world.add(b);
+      for (const s of [-1, 1]) {
+        const r = new THREE.Mesh(rail, railMat); r.position.set(x + s * 0.085, 0.4, APPROACH_END + 0.22); world.add(r);
+        for (const dz of [-0.12, 0.55]) { const pp = new THREE.Mesh(post, railMat); pp.position.set(x + s * 0.085, 0.2, APPROACH_END + dz); world.add(pp); }
+      }
+      for (let i = 0; i < 3; i++) balls.push({ x, y: 0.4 + BALL_R * 0.55, z: APPROACH_END - 0.05 + i * 0.225, color: BALL_COLORS[(k * 3 + i) % BALL_COLORS.length] });
+    });
+    instanced(ballGeo, new THREE.MeshPhysicalMaterial({ roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }), balls, { shadow: true });
+  }
+
+  // ---------- Zitjes, tafels, planten ----------
+  {
+    const seatMats = ['#ff8a4c', '#3fb6ea', '#4fd1a5', '#a98bf0'].map(c => std({ color: c, roughness: 0.55 }));
+    const whiteMat = std({ color: '#f7f9fb', roughness: 0.4 });
+    const seatGeo = new THREE.CapsuleGeometry(0.22, 1.5, 6, 14).rotateZ(Math.PI / 2);
+    const backGeo = new THREE.CapsuleGeometry(0.12, 1.55, 6, 14).rotateZ(Math.PI / 2);
+    const baseGeo = new THREE.BoxGeometry(1.9, 0.26, 0.55);
+    const tableGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.05, 32);
+    const legGeo = new THREE.CylinderGeometry(0.05, 0.08, 0.68, 12);
+    const consoleGeo = new THREE.BoxGeometry(0.42, 0.28, 0.04);
+    const consoleTex = canvasTex(128, 96, (g, w, h) => {
+      g.fillStyle = '#1873c0'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) g.fillRect(10, 12 + i * 20, w - 20, 10);
+    });
+    PAIRS.forEach((p, k) => {
+      const x = p * PITCH;
+      const z = 8.4;
+      const base = new THREE.Mesh(baseGeo, whiteMat); base.position.set(x, 0.13, z + 0.1); world.add(base);
+      const seat = new THREE.Mesh(seatGeo, seatMats[k % 4]); seat.position.set(x, 0.38, z + 0.1); seat.scale.set(1, 0.55, 1); world.add(seat);
+      const bk = new THREE.Mesh(backGeo, seatMats[k % 4]); bk.position.set(x, 0.72, z + 0.42); bk.scale.set(1, 1.6, 1); world.add(bk);
+      const table = new THREE.Mesh(tableGeo, whiteMat); table.position.set(x, 0.7, z - 1.15); world.add(table);
+      const leg = new THREE.Mesh(legGeo, whiteMat); leg.position.set(x, 0.34, z - 1.15); world.add(leg);
+      const con = new THREE.Mesh(consoleGeo, new THREE.MeshBasicMaterial({ map: consoleTex })); con.position.set(x, 0.86, z - 1.2); con.rotation.x = -0.5; con.rotation.y = Math.PI; world.add(con);
+    });
+    // Planten in de hoeken en langs de wanden
+    const potGeo = new THREE.CylinderGeometry(0.22, 0.16, 0.42, 20);
+    const potMat = std({ color: '#ff8a4c', roughness: 0.6 });
+    const leafMat = std({ color: '#3fae5a', roughness: 0.7 });
+    const leafGeo = new THREE.IcosahedronGeometry(0.26, 1);
+    const plantAt = [[-WALL_X + 0.4, 6.5], [WALL_X - 0.4, 6.5], [-WALL_X + 0.4, 11.6], [WALL_X - 0.4, 11.6], [-WALL_X + 0.4, -6], [WALL_X - 0.4, -6], [-WALL_X + 0.4, -13], [WALL_X - 0.4, -13]];
+    for (const [x, z] of plantAt) {
+      const pot = new THREE.Mesh(potGeo, potMat); pot.position.set(x, 0.21, z); world.add(pot);
+      for (let i = 0; i < 4; i++) {
+        const lf = new THREE.Mesh(leafGeo, leafMat);
+        lf.position.set(x + (rnd() - 0.5) * 0.3, 0.62 + i * 0.2 + rnd() * 0.1, z + (rnd() - 0.5) * 0.3);
+        lf.scale.setScalar(0.8 + rnd() * 0.5 - i * 0.1);
+        world.add(lf);
+      }
+    }
+  }
+
+  // ---------- Poppetjes (bowler en publiek) ----------
+  const skinTones = ['#f6d2b4', '#eab48f', '#c98d63', '#8d5a3b'];
+  const geoCache = {
+    torso: new THREE.CapsuleGeometry(0.16, 0.2, 6, 18),
+    pelvis: new THREE.SphereGeometry(0.15, 18, 12),
+    head: new THREE.SphereGeometry(0.21, 28, 20),
+    hairTop: new THREE.SphereGeometry(0.222, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    hairBack: new THREE.SphereGeometry(0.22, 24, 12, 0, Math.PI, Math.PI * 0.35, Math.PI * 0.35),
+    fringe: new THREE.SphereGeometry(0.12, 16, 10),
+    eye: new THREE.SphereGeometry(0.03, 12, 10),
+    dot: new THREE.SphereGeometry(0.009, 6, 6),
+    brow: new THREE.CapsuleGeometry(0.008, 0.045, 3, 6).rotateZ(Math.PI / 2),
+    smile: new THREE.TorusGeometry(0.045, 0.009, 6, 16, Math.PI),
+    mouthO: new THREE.SphereGeometry(0.03, 12, 10),
+    nose: new THREE.SphereGeometry(0.024, 10, 8),
+    ear: new THREE.SphereGeometry(0.045, 10, 8),
+    cheek: new THREE.CircleGeometry(0.028, 14),
+    upper: new THREE.CapsuleGeometry(0.056, 0.14, 4, 10).translate(0, -0.11, 0),
+    fore: new THREE.CapsuleGeometry(0.05, 0.12, 4, 10).translate(0, -0.1, 0),
+    hand: new THREE.SphereGeometry(0.066, 14, 10),
+    thigh: new THREE.CapsuleGeometry(0.072, 0.16, 4, 10).translate(0, -0.13, 0),
+    shin: new THREE.CapsuleGeometry(0.063, 0.16, 4, 10).translate(0, -0.13, 0),
+    foot: new THREE.SphereGeometry(0.075, 14, 10)
+  };
+  const faceMats = {
+    eye: new THREE.MeshStandardMaterial({ color: '#1b2430', roughness: 0.25 }),
+    white: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+    mouth: new THREE.MeshStandardMaterial({ color: '#8a3b34', roughness: 0.6 }),
+    cheek: new THREE.MeshBasicMaterial({ color: '#ff8f8f', transparent: true, opacity: 0.35, depthWrite: false })
+  };
+  function makeFigure({ shirt = '#2f7bf5', pants = '#3b4652', skin = skinTones[0], hair = '#4a3324', shoes = '#f4f6f8', castShadow = false } = {}) {
+    const m = {
+      shirt: std({ color: shirt, roughness: 0.6 }),
+      pants: std({ color: pants, roughness: 0.75 }),
+      skin: std({ color: skin, roughness: 0.55 }),
+      hair: std({ color: hair, roughness: 0.5 }),
+      shoes: std({ color: shoes, roughness: 0.45 })
+    };
+    const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = castShadow; parent.add(o); return o; };
+    const root = new THREE.Group();
+    const hips = new THREE.Group(); hips.position.y = 0.62; root.add(hips);
+    mesh(geoCache.pelvis, m.pants, hips, 0, 0.02, 0).scale.set(1.05, 0.72, 0.85);
+    const torso = new THREE.Group(); hips.add(torso);
+    mesh(geoCache.torso, m.shirt, torso, 0, 0.25, 0).scale.set(1.08, 1, 0.86);
+    const neck = new THREE.Group(); neck.position.y = 0.5; torso.add(neck);
+    const head = new THREE.Group(); head.position.y = 0.19; neck.add(head);
+    mesh(geoCache.head, m.skin, head);
+    mesh(geoCache.hairTop, m.hair, head, 0, 0.01, 0).rotation.x = 0.25;
+    mesh(geoCache.hairBack, m.hair, head, 0, 0, 0.004);
+    mesh(geoCache.fringe, m.hair, head, -0.05, 0.13, -0.135).scale.set(1.25, 0.55, 0.6);
+    for (const s of [-1, 1]) {
+      const eye = mesh(geoCache.eye, faceMats.eye, head, s * 0.072, 0.03, -0.192); eye.scale.set(0.72, 1.2, 0.5);
+      mesh(geoCache.dot, faceMats.white, head, s * 0.072 + 0.008, 0.045, -0.205);
+      const brow = mesh(geoCache.brow, m.hair, head, s * 0.074, 0.098, -0.188); brow.rotation.z = s * -0.12;
+      mesh(geoCache.ear, m.skin, head, s * 0.205, 0.0, 0).scale.set(0.5, 1, 0.8);
+      const ch = mesh(geoCache.cheek, faceMats.cheek, head, s * 0.115, -0.04, -0.172); ch.rotation.y = Math.PI + s * 0.6;
+    }
+    mesh(geoCache.nose, m.skin, head, 0, -0.012, -0.21);
+    const smile = mesh(geoCache.smile, faceMats.mouth, head, 0, -0.058, -0.194); smile.rotation.set(0.25, 0, Math.PI); smile.scale.set(1, 0.8, 1);
+    const mouthO = mesh(geoCache.mouthO, faceMats.mouth, head, 0, -0.08, -0.192); mouthO.scale.set(1, 1.2, 0.5); mouthO.visible = false;
+    const arm = s => {
+      const sh = new THREE.Group(); sh.position.set(s * 0.19, 0.38, 0); torso.add(sh);
+      mesh(geoCache.upper, m.shirt, sh);
+      const el = new THREE.Group(); el.position.y = -0.22; sh.add(el);
+      mesh(geoCache.fore, m.skin, el);
+      const hand = mesh(geoCache.hand, m.skin, el, 0, -0.2, 0);
+      return { sh, el, hand };
+    };
+    const leg = s => {
+      const hp = new THREE.Group(); hp.position.set(s * 0.085, 0, 0); hips.add(hp);
+      mesh(geoCache.thigh, m.pants, hp);
+      const kn = new THREE.Group(); kn.position.y = -0.27; hp.add(kn);
+      mesh(geoCache.shin, m.pants, kn);
+      const foot = mesh(geoCache.foot, m.shoes, kn, 0, -0.29, -0.04); foot.scale.set(0.9, 0.55, 1.45);
+      return { hp, kn };
+    };
+    const R = arm(1), Lf = arm(-1), RL = leg(1), LL = leg(-1);
+    const fig = { root, hips, torso, neck, head, R, L: Lf, RL, LL, mats: m, smile, mouthO };
+    fig.setMood = mood => {
+      smile.visible = mood !== 'cheer';
+      mouthO.visible = mood === 'cheer';
+      smile.rotation.z = mood === 'sad' ? 0 : Math.PI;
+      smile.position.y = mood === 'sad' ? -0.085 : -0.058;
+    };
+    return fig;
+  }
+  // Houding: alle hoeken in radialen
+  const POSE_KEYS = ['y', 'lean', 'twist', 'roll', 'headP', 'headY', 'headR', 'rSx', 'rSz', 'rEl', 'rTw', 'lSx', 'lSz', 'lEl', 'lTw', 'rHip', 'rKnee', 'rHipZ', 'lHip', 'lKnee', 'lHipZ'];
+  const pose = o => { const p = {}; for (const k of POSE_KEYS) p[k] = 0; return Object.assign(p, o); };
+  const blendPose = (a, b, k, out = {}) => { for (const kk of POSE_KEYS) out[kk] = a[kk] + (b[kk] - a[kk]) * k; return out; };
+  function applyPose(f, p) {
+    f.hips.position.y = 0.62 + p.y;
+    f.torso.rotation.set(p.lean, p.twist, p.roll, 'YXZ');
+    f.neck.rotation.set(p.headP, p.headY, p.headR, 'YXZ');
+    f.R.sh.rotation.set(p.rSx, 0, p.rSz, 'ZXY');
+    f.R.el.rotation.set(p.rEl, p.rTw, 0, 'YXZ');
+    f.L.sh.rotation.set(p.lSx, 0, p.lSz, 'ZXY');
+    f.L.el.rotation.set(p.lEl, p.lTw, 0, 'YXZ');
+    f.RL.hp.rotation.set(p.rHip, 0, p.rHipZ);
+    f.RL.kn.rotation.x = p.rKnee;
+    f.LL.hp.rotation.set(p.lHip, 0, p.lHipZ);
+    f.LL.kn.rotation.x = p.lKnee;
+  }
+  const P_HOLD = pose({ rSx: 0.62, rSz: -0.32, rEl: 1.45, lSx: 0.62, lSz: 0.32, lEl: 1.45, headP: 0.06, lHip: 0.05, rHip: -0.03 });
+  const P_STAND = pose({ rSz: 0.12, lSz: -0.12, rEl: 0.15, lEl: 0.15 });
+
+  // De bowler
+  const bowler = makeFigure({ castShadow: true });
+  refl(bowler.root);
+  world.add(bowler.root);
+  const bowlerBlob = new THREE.Mesh(blobGeo, blobMat);
+  bowlerBlob.scale.set(0.7, 1, 0.55);
+  world.add(bowlerBlob);
+
+  // Publiek op de zitjes (stilstaand, kijkt wat rond)
+  const crowd = [];
+  {
+    const spots = [[-3.5, -0.45, '#e8413c', 1], [-3.5, 0.4, '#ffc83d', 2], [-1.5, 0.1, '#9b51e0', 0], [2.5, -0.3, '#2bb24c', 3], [2.5, 0.5, '#16b3c2', 1]];
+    const hairs = ['#2b1d14', '#6b4226', '#d9a05b', '#1b1b1b'];
+    spots.forEach(([p, dx, color, sk], i) => {
+      const f = makeFigure({ shirt: color, skin: skinTones[sk], hair: hairs[i % 4], pants: i % 2 ? '#3b4652' : '#5a6b85' });
+      f.root.position.set(p * PITCH + dx, 0, 8.45);
+      f.root.rotation.y = (rnd() - 0.5) * 0.4;
+      const sit = pose({ y: -0.14, rHip: 1.45, lHip: 1.45, rKnee: -1.45, lKnee: -1.45, rSx: 0.5, lSx: 0.5, rEl: 0.6, lEl: 0.6, rSz: 0.1, lSz: -0.1 });
+      applyPose(f, sit);
+      f.sit = sit; f.phase = rnd() * 10;
+      world.add(f.root);
+      crowd.push(f);
+    });
   }
 
   // ---------- Kegels ----------
-  const profile = [[0, 0], [0.026, 0], [0.04, 0.02], [0.054, 0.06], [0.0605, 0.114], [0.055, 0.17], [0.04, 0.215], [0.026, 0.245], [0.0225, 0.262], [0.025, 0.285], [0.031, 0.315], [0.03, 0.345], [0.02, 0.372], [0, 0.381]];
-  const pinGeo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28);
-  // Rode banden om de hals: kleur per hoogte (via de v-coördinaat van de lathe)
-  const pinTex = canvasTex(4, 256, (g, w, h) => {
-    g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h);
-    const n = profile.length - 1;
-    for (let y = 0; y < h; y++) {
-      const v = 1 - y / h, idx = v * n, i0 = Math.floor(idx), f = idx - i0;
-      const p0 = profile[Math.min(n, i0)], p1 = profile[Math.min(n, i0 + 1)];
-      const height = lerp(p0[1], p1[1], f);
-      if ((height > 0.226 && height < 0.238) || (height > 0.247 && height < 0.259)) { g.fillStyle = '#d6262b'; g.fillRect(0, y, w, 1); }
-    }
+  const profile = [[0, 0], [0.026, 0], [0.034, 0.008], [0.046, 0.03], [0.056, 0.07], [0.0605, 0.114], [0.058, 0.15], [0.05, 0.19], [0.038, 0.222], [0.028, 0.245], [0.0225, 0.262], [0.023, 0.278], [0.027, 0.3], [0.031, 0.322], [0.031, 0.342], [0.026, 0.362], [0.015, 0.376], [0, 0.381]];
+  const pinGeo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 32);
+  const pinTex = canvasTex(64, 512, (g, w, h) => {
+    g.fillStyle = '#fbfbf9'; g.fillRect(0, 0, w, h);
+    // lengte langs het profiel → v
+    // LatheGeometry: v = puntindex / (aantal - 1)
+    const vAt = height => {
+      for (let i = 1; i < profile.length; i++) if (profile[i][1] >= height) {
+        const k = (height - profile[i - 1][1]) / Math.max(1e-6, profile[i][1] - profile[i - 1][1]);
+        return (i - 1 + k) / (profile.length - 1);
+      }
+      return 1;
+    };
+    g.fillStyle = '#d6262b';
+    for (const [a, b] of [[0.228, 0.24], [0.25, 0.262]]) { const y0 = (1 - vAt(b)) * h, y1 = (1 - vAt(a)) * h; g.fillRect(0, y0, w, Math.max(2, y1 - y0)); }
   });
-  pinTex.flipY = true;
-  const pinMat = new THREE.MeshPhongMaterial({ map: pinTex, shininess: 120, specular: '#ffffff' });
-  const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
-  const blobGeo = new THREE.PlaneGeometry(1, 1);
-
-  function makePin() {
-    const grp = new THREE.Group();
-    const tilt = new THREE.Group();
-    const mesh = new THREE.Mesh(pinGeo, pinMat);
-    tilt.add(mesh);
-    grp.add(tilt);
+  // LatheGeometry: u loopt rond, v langs het profiel (0 = voet). De textuur hierboven gebruikt die v.
+  const pinMat = new THREE.MeshPhysicalMaterial({ map: pinTex, roughness: 0.18, clearcoat: 0.8, clearcoatRoughness: 0.08 });
+  // voor een liggende kegel: hoe hoog moet de voet om het profiel boven de vloer te houden
+  function pinLift(tilt) {
+    const s = Math.sin(tilt), c = Math.cos(tilt);
+    let m = 0;
+    for (const [r, a] of profile) m = Math.max(m, r * s - a * c);
+    return m;
+  }
+  function makePinObj() {
+    const o = new THREE.Mesh(pinGeo, pinMat);
+    o.castShadow = true;
+    refl(o);
     const blob = new THREE.Mesh(blobGeo, blobMat);
-    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.003; blob.scale.setScalar(0.17);
-    grp.add(blob);
-    grp.userData = { tilt, blob, yaw: 0, spin: (Math.random() - 0.5) * 8 };
-    scene.add(grp);
-    return grp;
+    blob.scale.setScalar(0.2);
+    world.add(o, blob);
+    o.userData = { blob, st: { x: 0, z: 0, tilt: 0, dir: 0, y: 0, roll: 0 } };
+    return o;
   }
-  const pins = Array.from({ length: 10 }, makePin);
-  // Buurbanen: vaste rekken
-  for (let i = -3; i <= 3; i++) {
-    if (!i) continue;
-    for (const s of cfg.spots) {
-      const p = makePin();
-      p.position.set(i * PITCH + s.x, 0, -s.z);
-      neighbourRacks.push(p);
+  const pins = Array.from({ length: 10 }, makePinObj);
+  const dead = Array.from({ length: 10 }, () => { const p = makePinObj(); p.visible = false; p.userData.blob.visible = false; return p; });
+  // Kegel tekenen vanuit een toestand (sim-coördinaten: x, z de baan af, voet als draaipunt)
+  function drawPin(o, st, extraY = 0) {
+    const sT = Math.sin(st.tilt), cT = Math.cos(st.tilt);
+    tmpV.set(sT * Math.sin(st.dir), cT, -sT * Math.cos(st.dir)).normalize();
+    tmpQ.setFromUnitVectors(upV, tmpV);
+    tmpQ2.setFromAxisAngle(upV, st.roll || 0);
+    o.quaternion.copy(tmpQ).multiply(tmpQ2);
+    let y = (st.y || 0) + pinLift(Math.min(Math.PI / 2 + 0.2, Math.abs(st.tilt))) + extraY;
+    const ax = Math.abs(st.x);
+    if (ax > L.halfWidth && st.z < L.pitZ) {
+      // in de goot: de bodem van de halve buis volgen
+      const dx = Math.min(GUT_R, Math.abs(ax - (L.halfWidth + GUT_R)));
+      y -= Math.sqrt(Math.max(0, GUT_R * GUT_R - dx * dx)) * 0.85;
     }
+    if (st.z > L.pitZ) y -= Math.min(0.5, (st.z - L.pitZ) * 2.2 + 0.05);
+    o.position.set(st.x, y, -st.z);
+    o.visible = y > -0.6;
+    const b = o.userData.blob;
+    b.visible = o.visible && y > -0.03 && st.tilt < 0.6 && ax < L.halfWidth;
+    b.position.set(st.x + tmpV.x * 0.05, 0.002, -st.z + tmpV.z * 0.05);
   }
+  // Buurbanen: vaste rekken (instanced)
+  {
+    const list = [];
+    for (const i of LANES) if (i) for (const s of cfg.spots) list.push({ x: i * PITCH + s.x, z: -s.z, ry: rnd() * 6 });
+    instanced(pinGeo, pinMat, list, { reflect: true });
+    instanced(blobGeo, blobMat, list.map(p => ({ x: p.x, y: 0.002, z: p.z, sx: 0.2, sz: 0.2 })));
+  }
+
+  // ---------- Kegelzetter (veegbalk + tafel) ----------
+  const setterMat = std({ color: '#e9eef3', roughness: 0.35, metalness: 0.3 });
+  const setterDark = std({ color: '#38434f', roughness: 0.5, metalness: 0.4 });
+  const sweep = new THREE.Group();
+  {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(lw + 2 * L.gutter + 0.1, 0.2, 0.05), setterMat);
+    bar.position.y = 0.12; bar.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(lw + 2 * L.gutter + 0.11, 0.05, 0.052), std({ color: '#ff8a3c', roughness: 0.5 }));
+    stripe.position.y = 0.15;
+    sweep.add(bar, stripe);
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.3, 0.04), setterDark);
+      arm.position.set(s * (lw / 2 + L.gutter + 0.02), 0.85, 0); sweep.add(arm);
+    }
+    refl(sweep);
+    world.add(sweep);
+  }
+  const table = new THREE.Group();
+  {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(lw - 0.06, 0.07, 1.15), setterDark);
+    top.position.set(0, 0.035, 0); top.castShadow = true;
+    table.add(top);
+    const cupGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.05, 14);
+    for (const s of cfg.spots) {
+      const cup = new THREE.Mesh(cupGeo, setterMat);
+      cup.position.set(s.x, -0.02, -(s.z - L.headPinZ) + 0.4);
+      table.add(cup);
+    }
+    refl(table);
+    world.add(table);
+  }
+  const TABLE_Z = -(L.headPinZ + 0.4);
+  const TABLE_UP = 1.35, TABLE_DOWN = PIN_H + 0.03;
+  const SWEEP_UP = 1.15, SWEEP_DOWN = 0.0;
+  const SWEEP_Z0 = -(L.headPinZ - 0.42), SWEEP_Z1 = -(L.pitZ + 0.12);
+  sweep.position.set(0, SWEEP_UP, SWEEP_Z0);
+  table.position.set(0, TABLE_UP, TABLE_Z);
 
   // ---------- Bal ----------
+  // Glanzend, met een gemarmerde "swirl" in de kleur van de speler en drie vingergaten
+  const HOLE_DIR = new THREE.Vector3(0, Math.cos(0.3 * Math.PI), Math.sin(0.3 * Math.PI)).normalize();
   function ballTexture(color) {
-    return canvasTex(256, 128, (g, w, h) => {
-      g.fillStyle = color; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 40; i++) {
-        g.fillStyle = `rgba(255,255,255,${0.04 + Math.random() * 0.08})`;
-        g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 6 + Math.random() * 30, 3 + Math.random() * 10, Math.random() * 3, 0, Math.PI * 2); g.fill();
+    return canvasTex(512, 256, (g, w, h) => {
+      const base = new THREE.Color(color);
+      const hsl = {}; base.getHSL(hsl);
+      const tone = (dl, a = 1) => { const c = new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.05), clamp(hsl.l + dl, 0.05, 0.95)); return `rgba(${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0},${a})`; };
+      g.fillStyle = tone(-0.08); g.fillRect(0, 0, w, h);
+      // marmerstrepen
+      let s2 = 99 + color.length * 7;
+      const r2 = () => { s2 = (s2 * 16807) % 2147483647; return (s2 - 1) / 2147483646; };
+      for (let i = 0; i < 70; i++) {
+        g.strokeStyle = i % 3 === 0 ? tone(0.28, 0.35) : i % 3 === 1 ? tone(-0.22, 0.35) : tone(0.12, 0.25);
+        g.lineWidth = 2 + r2() * 9;
+        g.beginPath();
+        let x = r2() * w, y = r2() * h;
+        g.moveTo(x, y);
+        for (let k = 0; k < 4; k++) { const nx = x + (r2() - 0.5) * 200, ny = y + (r2() - 0.5) * 90; g.quadraticCurveTo(x + (r2() - 0.5) * 160, y + (r2() - 0.5) * 120, nx, ny); x = nx; y = ny; }
+        g.stroke();
       }
-      g.fillStyle = '#10161c';
-      for (const [x, y, r] of [[w * 0.25, h * 0.28, 7], [w * 0.31, h * 0.28, 7], [w * 0.28, h * 0.42, 8]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+      // vingergaten rond (u = 0.25, v = 0.3); in een equirect-plaatje breder naar de pool toe
+      const hole = (u, v, r) => {
+        const lat = v * Math.PI;
+        const sx = 1 / Math.max(0.3, Math.sin(lat));
+        g.save(); g.translate(u * w, v * h); g.scale(sx, 1);
+        const grd = g.createRadialGradient(0, 0, 0, 0, 0, r);
+        grd.addColorStop(0, '#05080b'); grd.addColorStop(0.7, '#141a20'); grd.addColorStop(0.86, '#3a434d'); grd.addColorStop(1, 'rgba(230,236,242,.9)');
+        g.fillStyle = grd; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+        g.restore();
+      };
+      hole(0.25 - 0.022, 0.255, 8);
+      hole(0.25 + 0.022, 0.255, 8);
+      hole(0.25, 0.345, 10);
     });
   }
   const ballTextures = new Map();
-  const ballMat = new THREE.MeshPhongMaterial({ color: '#ffffff', shininess: 140, specular: '#ffffff' });
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 24), ballMat);
-  scene.add(ball);
+  const ballMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.1 });
+  const ball = new THREE.Mesh(ballGeo, ballMat);
+  ball.castShadow = true;
+  refl(ball);
+  world.add(ball);
   const ballBlob = new THREE.Mesh(blobGeo, blobMat);
-  ballBlob.rotation.x = -Math.PI / 2; ballBlob.scale.setScalar(0.3);
-  scene.add(ballBlob);
+  ballBlob.scale.setScalar(0.32);
+  world.add(ballBlob);
   function setBallColor(color) {
     if (!ballTextures.has(color)) ballTextures.set(color, ballTexture(color));
     ballMat.map = ballTextures.get(color);
     ballMat.needsUpdate = true;
   }
 
-  // ---------- Bowler (eenvoudig poppetje, van achteren gezien) ----------
-  const bowler = new THREE.Group();
-  const shirtMat = new THREE.MeshPhongMaterial({ color: '#2f7bf5', shininess: 20 });
-  const skinMat = new THREE.MeshPhongMaterial({ color: '#f3c9a5', shininess: 15 });
-  const hairMat = new THREE.MeshPhongMaterial({ color: '#4a3324', shininess: 30 });
-  const pantsMat = new THREE.MeshPhongMaterial({ color: '#3b4652', shininess: 10 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.32, 6, 16), shirtMat); body.position.y = 0.98; bowler.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 18), skinMat); head.position.y = 1.42; bowler.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat); hair.position.y = 1.44; bowler.add(hair);
-  const legGeo = new THREE.CapsuleGeometry(0.065, 0.42, 4, 10);
-  const legL = new THREE.Mesh(legGeo, pantsMat); legL.position.set(-0.08, 0.32, 0); bowler.add(legL);
-  const legR = new THREE.Mesh(legGeo, pantsMat); legR.position.set(0.08, 0.32, 0); bowler.add(legR);
-  const armGeo = new THREE.CapsuleGeometry(0.05, 0.38, 4, 10); armGeo.translate(0, -0.22, 0);
-  const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.22, 1.2, 0); bowler.add(armL);
-  const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.22, 1.2, 0); bowler.add(armR);
-  const bowlerBlob = new THREE.Mesh(blobGeo, blobMat); bowlerBlob.rotation.x = -Math.PI / 2; bowlerBlob.position.y = 0.004; bowlerBlob.scale.set(0.6, 0.45, 1); bowler.add(bowlerBlob);
-  scene.add(bowler);
-
-  // Mikpijl
-  const aimMat = new THREE.MeshBasicMaterial({ color: '#34bdef', transparent: true, opacity: 0.75, depthWrite: false });
+  // ---------- Mikhulp: korte stippellijn tot de pijlen, plus de startplek ----------
+  const aimMat = new THREE.MeshBasicMaterial({ color: '#34bdef', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
   const aimArrow = new THREE.Group();
-  for (let i = 0; i < 9; i++) {
-    const d = new THREE.Mesh(new THREE.CircleGeometry(0.035 + i * 0.002, 16), aimMat);
-    d.rotation.x = -Math.PI / 2; d.position.set(0, 0.004, -(0.8 + i * 0.75));
-    aimArrow.add(d);
+  {
+    const dotGeo = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
+    const N = 14;
+    for (let i = 0; i < N; i++) {
+      const d = new THREE.Mesh(dotGeo, aimMat);
+      const k = i / (N - 1);
+      d.scale.setScalar(0.03 + 0.012 * Math.sin(k * Math.PI));
+      d.position.set(0, 0.004, -(0.05 + k * 4.0));
+      d.userData.k = k;
+      aimArrow.add(d);
+    }
+    const chev = new THREE.Shape();
+    chev.moveTo(0, -0.16); chev.lineTo(0.11, 0.02); chev.lineTo(0.06, 0.02); chev.lineTo(0, -0.07); chev.lineTo(-0.06, 0.02); chev.lineTo(-0.11, 0.02); chev.closePath();
+    const tip = new THREE.Mesh(new THREE.ShapeGeometry(chev).rotateX(Math.PI / 2), aimMat);
+    tip.position.set(0, 0.005, -4.2);
+    aimArrow.add(tip);
   }
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 3), aimMat);
-  tip.rotation.x = -Math.PI / 2; tip.position.set(0, 0.02, -7.7);
-  aimArrow.add(tip);
-  scene.add(aimArrow);
+  world.add(aimArrow);
+  const startMark = new THREE.Group();
+  {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.2, 32).rotateX(-Math.PI / 2), aimMat);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: '#34bdef', transparent: true, opacity: 0.35, depthWrite: false }));
+    ring.position.y = 0.004; glow.position.y = 0.003;
+    startMark.add(glow, ring);
+  }
+  world.add(startMark);
 
   // ---------- Toestand ----------
   const view = {
     rack: Array(10).fill(null),       // wat er staat (sim-coördinaten)
-    pinDrop: new Array(10).fill(0),   // tijd waarop een kegel neergezet werd (voor het zakken)
     aim: { x: 0, angle: 0 },          // getoonde mikplek (van wie er aan de beurt is)
     aimTarget: { x: 0, angle: 0 },
-    play: null,                       // { th, startAt } een worp die nu afgespeeld wordt
+    play: null,                       // { th, startAt, fired, pre } een worp die nu afgespeeld wordt
     pendingTurn: null,
+    pendingIdle: undefined,
     color: '#2f7bf5',
     showAim: false,
-    lastBall: null,
-    windup: null,                     // lokaal: zwaai van de speler (aanloop) voor de bal er is
-    cam: { pos: new THREE.Vector3(0.45, 1.85, 4.7), look: new THREE.Vector3(0, 0, -16) }
+    windup: null,                     // lokaal: aanloop gestart voordat de server-worp er is
+    setter: null,                     // kegelzetter bezig
+    deckDirty: false,                 // liggen er nog kegels van de vorige worp?
+    remoteSwing: { pull: 0, fwd: 0, twist: 0, at: 0, active: false },
+    swingS: { pull: 0, fwd: 0, twist: 0 },
+    cam: { pos: new THREE.Vector3(0.6, 1.7, 4), look: new THREE.Vector3(0, 0.4, -12) },
+    snapCam: true,
+    camMode: 'aim',
+    curPose: pose(P_HOLD),
+    ballHeld: true
   };
 
-  function placeRack(rack, animate) {
-    const now = performance.now();
+  function setPinsStanding(rack) {
     for (let i = 0; i < 10; i++) {
       const s = rack[i];
       const p = pins[i];
-      const was = view.rack[i];
-      p.visible = Boolean(s);
-      if (!s) continue;
-      p.position.set(s.x, 0, -s.z);
-      p.userData.tilt.quaternion.identity();
-      p.userData.tilt.position.y = 0;
-      p.userData.yaw = 0;
-      p.rotation.set(0, 0, 0);
-      p.userData.blob.visible = true;
-      view.pinDrop[i] = animate && (!was || Math.hypot(was.x - s.x, was.z - s.z) > 0.01) ? now : 0;
+      if (!s) { p.visible = false; p.userData.blob.visible = false; continue; }
+      Object.assign(p.userData.st, { x: s.x, z: s.z, tilt: 0, dir: 0, y: 0, roll: p.userData.st.roll || 0 });
+      drawPin(p, p.userData.st);
     }
     view.rack = rack.map(s => (s ? { x: s.x, z: s.z } : null));
+  }
+  function hideDead() { for (const d of dead) { d.visible = false; d.userData.blob.visible = false; } }
+
+  // Kegelzetter: veegt liggende kegels weg, tilt staande kegels op en zet het (nieuwe) rek neer
+  function startSetter(newRack, now) {
+    finishSetter();
+    const keep = [];
+    hideDead();
+    for (let i = 0; i < 10; i++) {
+      const p = pins[i], st = p.userData.st;
+      const standing = p.visible && st.tilt < 0.15 && st.z < L.pitZ && Math.abs(st.x) < L.halfWidth;
+      const nr = newRack[i];
+      keep[i] = Boolean(nr && standing && Math.hypot(nr.x - st.x, nr.z - st.z) < 0.03);
+      if (p.visible && !keep[i]) {
+        // wordt "dood hout": overzetten naar een losse kegel die de veegbalk meeneemt
+        const d = dead[i];
+        Object.assign(d.userData.st, st);
+        drawPin(d, d.userData.st);
+      }
+    }
+    const anyKeep = keep.some(Boolean);
+    view.setter = { t0: now, keep, newRack: newRack.map(s => (s ? { x: s.x, z: s.z } : null)), anyKeep };
+    for (let i = 0; i < 10; i++) if (!keep[i]) { pins[i].visible = false; pins[i].userData.blob.visible = false; }
+  }
+  function finishSetter() {
+    const S = view.setter;
+    if (!S) return;
+    view.setter = null;
+    hideDead();
+    sweep.position.set(0, SWEEP_UP, SWEEP_Z0);
+    table.position.y = TABLE_UP;
+    setPinsStanding(S.newRack);
+    view.deckDirty = false;
+  }
+  const ease = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+  const seg = (t, a, b) => ease((t - a) / (b - a));
+  function updateSetter(now) {
+    const S = view.setter;
+    if (!S) return;
+    // tijdlijn (s): zonder op te tillen gaat het sneller
+    const t = (now - S.t0) / 1000;
+    const o = S.anyKeep ? 0 : 0.45;
+    const sweepDown = seg(t, 0, 0.35);
+    const lift = S.anyKeep ? seg(t, 0.35, 0.7) - seg(t, 0.75, 1.1) : 0;  // tafel omlaag en weer omhoog met de staande kegels
+    const back = seg(t, 0.85 - o, 1.45 - o) - seg(t, 1.55 - o, 1.9 - o);  // veegbalk naar achteren en terug
+    const set = seg(t, 1.95 - o, 2.45 - o) - seg(t, 2.5 - o, 2.85 - o);   // tafel zet het rek neer en gaat weer omhoog
+    const sweepUp = seg(t, 2.5 - o, 2.9 - o);
+    sweep.position.y = lerp(SWEEP_UP, SWEEP_DOWN, sweepDown * (1 - sweepUp));
+    sweep.position.z = lerp(SWEEP_Z0, SWEEP_Z1, back);
+    const tableY = lerp(TABLE_UP, TABLE_DOWN, t < 1.9 - o ? lift : set);
+    table.position.y = tableY;
+    const carryY = tableY - TABLE_DOWN;   // hoogte van kegels die in de tafel hangen
+    for (let i = 0; i < 10; i++) {
+      const p = pins[i], st = p.userData.st;
+      const nr = S.newRack[i];
+      if (t < 1.9 - o) {
+        if (S.keep[i]) drawPin(p, st, carryY);
+      } else if (nr) {
+        st.x = nr.x; st.z = nr.z; st.tilt = 0; st.y = 0;
+        p.visible = true;
+        drawPin(p, st, carryY);
+        p.userData.blob.visible = carryY < 0.02;
+        if (carryY > 0.02) p.userData.blob.visible = false;
+      }
+    }
+    // dood hout: wordt door de veegbalk de put in geschoven
+    const barZ = -sweep.position.z;   // sim-z van de veegbalk
+    for (const d of dead) {
+      if (!d.visible && d.userData.st.z <= L.pitZ) continue;
+      const st = d.userData.st;
+      if (sweep.position.y < 0.15 && st.z < barZ + 0.1 && back > 0) st.z = Math.max(st.z, barZ + 0.1);
+      if (st.z > L.pitZ) st.fallY = (st.fallY || 0) + 0.02;
+      drawPin(d, st, -(st.fallY || 0));
+    }
+    if (t >= SETTER_S - o) finishSetter();
   }
 
   function setTurn(turn, g, immediate) {
     const p = g.players.find(q => q.userId === turn.userId);
     const apply = () => {
       view.color = p ? p.color : '#2f7bf5';
-      shirtMat.color.set(view.color);
+      bowler.mats.shirt.color.set(view.color);
       setBallColor(view.color);
-      placeRack(turn.rack, !immediate);
+      const now = performance.now();
+      if (immediate) { finishSetter(); hideDead(); setPinsStanding(turn.rack); view.deckDirty = false; }
+      else if (view.deckDirty || !sameRack(turn.rack)) startSetter(turn.rack, now);
       view.showAim = true;
-      if (turn.userId !== myId()) { view.aimTarget = { x: 0, angle: 0 }; }
-      view.lastBall = null;
+      if (turn.userId !== myId()) view.aimTarget = { x: 0, angle: 0 };
       view.windup = null;
       view.snapCam = true;   // direct terug naar de speler (niet door zijn hoofd heen vliegen)
-      bowler.visible = true;
+      view.ballHeld = true;
+      view.remoteSwing.at = 0;
+      bowler.root.visible = true;
+      bowler.setMood('happy');
     };
     if (view.play) view.pendingTurn = apply; else apply();
-    void immediate;
+  }
+  function sameRack(rack) {
+    for (let i = 0; i < 10; i++) {
+      const a = rack[i], b = view.rack[i];
+      if (Boolean(a) !== Boolean(b)) return false;
+      if (a && Math.hypot(a.x - b.x, a.z - b.z) > 0.01) return false;
+    }
+    return true;
   }
 
   function idle(g) {
-    if (view.play) return;
+    if (view.play) { view.pendingIdle = g || null; return; }
     view.showAim = false;
-    if (view.dirty || !view.rack.some(Boolean)) { placeRack(cfg.spots.map(s => ({ x: s.x, z: s.z })), true); view.dirty = false; }
-    bowler.visible = false;
+    const full = cfg.spots.map(s => ({ x: s.x, z: s.z }));
+    if (view.deckDirty || !sameRack(full)) startSetter(full, performance.now());
+    bowler.root.visible = false;
     ball.visible = false; ballBlob.visible = false;
-    if (g && g.players && g.players[0]) shirtMat.color.set(g.players[0].color);
+    if (g && g.players && g.players[0]) bowler.mats.shirt.color.set(g.players[0].color);
   }
 
   function playThrow(th, g) {
+    // Wachtte er nog een beurt op het einde van de vorige worp? Die eerst toepassen (anders komt hij ná deze worp
+    // terug en springt het rek naar een oude stand)
+    if (view.pendingTurn) { const after = view.pendingTurn; view.pendingTurn = null; endPlay(); after(); }
+    else if (view.play) endPlay();
     // Te oud (bijvoorbeeld na herladen): direct de eindstand tonen
     const age = serverNow() - th.at;
     const p = g.players.find(q => q.userId === th.userId);
     view.color = p ? p.color : view.color;
-    shirtMat.color.set(view.color);
+    bowler.mats.shirt.color.set(view.color);
+    bowler.root.visible = true;
+    bowler.setMood('happy');
     setBallColor(view.color);
-    const total = APPROACH_MS + th.sim.duration * 1000;
+    const sim = th.sim;
+    const total = APPROACH_MS + sim.duration * 1000;
     view.showAim = false;
-    if (view.windup && th.userId === myId()) {
-      // Onze eigen worp: de aanloop loopt al, sluit daarop aan
-      view.play = { th, startAt: view.windup.startAt, fired: {} };
-    } else {
-      view.play = { th, startAt: performance.now() - Math.min(Math.max(0, age), total + 3000), fired: {} };
-    }
+    let startAt;
+    if (view.windup && th.userId === myId()) startAt = view.windup.startAt;   // onze eigen worp: de aanloop loopt al
+    else startAt = performance.now() - Math.min(Math.max(0, age), total + 3000);
+    view.play = { th, startAt, fired: {}, pre: prepare(sim, th.rack), fromPose: Object.assign({}, view.curPose), lastTau: null, setterAtStart: Boolean(view.setter) };
     view.windup = null;
-    if (age > total + 1500) view.play.fired.done = true;
-    // Kegels van voor de worp
-    placeRack(th.rack, false);
-    view.dirty = true;
+    if (age > total + 1500) { view.play.fired.done = true; view.play.old = true; }
+    if (!view.setter) { hideDead(); setPinsStanding(th.rack); }
+    view.deckDirty = true;
+  }
+
+  function endPlay() {
+    const P = view.play;
+    if (!P) return;
+    view.play = null;
+    audio.roll(false);
+    // eindstand van de kegels laten staan (de kegelzetter ruimt ze bij de volgende beurt op)
+    if (P.th) drawPinsAt(P, P.th.sim.duration + 5);
+    ball.visible = false; ballBlob.visible = false;
   }
 
   /** Lokaal de aanloop alvast starten (direct na het loslaten, de server-worp volgt) */
   function windup(on = true) {
-    view.windup = on ? { startAt: performance.now() } : null;
+    view.windup = on ? { startAt: performance.now(), fromPose: Object.assign({}, view.curPose) } : null;
     view.showAim = !on;
   }
 
   function onAimRemote(a) {
     view.aimTarget = { x: a.x, angle: a.angle };
+    const r = view.remoteSwing;
+    const has = Number.isFinite(a.pull) || Number.isFinite(a.fwd);
+    r.active = has && (a.phase === 'swing' || (a.pull || 0) > 0.02 || (a.fwd || 0) > 0.02);
+    r.pull = Number(a.pull) || 0; r.fwd = Number(a.fwd) || 0; r.twist = Number(a.twist) || 0;
+    r.at = performance.now();
   }
 
-  function sampleSim(sim, tau) {
+  /** Swing-status zetten (alternatief voor de globale `swing`) */
+  function setSwing(s) { if (s) Object.assign(swing, s); }
+
+  // ---------- Simulatie afspelen ----------
+  function sampleBall(sim, tau) {
     const n = sim.ball.length / 2;
     const f = clamp(tau / SAMPLE, 0, n - 1);
     const i0 = Math.floor(f), i1 = Math.min(n - 1, i0 + 1), k = f - i0;
-    const bx = lerp(sim.ball[i0 * 2], sim.ball[i1 * 2], k);
-    const bz = lerp(sim.ball[i0 * 2 + 1], sim.ball[i1 * 2 + 1], k);
-    const pinsAt = new Map();
-    const m = sim.ids.length;
-    if (sim.pinStart >= 0 && f >= sim.pinStart && m) {
-      const frames = sim.pins.length / (2 * m);
-      const pf = clamp(f - sim.pinStart, 0, frames - 1);
-      const j0 = Math.floor(pf), j1 = Math.min(frames - 1, j0 + 1), kk = pf - j0;
-      sim.ids.forEach((id, j) => {
-        const a = (j0 * m + j) * 2, b = (j1 * m + j) * 2;
-        pinsAt.set(id, { x: lerp(sim.pins[a], sim.pins[b], kk), z: lerp(sim.pins[a + 1], sim.pins[b + 1], kk) });
-      });
+    const r = {
+      x: lerp(sim.ball[i0 * 2], sim.ball[i1 * 2], k), z: lerp(sim.ball[i0 * 2 + 1], sim.ball[i1 * 2 + 1], k),
+      vx: (sim.ball[i1 * 2] - sim.ball[i0 * 2]) / SAMPLE, vz: (sim.ball[i1 * 2 + 1] - sim.ball[i0 * 2 + 1]) / SAMPLE,
+      ux: null, uz: null, phase: null
+    };
+    if (i1 === i0 && i0 > 0) { r.vx = (sim.ball[i0 * 2] - sim.ball[i0 * 2 - 2]) / SAMPLE; r.vz = (sim.ball[i0 * 2 + 1] - sim.ball[i0 * 2 - 1]) / SAMPLE; }
+    if (Array.isArray(sim.ballRoll) && sim.ballRoll.length >= n * 2) {
+      r.ux = lerp(sim.ballRoll[i0 * 2], sim.ballRoll[i1 * 2], k);
+      r.uz = lerp(sim.ballRoll[i0 * 2 + 1], sim.ballRoll[i1 * 2 + 1], k);
     }
-    return { bx, bz, pinsAt };
+    if (Array.isArray(sim.ballPhase) && sim.ballPhase.length >= n) r.phase = sim.ballPhase[Math.round(f)];
+    return r;
+  }
+  const angLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
+
+  // Voorberekening per worp: valcurves en wiebels (alleen nodig als de simulatie geen kanteling meestuurt)
+  function prepare(sim, rack) {
+    const m = sim.ids.length;
+    const frames = m ? sim.pins.length / (2 * m) : 0;
+    const hasTilt = Array.isArray(sim.pinsTilt) && frames > 0 && sim.pinsTilt.length >= frames * m * 3;
+    const hasRoll = Array.isArray(sim.pinsRoll) && frames > 0 && sim.pinsRoll.length >= frames * m;
+    const pre = { m, frames, hasTilt, hasRoll, idx: new Map(sim.ids.map((id, j) => [id, j])), fall: new Map(), wobble: new Map(), events: [] };
+    if (Array.isArray(sim.events)) for (let i = 0; i + 4 < sim.events.length; i += 5) pre.events.push({ t: sim.events[i], type: sim.events[i + 1], f: sim.events[i + 2], x: sim.events[i + 3], z: sim.events[i + 4] });
+    if (hasTilt) return pre;
+    // Valcurve: omgekeerde slinger om de rand van de voet, met stuiteren als hij plat ligt
+    for (const f of sim.fall) {
+      const j = pre.idx.get(f.pin);
+      let speed = 1.5;
+      if (j !== undefined && sim.pinStart >= 0) {
+        const s0 = clamp(Math.round(f.t / SAMPLE) - sim.pinStart, 0, frames - 1), s1 = Math.min(frames - 1, s0 + 2);
+        const a = (s0 * m + j) * 2, b = (s1 * m + j) * 2;
+        speed = Math.hypot(sim.pins[b] - sim.pins[a], sim.pins[b + 1] - sim.pins[a + 1]) / Math.max(SAMPLE, (s1 - s0) * SAMPLE);
+      }
+      const curve = [];
+      let th = 0.02, om = clamp(speed * 4, 1.5, 22), t = 0;
+      const hop = clamp(speed * 0.28, 0, 1.4);
+      for (let i = 0; i < 240; i++) {
+        for (let s = 0; s < 4; s++) {
+          const dt = 1 / 480;
+          om += 45 * Math.sin(Math.min(th, Math.PI / 2)) * dt;
+          th += om * dt;
+          if (th >= Math.PI / 2) { th = Math.PI / 2; om = om > 2 ? -om * 0.28 : 0; }
+          t += dt;
+        }
+        const y = Math.max(0, hop * t - 4.9 * t * t);
+        curve.push(th, y);
+      }
+      pre.fall.set(f.pin, { t: f.t, dir: f.dir, curve, spin: (rnd() - 0.5) * 6 });
+    }
+    // Wiebels: blijft staan, maar kreeg een tik of er viel een buur vlakbij
+    for (let i = 0; i < 10; i++) {
+      if (!rack[i] || pre.fall.has(i)) continue;
+      const list = [];
+      for (const f of sim.fall) {
+        const o = rack[f.pin];
+        if (!o) continue;
+        const d = Math.hypot(o.x - rack[i].x, o.z - rack[i].z);
+        if (d < 0.4) list.push({ t: f.t + 0.08, dir: Math.atan2(rack[i].x - o.x, rack[i].z - o.z), amp: 0.05 + 0.1 * (1 - d / 0.4) });
+      }
+      const n = sim.ball.length / 2;
+      let best = 9, bt = 0;
+      for (let s = 0; s < n; s++) { const d = Math.hypot(sim.ball[s * 2] - rack[i].x, sim.ball[s * 2 + 1] - rack[i].z); if (d < best) { best = d; bt = s * SAMPLE; } }
+      if (best < BALL_R + 0.2) list.push({ t: bt, dir: 0, amp: 0.1 * (1 - (best - BALL_R) / 0.2) });
+      if (list.length) pre.wobble.set(i, list);
+    }
+    return pre;
   }
 
-  const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), upV = new THREE.Vector3(0, 1, 0);
+  // Kegels op tijdstip tau van de worp zetten
+  function drawPinsAt(P, tau) {
+    const sim = P.th.sim, pre = P.pre, rack = P.th.rack;
+    const f = tau / SAMPLE;
+    const active = sim.pinStart >= 0 && f >= sim.pinStart && pre.m;
+    let j0 = 0, j1 = 0, kk = 0;
+    if (active) {
+      const pf = clamp(f - sim.pinStart, 0, pre.frames - 1);
+      j0 = Math.floor(pf); j1 = Math.min(pre.frames - 1, j0 + 1); kk = pf - j0;
+    }
+    for (let i = 0; i < 10; i++) {
+      const pin = pins[i];
+      if (!rack[i]) { pin.visible = false; pin.userData.blob.visible = false; continue; }
+      const st = pin.userData.st;
+      const j = pre.idx.get(i);
+      st.x = rack[i].x; st.z = rack[i].z; st.tilt = 0; st.dir = 0; st.y = 0;
+      if (active && j !== undefined) {
+        const a = (j0 * pre.m + j) * 2, b = (j1 * pre.m + j) * 2;
+        st.x = lerp(sim.pins[a], sim.pins[b], kk); st.z = lerp(sim.pins[a + 1], sim.pins[b + 1], kk);
+        if (pre.hasTilt) {
+          const ta = (j0 * pre.m + j) * 3, tb = (j1 * pre.m + j) * 3;
+          st.tilt = lerp(sim.pinsTilt[ta], sim.pinsTilt[tb], kk);
+          st.dir = angLerp(sim.pinsTilt[ta + 1], sim.pinsTilt[tb + 1], kk);
+          st.y = Math.max(0, lerp(sim.pinsTilt[ta + 2], sim.pinsTilt[tb + 2], kk));
+          if (pre.hasRoll) st.roll = lerp(sim.pinsRoll[j0 * pre.m + j], sim.pinsRoll[j1 * pre.m + j], kk);
+        }
+      }
+      if (!pre.hasTilt) {
+        const fl = pre.fall.get(i);
+        if (fl && tau >= fl.t) {
+          const s = Math.min(fl.curve.length / 2 - 1, Math.floor((tau - fl.t) * 120));
+          st.tilt = fl.curve[s * 2]; st.y = fl.curve[s * 2 + 1];
+          // liggende kegels draaien wat rond terwijl ze schuiven
+          st.dir = fl.dir + fl.spin * clamp((tau - fl.t - 0.25) * 0.4, 0, 1);
+          // de oude simulatie volgt het midden van de kegel: de voet ligt een stukje terug
+          st.x -= Math.sin(st.dir) * Math.sin(st.tilt) * 0.17; st.z -= Math.cos(st.dir) * Math.sin(st.tilt) * 0.17;
+        } else {
+          const wb = pre.wobble.get(i);
+          if (wb) {
+            let wx = 0, wz = 0;
+            for (const w of wb) {
+              if (tau < w.t) continue;
+              const s = tau - w.t;
+              const a = w.amp * Math.exp(-s * 3.5) * Math.abs(Math.sin(s * 13));
+              wx += Math.sin(w.dir) * a; wz += Math.cos(w.dir) * a;
+            }
+            st.tilt = Math.min(0.22, Math.hypot(wx, wz));
+            st.dir = Math.atan2(wx, wz);
+          }
+        }
+      }
+      drawPin(pin, st);
+    }
+  }
+
+  // ---------- Bowler-animatie ----------
+  const KEYS = {
+    // aanloop: [t, waarde]-paren
+    rSx: [[0, 0.62], [0.2, 0.95], [0.42, 0.05], [0.64, -1.55], [RELEASE_T, 0.1], [1, 1.5]],
+    rSz: [[0, -0.32], [0.25, -0.05], [0.64, 0.05], [1, -0.1]],
+    rEl: [[0, 1.45], [0.2, 0.4], [0.42, 0.08], [0.64, 0.05], [RELEASE_T, 0.05], [1, 0.35]],
+    rTw: [[0, 0], [0.64, 0.3], [RELEASE_T, -0.2], [1, -0.6]],
+    lSx: [[0, 0.62], [0.2, 0.85], [0.45, 0.35], [RELEASE_T, 0.55], [1, 0.4]],
+    lSz: [[0, 0.32], [0.2, 0.2], [0.5, -0.85], [RELEASE_T, -1.15], [1, -1.05]],
+    lEl: [[0, 1.45], [0.2, 0.7], [0.5, 0.25], [1, 0.3]],
+    lean: [[0, 0], [0.2, -0.12], [0.42, -0.18], [0.64, -0.32], [RELEASE_T, -0.55], [1, -0.5]],
+    twist: [[0, 0], [0.42, -0.06], [0.64, -0.22], [RELEASE_T, 0.04], [1, 0.12]],
+    roll: [[0, 0], [0.64, 0.04], [RELEASE_T, -0.08], [1, -0.06]]
+  };
+  function keyVal(list, t) {
+    if (t <= list[0][0]) return list[0][1];
+    for (let i = 1; i < list.length; i++) if (t <= list[i][0]) return lerp(list[i - 1][1], list[i][1], ease((t - list[i - 1][0]) / (list[i][0] - list[i - 1][0])));
+    return list[list.length - 1][1];
+  }
+  const P_SLIDE = pose({ y: -0.15, lHip: 1.0, lKnee: -1.15, rHip: -0.75, rKnee: -0.2, rHipZ: -0.32 });
+  function approachPose(t, out) {
+    for (const k of POSE_KEYS) out[k] = 0;
+    for (const k in KEYS) out[k] = keyVal(KEYS[k], t);
+    out.headP = -out.lean * 0.75;
+    const WALK = 0.64;
+    if (t < WALK) {
+      const p = t / WALK * 3;                     // drie passen: R, L, R
+      const env = Math.min(1, p * 1.5);
+      const r = -Math.cos(Math.PI * p) * 0.42 * env;
+      out.rHip = r; out.lHip = -r;
+      const sw = Math.abs(Math.sin(Math.PI * p)) * 0.6;
+      if (Math.floor(p) % 2 === 0) out.rKnee = -sw; else out.lKnee = -sw;
+      out.y = -0.035 * Math.abs(Math.sin(Math.PI * p)) - 0.04 * (t / WALK);
+    } else {
+      // vierde pas: glijden op de linkervoet
+      const k = ease((t - WALK) / (RELEASE_T - WALK + 0.04));
+      const startR = 0.42, startL = -0.42;
+      out.rHip = lerp(startR, P_SLIDE.rHip, k); out.rKnee = lerp(0, P_SLIDE.rKnee, k); out.rHipZ = lerp(0, P_SLIDE.rHipZ, k);
+      out.lHip = lerp(startL, P_SLIDE.lHip, k); out.lKnee = lerp(0, P_SLIDE.lKnee, k);
+      out.y = lerp(-0.04, P_SLIDE.y, k);
+    }
+    return out;
+  }
+  function approachZ(t) {
+    const WALK = 0.64;
+    if (t < WALK) return START_Z - 0.8 * Math.pow(t / WALK, 1.3);
+    const s = clamp((t - WALK) / (1 - WALK), 0, 1);
+    return START_Z - 0.8 - 0.42 * (1 - (1 - s) * (1 - s));
+  }
+  // Na het loslaten: doorzwaaien, opstaan en kijken, dan reageren
+  const P_FOLLOW = Object.assign(pose(), P_SLIDE, { rSx: 2.25, rEl: 0.45, rSz: -0.15, rTw: -0.6, lSx: 0.4, lSz: -1.05, lEl: 0.3, lean: -0.5, twist: 0.12, headP: 0.35 });
+  const P_WATCH = pose({ y: -0.05, lHip: 0.35, lKnee: -0.35, rHip: -0.25, rKnee: -0.1, rSx: 0.5, rEl: 0.8, rSz: 0.1, lSx: 0.3, lSz: -0.35, lEl: 0.6, lean: -0.2, headP: 0.12 });
+  function reactPose(label, knocked, r, out) {
+    const b = pose();
+    const bounce = Math.abs(Math.sin(r * 7));
+    if (label === 'strike') {
+      Object.assign(b, { y: 0.02 + bounce * 0.16 * Math.min(1, r * 3), rSx: 2.9, lSx: 2.9, rSz: 0.35 + Math.sin(r * 14) * 0.15, lSz: -0.35 - Math.sin(r * 14) * 0.15, rEl: 0.25, lEl: 0.25, headP: -0.25, rHip: 0.3 * bounce, lHip: 0.3 * bounce, rKnee: -0.6 * bounce, lKnee: -0.6 * bounce });
+    } else if (label === 'spare') {
+      Object.assign(b, { y: bounce * 0.06, rSx: 2.5 + Math.sin(r * 12) * 0.25, rEl: 1.3, rSz: 0.2, lSx: 0.2, lSz: -0.4, lEl: 0.9, headP: -0.15, twist: 0.1 * Math.sin(r * 6) });
+    } else if (label === 'gutter' || label === 'miss') {
+      Object.assign(b, { y: -0.04, rSx: 2.3, lSx: 2.3, rSz: 0.75, lSz: -0.75, rEl: 2.35, lEl: 2.35, lean: -0.32, headP: 0.45, headY: Math.sin(r * 5) * 0.3, lHip: 0.2, lKnee: -0.3 });
+    } else if (knocked >= 7) {
+      const c = Math.max(0, Math.sin(r * 16));
+      Object.assign(b, { y: bounce * 0.03, rSx: 1.2, lSx: 1.2, rSz: -0.5 + c * 0.35, lSz: 0.5 - c * 0.35, rEl: 1.2, lEl: 1.2, headP: 0.0 });
+    } else {
+      Object.assign(b, { rSx: 0.45, lSx: 0.45, rSz: 0.55, lSz: -0.55, rEl: 1.35, lEl: 1.35, rTw: -1.0, lTw: 1.0, headR: Math.sin(r * 3) * 0.15, headP: 0.1, y: -0.02 });
+    }
+    return blendPose(out, b, ease(r / 0.35), out);
+  }
+
+  // Bal in de hand: midden tussen de handen (vasthouden) of onder de rechterhand (zwaaien)
+  const handA = new THREE.Vector3(), handB = new THREE.Vector3();
+  function ballInHand(twoHands, target) {
+    bowler.root.updateMatrixWorld(true);
+    bowler.R.hand.getWorldPosition(handA);
+    if (twoHands) {
+      bowler.L.hand.getWorldPosition(handB);
+      target.copy(handA).add(handB).multiplyScalar(0.5);
+      tmpV2.set(0, 0, -1).applyQuaternion(bowler.root.quaternion);
+      target.addScaledVector(tmpV2, 0.05);
+      target.y += 0.02;
+    } else {
+      // onder de hand, langs de onderarm naar beneden
+      tmpV2.set(0, -1, 0).transformDirection(bowler.R.el.matrixWorld);
+      target.copy(handA).addScaledVector(tmpV2, BALL_R * 0.9);
+    }
+    // vingergaten naar de rechterhand
+    tmpV2.copy(handA).sub(target).normalize();
+    ball.quaternion.setFromUnitVectors(HOLE_DIR, tmpV2);
+    return target;
+  }
+
+  // ---------- Frame ----------
   let lastFrame = performance.now();
   let running = false, raf = 0;
-  const camTarget = new THREE.Vector3(), lookTarget = new THREE.Vector3();
+  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camPos2 = new THREE.Vector3(), camLook2 = new THREE.Vector3();
+  const ballPos = new THREE.Vector3(), releasePos = new THREE.Vector3();
+  const focus = new THREE.Vector3();
+  const workPose = pose(), workPose2 = pose();
+  const perf = { n: 0, sum: 0, level: 0 };
+  let fixedQuality = false, debug = null;
+  try {
+    fixedQuality = localStorage.getItem('vs-lane-hq') === '1';
+    // alleen voor testen: houding en camera van buitenaf vastzetten
+    if (localStorage.getItem('vs-lane-debug') === '1') window.__laneDebug = debug = { pose: null, cam: null, mood: null, P: POSE_KEYS };
+  } catch (e) { /* geen opslag */ }
+  let portrait = false;
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    const rawDt = (now - lastFrame) / 1000;
+    const dt = Math.min(0.05, rawDt);
     lastFrame = now;
+    adaptQuality(rawDt);
 
     // Mikplek: eigen beurt = direct, anders vloeiend naar wat de server doorgeeft
     const mine = isMyTurn();
@@ -971,167 +2033,310 @@ function createLane() {
     view.aim.angle = lerp(view.aim.angle, target.angle, mine ? 1 : 1 - Math.pow(0.001, dt));
 
     const P = view.play;
-    let followZ = null, followX = 0;
-    // De bowler: klaarstaan, aanlopen en loslaten
-    let approachT = null;
-    if (P) approachT = (now - P.startAt) / APPROACH_MS;
-    else if (view.windup) approachT = (now - view.windup.startAt) / APPROACH_MS;
+    const W = view.windup;
     const ax = P ? P.th.sim.input.x : view.aim.x;
     const aAngle = P ? P.th.sim.input.angle : view.aim.angle;
-    const facing = -aAngle * Math.PI / 180;
-    const HOLD = { y: 0.86, z: 1.12 };
-    if (approachT === null) {
-      bowler.position.set(ax - 0.22, 0, 1.25);
-      bowler.rotation.y = facing;
-      body.rotation.x = 0;
-      armL.rotation.x = 0.1;
-      legL.rotation.x = 0; legR.rotation.x = 0;
-      armR.rotation.x = swing.active ? -swing.pull * 1.3 : 0.15 + Math.sin(now / 600) * 0.03;
-      // Bal in de hand (en naar achteren bij het uithalen)
-      ball.visible = view.showAim; ballBlob.visible = false;
-      if (view.showAim) ball.position.set(ax, HOLD.y - (swing.active ? swing.pull * 0.3 : 0), HOLD.z + (swing.active ? swing.pull * 0.45 : 0));
+    const yaw = -aAngle * Math.PI / 180;
+    let aT = null;                    // voortgang van de aanloop 0..1 (of meer)
+    let tau = null;                   // tijd sinds de bal de baan op ging (s)
+    if (P) { const tA = (now - P.startAt) / 1000; aT = tA / (APPROACH_MS / 1000); tau = tA - APPROACH_MS / 1000; }
+    else if (W) aT = (now - W.startAt) / APPROACH_MS;
+    const D = P ? P.th.sim.duration : 0;
+    const reactAt = P ? Math.max(D - 0.25, 0.6) : 0;
+    const reacting = Boolean(P && !P.old && tau !== null && tau >= reactAt);
+
+    // --- Bowler ---
+    const fig = bowler;
+    const rootX = ax - 0.19;
+    const pz = workPose;
+    let held = 'two';                 // two | right | none
+    if (aT === null) {
+      // klaarstaan: ademen, bal met twee handen; meebewegen met de zwaai van de speler
+      const rs = view.remoteSwing;
+      const remoteOn = !mine && rs.active && now - rs.at < 700;
+      const src = mine && swing.active ? swing : remoteOn ? rs : null;
+      const ss = view.swingS;
+      const k = 1 - Math.pow(0.0005, dt);
+      ss.pull = lerp(ss.pull, src ? (src.pull || 0) : 0, k);
+      ss.fwd = lerp(ss.fwd, src ? (src.fwd || 0) : 0, k);
+      ss.twist = lerp(ss.twist, src ? (src.twist || 0) : 0, k);
+      const breathe = Math.sin(now / 700);
+      Object.assign(pz, P_HOLD);
+      pz.y = breathe * 0.006; pz.lean = -0.04 + breathe * 0.012; pz.headP = 0.08 - breathe * 0.01;
+      const sw = Math.max(ss.pull, ss.fwd);
+      if (sw > 0.01) {
+        // achterzwaai: arm naar achteren, voorzwaai: arm naar voren; lichaam buigt mee
+        const armBack = lerp(0.1, -1.55, ss.pull);
+        const arm = lerp(armBack, 1.6, ss.fwd);
+        const k2 = clamp(sw * 3, 0, 1);
+        pz.rSx = lerp(P_HOLD.rSx, arm, k2); pz.rEl = lerp(P_HOLD.rEl, 0.06, k2); pz.rSz = lerp(P_HOLD.rSz, 0.02, k2);
+        pz.rTw = ss.twist * 1.1;
+        pz.lSx = lerp(P_HOLD.lSx, 0.4, k2); pz.lSz = lerp(P_HOLD.lSz, -0.8, k2); pz.lEl = lerp(P_HOLD.lEl, 0.35, k2);
+        pz.lean = lerp(pz.lean, -0.38, k2 * (0.5 + 0.5 * ss.pull));
+        pz.y = -0.06 * k2; pz.lHip = 0.25 * k2; pz.lKnee = -0.3 * k2; pz.rKnee = -0.2 * k2;
+        pz.twist = -0.18 * ss.pull * (1 - ss.fwd);
+        pz.headP = 0.25 * k2;
+        held = k2 > 0.35 ? 'right' : 'two';
+      }
+      fig.root.position.set(rootX, 0, START_Z);
+      fig.root.rotation.y = yaw;
     } else {
-      const t = clamp(approachT, 0, 1);
-      bowler.position.set(ax - 0.22, -t * 0.12, 1.25 - t * 1.05);
-      bowler.rotation.y = facing;
-      body.rotation.x = -t * 0.35;
-      // Arm: naar achteren en dan naar voren zwaaien
-      const sw = t < 0.55 ? -Math.sin(t / 0.55 * Math.PI / 2) * 1.5 : lerp(-1.5, 0.9, (t - 0.55) / 0.45);
-      armR.rotation.x = sw;
-      armL.rotation.x = -sw * 0.3;
-      legL.rotation.x = Math.sin(t * Math.PI * 3) * 0.5;
-      legR.rotation.x = -Math.sin(t * Math.PI * 3) * 0.5;
-      if (approachT < 1) {
-        // De bal volgt de zwaai: eerst naar achteren en omhoog, dan laag naar voren tot hij de baan raakt
-        const bz = bowler.position.z;
-        let y, z;
-        if (t < 0.55) { const k = Math.sin(t / 0.55 * Math.PI / 2); y = lerp(HOLD.y, 1.05, k); z = lerp(HOLD.z, bz + 0.55, k); }
-        else { const k = (t - 0.55) / 0.45; y = lerp(1.05, BALL_R, Math.sin(k * Math.PI / 2)); z = lerp(bz + 0.55, -L.startZ, k); }
-        ball.position.set(ax, y, z);
+      const t = Math.min(aT, 1);
+      approachPose(t, pz);
+      const from = (P || W).fromPose;
+      if (from && t < 0.15) blendPose(from, pz, ease(t / 0.15), pz);
+      fig.root.position.set(rootX, 0, approachZ(t));
+      fig.root.rotation.y = yaw;
+      held = t < 0.12 ? 'two' : t < RELEASE_T ? 'right' : 'none';
+      if (aT > 1 && tau !== null) {
+        // doorzwaaien → opstaan en meekijken → reageren
+        const s = tau;
+        blendPose(pz, P_FOLLOW, ease(s / 0.25), pz);
+        if (s > 0.7) {
+          const k = ease((s - 0.7) / 0.6);
+          blendPose(pz, P_WATCH, k, pz);
+          // lichaamstaal: meeleunen met de bal
+          const bs = sampleBall(P.th.sim, tau);
+          const lean = clamp((bs.x - rootX - 0.19) * 0.9, -0.3, 0.3) * k;
+          pz.roll = -lean; pz.headR = -lean * 0.6;
+          pz.rSz += Math.max(0, lean) * 1.2; pz.lSz -= Math.max(0, -lean) * 1.2;
+        }
+        if (reacting) reactPose(P.th.label, P.th.knocked, tau - reactAt, pz);
+      } else if (aT > 1 && W && !P) {
+        blendPose(pz, P_FOLLOW, ease((aT - 1) * 2), pz);
+      }
+    }
+    if (debug && debug.pose) { Object.assign(pz, pose(debug.pose)); if (debug.mood) fig.setMood(debug.mood); }
+    applyPose(fig, pz);
+    Object.assign(view.curPose, pz);
+    bowlerBlob.position.set(fig.root.position.x, 0.003, fig.root.position.z - 0.05);
+    bowlerBlob.visible = fig.root.visible;
+
+    // --- Bal ---
+    const ballLive = P && tau !== null && tau >= 0;
+    if (!ballLive) {
+      if (fig.root.visible && (view.showAim || aT !== null) && held !== 'none') {
+        ballInHand(held === 'two', ballPos);
+        ball.position.copy(ballPos);
+        ball.visible = true; ballBlob.visible = false;
+        view.relFrom = null;
+      } else if (aT !== null && aT >= RELEASE_T) {
+        // net losgelaten: van de hand laag over de vloer naar het startpunt op de baan
+        if (!view.relFrom) { ballInHand(false, releasePos); view.relFrom = releasePos.clone(); view.relQ = ball.quaternion.clone(); }
+        const k = clamp((aT - RELEASE_T) / (1 - RELEASE_T), 0, 1);
+        const sx = P ? P.th.sim.input.x : view.aim.x;
+        ball.position.set(lerp(view.relFrom.x, sx, k), lerp(view.relFrom.y, BALL_R, Math.sqrt(k)), lerp(view.relFrom.z, -L.startZ, k));
         ball.visible = true;
-        ballBlob.visible = false;
+        ballBlob.visible = true; ballBlob.position.set(ball.position.x, 0.003, ball.position.z);
+      } else if (!P) {
+        ball.visible = false; ballBlob.visible = false;
+      }
+    } else {
+      view.relFrom = null;
+      const sim = P.th.sim;
+      const bs = sampleBall(sim, tau);
+      const gutterAt = sim.gutterAt;
+      const inGutter = (gutterAt !== null && tau >= gutterAt) || bs.phase === 3;
+      let by = BALL_R;
+      if (inGutter) {
+        const k = gutterAt !== null ? clamp((tau - gutterAt) / 0.18, 0, 1) : 1;
+        by = lerp(BALL_R, -GUT_R + BALL_R + 0.004, k);
+      }
+      if (bs.z > L.pitZ) by -= Math.min(0.8, (bs.z - L.pitZ) * 1.8);
+      ball.position.set(bs.x, by, -bs.z);
+      ball.visible = by > -0.45 && tau < D + 0.5;
+      ballBlob.visible = ball.visible && !inGutter && bs.z < L.pitZ;
+      ballBlob.position.set(bs.x, 0.003, -bs.z);
+      // Draaien: om de horizontale as loodrecht op de oppervlaktesnelheid (of de snelheid) + zijwaarts effect
+      const dtau = P.lastTau === null ? 0 : clamp(tau - P.lastTau, 0, 0.1);
+      if (dtau > 0) {
+        let ux = bs.ux, uz = bs.uz, side = 0;
+        if (ux === null) { ux = bs.vx; uz = bs.vz; side = (sim.input.spin || 0) * (bs.z < L.oilEndZ ? 0.55 : 0.25); }
+        const sp = Math.hypot(ux, uz);
+        if (sp > 1e-4) {
+          tmpV.set(-uz, 0, -ux).normalize();           // as = omhoog × (ux, 0, -uz)
+          tmpQ.setFromAxisAngle(tmpV, sp * dtau / BALL_R);
+          ball.quaternion.premultiply(tmpQ);
+          if (side) {
+            tmpV.set(ux, 0, -uz).normalize();
+            tmpQ.setFromAxisAngle(tmpV, -side * sp * dtau / BALL_R);
+            ball.quaternion.premultiply(tmpQ);
+          }
+        }
+        if (!P.old) audio.roll(tau < D && bs.z < L.pitZ && Math.hypot(bs.vx, bs.vz) > 0.2, clamp(Math.hypot(bs.vx, bs.vz) / 8, 0.2, 1));
+      }
+      P.lastTau = tau;
+
+      // Geluid
+      if (!P.fired.done) {
+        if (P.pre.events.length) {
+          P.evI = P.evI || 0;
+          let budget = 6;
+          while (P.evI < P.pre.events.length && P.pre.events[P.evI].t <= tau) {
+            const e = P.pre.events[P.evI++];
+            if (tau - e.t < 0.25 && budget-- > 0) {
+              if (audio.hit) audio.hit(e.type, e.f);
+              else if (e.type === 0 && !P.fired.hit) { P.fired.hit = true; audio.pins(Math.min(10, P.th.knocked), 0); }
+            }
+          }
+        } else if (sim.hitAt !== null && tau >= sim.hitAt && !P.fired.hit) { P.fired.hit = true; audio.pins(Math.min(10, P.th.knocked), 0); }
+        if (sim.gutterAt !== null && tau >= sim.gutterAt && !P.fired.gutter) { P.fired.gutter = true; if (!P.pre.events.length || !audio.hit) audio.click(); }
       }
     }
 
-    if (P && approachT >= 1) {
-      const sim = P.th.sim;
-      const tau = (now - P.startAt - APPROACH_MS) / 1000;
-      const s = sampleSim(sim, tau);
-      const inGutter = sim.gutterAt !== null && tau >= sim.gutterAt;
-      let by = BALL_R;
-      if (inGutter) by = -L.gutter / 2 + BALL_R * 0.95;
-      if (s.bz > L.pitZ) by -= (s.bz - L.pitZ) * 1.6;
-      const prev = view.lastBall;
-      ball.position.set(s.bx, by, -s.bz);
-      ball.visible = by > -0.5 && tau < sim.duration + 0.5;
-      ballBlob.visible = ball.visible && !inGutter && s.bz < L.pitZ;
-      ballBlob.position.set(s.bx, 0.003, -s.bz);
-      if (prev) {
-        const dx = s.bx - prev.x, dz = -(s.bz - prev.z);
-        const dist = Math.hypot(dx, dz);
-        if (dist > 1e-5) {
-          tmpV.set(dz, 0, -dx).normalize();
-          tmpQ.setFromAxisAngle(tmpV, dist / BALL_R);
-          ball.quaternion.premultiply(tmpQ);
-        }
-        audio.roll(tau < sim.duration && s.bz < L.pitZ && dist > 0.001, clamp(dist / dt / 8, 0.2, 1));
-      }
-      view.lastBall = { x: s.bx, z: s.bz };
-      followZ = s.bz; followX = s.bx;
+    // --- Kegels ---
+    if (P) {
+      if (view.setter && (tau === null || tau > 0.15)) finishSetter();
+      if (!view.setter) { if (tau !== null && tau >= 0) drawPinsAt(P, tau); else { hideDead(); setPinsStanding(P.th.rack); } }
+    }
+    updateSetter(now);
 
-      // Geluid: de eerste klap
-      if (sim.hitAt !== null && tau >= sim.hitAt && !P.fired.hit && !P.fired.done) { P.fired.hit = true; audio.pins(Math.min(10, P.th.knocked), 0); }
-      if (sim.gutterAt !== null && tau >= sim.gutterAt && !P.fired.gutter && !P.fired.done) { P.fired.gutter = true; audio.click(); }
-
-      // Kegels
-      for (let i = 0; i < 10; i++) {
-        const pin = pins[i];
-        if (!P.th.rack[i]) continue;
-        const pos = s.pinsAt.get(i) || P.th.rack[i];
-        const fall = sim.fall.find(f => f.pin === i);
-        let tilt = 0;
-        if (fall && tau >= fall.t) {
-          const k = clamp((tau - fall.t) / 0.38, 0, 1);
-          tilt = (k * k) * Math.PI / 2;
-          const d = fall.dir;
-          tmpV.set(-Math.cos(d), 0, -Math.sin(d)); // as = omhoog × valrichting (sim-x → x, sim-z → -z)
-          pin.userData.tilt.quaternion.setFromAxisAngle(tmpV, tilt);
-          pin.userData.tilt.position.y = Math.sin(tilt) * 0.06;
-          // Liggende kegels draaien wat rond terwijl ze schuiven
-          const prevPos = pin.userData.prev;
-          if (prevPos) {
-            const mv = Math.hypot(pos.x - prevPos.x, pos.z - prevPos.z);
-            pin.rotation.y += mv * pin.userData.spin;
-          }
-        } else {
-          pin.userData.tilt.quaternion.identity();
-          pin.userData.tilt.position.y = 0;
-          pin.rotation.y = 0;
-        }
-        pin.userData.prev = pos;
-        let py = 0;
-        if (Math.abs(pos.x) > L.halfWidth) py = -0.07;
-        if (pos.z > L.pitZ) py -= (pos.z - L.pitZ) * 2 + 0.1;
-        pin.position.set(pos.x, py, -pos.z);
-        pin.visible = py > -0.8;
-        pin.userData.blob.visible = py > -0.05 && tilt < 0.5;
-      }
-
-      const total = sim.duration;
-      if (tau > total + 0.15 && !P.fired.done) {
+    // --- Einde van de worp ---
+    if (P && tau !== null) {
+      if (tau > D + 0.15 && !P.fired.done) {
         P.fired.done = true;
         audio.roll(false);
         showThrowResult(P.th);
       }
-      if (tau > total + 1.6 || (P.fired.done && tau > total + 0.2 && view.pendingTurn)) {
-        // Klaar met afspelen
-        if (tau > total + 1.6) {
-          const after = view.pendingTurn;
-          view.pendingTurn = null;
-          view.play = null;
-          view.lastBall = null;
-          for (const pin of pins) pin.userData.prev = null;
-          if (after) after();
-        }
+      if (reacting && !P.moodSet) {
+        P.moodSet = true;
+        const lb = P.th.label;
+        bowler.setMood(lb === 'strike' || lb === 'spare' ? 'cheer' : lb === 'gutter' || lb === 'miss' ? 'sad' : 'happy');
       }
-    } else if (!P) {
-      // Kegels zakken neer bij een nieuw rek
-      for (let i = 0; i < 10; i++) {
-        const t0 = view.pinDrop[i];
-        if (!t0 || !pins[i].visible) continue;
-        const k = clamp((now - t0) / 380, 0, 1);
-        pins[i].position.y = (1 - k * k) * 0.5;
-        if (k >= 1) view.pinDrop[i] = 0;
+      const minDone = tau > D + POST_MIN || P.old;
+      if ((view.pendingTurn && minDone) || tau > D + POST_MAX || (P.old && tau > D + 0.3)) {
+        const after = view.pendingTurn, idleG = view.pendingIdle;
+        view.pendingTurn = null; view.pendingIdle = undefined;
+        endPlay();
+        if (after) after();
+        else if (idleG !== undefined) idle(idleG);
       }
     }
 
-    // Mikpijl
-    aimArrow.visible = view.showAim && !P && !view.windup && phase() === 'playing';
-    aimArrow.position.set(view.aim.x, 0, 0.6);
-    aimArrow.rotation.y = -view.aim.angle * Math.PI / 180;
-    aimMat.color.set(view.color);
+    // --- Mikhulp ---
+    const showAim = view.showAim && !P && !W && phase() === 'playing';
+    aimArrow.visible = showAim;
+    startMark.visible = showAim;
+    if (showAim) {
+      aimArrow.position.set(view.aim.x, 0, -L.startZ);
+      aimArrow.rotation.y = yaw;
+      startMark.position.set(view.aim.x, 0, START_Z - 0.12);
+      aimMat.color.set(view.color);
+      startMark.children[0].material.color.set(view.color);
+      const pulse = 0.6 + 0.25 * Math.sin(now / 260);
+      aimMat.opacity = pulse;
+      for (const d of aimArrow.children) if (d.userData.k !== undefined) {
+        // stippen lopen langzaam naar voren en vervagen naar het einde
+        const k = (d.userData.k + (now / 2400) % (1 / 13)) % 1;
+        d.position.z = -(0.05 + k * 4.0);
+      }
+    }
 
-    // Camera
-    if (followZ !== null) {
-      const cz = clamp(followZ - 3.0, -2, L.headPinZ - 3.1);
-      camTarget.set(followX * 0.45, lerp(1.25, 0.75, clamp(followZ / L.headPinZ, 0, 1)), -cz);
-      lookTarget.set(followX * 0.3, 0.12, -(cz + 6));
-    } else if (!P) {
-      camTarget.set(view.aim.x * 0.6 + 0.45, 1.85, 4.7);
-      lookTarget.set(view.aim.x * 0.2, 0.0, -16);
+    // --- Publiek ---
+    for (const f of crowd) {
+      const t = now / 1000 + f.phase;
+      f.neck.rotation.y = Math.sin(t * 0.4) * 0.5;
+      f.neck.rotation.x = 0.05 + Math.sin(t * 0.7) * 0.05;
+      f.torso.rotation.x = Math.sin(t * 1.3) * 0.015;
+      if (reacting && (P.th.label === 'strike' || P.th.label === 'spare')) {
+        const c = Math.max(0, Math.sin(t * 14));
+        f.R.sh.rotation.x = 1.2; f.L.sh.rotation.x = 1.2; f.R.sh.rotation.z = -0.45 + c * 0.3; f.L.sh.rotation.z = 0.45 - c * 0.3;
+      } else { f.R.sh.rotation.set(f.sit.rSx, 0, f.sit.rSz); f.L.sh.rotation.set(f.sit.lSx, 0, f.sit.lSz); }
     }
-    if (view.snapCam && !P) {
-      view.snapCam = false;
-      view.cam.pos.copy(camTarget);
-      view.cam.look.copy(lookTarget);
-    } else if (followZ !== null || !P) {
-      const k = 1 - Math.pow(followZ !== null ? 0.02 : 0.004, dt);
-      view.cam.pos.lerp(camTarget, k);
-      view.cam.look.lerp(lookTarget, k);
+
+    // --- Camera ---
+    const bx = fig.root.position.x, bz = fig.root.position.z;
+    const back = portrait ? 3.9 : 3.1, high = portrait ? 2.25 : 1.85;
+    let mode = 'aim';
+    let rate = 3.5;
+    if (reacting) mode = 'react';
+    else if (P && tau !== null && tau >= 0) mode = 'ball';
+    else if (aT !== null) mode = 'approach';
+    camPos2.set(portrait ? 0.55 : 0.85, portrait ? 1.0 : 0.78, -(L.headPinZ - (portrait ? 2.9 : 2.25)));
+    camLook2.set(0, 0.1, -(L.headPinZ + 0.42));
+    if (mode === 'aim') {
+      camPos.set(view.aim.x * 0.85 + 0.42, high, START_Z + back);
+      camLook.set(view.aim.x * 0.3 + 0.05, 0.55, -12);
+      rate = 4;
+    } else if (mode === 'approach') {
+      camPos.set(ax * 0.85 + 0.42, high - 0.05, Math.min(START_Z, bz + 0.25) + back);
+      camLook.set(ax * 0.3 + 0.05, 0.5, -12);
+      rate = 5;
+    } else if (mode === 'ball') {
+      const bs = sampleBall(P.th.sim, Math.min(tau, D));
+      const sz = Math.min(bs.z, L.headPinZ);
+      // volgen: achter de bal aan, laag over de baan
+      camPos.set(bs.x * 0.55, lerp(high - 0.1, 0.95, clamp(sz / 10, 0, 1)), -(sz - (portrait ? 3.6 : 2.9)));
+      camLook.set(bs.x * 0.4, 0.2, -(sz + 6));
+      // pin-cam: schuin boven en voor de kegels, overvloeien zodra de bal in de buurt komt
+      const k = ease((sz - 11.5) / 5.5);
+      if (k > 0) { camPos.lerp(camPos2, k); camLook.lerp(camLook2, k); }
+      if (P.old) { camPos.copy(camPos2); camLook.copy(camLook2); }
+      rate = 7;
+    } else {
+      // reactie: voor de bowler, kijkt terug naar de aanloop
+      const r = tau - reactAt;
+      camPos.set(bx + 0.45, 1.2, bz - (portrait ? 3.2 : 2.45) + Math.min(0.35, r * 0.18));
+      camLook.set(bx + 0.1, 0.85, bz + 0.3);
+      rate = 3;
     }
+    const cut = view.snapCam || (mode === 'react' && view.camMode !== 'react') || (mode === 'aim' && view.camMode === 'react');
+    if (cut) { view.cam.pos.copy(camPos); view.cam.look.copy(camLook); view.snapCam = false; }
+    else {
+      const k = 1 - Math.exp(-dt * rate);
+      view.cam.pos.lerp(camPos, k);
+      view.cam.look.lerp(camLook, k);
+    }
+    view.camMode = mode;
+    if (debug && debug.cam) { view.cam.pos.set(...debug.cam[0]); view.cam.look.set(...debug.cam[1]); }
     camera.position.copy(view.cam.pos);
     camera.lookAt(view.cam.look);
+
+    // --- Schaduw volgt waar de actie is ---
+    if (mode === 'ball') focus.set(ball.position.x * 0.5, 0, Math.min(ball.position.z, -2));
+    else focus.set(bx, 0, bz - 0.6);
+    if (mode === 'ball' && ball.position.z < -14) focus.set(0, 0, -(L.headPinZ + 0.35));
+    key.position.set(focus.x + 1.0, 6.5, focus.z + 2.2);
+    key.target.position.copy(focus);
+
+    render();
+  }
+
+  function render() {
+    if (reflOn) {
+      // gespiegelde wereld in de reflectiebuffer (alleen laag REFL, alles onder de vloer weggeknipt)
+      world.scale.y = -1;
+      const bg = scene.background;
+      scene.background = null;
+      camera.layers.set(REFL);
+      renderer.setRenderTarget(reflRT);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clippingPlanes = clipBelow;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.shadowMap.autoUpdate = true;
+      renderer.clippingPlanes = [];
+      renderer.setRenderTarget(null);
+      camera.layers.mask = 1 | (1 << REFL);
+      scene.background = bg;
+      world.scale.y = 1;
+    }
     renderer.render(scene, camera);
+  }
+
+  // Valt de frametijd tegen? Eerst minder pixels, dan geen spiegeling, dan geen zachte schaduwen.
+  function adaptQuality(dt) {
+    if (fixedQuality || !(dt > 0 && dt < 0.5)) return;
+    perf.n++; perf.sum += dt;
+    if (perf.n < 120) return;
+    const avg = perf.sum / perf.n;
+    perf.n = 0; perf.sum = 0;
+    if (avg < 0.026 || perf.level >= 3) return;
+    perf.level++;
+    if (perf.level === 1 && pixelRatio > 1) { pixelRatio = 1; renderer.setPixelRatio(1); resize(); }
+    else if (perf.level <= 2 && reflOn) { reflOn = false; for (const m of [laneMat, deckMat, approachMat]) m.userData.reflK.value = 0; }
+    else { key.shadow.radius = 1; key.shadow.mapSize.set(512, 512); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } perf.level = 3; }
   }
 
   function resize() {
@@ -1139,20 +2344,25 @@ function createLane() {
     const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w / h < 0.9 ? 56 : 38;
+    portrait = w / h < 0.9;
+    camera.fov = portrait ? 58 : w / h < 1.4 ? 46 : 40;
     camera.updateProjectionMatrix();
+    renderer.getDrawingBufferSize(reflSize);
+    reflRT.setSize(Math.max(1, Math.floor(reflSize.x / 2)), Math.max(1, Math.floor(reflSize.y / 2)));
+    view.snapCam = true;
   }
   addEventListener('resize', () => { if (running) resize(); });
 
-  placeRack(cfg.spots.map(s => ({ x: s.x, z: s.z })), false);
+  setPinsStanding(cfg.spots.map(s => ({ x: s.x, z: s.z })));
   setBallColor('#2f7bf5');
   ball.visible = false;
+  bowler.root.visible = false;
 
   return {
     resize,
     start() { if (running) return; running = true; lastFrame = performance.now(); raf = requestAnimationFrame(frame); },
     stop() { running = false; cancelAnimationFrame(raf); audio.roll(false); },
-    setTurn, playThrow, idle, windup, onAimRemote,
+    setTurn, playThrow, idle, windup, onAimRemote, setSwing,
     busy: () => Boolean(view.play || view.windup)
   };
 }
@@ -1160,48 +2370,151 @@ function createLane() {
 // =====================================================
 // MIKKEN EN GOOIEN
 // =====================================================
+// Drie stappen, net als op de spelcomputer: 1) PLEK (opzij schuiven), 2) RICHTING (draaien), 3) ZWAAI.
+// De zwaai: druk op de baan, trek omlaag (achterzwaai), duw omhoog (voorzwaai) en laat los net voorbij het
+// laagste punt. Kracht = snelheid van de voorzwaai, effect = opzij bewegen vlak voor het loslaten.
+// Menselijke fouten tellen mee: scheef duwen, te vroeg/te laat loslaten en keihard gooien kosten precisie.
 const aim = { x: 0, angle: 0 };
-const swing = { active: false, pull: 0 };
-let meterMode = null, meterStart = 0, meterPower = 0, meterRaf = 0;
+// Arm-stand voor de 3D-bowler (eigen zwaai, of die van de gooier als je kijkt):
+// pull = hoe ver de bal achter je hangt (0..1), fwd = hoe ver hij voorbij het laagste punt naar voren is (0..1),
+// twist = polsdraai/effect (-1..1), stage = 'back' (uithalen) | 'fwd' (voorzwaai) | ''
+const swing = { active: false, pull: 0, fwd: 0, twist: 0, stage: '' };
+const SW = {
+  unit: 0.2,        // armlengte: zo'n stuk van de schermhoogte vanaf het startpunt = arm helemaal achter/voor
+  minPull: 0.35,    // minstens zo ver uithalen, anders telt het niet als zwaai
+  idealMs: 30,      // beste moment om los te laten: zo veel ms nadat de bal het laagste punt passeert
+  goodMs: 50,       // binnen ±goodMs daaromheen: geen timingfout
+  vMin: 0.4, vMax: 3.2,   // voorzwaaisnelheid in schermhoogtes per seconde voor kracht 0 → 1
+  late: -0.35,      // vanaf deze armstand telt opzij bewegen als effect (daarvoor als scheef duwen)
+  spinUnit: 0.11,   // zoveel opzij (× schermhoogte) in het laatste stuk = vol effect
+  driftDeg: 11      // graden scheef per schermhoogte zijwaarts duwen tijdens de voorzwaai
+};
+const STEP_ORDER = ['pos', 'dir', 'swing'];
+let step = 'pos', gesture = null, feedback = null;
 let aimSentAt = 0, aimTimer = null, throwing = false;
+const coarse = matchMedia('(pointer: coarse)');
+const swingH = () => clamp($('c').getBoundingClientRect().height || innerHeight, 450, 800);
+function gauss() { return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); }
 
 function resetAim() {
-  // De volgende bal begint op dezelfde plek: handig voor een spare
-  meterMode = null; updateMeter();
+  // De volgende bal begint op dezelfde plek (handig voor een spare), wel weer bij stap 1
+  cancelGesture();
   throwing = false;
+  step = 'pos';
 }
 
 function canAct() {
   const g = G();
-  return linked() && isMyTurn() && !g.turn.busy && !throwing && lane && !lane.busy();
+  return linked() && isMyTurn() && !g.turn.busy && !throwing && Boolean(lane) && !lane.busy() && $('tut').hidden;
 }
 
-function sendAim() {
+function sendAim(now) {
   if (!canAct()) return;
-  const now = Date.now();
   clearTimeout(aimTimer);
-  const go = () => { aimSentAt = Date.now(); post('/api/bowling/aim', { x: aim.x, angle: aim.angle }); };
-  if (now - aimSentAt > 150) go(); else aimTimer = setTimeout(go, 150 - (now - aimSentAt));
+  const go = () => {
+    aimSentAt = Date.now();
+    post('/api/bowling/aim', {
+      x: aim.x, angle: aim.angle, phase: swing.active ? 'swing' : step,
+      active: swing.active, pull: swing.pull, fwd: swing.fwd, twist: swing.twist
+    });
+  };
+  const wait = 130 - (Date.now() - aimSentAt);
+  if (wait <= 0 || now) go(); else aimTimer = setTimeout(go, wait);
 }
-function moveAim(dx, dAngle) {
-  if (!canAct()) return;
-  aim.x = clamp(aim.x + dx, -cfg.aim.maxX, cfg.aim.maxX);
-  aim.angle = clamp(aim.angle + dAngle, -cfg.aim.maxAngle, cfg.aim.maxAngle);
+function setStep(s) {
+  if (step === s) return;
+  step = s;
+  audio.click();
+  renderControls();
   sendAim();
 }
+function moveAim(dx, dAngle) {
+  if (!canAct() || gesture) return;
+  aim.x = clamp(aim.x + dx, -cfg.aim.maxX, cfg.aim.maxX);
+  aim.angle = clamp(aim.angle + dAngle, -cfg.aim.maxAngle, cfg.aim.maxAngle);
+  if (dx) setStep('pos'); else if (dAngle) setStep('dir');
+  sendAim();
+}
+
+// Kijkers: de zwaai van de gooier vloeiend nadoen (komt binnen met ~8 updates per seconde)
+const remoteSwing = { active: false, pull: 0, fwd: 0, twist: 0, at: 0 };
 function onAim(a) {
   const g = G();
   if (!g || a.gameId !== g.id || a.userId === myId()) return;
+  // Alleen voor de beurt die nu loopt (een late mikbeweging van de vorige speler laat de pijl niet springen)
+  if (!g.turn || g.turn.userId !== a.userId || (a.seq !== undefined && a.seq !== g.turn.seq)) return;
   if (lane) lane.onAimRemote(a);
+  if (a.pull !== undefined) Object.assign(remoteSwing, { active: Boolean(a.active), pull: +a.pull || 0, fwd: +a.fwd || 0, twist: +a.twist || 0, at: performance.now() });
+}
+(function followRemote() {
+  requestAnimationFrame(followRemote);
+  if (isMyTurn() || gesture) return;
+  const stale = performance.now() - remoteSwing.at > 1200 || (lane && lane.busy()) || !remoteSwing.active;
+  const k = 0.3;
+  swing.pull = lerp(swing.pull, stale ? 0 : remoteSwing.pull, k);
+  swing.fwd = lerp(swing.fwd, stale ? 0 : remoteSwing.fwd, k);
+  swing.twist = lerp(swing.twist, stale ? 0 : remoteSwing.twist, k);
+  swing.active = !stale || swing.pull + swing.fwd > 0.02;
+  swing.stage = swing.active ? (swing.fwd > 0 || remoteSwing.fwd > 0 ? 'fwd' : 'back') : '';
+})();
+
+function clearSwing() {
+  Object.assign(swing, { active: false, pull: 0, fwd: 0, twist: 0, stage: '' });
+}
+function cancelGesture(message) {
+  if (!gesture) return;
+  const c = $('c');
+  if (gesture.kind === 'pointer') { try { c.releasePointerCapture(gesture.id); } catch (e) { /* al los */ } }
+  const wasSwing = gesture.mode === 'swing';
+  gesture = null;
+  clearSwing();
+  if (wasSwing) sendAim(true);
+  if (message) coach(message, 'meh');
+  renderControls();
 }
 
-async function doThrow(power, spin) {
+/** Zwaai omzetten in een worp: hier zit de moeilijkheid (timing, scheef duwen, te hard). */
+function evaluate({ pos, ms, powerRaw, spinRaw, driftH = 0, extraDeg = 0 }) {
+  const notes = [];
+  let quality = 'good';
+  let power = clamp(powerRaw, 0, 1), spin = clamp(spinRaw, -1, 1), angle = aim.angle;
+  const e = ms - SW.idealMs;   // < 0 te vroeg, > 0 te laat
+  if (pos < -0.55) {
+    // Losgelaten terwijl de bal nog achter je hing: hij glipt eruit
+    power *= 0.25; spin *= 0.3;
+    angle += (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 1.5);
+    notes.push('Veel te vroeg: de bal glipte uit je hand'); quality = 'bad';
+  } else if (Math.abs(e) > SW.goodMs) {
+    const over = (Math.abs(e) - SW.goodMs) / 100;       // per 100 ms ernaast
+    angle += (e < 0 ? 1 : -1) * Math.min(3, over * 1.8);  // te vroeg → naar rechts, te laat → naar links
+    power *= 1 - clamp(over * 0.4, 0, 0.45);
+    if (e > 280) notes.push('Veel te laat: de bal plofte op de baan');
+    else notes.push(e < 0 ? 'Te vroeg losgelaten' : 'Te laat losgelaten');
+    quality = over > 0.45 ? 'bad' : 'meh';
+  } else notes.push(Math.abs(e) <= 20 ? 'Perfecte release!' : 'Mooie release!');
+  const drift = clamp(driftH * SW.driftDeg + extraDeg, -3, 3);
+  angle += drift;
+  if (Math.abs(drift) > 0.45) { notes.push(drift > 0 ? 'Scheef naar rechts geduwd' : 'Scheef naar links geduwd'); if (quality === 'good') quality = 'meh'; }
+  // Keihard gooien gaat ten koste van de controle
+  const wild = clamp((powerRaw - 0.85) / 0.15, 0, 1.6);
+  angle += gauss() * (0.12 + wild * 0.55);
+  spin = clamp(spin + gauss() * wild * 0.12, -1, 1);
+  if (powerRaw >= 0.97) notes.push('Keihard!');
+  else if (power < 0.2 && quality !== 'bad') notes.push('Rustig worpje');
+  if (Math.abs(spin) > 0.25) notes.push(spin > 0 ? 'Effect →' : '← Effect');
+  const maxA = cfg.aim.maxAngle;
+  return { x: aim.x, angle: clamp(angle, -maxA, maxA), power, spin, notes, quality };
+}
+
+async function doThrow(r) {
   if (!canAct()) return;
   throwing = true;
-  meterMode = null; updateMeter();
+  cancelGesture();
+  clearSwing();
+  coach(r.notes.join(' · '), r.quality, 4500);
   lane.windup();
   renderControls();
-  const res = await post('/api/bowling/throw', { x: aim.x, angle: aim.angle, power, spin });
+  const res = await post('/api/bowling/throw', { x: r.x, angle: r.angle, power: r.power, spin: r.spin });
   if (!res.ok) {
     throwing = false;
     lane.windup(false);
@@ -1210,149 +2523,289 @@ async function doThrow(power, spin) {
   }
 }
 
-// Knoppen (vasthouden = blijven bewegen)
+// ---------- Zwaai met muis of vinger ----------
+function startPointerSwing(g) {
+  g.mode = 'swing'; g.stage = 'back';
+  g.lowY = g.y0; g.lowX = g.x0; g.maxPull = 0; g.topY = Infinity; g.lateX = null; g.fwdIdx = 0;
+  swing.active = true; swing.stage = 'back';
+  if (step !== 'swing') { step = 'swing'; }
+  renderControls();
+}
+function updatePointerSwing(g, p) {
+  const u = SW.unit * g.H;
+  const pos = (g.y0 - p.y) / u;           // < 0: arm achter je, > 0: voorbij het laagste punt
+  if (g.stage === 'back') {
+    if (p.y > g.lowY) { g.lowY = p.y; g.lowX = p.x; }
+    g.maxPull = Math.max(g.maxPull, clamp(-pos, 0, 1));
+    if (g.maxPull >= SW.minPull && p.y < g.lowY - u * 0.15) { g.stage = 'fwd'; g.topY = p.y; g.lateX = null; g.fwdIdx = g.pts.length - 1; }
+  } else {
+    g.topY = Math.min(g.topY, p.y);
+    if (p.y > g.topY + u * 0.3) {
+      // Weer terug naar achteren: opnieuw uithalen
+      g.stage = 'back'; g.lowY = p.y; g.lowX = p.x; g.maxPull = clamp(-pos, 0, 1);
+    } else if (g.lateX === null && pos >= SW.late) g.lateX = p.x;
+  }
+  swing.stage = g.stage;
+  swing.pull = clamp(-pos, 0, 1);
+  swing.fwd = g.stage === 'fwd' ? clamp(pos, 0, 1) : 0;
+  swing.twist = g.stage === 'fwd' && g.lateX !== null ? clamp((p.x - g.lateX) / (SW.spinUnit * g.H), -1, 1) : 0;
+  swing.active = true;
+}
+function releasePointerSwing(g) {
+  const p = g.pts[g.pts.length - 1];
+  if (g.stage !== 'fwd') {
+    cancelGesture(g.maxPull < SW.minPull ? 'Trek verder naar je toe (achterzwaai) en duw dan omhoog' : 'Duw omhoog en laat dan pas los!');
+    return;
+  }
+  // Snelheid van de voorzwaai over de laatste ~60 ms
+  const fw = g.pts.slice(g.fwdIdx);
+  let a = fw[0];
+  for (let i = fw.length - 2; i >= 0; i--) { a = fw[i]; if (p.t - a.t >= 60) break; }
+  const dt = Math.max(0.016, (p.t - a.t) / 1000);
+  const v = Math.max(0, (a.y - p.y) / g.H / dt);
+  const u = SW.unit * g.H;
+  const pos = (g.y0 - p.y) / u;
+  // Wanneer passeerde de bal het laagste punt (de startplek van de vinger)?
+  let ms;
+  const k = fw.findIndex(q => q.y <= g.y0);
+  if (k > 0) {
+    const q0 = fw[k - 1], q1 = fw[k];
+    const cross = q0.t + (q1.t - q0.t) * clamp((q0.y - g.y0) / Math.max(1e-6, q0.y - q1.y), 0, 1);
+    ms = p.t - cross;
+  } else if (k === 0) ms = p.t - fw[0].t;
+  else ms = -Math.min(600, (p.y - g.y0) / Math.max(1e-6, v * g.H) * 1000);
+  const lateX = g.lateX === null ? p.x : g.lateX;
+  window.__dbg = { v, pos, ms, dt, n: g.pts.length, H: g.H, lowX: g.lowX, lateX: g.lateX };
+  const r = evaluate({
+    pos, ms,
+    powerRaw: (v - SW.vMin) / (SW.vMax - SW.vMin),
+    spinRaw: (p.x - lateX) / (SW.spinUnit * g.H),
+    driftH: (lateX - g.lowX) / g.H
+  });
+  gesture = null;
+  doThrow(r);
+}
+
+// ---------- Zwaai met het toetsenbord: Spatie ingedrukt = de arm slingert, loslaten = gooien ----------
+const PEND_T = 1.2;   // seconden per heen-en-weer
+function keyArm(t) {
+  const A = Math.min(1, 0.32 + 0.2 * t);            // elke slinger iets hoger: langer wachten = harder
+  const w = 2 * Math.PI / PEND_T;
+  return { A, pos: -A * Math.sin(w * t), vel: -A * w * Math.cos(w * t) };
+}
+function startKeySwing(at) {
+  if (!canAct() || gesture) return;
+  gesture = { kind: 'key', mode: 'swing', t0: at || performance.now(), twistDir: 0, twistAt: 0, maxPull: 0, stage: 'back' };
+  step = 'swing';
+  swing.active = true;
+  renderControls();
+}
+function keyTwist(g, now) {
+  if (!g.twistDir) return 0;
+  return g.twistDir * Math.min(1, (now - g.twistAt) / 350);
+}
+function tickKeySwing(now) {
+  const g = gesture;
+  const t = Math.max(0, now - g.t0) / 1000;
+  const k = keyArm(t);
+  g.stage = k.vel > 0 ? 'fwd' : 'back';
+  g.maxPull = Math.max(g.maxPull, clamp(-k.pos, 0, 1));
+  swing.stage = g.stage;
+  swing.pull = clamp(-k.pos, 0, 1);
+  swing.fwd = g.stage === 'fwd' ? clamp(k.pos, 0, 1) : 0;
+  swing.twist = keyTwist(g, now);
+  swing.active = true;
+}
+function releaseKeySwing(at) {
+  const g = gesture, now = at || performance.now();
+  const t = (now - g.t0) / 1000;
+  const k = keyArm(t);
+  g.maxPull = Math.max(g.maxPull, t >= PEND_T / 4 ? keyArm(PEND_T / 4).A : -k.pos);
+  if (k.vel <= 0 || g.maxPull < SW.minPull) {
+    cancelGesture('Laat Spatie los terwijl de arm naar voren zwaait');
+    return;
+  }
+  const held = g.twistDir ? (now - g.twistAt) / 1000 : 0;
+  const cyc = t % PEND_T;                       // voorwaarts door het laagste punt op een halve slinger
+  const r = evaluate({
+    pos: k.pos, ms: (cyc - PEND_T / 2) * 1000,
+    powerRaw: (k.vel / (2 * Math.PI / PEND_T) - 0.15) / 0.85,
+    spinRaw: keyTwist(g, now),
+    extraDeg: held > 0.6 ? g.twistDir * Math.min(1.5, (held - 0.6) * 1.2) : 0   // te vroeg gedraaid = scheef
+  });
+  gesture = null;
+  doThrow(r);
+}
+
+// Lus tijdens een zwaai: arm bijwerken, kijkers op de hoogte houden, hint aanpassen
+(function swingLoop(now) {
+  requestAnimationFrame(swingLoop);
+  if (!gesture || gesture.mode !== 'swing') return;
+  if (gesture.kind === 'key') tickKeySwing(now);
+  sendAim();
+  renderHint();
+})(performance.now());
+
+// ---------- Invoer ----------
+// Knoppen (vasthouden = blijven bewegen; los op elke manier, ook als de vinger van de knop af glijdt)
 function holdButton(id, fn) {
   const b = $(id);
-  let timer = null;
-  const stop = () => { clearInterval(timer); timer = null; };
-  b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); stop(); timer = setInterval(fn, 60); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, stop));
+  let timer = null, delay = null;
+  const stop = () => { clearInterval(timer); clearTimeout(delay); timer = delay = null; };
+  b.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); stop(); fn();
+    try { b.setPointerCapture(e.pointerId); } catch (err) { /* geen capture */ }
+    delay = setTimeout(() => { timer = setInterval(fn, 45); }, 260);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, stop));
+  addEventListener('blur', stop);
+  b.addEventListener('contextmenu', e => e.preventDefault());
 }
-holdButton('posL', () => moveAim(-0.02, 0));
-holdButton('posR', () => moveAim(0.02, 0));
-holdButton('angL', () => moveAim(0, -0.25));
-holdButton('angR', () => moveAim(0, 0.25));
-$('throwBtn').addEventListener('click', () => meterStep());
-
-// Meter: kracht (op en neer), dan effect (heen en weer). Spatie of de Gooi-knop.
-function meterStep() {
-  if (!canAct()) return;
-  if (!meterMode) { meterMode = 'power'; meterStart = performance.now(); audio.click(); }
-  else if (meterMode === 'power') { meterPower = meterValue(); meterMode = 'spin'; meterStart = performance.now(); audio.click(); }
-  else if (meterMode === 'spin') { const spin = meterValue(); doThrow(meterPower, spin); return; }
-  updateMeter();
+holdButton('posL', () => moveAim(-0.012, 0));
+holdButton('posR', () => moveAim(0.012, 0));
+holdButton('angL', () => moveAim(0, -0.15));
+holdButton('angR', () => moveAim(0, 0.15));
+for (const g of document.querySelectorAll('#controls .cgroup')) {
+  g.querySelector('.lb').addEventListener('click', () => { if (canAct() && !gesture) setStep(g.dataset.step); });
 }
-function meterValue() {
-  const t = (performance.now() - meterStart) / 1000;
-  if (meterMode === 'power') return Math.abs(((t * 0.9) % 2) - 1) * -1 + 1; // 0 → 1 → 0
-  return Math.sin(t * 2.6);                                             // -1 … 1
-}
-function updateMeter() {
-  const m = $('meter'), lab = $('meterLab'), fill = $('meterFill');
-  cancelAnimationFrame(meterRaf);
-  if (!meterMode) { m.hidden = true; lab.hidden = true; return; }
-  m.hidden = false; lab.hidden = false;
-  m.className = meterMode === 'spin' ? 'meter spin' : 'meter';
-  lab.textContent = meterMode === 'power' ? 'KRACHT · druk!' : 'EFFECT · druk!';
-  lab.style.bottom = meterMode === 'spin' ? '56px' : '216px';
-  const tick = () => {
-    const v = meterValue();
-    if (meterMode === 'power') { fill.style.height = `${v * 100}%`; fill.style.left = ''; }
-    else { fill.style.height = ''; fill.style.left = `${50 + v * 46}%`; }
-    meterRaf = requestAnimationFrame(tick);
-  };
-  tick();
-}
+$('swingBtn').addEventListener('click', () => { if (canAct() && !gesture) setStep('swing'); });
 
 addEventListener('keydown', e => {
-  if ($('bowl').hidden || e.target.closest('input, textarea, [contenteditable]')) return;
-  if (e.key === 'ArrowLeft') { moveAim(-0.02, 0); e.preventDefault(); }
-  else if (e.key === 'ArrowRight') { moveAim(0.02, 0); e.preventDefault(); }
-  else if (e.key === 'a' || e.key === 'A') moveAim(0, -0.25);
-  else if (e.key === 'd' || e.key === 'D') moveAim(0, 0.25);
-  else if (e.key === ' ' && !e.repeat) { if (canAct()) { e.preventDefault(); meterStep(); } }
+  if ($('bowl').hidden || e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (!$('tut').hidden) {
+    if (e.key === 'Escape') closeTutorial();
+    else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); tutorialNext(); }
+    else if (e.key === 'ArrowLeft') tutorialGo(tutIndex - 1);
+    return;
+  }
+  if (!canAct()) return;                       // lobby, kijken of de bal rolt: toetsen doen niets
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === ' ') { e.preventDefault(); if (!e.repeat && !gesture) startKeySwing(e.timeStamp); return; }
+  if (gesture) {
+    if (gesture.kind === 'key' && (k === 'q' || k === 'e') && !e.repeat) { gesture.twistDir = k === 'q' ? -1 : 1; gesture.twistAt = e.timeStamp || performance.now(); }
+    if (k === 'Escape') cancelGesture();
+    return;
+  }
+  const turn = e.shiftKey || step === 'dir';        // Shift+pijl (of stap 2) = draaien
+  if (k === 'ArrowLeft') { e.preventDefault(); if (turn) moveAim(0, -0.15); else moveAim(-0.012, 0); }
+  else if (k === 'ArrowRight') { e.preventDefault(); if (turn) moveAim(0, 0.15); else moveAim(0.012, 0); }
+  else if (k === 'a') moveAim(0, -0.15);
+  else if (k === 'd') moveAim(0, 0.15);
+  else if (k === 'Enter') { e.preventDefault(); setStep(STEP_ORDER[Math.min(2, STEP_ORDER.indexOf(step) + 1)]); }
+  else if (k === '1' || k === '2' || k === '3') setStep(STEP_ORDER[+k - 1]);
 });
+addEventListener('keyup', e => {
+  if (!gesture || gesture.kind !== 'key') return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === ' ') { e.preventDefault(); releaseKeySwing(e.timeStamp); }
+  else if ((k === 'q' && gesture.twistDir < 0) || (k === 'e' && gesture.twistDir > 0)) gesture.twistDir = 0;
+});
+addEventListener('blur', () => cancelGesture());
 
-// Slepen en zwiepen op de baan
+// Op de baan: slepen (plek/richting) of zwaaien
 (() => {
   const c = $('c');
-  let pts = [], mode = null, startX = 0, startAim = 0, id = null;
+  c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => {
-    if (!canAct() || meterMode) return;
-    id = e.pointerId;
-    c.setPointerCapture(id);
-    pts = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
-    mode = 'pending';
-    startX = e.clientX; startAim = aim.x;
-    c.className = 'grabbing';
+    if (!canAct() || gesture || !e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    try { c.setPointerCapture(e.pointerId); } catch (err) { /* geen capture */ }
+    const r = c.getBoundingClientRect();
+    gesture = {
+      kind: 'pointer', id: e.pointerId, mode: e.button === 2 ? 'dir' : 'pending',
+      x0: e.clientX, y0: e.clientY, H: swingH(), W: r.width, ax: aim.x, aa: aim.angle,
+      pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }]
+    };
+    if (gesture.mode === 'dir') setStep('dir');
+    else if (step === 'swing') startPointerSwing(gesture);
+    renderControls();
   });
   c.addEventListener('pointermove', e => {
-    if (e.pointerId !== id || !mode) return;
-    pts.push({ x: e.clientX, y: e.clientY, t: performance.now() });
-    if (pts.length > 40) pts.shift();
-    const dx = e.clientX - pts[0].x, dy = e.clientY - Math.min(...pts.map(p => p.y));
-    const total = { dx: e.clientX - startX, dy: e.clientY - pts[0].y };
-    if (mode === 'pending') {
-      if (Math.abs(total.dx) > 10 && Math.abs(total.dx) > Math.abs(total.dy)) mode = 'move';
-      else if (total.dy > 14) mode = 'swing';
+    const g = gesture;
+    if (!g || g.kind !== 'pointer' || e.pointerId !== g.id) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of (evs.length ? evs : [e])) {
+      g.pts.push({ x: ev.clientX, y: ev.clientY, t: ev.timeStamp || performance.now() });
     }
-    if (mode === 'move') {
-      const w = c.getBoundingClientRect().width;
-      aim.x = clamp(startAim + (e.clientX - startX) * (1.6 / w), -cfg.aim.maxX, cfg.aim.maxX);
+    if (g.pts.length > 160) { g.pts.splice(0, 40); g.fwdIdx = Math.max(0, (g.fwdIdx || 0) - 40); }
+    const p = g.pts[g.pts.length - 1];
+    if (g.mode === 'pending') {
+      const dx = p.x - g.x0, dy = p.y - g.y0;
+      if (dy > 12 && dy > Math.abs(dx) * 1.3) startPointerSwing(g);   // omlaag trekken = altijd zwaaien
+      else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { g.mode = step === 'dir' ? 'dir' : 'pos'; setStep(g.mode); }
+    }
+    if (g.mode === 'pos') {
+      aim.x = clamp(g.ax + (p.x - g.x0) * (2 * cfg.aim.maxX) / (g.W * 0.6), -cfg.aim.maxX, cfg.aim.maxX);
       sendAim();
+    } else if (g.mode === 'dir') {
+      aim.angle = clamp(g.aa + (p.x - g.x0) * (2 * cfg.aim.maxAngle) / (g.W * 0.7), -cfg.aim.maxAngle, cfg.aim.maxAngle);
+      sendAim();
+    } else if (g.mode === 'swing') {
+      for (const q of (evs.length ? g.pts.slice(-evs.length) : [p])) updatePointerSwing(g, q);
     }
-    if (mode === 'swing') {
-      const h = c.getBoundingClientRect().height;
-      const maxY = Math.max(...pts.map(p => p.y));
-      swing.active = true;
-      swing.pull = clamp((maxY - pts[0].y) / (h * 0.3), 0, 1) * clamp(1 - (maxY - e.clientY) / (h * 0.3), 0, 1);
-    }
-    void dx; void dy;
   });
   function end(e) {
-    if (e.pointerId !== id) return;
-    id = null;
-    c.className = 'grab';
-    const wasSwing = mode === 'swing';
-    mode = null;
-    swing.active = false; swing.pull = 0;
-    if (!wasSwing || !canAct()) return;
-    // Snelheid van de zwiep: vanaf het laagste punt omhoog, over de laatste ~150 ms (minstens twee punten)
-    let low = 0;
-    pts.forEach((p, i) => { if (p.y >= pts[low].y) low = i; });
-    const up = pts.slice(low);
-    if (up.length < 2) { toast('Trek omlaag en zwiep dan in één keer omhoog!'); return; }
-    const b = up[up.length - 1];
-    let a = up[up.length - 2];
-    for (const p of up) { if (b.t - p.t <= 150) { a = p; break; } }
-    const dt = Math.max(16, b.t - a.t) / 1000;
-    const H = window.innerHeight;
-    const vy = (a.y - b.y) / H / dt;            // schermhoogtes per seconde omhoog
-    const vx = (b.x - a.x) / H / dt;
-    if (vy < 0.6) { toast('Te zacht! Trek omlaag en zwiep snel omhoog.'); return; }
-    const power = clamp((vy - 0.6) / 3.2, 0, 1);
-    const spin = clamp((vx / vy) * 1.6, -1, 1);
-    doThrow(power, spin);
+    const g = gesture;
+    if (!g || g.kind !== 'pointer' || e.pointerId !== g.id) return;
+    if (g.mode === 'swing' && e.type === 'pointerup') {
+      g.pts.push({ x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() });
+      updatePointerSwing(g, g.pts[g.pts.length - 1]);
+      if (canAct()) { releasePointerSwing(g); return; }
+    }
+    cancelGesture();
   }
   c.addEventListener('pointerup', end);
-  c.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; mode = null; swing.active = false; } });
+  c.addEventListener('pointercancel', end);
+  c.addEventListener('lostpointercapture', e => { if (gesture && gesture.kind === 'pointer' && e.pointerId === gesture.id) end({ type: 'pointercancel', pointerId: e.pointerId }); });
 })();
 
 // =====================================================
 // UITSLAG VAN EEN WORP
 // =====================================================
+/** Split: kegel 1 is weg (eerste bal) en de staande kegels vormen twee of meer losse groepjes */
+function isSplit(th) {
+  const after = th.sim && th.sim.after;
+  if (!after || th.standingBefore !== 10 || after[0]) return false;
+  const up = after.map((s, i) => (s ? i : -1)).filter(i => i >= 0);
+  if (up.length < 2) return false;
+  const sp = cfg.spots, seen = new Set();
+  let groups = 0;
+  for (const i of up) {
+    if (seen.has(i)) continue;
+    groups++;
+    const todo = [i];
+    seen.add(i);
+    while (todo.length) {
+      const a = todo.pop();
+      for (const b of up) if (!seen.has(b) && Math.hypot(sp[a].x - sp[b].x, sp[a].z - sp[b].z) < 0.32) { seen.add(b); todo.push(b); }
+    }
+  }
+  return groups >= 2;
+}
+
 function showThrowResult(th) {
   const g = G();
   const p = g && g.players.find(q => q.userId === th.userId);
   const big = $('big');
-  let text = '', sub = '';
+  const split = isSplit(th);
+  const kegels = `${th.knocked} ${th.knocked === 1 ? 'kegel' : 'kegels'}`;
+  let text = '', info = [];
   if (th.label === 'strike') { text = 'STRIKE!'; audio.strike(); }
   else if (th.label === 'spare') { text = 'SPARE!'; audio.spare(); }
-  else if (th.label === 'gutter') { text = 'Goot…'; audio.sad(); }
+  else if (th.label === 'gutter') { text = 'GUTTER'; audio.sad(); }
   else if (th.label === 'miss') { text = 'Mis!'; audio.sad(); }
-  else { text = `${th.knocked}`; sub = th.knocked === 1 ? 'kegel' : 'kegels'; }
-  if (th.auto) sub = `${sub ? `${sub} · ` : ''}automatisch gegooid`;
-  if (p && th.userId !== myId()) sub = `${p.username}${sub ? ` · ${sub}` : ''}`;
+  else if (split) { text = 'SPLIT!'; info.push(kegels); }
+  else { text = kegels; }
+  if (p && th.userId !== myId()) info.unshift(p.username);
+  if (th.sim && th.sim.input && th.sim.input.speed) info.push(`${Math.round(th.sim.input.speed * 3.6)} km/u`);
+  if (th.auto) info.push('automatisch gegooid');
   big.style.setProperty('--c', p ? p.color : 'var(--wii)');
-  big.replaceChildren(document.createTextNode(text), sub ? el('small', { text: sub }) : '');
+  big.replaceChildren(document.createTextNode(text), info.length ? el('small', { text: info.join(' · ') }) : '');
   big.className = 'bigtext';
   void big.offsetWidth;
   big.className = 'bigtext show';
-  const sp = $('speed');
-  sp.replaceChildren(el('small', { text: 'SNELHEID' }), document.createTextNode(`${Math.round(th.sim.input.speed * 3.6)} km/u`));
-  sp.hidden = false;
-  clearTimeout(showThrowResult.timer);
-  showThrowResult.timer = setTimeout(() => { sp.hidden = true; }, 2600);
   if (th.userId === myId()) throwing = false;
   setTimeout(renderAll, 50);
 }
@@ -1374,6 +2827,7 @@ function renderAll() {
     renderTurn();
     renderCard();
     renderControls();
+    maybeTutorial();
   }
 }
 
@@ -1418,6 +2872,7 @@ function renderScore() {
   box.hidden = !show;
   if (!show) return;
   box.style.setProperty('--frames', g.frameCount);
+  box.classList.toggle('many', g.players.length > 3);
   const head = el('div', { class: 'srow head' }, [el('div', { text: g.amount ? `Pot: ${fmt(g.pot)}` : 'Voor de lol' })]);
   for (let f = 0; f < g.frameCount; f++) head.append(el('div', { text: String(f + 1) }));
   head.append(el('div', { text: 'Totaal' }));
@@ -1460,7 +2915,7 @@ function renderTurn() {
     ring);
   const tick = () => {
     const left = Math.max(0, g.turn.deadline - serverNow());
-    const total = cfg.turnMs;
+    const total = g.turn.limit || cfg.turnMs;
     const c = document.getElementById('ringC'), t = document.getElementById('ringT');
     if (!c || !G() || !G().turn || G().turn.seq !== g.turn.seq) return;
     const busy = g.turn.busy || (lane && lane.busy());
@@ -1473,15 +2928,125 @@ function renderTurn() {
 
 function renderControls() {
   const can = canAct();
+  if (!can && gesture) cancelGesture();
   $('controls').hidden = !can;
-  const hint = $('hint');
-  hint.hidden = !can;
-  if (can) hint.textContent = meterMode ? 'Druk op het goede moment (spatie of Gooi!)' : 'Sleep opzij = plek · A/D = richting · trek omlaag en zwiep omhoog = gooien (of spatie)';
-  $('c').className = can ? 'grab' : '';
-  if (!can && meterMode) { meterMode = null; updateMeter(); }
+  for (const g of document.querySelectorAll('#controls .cgroup')) g.classList.toggle('on', g.dataset.step === step);
+  $('c').className = can ? (gesture ? 'grabbing' : step === 'swing' ? 'swingc' : 'grab') : '';
+  renderHint();
   const p = myPlayer();
   $('quitBtn').hidden = !(phase() === 'playing' && p && !p.quit);
 }
+
+// Eén duidelijke regel per stap, met een klein bewegend plaatje van het gebaar
+const HINT_ICONS = {
+  pos: '<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M8 16H40" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><path d="M3 16l6-6v12zM45 16l-6-6v12z" fill="#fff"/><g class="a-slide"><circle cx="24" cy="16" r="7" fill="#fff"/></g></svg>',
+  dir: '<svg viewBox="0 0 48 32" aria-hidden="true"><g class="a-rot"><path d="M24 27V7M18 13l6-7 6 7" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g><circle cx="24" cy="27" r="4.5" fill="#fff"/></svg>',
+  swing: '<svg viewBox="0 0 48 40" aria-hidden="true"><path d="M24 4V36" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-dasharray="3 4"/><g class="a-swing"><circle cx="24" cy="14" r="6.5" fill="#fff"/></g></svg>'
+};
+let coachTimer = 0;
+function coach(text, quality = 'good', ms = 3200) {
+  feedback = { text, quality };
+  clearTimeout(coachTimer);
+  coachTimer = setTimeout(() => { feedback = null; renderHint(); }, ms);
+  renderHint();
+}
+function renderHint() {
+  const hint = $('hint');
+  const can = canAct(), touch = coarse.matches;
+  let icon = '', text = '', sub = '', cls = 'hint';
+  if (feedback) { text = feedback.text; cls += ` fb ${feedback.quality}`; }
+  else if (!can) { hint.hidden = true; hint.dataset.key = ''; return; }
+  else if (gesture && gesture.mode === 'swing') {
+    icon = 'swing';
+    if (gesture.kind === 'key') { text = 'Laat Spatie los als de arm naar voren zwaait'; sub = 'Q / E vasthouden = effect · Esc = stoppen'; }
+    else if (gesture.stage === 'back') text = gesture.maxPull >= SW.minPull ? '…duw nu omhoog en laat los!' : 'Trek naar je toe…';
+    else text = 'Laat los!';
+  } else if (step === 'pos') {
+    icon = 'pos'; text = 'Kies je plek';
+    sub = touch ? 'Sleep opzij over de baan of tik ◀ ▶' : 'Sleep opzij over de baan of ← → · klaar? Enter';
+  } else if (step === 'dir') {
+    icon = 'dir'; text = 'Mik: draai je richting';
+    sub = touch ? 'Sleep opzij over de baan of tik ↺ ↻' : 'Sleep opzij, A / D of Shift + ← → · klaar? Enter';
+  } else {
+    icon = 'swing'; text = 'Zwaai!';
+    sub = touch ? 'Vinger op de baan: trek omlaag, duw omhoog, laat los' : 'Muis ingedrukt op de baan: trek omlaag, duw omhoog, laat los · of houd Spatie';
+  }
+  hint.hidden = false;
+  const key = `${cls}|${icon}|${text}|${sub}`;
+  if (hint.dataset.key === key) return;
+  hint.dataset.key = key;
+  hint.className = cls;
+  const parts = [];
+  if (icon) { const i = el('span', { class: 'hi' }); i.innerHTML = HINT_ICONS[icon]; parts.push(i); }
+  parts.push(el('span', { class: 'ht' }, [el('b', { text }), sub ? el('small', { text: sub }) : null]));
+  hint.replaceChildren(...parts);
+}
+
+// ---------- Uitleg (eerste keer vanzelf, daarna via de ?-knop) ----------
+const TUT_KEY = 'vss-bowling-uitleg';
+const TUT = [
+  { t: 'Kies je plek', d: 'Sleep opzij over de baan, of gebruik ◀ ▶ (pijltjes ← →).', art:
+    `<svg viewBox="0 0 220 140"><rect x="70" y="6" width="80" height="128" rx="6" fill="#e9c891" stroke="#c9a46a" stroke-width="3"/><rect x="58" y="6" width="12" height="128" rx="5" fill="#b9c6cf"/><rect x="150" y="6" width="12" height="128" rx="5" fill="#b9c6cf"/>
+     ${[[110, 20], [102, 28], [118, 28], [94, 36], [110, 36], [126, 36]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#c33" stroke-width="1.5"/>`).join('')}
+     <g class="a-slide2"><circle cx="110" cy="112" r="11" fill="#2f7bf5"/><circle cx="106" cy="108" r="2" fill="#123a7a"/><circle cx="113" cy="107" r="2" fill="#123a7a"/></g>
+     <path d="M30 112h26M190 112h-26" stroke="#4d5963" stroke-width="4" stroke-linecap="round"/><path d="M24 112l10-8v16zM196 112l-10-8v16z" fill="#4d5963"/></svg>` },
+  { t: 'Mik je richting', d: 'Draai met ↺ ↻, A / D of Shift + pijltjes. Je kunt ook slepen in stap 2.', art:
+    `<svg viewBox="0 0 220 140"><rect x="70" y="6" width="80" height="128" rx="6" fill="#e9c891" stroke="#c9a46a" stroke-width="3"/>
+     ${[[110, 20], [102, 28], [118, 28], [94, 36], [110, 36], [126, 36]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#c33" stroke-width="1.5"/>`).join('')}
+     <g class="a-rot2"><path d="M110 104V52" stroke="#34bdef" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 10"/><path d="M98 60l12-16 12 16z" fill="#34bdef"/></g>
+     <circle cx="110" cy="112" r="11" fill="#2f7bf5"/></svg>` },
+  { t: 'Zwaai!', d: 'Houd de muis (of je vinger) ingedrukt op de baan. Trek omlaag = uithalen, duw omhoog = gooien, en laat los.', art:
+    `<svg viewBox="0 0 220 140"><path d="M110 30V112" stroke="#d6e1e9" stroke-width="16" stroke-linecap="round"/>
+     <path d="M80 50v44" stroke="#e8413c" stroke-width="5" stroke-linecap="round"/><path d="M71 86l9 12 9-12z" fill="#e8413c"/><text x="60" y="128" font-size="13" font-weight="900" fill="#e8413c" font-family="sans-serif">1 trek</text>
+     <path d="M140 94V40" stroke="#2bb24c" stroke-width="5" stroke-linecap="round"/><path d="M131 46l9-12 9 12z" fill="#2bb24c"/><text x="122" y="128" font-size="13" font-weight="900" fill="#2bb24c" font-family="sans-serif">2 duw</text>
+     <g class="a-swing2"><circle cx="110" cy="56" r="13" fill="#fff" stroke="#4d5963" stroke-width="3"/><circle cx="110" cy="56" r="5" fill="#4d5963"/></g>
+     <text x="150" y="24" font-size="13" font-weight="900" fill="#1a8fc4" font-family="sans-serif">3 los!</text></svg>` },
+  { t: 'Timing en effect', d: 'Laat los net voorbij het laagste punt. Beweeg vlak voor het loslaten opzij voor effect. Scheef duwen, te vroeg/laat loslaten of keihard zwaaien kost precisie.', small: 'Toetsenbord: houd Spatie vast, laat los als de arm naar voren zwaait. Q / E = effect.', art:
+    `<svg viewBox="0 0 220 140"><path d="M90 124C90 80 92 50 116 22" stroke="#34bdef" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="1 11"/><path d="M107 26l13-10 2 16z" fill="#34bdef"/>
+     <circle cx="90" cy="124" r="9" fill="#2f7bf5"/><text x="126" y="40" font-size="13" font-weight="900" fill="#1a8fc4" font-family="sans-serif">opzij = effect</text>
+     <rect x="20" y="70" width="46" height="18" rx="9" fill="#ffe3e0"/><text x="25" y="83" font-size="11" font-weight="900" fill="#e8413c" font-family="sans-serif">te vroeg</text>
+     <rect x="20" y="46" width="46" height="18" rx="9" fill="#dcf5e3"/><text x="30" y="59" font-size="11" font-weight="900" fill="#1d8a39" font-family="sans-serif">goed</text>
+     <rect x="20" y="22" width="46" height="18" rx="9" fill="#ffe3e0"/><text x="28" y="35" font-size="11" font-weight="900" fill="#e8413c" font-family="sans-serif">te laat</text></svg>` }
+];
+let tutIndex = 0;
+function openTutorial() {
+  cancelGesture();
+  tutIndex = 0;
+  $('tut').hidden = false;
+  tutorialGo(0);
+  renderControls();
+}
+function closeTutorial() {
+  $('tut').hidden = true;
+  try { localStorage.setItem(TUT_KEY, '1'); } catch (e) { /* privé-modus */ }
+  renderAll();
+}
+function tutorialNext() { if (tutIndex >= TUT.length - 1) closeTutorial(); else tutorialGo(tutIndex + 1); }
+function tutorialGo(i) {
+  tutIndex = clamp(i, 0, TUT.length - 1);
+  const s = TUT[tutIndex], last = tutIndex === TUT.length - 1;
+  const art = el('div', { class: 'tart' });
+  art.innerHTML = s.art;
+  $('tut').replaceChildren(el('div', { class: 'tbox', role: 'dialog', 'aria-label': 'Uitleg bowlen' }, [
+    el('div', { class: 'tnum', text: `${tutIndex + 1} / ${TUT.length}` }),
+    art,
+    el('b', { class: 'tt', text: s.t }),
+    el('p', { text: s.d }),
+    s.small ? el('p', { class: 'tsmall', text: s.small }) : null,
+    el('div', { class: 'tdots' }, TUT.map((_, j) => el('i', { class: j === tutIndex ? 'on' : '' }))),
+    el('div', { class: 'row2' }, [
+      el('button', { class: 'wbtn', text: tutIndex ? '◀ Terug' : 'Overslaan', onclick: () => (tutIndex ? tutorialGo(tutIndex - 1) : closeTutorial()) }),
+      el('button', { class: 'wbtn blue', text: last ? 'Spelen!' : 'Volgende ▶', onclick: tutorialNext })
+    ])
+  ]));
+}
+function maybeTutorial() {
+  let seen = true;
+  try { seen = localStorage.getItem(TUT_KEY) === '1'; } catch (e) { /* privé-modus */ }
+  if (!seen && $('tut').hidden && !maybeTutorial.done) { maybeTutorial.done = true; openTutorial(); }
+}
+$('helpBtn').addEventListener('click', () => { audio.click(); openTutorial(); });
+$('tut').addEventListener('click', e => { if (e.target === $('tut')) closeTutorial(); });
 
 function renderCard() {
   const g = G(), ph = phase(), card = $('card');

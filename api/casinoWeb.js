@@ -266,6 +266,8 @@ function createCasinoWebHandler() {
   const jsonClickLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 60 });
   const jsonCursorLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 120 });
   const jsonAssetLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 60 });
+  // Bowlen: live mikken en zwaaien (de pagina stuurt dat gethrottled, zo'n 10 keer per seconde)
+  const bowlAimLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 200 });
   const adminLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 30 });
 
   // Live streams per spel
@@ -471,7 +473,7 @@ function createCasinoWebHandler() {
       : action.startsWith('mines/') ? minesLimiter
       : action === 'wieisjson/cursor' ? jsonCursorLimiter
       : action === 'wieisjson/click' ? jsonClickLimiter
-      : action === 'bowling/aim' ? jsonCursorLimiter
+      : action === 'bowling/aim' ? bowlAimLimiter
       : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/') || action.startsWith('wieisjson/') || action.startsWith('bowling/') || action.startsWith('wapentekenen/')) ? rouletteLimiter
       : actionLimiter;
     if (!limiter.check(user.id).allowed) {

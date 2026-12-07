@@ -28,12 +28,17 @@ const CHIPS = [0, 10, 25, 50, 100, 250, 500];
 const FRAME_OPTIONS = [3, 5, 10];
 const DEFAULT_FRAMES = 5;
 const MAX_PLAYERS = 6;
-const LOBBY_MS = 30000;
-const LOBBY_MIN_MS = 3000;
-const TURN_MS = 25000;
-const TURN_AFK_MS = 6000;       // na twee gemiste beurten op rij wordt er sneller voor je gegooid
-const AFTER_THROW_MS = 2300;    // zo lang blijft de uitslag van een worp in beeld voor de volgende
-const RESULT_MS = 20000;
+// BOWLING_FAST=1 (alleen om te testen): korte timers, zodat een testrun niet minuten op de lobby wacht
+const FAST = process.env.BOWLING_FAST === '1';
+const LOBBY_MS = FAST ? 4000 : 30000;
+const LOBBY_MIN_MS = FAST ? 500 : 3000;
+const TURN_MS = FAST ? 5000 : 25000;
+const TURN_AFK_MS = FAST ? 1500 : 6000;   // na twee gemiste beurten op rij wordt er sneller voor je gegooid
+// Na de simulatie: zo lang blijft de uitslag van een worp in beeld voor de volgende beurt begint.
+// Sluit aan op het afspelen in de browser: aanloop (APPROACH_MS in sport.html) + simulatie + uitslag in beeld.
+const AFTER_THROW_MS = 3200;
+const RESULT_MS = FAST ? 4000 : 20000;
+const AIM_MS = 70;              // live mikken/zwaaien gaat zo vaak (gebundeld) naar de rest
 const HISTORY_SIZE = 10;
 const COLORS = ['#2f7bf5', '#e8413c', '#2bb24c', '#f5a623', '#9b51e0', '#16b3c2'];
 
@@ -46,13 +51,15 @@ let gameSeq = 0;
 const emitUpdate = () => events.emit('update');
 const stakeRef = (g, userId) => `${g.id}:${userId}`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const maxAngle = () => (Number.isFinite(physics.MAX_ANGLE) ? physics.MAX_ANGLE : 8);
+const maxX = () => physics.LANE.halfWidth - physics.BALL_R;
 
 function getConfig() {
   return {
     maxBet: MAX_BET, chips: CHIPS, frameOptions: FRAME_OPTIONS, defaultFrames: DEFAULT_FRAMES, maxPlayers: MAX_PLAYERS,
     lobbyMs: LOBBY_MS, turnMs: TURN_MS, afterThrowMs: AFTER_THROW_MS, resultMs: RESULT_MS,
     lane: physics.LANE, ballR: physics.BALL_R, pinR: physics.PIN_R, spots: physics.PIN_SPOTS, sample: physics.SAMPLE,
-    aim: { maxX: physics.LANE.halfWidth - physics.BALL_R, maxAngle: 8 }
+    aim: { maxX: maxX(), maxAngle: maxAngle() }
   };
 }
 
@@ -158,8 +165,10 @@ function getPublicState() {
         frame: g.turn.frame,
         ball: g.turn.ball,
         deadline: g.turn.deadline,
+        limit: g.turn.limit,
         rack: g.turn.rack,
-        seq: g.turn.seq
+        seq: g.turn.seq,
+        busy: g.turn.busy
       } : null,
       throw: g.lastThrow,
       outcome: g.outcome || null
@@ -248,6 +257,13 @@ function join(user) {
     payout: 0, rank: null
   });
   g.order.push(user.id);
+  // Stond de start al vervroegd (iedereen klaar)? Een nieuwe speler krijgt weer de gewone lobbytijd
+  if (g.early) {
+    g.early = false;
+    clearTimeout(g.lobbyTimer);
+    g.lobbyEndsAt = Math.max(Date.now() + LOBBY_MIN_MS * 2, g.lobbyOpenedAt + LOBBY_MS);
+    g.lobbyTimer = setTimeout(() => safe(g, () => closeLobby(g)), g.lobbyEndsAt - Date.now());
+  }
   emitUpdate();
   return { ok: true, message: '' };
 }
@@ -263,20 +279,25 @@ function leave(user) {
       if (p.paid > 0) casino.addBalance(user.id, user.username, p.paid, 'Bowlen: uitgestapt');
       casino.releaseStake(STAKE_GAME, stakeRef(g, user.id));
     })();
+    const message = p.paid > 0 ? 'Je inzet is teruggestort.' : '';
+    p.paid = 0;
     g.players.delete(user.id);
     g.order = g.order.filter(id => id !== user.id);
+    // Lobby leeg? Dan meteen dicht, zodat iemand anders een nieuw potje kan starten
+    if (!g.players.size) { closeLobby(g); return { ok: true, message }; }
     maybeStartEarly(g);
     emitUpdate();
-    return { ok: true, message: p.paid > 0 ? 'Je inzet is teruggestort.' : '' };
+    return { ok: true, message };
   }
   if (g.phase !== 'playing') return { ok: false, message: 'Het potje is al afgelopen.' };
   if (p.quit) return { ok: false, message: 'Je hebt al opgegeven.' };
   p.quit = true;
-  if (g.players.size > 1 && [...g.players.values()].every(q => q.quit)) {
-    finish(g);
+  if ([...g.players.values()].every(q => q.quit)) {
+    safe(g, () => finish(g));
     return { ok: true, message: 'Je hebt opgegeven.' };
   }
-  if (g.turn && g.turn.userId === user.id && !g.turn.busy) nextPlayer(g);
+  // Was je aan de beurt? Dan meteen door (rolt je bal nog, dan gaat het na die worp door, zie doThrow)
+  if (g.turn && g.turn.userId === user.id && !g.turn.busy) { safe(g, () => nextPlayer(g)); return { ok: true, message: 'Je hebt opgegeven.' }; }
   emitUpdate();
   return { ok: true, message: 'Je hebt opgegeven.' };
 }
@@ -296,6 +317,7 @@ function maybeStartEarly(g) {
   if (g.phase !== 'lobby' || !g.players.size) return;
   if (![...g.players.values()].every(p => p.ready)) return;
   clearTimeout(g.lobbyTimer);
+  g.early = true;
   const wait = Math.max(0, g.lobbyOpenedAt + LOBBY_MIN_MS - Date.now());
   g.lobbyEndsAt = Date.now() + wait;
   g.lobbyTimer = setTimeout(() => safe(g, () => closeLobby(g)), wait);
@@ -321,10 +343,22 @@ function clearTimers(g) {
 
 function refundGame(g, message = 'Er ging iets mis, alle inzetten zijn teruggestort.') {
   clearTimers(g);
-  for (const p of g.players.values()) {
-    if (p.paid > 0) casino.addBalance(p.userId, p.username, p.paid, 'Bowlen: terugbetaling');
-    casino.releaseStake(STAKE_GAME, stakeRef(g, p.userId));
+  // Al afgerekend (uitbetaald of teruggestort)? Dan niet nog eens: de pot is al verdeeld
+  if (!g.settled && (g.phase === 'lobby' || g.phase === 'playing')) {
+    g.settled = true;
+    try {
+      getDatabase().transaction(() => {
+        for (const p of g.players.values()) {
+          if (p.paid > 0) casino.addBalance(p.userId, p.username, p.paid, 'Bowlen: terugbetaling');
+          casino.releaseStake(STAKE_GAME, stakeRef(g, p.userId));
+        }
+      })();
+    } catch (error) {
+      // Lukt terugstorten nu niet, dan blijven de inzetten in open_stakes staan en komen ze terug na een herstart
+      console.error('[BOWLEN] Terugstorten mislukt:', error);
+    }
   }
+  if (g.phase === 'result') { g.turn = null; emitUpdate(); return; }
   g.phase = 'cancelled';
   g.message = message;
   g.turn = null;
@@ -345,8 +379,10 @@ function closeLobby(g) {
   // Alleen? Dan om de lol: inzet terug
   if (g.players.size === 1 && g.amount > 0) {
     const [p] = g.players.values();
-    casino.addBalance(p.userId, p.username, p.paid, 'Bowlen: alleen gespeeld, inzet terug');
-    casino.releaseStake(STAKE_GAME, stakeRef(g, p.userId));
+    getDatabase().transaction(() => {
+      casino.addBalance(p.userId, p.username, p.paid, 'Bowlen: alleen gespeeld, inzet terug');
+      casino.releaseStake(STAKE_GAME, stakeRef(g, p.userId));
+    })();
     p.paid = 0;
     g.amount = 0;
     g.message = 'Niemand anders deed mee: je speelt zonder inzet.';
@@ -372,6 +408,7 @@ function armTurn(g) {
   const p = g.players.get(g.turn.userId);
   const wait = p.missed >= 2 ? TURN_AFK_MS : TURN_MS;
   g.turn.deadline = Date.now() + wait;
+  g.turn.limit = wait;            // zo lang heb je voor deze bal (korter na twee gemiste beurten)
   g.turn.busy = false;
   clearTimeout(g.turnTimer);
   const seq = g.turn.seq;
@@ -389,14 +426,21 @@ function throwBall(user, body = {}) {
   if (!g || g.phase !== 'playing' || !g.turn) return { ok: false, code: 'closed', message: 'Er wordt nu niet gebowld.' };
   if (g.turn.userId !== user.id) return { ok: false, code: 'turn', message: 'Je bent niet aan de beurt.' };
   if (g.turn.busy) return { ok: false, code: 'busy', message: 'De bal rolt al.' };
+  const raw = { x: body.x, angle: body.angle, power: body.power, spin: body.spin };
+  // Alleen gewone getallen (geen strings, NaN, Infinity) en binnen de grenzen van de baan
+  if (!Object.values(raw).every(v => typeof v === 'number' && Number.isFinite(v))) return { ok: false, message: 'Verkeerde worp.' };
   const input = {
-    x: Number(body.x), angle: Number(body.angle), power: Number(body.power), spin: Number(body.spin)
+    x: clamp(raw.x, -maxX(), maxX()),
+    angle: clamp(raw.angle, -maxAngle(), maxAngle()),
+    power: clamp(raw.power, 0, 1),
+    spin: clamp(raw.spin, -1, 1)
   };
-  if (!Object.values(input).every(Number.isFinite)) return { ok: false, message: 'Verkeerde worp.' };
   const p = g.players.get(user.id);
+  if (!p || p.quit) return { ok: false, code: 'turn', message: 'Je hebt opgegeven.' };
   p.missed = 0;
-  doThrow(g, p, input, false);
-  return { ok: true, message: '' };
+  let thrown = false;
+  safe(g, () => { doThrow(g, p, input, false); thrown = true; });
+  return thrown ? { ok: true, message: '' } : { ok: false, message: 'Er ging iets mis met die worp.' };
 }
 
 function doThrow(g, p, input, auto) {
@@ -453,9 +497,11 @@ function doThrow(g, p, input, auto) {
 
   const waitMs = Math.round(sim.duration * 1000) + AFTER_THROW_MS;
   emitUpdate();
+  clearTimeout(g.afterTimer);
   g.afterTimer = setTimeout(() => safe(g, () => {
-    if (game !== g || g.phase !== 'playing') return;
-    if (frameDone) { nextPlayer(g); return; }
+    if (game !== g || g.phase !== 'playing' || g.turn !== t) return;
+    // Klaar met het frame, of opgegeven terwijl de bal nog rolde: door naar de volgende
+    if (frameDone || p.quit) { nextPlayer(g); return; }
     t.ball++;
     t.seq++;
     t.rack = resetRack ? physics.fullRack() : sim.after;
@@ -508,10 +554,12 @@ function finish(g) {
   `);
   db.transaction(() => {
     if (pot > 0 && winners.length) {
+      // Gelijkspel: eerlijk delen, wat er overblijft bij een oneven pot gaat naar de eerste winnaar(s)
       const share = Math.floor(pot / winners.length);
-      for (const w of winners) {
-        w.payout = share;
-        casino.addBalance(w.userId, w.username, share, `Bowlen: gewonnen met ${w.total} punten${winners.length > 1 ? ' (gedeeld)' : ''}`);
+      const rest = pot - share * winners.length;
+      for (const [i, w] of winners.entries()) {
+        w.payout = share + (i < rest ? 1 : 0);
+        casino.addBalance(w.userId, w.username, w.payout, `Bowlen: gewonnen met ${w.total} punten${winners.length > 1 ? ' (gedeeld)' : ''}`);
       }
     } else if (pot > 0) {
       // Iedereen gaf op: inzetten terug
@@ -523,6 +571,7 @@ function finish(g) {
       insertStats.run(p.userId, p.username, p.paid, p.payout, Math.max(0, p.payout - p.paid),
         winners.includes(p) && players.length > 1 ? 1 : 0, fullGame && !p.quit ? p.total : null, p.strikes, p.spares, p.gutters);
     }
+    g.settled = true;
   })();
 
   const ranked = [...players].sort((a, b) => (a.quit - b.quit) || b.total - a.total);
@@ -547,25 +596,39 @@ function finish(g) {
 // =====================================================
 let aimTimer = null;
 let aimPending = null;
+/**
+ * Live mikken en zwaaien van wie er aan de beurt is. Velden: x, angle (verplicht), phase (tekst),
+ * en optioneel de zwaai: active (boolean), pull 0..1 (achterzwaai), fwd 0..1 (voorzwaai), twist -1..1.
+ * Gebundeld tot hooguit één bericht per AIM_MS, met de laatste stand.
+ */
 function aim(user, body = {}) {
   const g = game;
   if (!g || g.phase !== 'playing' || !g.turn || g.turn.userId !== user.id || g.turn.busy) return { ok: false };
   const x = Number(body.x), angle = Number(body.angle);
   if (!Number.isFinite(x) || !Number.isFinite(angle)) return { ok: false };
-  const max = physics.LANE.halfWidth - physics.BALL_R;
-  aimPending = { gameId: g.id, seq: g.turn.seq, userId: user.id, x: Math.round(clamp(x, -max, max) * 1000) / 1000, angle: Math.round(clamp(angle, -8, 8) * 100) / 100, phase: String(body.phase || '').slice(0, 10) };
-  // Zwaai-status (optioneel) zodat kijkers de bowler zien uithalen: pull/fwd 0..1, twist -1..1
-  for (const [k, lo] of [['pull', 0], ['fwd', 0], ['twist', -1]]) {
-    const v = Number(body[k]);
-    if (Number.isFinite(v)) aimPending[k] = Math.round(clamp(v, lo, 1) * 100) / 100;
+  const round = (v, d) => Math.round(v * d) / d;
+  const a = {
+    gameId: g.id, seq: g.turn.seq, userId: user.id,
+    x: round(clamp(x, -maxX(), maxX()), 1000),
+    angle: round(clamp(angle, -maxAngle(), maxAngle()), 100),
+    phase: String(body.phase || '').slice(0, 10)
+  };
+  if (body.active !== undefined) a.active = body.active === true;
+  for (const [key, lo] of [['pull', 0], ['fwd', 0], ['twist', -1]]) {
+    const v = Number(body[key]);
+    if (body[key] !== undefined && body[key] !== null && Number.isFinite(v)) a[key] = round(clamp(v, lo, 1), 1000);
   }
-  if (body.active !== undefined) aimPending.active = Boolean(body.active);
+  aimPending = a;
   if (!aimTimer) {
     aimTimer = setTimeout(() => {
       aimTimer = null;
-      if (aimPending) events.emit('aim', aimPending);
+      const pending = aimPending;
       aimPending = null;
-    }, 100);
+      // Alleen doorsturen als die beurt nog loopt (anders springt de mikpijl bij de volgende speler)
+      const cur = game;
+      if (!pending || !cur || cur.id !== pending.gameId || !cur.turn || cur.turn.seq !== pending.seq || cur.turn.busy) return;
+      events.emit('aim', pending);
+    }, AIM_MS);
   }
   return { ok: true };
 }
