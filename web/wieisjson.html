@@ -60,6 +60,7 @@
   .game.playing .sidebar { overflow: hidden; border-right-color: transparent; }
   /* Automatisch volledig scherm tijdens het spel */
   body.bigscreen { overflow: hidden; }
+  html:root:has(body.bigscreen) { scrollbar-gutter: auto; }
   body.bigscreen .main { position: fixed; inset: 0; z-index: 50; background: #000; }
   .sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
   .box { padding: 16px; border-bottom: 1px solid var(--line); }
@@ -288,7 +289,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=25"></script>
+<script src="/connection.js?v=26"></script>
 </head>
 <body>
 <div class="app">

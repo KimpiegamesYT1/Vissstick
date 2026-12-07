@@ -162,7 +162,8 @@
     .vsk { position: relative; display: inline-flex; flex: none; vertical-align: middle; }
     .vsk > .vsk-art { position: absolute; left: -30%; top: -70%; width: 160%; height: 160%; overflow: visible; pointer-events: none; z-index: 2; }
     .vsk-glow, .vsk-bob, .vsk-twinkle, .vsk-ember, .vsk-wiggle { transform-box: fill-box; transform-origin: center; }
-    .vsk.vsk-small .vsk-fx { display: none; }
+    .vsk.vsk-small .vsk-fx, .vsk.vsk-small .vsk-shine { display: none; }
+    .vsk.vsk-small .vsk-art * { animation: none; } /* klein en vaak met meerdere tegelijk: stil laten staan scheelt veel tekenwerk */
     .vsk-glow { animation: vsk-glow 2.6s ease-in-out infinite; }
     .vsk-bob { animation: vsk-bob 3s ease-in-out infinite; }
     .vsk-twinkle { animation: vsk-twinkle 2.4s ease-in-out infinite; }

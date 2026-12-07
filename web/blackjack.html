@@ -23,7 +23,11 @@
   button { font: inherit; color: inherit; }
 
   /* Kopregel (zelfde als de andere pagina's) */
-  header { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 16px; pointer-events: none; }
+  header { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 12px; pointer-events: none;
+    /* Zelfde plek als op de andere pagina's, die wel ruimte voor een scrollbalk houden */
+    padding: 14px calc(16px + var(--vn-sbw, 0px)) 14px 16px; --vn-head-max: calc(1280px + var(--vn-sbw, 0px)); --vn-head-minh: 70px; }
+  /* Tafel vult het hele scherm: geen gereserveerde ruimte voor een scrollbalk */
+  html:root { scrollbar-gutter: auto; }
   header > * { pointer-events: auto; }
   .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
   .brand svg { width: 36px; height: 36px; flex: none; }
@@ -189,7 +193,7 @@
   .loading.done { opacity: 0; pointer-events: none; }
 
   @media (max-width: 640px) {
-    header { flex-wrap: wrap; }
+    header { flex-wrap: wrap; padding: 10px calc(10px + var(--vn-sbw, 0px)) 10px 10px; --vn-head-minh: 62px; }
     .brand .word { display: none; }
     .user { margin-left: auto; }
     .nav { order: 3; width: 100%; margin: 0; }
@@ -204,7 +208,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=25"></script>
+<script src="/connection.js?v=26"></script>
 </head>
 <body>
 <div id="scene"></div>

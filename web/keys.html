@@ -53,10 +53,10 @@
   :root { --k: 1; }
   body { background: transparent; }
   .bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, #17151f, var(--bg) 65%); }
-  .bg i { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(100px); opacity: .26; animation: drift 26s ease-in-out infinite alternate; }
-  .bg i:nth-child(1) { background: #c98b4d; left: -14vmax; top: 6vmax; }
-  .bg i:nth-child(2) { background: #6f8fb8; right: -16vmax; top: -10vmax; animation-delay: -9s; }
-  .bg i:nth-child(3) { background: #f2c14e; left: 28vw; bottom: -28vmax; animation-delay: -16s; }
+  .bg i { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; opacity: .3; will-change: transform; animation: drift 26s ease-in-out infinite alternate; }
+  .bg i:nth-child(1) { background: radial-gradient(circle closest-side, #c98b4d, transparent); left: -14vmax; top: 6vmax; }
+  .bg i:nth-child(2) { background: radial-gradient(circle closest-side, #6f8fb8, transparent); right: -16vmax; top: -10vmax; animation-delay: -9s; }
+  .bg i:nth-child(3) { background: radial-gradient(circle closest-side, #f2c14e, transparent); left: 28vw; bottom: -28vmax; animation-delay: -16s; }
   @keyframes drift { to { transform: translate(9vmax, -7vmax) scale(1.18); } }
   #dust { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 
@@ -310,7 +310,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=25"></script>
+<script src="/connection.js?v=26"></script>
 </head>
 <body>
 <div class="app">

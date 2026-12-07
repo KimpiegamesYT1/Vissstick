@@ -80,7 +80,7 @@
   .pod.p1 .av { border-color: var(--gold); box-shadow: 0 0 0 5px rgba(242,193,78,.18), 0 0 40px rgba(242,193,78,.35); }
   .pod.p2 .av { border-color: var(--silver); box-shadow: 0 0 0 5px rgba(201,209,219,.14); }
   .pod.p3 .av { border-color: var(--bronze); box-shadow: 0 0 0 5px rgba(214,138,82,.16); }
-  .crown { position: absolute; left: 50%; top: -26px; width: 40px; transform: translateX(-50%) rotate(-8deg); filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); animation: crown 3s ease-in-out infinite; }
+  .crown { position: absolute; left: 50%; top: -26px; width: 40px; transform: translateX(-50%) rotate(-8deg); overflow: visible; animation: crown 3s ease-in-out infinite; }
   @keyframes crown { 50% { transform: translateX(-50%) translateY(-3px) rotate(6deg); } }
   .pod .pname { font-weight: 800; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pod .pval { font-size: 22px; font-weight: 900; margin: 2px 0 12px; }
@@ -274,7 +274,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=25"></script>
+<script src="/connection.js?v=26"></script>
 </head>
 <body>
 <div class="app">
@@ -512,7 +512,7 @@
     $('listTitle').textContent = METRICS[metric].title;
   }
 
-  const CROWN = '<svg class="crown" viewBox="0 0 40 28" aria-hidden="true"><path d="M3 9l9 7 8-13 8 13 9-7-4 17H7z" fill="#f2c14e" stroke="#b88a22" stroke-width="1.5" stroke-linejoin="round"/><circle cx="3" cy="8" r="2.6" fill="#ffe08a"/><circle cx="20" cy="3" r="2.6" fill="#ffe08a"/><circle cx="37" cy="8" r="2.6" fill="#ffe08a"/><rect x="7" y="22" width="26" height="4" rx="1" fill="#b88a22"/></svg>';
+  const CROWN = '<svg class="crown" viewBox="0 0 40 28" aria-hidden="true"><path d="M3 9l9 7 8-13 8 13 9-7-4 17H7z" transform="translate(0 2.5)" fill="#000" opacity=".3" stroke="#000" stroke-width="3" stroke-linejoin="round"/><path d="M3 9l9 7 8-13 8 13 9-7-4 17H7z" fill="#f2c14e" stroke="#b88a22" stroke-width="1.5" stroke-linejoin="round"/><circle cx="3" cy="8" r="2.6" fill="#ffe08a"/><circle cx="20" cy="3" r="2.6" fill="#ffe08a"/><circle cx="37" cy="8" r="2.6" fill="#ffe08a"/><rect x="7" y="22" width="26" height="4" rx="1" fill="#b88a22"/></svg>';
 
   function renderPodium() {
     const top = ranked().slice(0, 3);
