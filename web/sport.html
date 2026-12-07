@@ -213,14 +213,14 @@
   .meterlab { position: absolute; right: 14px; font-size: 11px; font-weight: 900; color: var(--wii-ink); background: rgba(255,255,255,.9); padding: 2px 8px; border-radius: 99px; pointer-events: none; }
 
   /* Grote tekst (STRIKE!) */
-  .big {
+  .bigtext {
     position: absolute; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; font-family: var(--round);
     font-size: clamp(54px, 10vw, 120px); font-weight: 900; font-style: italic; letter-spacing: -2px; color: var(--c, var(--wii));
     text-shadow: 0 -3px 0 #fff, 3px 0 0 #fff, -3px 0 0 #fff, 0 4px 0 #fff, 0 10px 0 rgba(0,0,0,.14);
     opacity: 0; transform: scale(.4);
   }
-  .big small { display: block; font-size: 22px; letter-spacing: 0; color: var(--wii-ink); font-style: normal; text-shadow: 0 1px 0 #fff; margin-top: 6px; }
-  .big.show { animation: pop 2s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+  .bigtext small { display: block; font-size: 22px; letter-spacing: 0; color: var(--wii-ink); font-style: normal; text-shadow: 0 1px 0 #fff; margin-top: 6px; }
+  .bigtext.show { animation: pop 2s cubic-bezier(.2, 1.6, .4, 1) forwards; }
   @keyframes pop { 0% { opacity: 0; transform: scale(.4) rotate(-6deg); } 14% { opacity: 1; transform: scale(1.06) rotate(-3deg); } 22% { transform: scale(1) rotate(-3deg); } 82% { opacity: 1; transform: scale(1) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.15) rotate(-3deg); } }
   .speed { position: absolute; right: 18px; top: 50%; background: rgba(255,255,255,.92); border: 3px solid var(--wii-line); border-radius: 16px; padding: 6px 12px; text-align: center; font-weight: 900; font-size: 22px; font-variant-numeric: tabular-nums; }
   .speed small { display: block; font-size: 10px; letter-spacing: 1.5px; color: var(--wii-soft); }
@@ -229,7 +229,7 @@
   .toast.ok { border-color: #2bb24c; }
   .toast.show { transform: translate(-50%, 0); opacity: 1; }
 
-  @media (prefers-reduced-motion: reduce) { .big.show { animation-duration: 2s; animation-timing-function: steps(1); } .sportcard { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .bigtext.show { animation-duration: 2s; animation-timing-function: steps(1); } .sportcard { transition: none; } }
 </style>
 <script src="/skins.js?v=2"></script>
 <script src="/connection.js?v=29"></script>
@@ -277,7 +277,7 @@
         <div class="meter" id="meter" hidden><i id="meterFill"></i></div>
         <div class="meterlab" id="meterLab" hidden></div>
         <div class="speed" id="speed" hidden></div>
-        <div class="big" id="big"></div>
+        <div class="bigtext" id="big"></div>
         <button class="wbtn back" id="backBtn">◀ Menu</button>
         <button class="wbtn quit" id="quitBtn" hidden>Opgeven</button>
         <div class="toast" id="toast"></div>
@@ -1345,9 +1345,9 @@ function showThrowResult(th) {
   if (p && th.userId !== myId()) sub = `${p.username}${sub ? ` · ${sub}` : ''}`;
   big.style.setProperty('--c', p ? p.color : 'var(--wii)');
   big.replaceChildren(document.createTextNode(text), sub ? el('small', { text: sub }) : '');
-  big.className = 'big';
+  big.className = 'bigtext';
   void big.offsetWidth;
-  big.className = 'big show';
+  big.className = 'bigtext show';
   const sp = $('speed');
   sp.replaceChildren(el('small', { text: 'SNELHEID' }), document.createTextNode(`${Math.round(th.sim.input.speed * 3.6)} km/u`));
   sp.hidden = false;
