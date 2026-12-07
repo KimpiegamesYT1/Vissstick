@@ -662,17 +662,17 @@ function isTileAllowed(z, x, y) {
 function lonToTile(lon, n) { return Math.floor((lon + 180) / 360 * n); }
 function latToTile(lat, n) { const l = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(l) + 1 / Math.cos(l)) / Math.PI) / 2 * n); }
 
-/** Tegels van het startbeeld (ongeveer de zoom waarop de website de route laat zien, ±1) */
+/** Tegels van het startbeeld (ongeveer de zoom waarop de website de route laat zien, -1 t/m +2: scherpe schermen laden dieper) */
 function prefetchTiles(route) {
   const [a, b, c, d] = grow(route.bbox, 0.25, 0.004);
   const fit = route.moon ? 15 : Math.floor(Math.log2(Math.min(900 / ((c - a) / 360 * 256), 650 / ((d - b) / 360 * 256 * 1.4))));
   const jobs = [];
-  for (const z of [fit - 1, fit, fit + 1]) {
+  for (const z of [fit, fit + 1, fit - 1, fit + 2]) {
     if (z < 0 || z > MAX_TILE_ZOOM) continue;
     const n = 2 ** z;
     for (let x = lonToTile(a, n); x <= lonToTile(c, n); x++) {
       for (let y = latToTile(d, n); y <= latToTile(b, n); y++) {
-        if (jobs.length < 90 && isTileAllowed(z, x, y)) jobs.push([z, x, y]);
+        if (jobs.length < 160 && isTileAllowed(z, x, y)) jobs.push([z, x, y]);
       }
     }
   }
