@@ -2063,7 +2063,7 @@ function createLane() {
       // klaarstaan: ademen, bal met twee handen; meebewegen met de zwaai van de speler
       const rs = view.remoteSwing;
       const remoteOn = !mine && rs.active && now - rs.at < 700;
-      const src = mine && swing.active ? swing : remoteOn ? rs : null;
+      const src = swing.active ? swing : remoteOn ? rs : null;   // `swing` wordt ook voor kijkers gevuld
       const ss = view.swingS;
       const k = 1 - Math.pow(0.0005, dt);
       ss.pull = lerp(ss.pull, src ? (src.pull || 0) : 0, k);
@@ -2261,7 +2261,7 @@ function createLane() {
     if (reacting) mode = 'react';
     else if (P && tau !== null && tau >= 0) mode = 'ball';
     else if (aT !== null) mode = 'approach';
-    camPos2.set(portrait ? 0.5 : 0.72, portrait ? 0.95 : 0.62, -(L.headPinZ - (portrait ? 2.6 : 1.85)));
+    camPos2.set(portrait ? 0.5 : 0.72, portrait ? 0.95 : 0.62, -(L.headPinZ - (portrait ? 2.7 : 2.05)));
     camLook2.set(0, portrait ? 0.05 : 0.2, -(L.headPinZ + 0.42));
     if (mode === 'aim') {
       camPos.set(view.aim.x * 0.85 + 0.42, high, START_Z + back);
