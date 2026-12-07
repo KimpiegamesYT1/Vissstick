@@ -87,6 +87,7 @@
  */
 
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const rocketGame = require('../modules/rocketGame');
 const dailySpin = require('../modules/dailySpin');
@@ -189,12 +190,27 @@ function sendStatic(res, body, contentType) {
   res.end(body);
 }
 
+// Pagina's met een ETag: wisselen tussen pagina's kost dan alleen een korte controle (304) i.p.v. de hele pagina
+const pageTags = new WeakMap();
+function pageTag(page) {
+  if (!pageTags.has(page)) pageTags.set(page, `"${crypto.createHash('sha1').update(page).digest('base64url').slice(0, 20)}"`);
+  return pageTags.get(page);
+}
+
 function sendPage(res, page) {
   setBaseHeaders(res);
-  res.statusCode = 200;
+  const tag = pageTag(page);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('ETag', tag);
   res.setHeader('Content-Security-Policy', CSP);
+  const match = res.req && res.req.headers['if-none-match'];
+  if (match && match.split(',').some(value => value.trim().replace(/^W\//, '') === tag)) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+  res.statusCode = 200;
   res.end(page);
 }
 
@@ -302,8 +318,45 @@ function createCasinoWebHandler() {
     const rain = wieIsJson.getAppleRain();
     if (rain) res.write(`event: apples\ndata: ${JSON.stringify({ ...rain, serverNow: Date.now() })}\n\n`);
     liveClients.add(res);
-    req.on('close', () => liveClients.delete(res));
+    // Ingelogd? Dan krijgt deze pagina ook live je saldo, keys, spins en afwas-status (event 'me')
+    const user = getUser(req);
+    if (user) {
+      liveUsers.set(res, user.id);
+      const status = meStatus(user.id);
+      if (status) res.write(`event: me\ndata: ${JSON.stringify(status)}\n\n`);
+    }
+    req.on('close', () => { liveClients.delete(res); liveUsers.delete(res); });
   }
+
+  // Live saldo: elke seconde kijken of er voor een verbonden speler iets veranderd is (spel, Discord, beheer, ander tabblad)
+  const liveUsers = new Map();   // verbinding -> userId
+  const lastMeSent = new Map();  // userId -> laatst gestuurde status (JSON)
+  function meStatus(userId) {
+    try {
+      return { balance: casino.getUserBalance(userId), canWash: afwas.canWash(userId), washBelow: afwas.MAX_BALANCE, keys: crates.countKeys(userId), spins: dailySpin.countSpins(userId) };
+    } catch (error) {
+      return null;
+    }
+  }
+  setInterval(() => {
+    const byUser = new Map();
+    for (const [res, userId] of liveUsers) {
+      if (!byUser.has(userId)) byUser.set(userId, []);
+      byUser.get(userId).push(res);
+    }
+    for (const userId of lastMeSent.keys()) if (!byUser.has(userId)) lastMeSent.delete(userId);
+    for (const [userId, targets] of byUser) {
+      const status = meStatus(userId);
+      if (!status) continue;
+      const text = JSON.stringify(status);
+      if (lastMeSent.get(userId) === text) continue;
+      lastMeSent.set(userId, text);
+      const message = `event: me\ndata: ${text}\n\n`;
+      for (const res of targets) {
+        try { res.write(message); } catch (error) { /* verbinding is al weg */ }
+      }
+    }
+  }, 1000).unref();
 
   function broadcast(stream) {
     const message = `data: ${JSON.stringify(stream.getState())}\n\n`;
