@@ -136,7 +136,7 @@
   function recovered() {
     clearTimeout(retryTimer);
     clearInterval(countdownTimer);
-    ui.box.classList.add('ok');
+    ui.box.classList.add('vsc-ok');
     ui.title.textContent = 'Weer verbonden!';
     ui.text.textContent = 'De pagina wordt opnieuw geladen…';
     setStatus('', false);
@@ -912,16 +912,16 @@
     .vsc-icon::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(239,91,76,.5);
       animation: vsc-pulse 1.6s ease-out infinite; }
     .vsc-icon svg { width: 36px; height: 36px; }
-    .vsc-box.restart .vsc-icon { background: rgba(242, 193, 78, .13); color: #f2c14e; }
-    .vsc-box.restart .vsc-icon::after { border-color: rgba(242,193,78,.5); }
-    .vsc-box.restart .vsc-icon svg { animation: vsc-rot 2.4s linear infinite; }
-    .vsc-box.ok .vsc-icon { background: rgba(76, 212, 123, .14); color: #4cd47b; }
-    .vsc-box.ok .vsc-icon::after { border-color: rgba(76,212,123,.5); }
+    .vsc-box.vsc-restart .vsc-icon { background: rgba(242, 193, 78, .13); color: #f2c14e; }
+    .vsc-box.vsc-restart .vsc-icon::after { border-color: rgba(242,193,78,.5); }
+    .vsc-box.vsc-restart .vsc-icon svg { animation: vsc-rot 2.4s linear infinite; }
+    .vsc-box.vsc-ok .vsc-icon { background: rgba(76, 212, 123, .14); color: #4cd47b; }
+    .vsc-box.vsc-ok .vsc-icon::after { border-color: rgba(76,212,123,.5); }
     .vsc-title { margin: 0 0 8px; font-size: 21px; font-weight: 800; }
     .vsc-text { margin: 0; color: #a9adb3; font-size: 14px; line-height: 1.55; }
     .vsc-safe { margin: 16px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(242,193,78,.08);
       border: 1px solid rgba(242,193,78,.25); color: #f2dca0; font-size: 13px; line-height: 1.5; text-align: left; }
-    .vsc-box.ok .vsc-safe { display: none; }
+    .vsc-box.vsc-ok .vsc-safe { display: none; }
     .vsc-status { margin-top: 18px; min-height: 18px; font-size: 13px; font-weight: 700; color: #8d9299;
       display: flex; align-items: center; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums; }
     .vsc-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(242,193,78,.25); border-top-color: #f2c14e;
@@ -981,9 +981,9 @@
 
   // Twee meldingen: de bot herstart (geeft de server aan) of jij hebt zelf geen internet
   function render() {
-    if (!ui || ui.box.classList.contains('ok')) return;
+    if (!ui || ui.box.classList.contains('vsc-ok')) return;
     const restart = kind === 'restart';
-    ui.box.classList.toggle('restart', restart);
+    ui.box.classList.toggle('vsc-restart', restart);
     ui.icon.innerHTML = restart ? ICON_RESTART : ICON_OFFLINE;
     ui.title.textContent = restart ? 'De bot wordt herstart' : 'Je bent offline';
     ui.text.textContent = restart
