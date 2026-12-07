@@ -886,6 +886,7 @@ function createLane() {
       if (turn.userId !== myId()) { view.aimTarget = { x: 0, angle: 0 }; }
       view.lastBall = null;
       view.windup = null;
+      view.snapCam = true;   // direct terug naar de speler (niet door zijn hoofd heen vliegen)
       bowler.visible = true;
     };
     if (view.play) view.pendingTurn = apply; else apply();
@@ -1119,7 +1120,11 @@ function createLane() {
       camTarget.set(view.aim.x * 0.6 + 0.45, 1.85, 4.7);
       lookTarget.set(view.aim.x * 0.2, 0.0, -16);
     }
-    if (followZ !== null || !P) {
+    if (view.snapCam && !P) {
+      view.snapCam = false;
+      view.cam.pos.copy(camTarget);
+      view.cam.look.copy(lookTarget);
+    } else if (followZ !== null || !P) {
       const k = 1 - Math.pow(followZ !== null ? 0.02 : 0.004, dt);
       view.cam.pos.lerp(camTarget, k);
       view.cam.look.lerp(lookTarget, k);
