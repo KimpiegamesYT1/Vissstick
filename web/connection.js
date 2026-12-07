@@ -742,6 +742,9 @@
     ${H} > .brand { flex: none; width: 162px; min-height: 42px; margin-right: 0; }
     ${H} > .brand svg { width: 36px; height: 36px; }
     ${H} > nav.nav { flex: none; order: 0; width: auto; margin: 0 auto 0 6px; }
+    /* Vaste breedte (past 'Wie is JSON'), zodat de knoppen erna op elke pagina op dezelfde plek staan */
+    ${H} > nav.nav > .vn-trigger { box-sizing: border-box; min-width: 148px; justify-content: flex-start; }
+    ${H} > nav.nav > .vn-trigger .vn-chev { margin-left: auto; }
     ${H} > :not(.brand):not(nav) { flex: none; order: 0; margin-left: 0; }
     ${H} > .user { box-sizing: border-box; height: 42px; padding-top: 0; padding-bottom: 0; }
     ${H} > .user > div { line-height: 1.2; }
@@ -760,6 +763,7 @@
     @media (max-width: 640px) {
       .app:has(> header > nav.nav) { padding-top: 10px; padding-left: 10px; padding-right: 10px; }
       ${H} > nav.nav > a, ${H} > nav.nav > .vn-trigger { padding: 7px 9px; }
+      ${H} > nav.nav > .vn-trigger { min-width: 114px; }
     }
   `;
   const shellStyle = document.createElement('style');
