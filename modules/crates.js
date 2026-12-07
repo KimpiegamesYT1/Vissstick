@@ -4,8 +4,10 @@
  * de uitslag wordt op de server bepaald (crypto.randomInt), de client animeert alleen naar het vak dat de server noemt.
  * Er zijn drie soorten kisten; hoe zeldzamer de key, hoe hoger de prijzen.
  *
- * Elk rad heeft 12 vakken. De volgorde hieronder is de volgorde op het rad (hoge en lage vakken wisselen elkaar af),
- * de gewichten tellen op tot 1000.
+ * Elke kist heeft 14 vakken: 12 met punten en 2 met keys (een derde element { kind, amount } maakt er een key-prijs van).
+ * De key-vakken staan achteraan zodat oude regels in crate_log naar hetzelfde vak blijven wijzen. De gewichten tellen op tot 1000.
+ * Balans: de keys kwamen uit de gewone vakken; met de waarde van een key meegerekend (wood ~272, iron ~541, gold ~1058 punten
+ * per key) is een kist zo'n 6-9% meer waard dan zonder keys, als kleine bonus voor het doorspelen.
  */
 
 const crypto = require('crypto');
@@ -16,22 +18,25 @@ const CRATES = {
   wood: {
     key: 'wood', name: 'Houten kist', keyName: 'Houten key', keyNamePlural: 'Houten keys',
     segments: [
-      [80, 170], [650, 40], [160, 120], [1600, 15], [50, 180], [400, 60],
-      [220, 100], [3600, 5], [120, 150], [500, 50], [300, 80], [900, 30]
+      [80, 130], [650, 40], [160, 120], [1600, 15], [50, 145], [400, 60],
+      [220, 100], [3600, 5], [120, 150], [500, 50], [300, 80], [900, 30],
+      [0, 50, { kind: 'wood', amount: 1 }], [0, 25, { kind: 'iron', amount: 1 }]
     ]
   },
   iron: {
     key: 'iron', name: 'IJzeren kist', keyName: 'IJzeren key', keyNamePlural: 'IJzeren keys',
     segments: [
-      [160, 170], [1300, 40], [350, 120], [3000, 15], [100, 180], [800, 60],
-      [450, 100], [6600, 5], [250, 150], [1000, 50], [600, 80], [1800, 30]
+      [160, 135], [1300, 40], [350, 120], [3000, 15], [100, 145], [800, 60],
+      [450, 100], [6600, 5], [250, 150], [1000, 50], [600, 80], [1800, 30],
+      [0, 45, { kind: 'iron', amount: 1 }], [0, 25, { kind: 'gold', amount: 1 }]
     ]
   },
   gold: {
     key: 'gold', name: 'Gouden kist', keyName: 'Gouden key', keyNamePlural: 'Gouden keys',
     segments: [
-      [350, 170], [2600, 40], [700, 120], [5500, 15], [200, 180], [1600, 60],
-      [900, 100], [14500, 5], [500, 150], [2000, 50], [1200, 80], [3500, 30]
+      [350, 144], [2600, 40], [700, 120], [5500, 15], [200, 149], [1600, 60],
+      [900, 100], [14500, 5], [500, 150], [2000, 50], [1200, 80], [3500, 30],
+      [0, 45, { kind: 'gold', amount: 1 }], [0, 12, { kind: 'gold', amount: 2 }]
     ]
   }
 };
@@ -70,7 +75,10 @@ function getConfig() {
       name: c.name,
       keyName: c.keyName,
       keyNamePlural: c.keyNamePlural,
-      segments: c.segments.map(([points, weight]) => ({ points, chance: weight / 1000, rarity: rarityOf(weight) }))
+      segments: c.segments.map(([points, weight, prize]) => ({
+        points, chance: weight / 1000, rarity: rarityOf(weight),
+        ...(prize ? { prize: { kind: prize.kind, amount: prize.amount } } : {})
+      }))
     };
   });
   return { crates };
@@ -101,7 +109,7 @@ function getHistory(userId) {
     SELECT kind, segment, points, opened_at AS openedAt FROM crate_log WHERE user_id = ? ORDER BY id DESC LIMIT ${HISTORY}
   `).all(userId).filter(row => isKind(row.kind)).map(row => {
     const seg = CRATES[row.kind].segments[row.segment];
-    return { ...row, rarity: seg ? rarityOf(seg[1]) : 'common' };
+    return { ...row, rarity: seg ? rarityOf(seg[1]) : 'common', ...(seg && seg[2] ? { prize: { ...seg[2] } } : {}) };
   });
 }
 
@@ -189,12 +197,18 @@ function open(user, kind) {
     if (taken.changes === 0) return { ok: false, code: 'nokey', message: `Je hebt geen ${crate.keyName}.`, ...getStatus(user.id) };
 
     const index = rollSegment(crate);
-    const [points, weight] = crate.segments[index];
-    casino.addBalance(user.id, user.username, points, `Kist: ${crate.name}`);
+    const [points, weight, prize] = crate.segments[index];
+    if (points > 0) casino.addBalance(user.id, user.username, points, `Kist: ${crate.name}`);
+    if (prize) {
+      db.prepare(`
+        INSERT INTO crate_keys (user_id, kind, count) VALUES (?, ?, ?)
+        ON CONFLICT(user_id, kind) DO UPDATE SET count = count + excluded.count
+      `).run(user.id, prize.kind, prize.amount);
+    }
     db.prepare('INSERT INTO crate_log (user_id, username, kind, segment, points, opened_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(user.id, user.username, kind, index, points, Date.now());
     return {
-      ok: true, kind, index, points, rarity: rarityOf(weight),
+      ok: true, kind, index, points, rarity: rarityOf(weight), prize: prize ? { ...prize } : null,
       balance: casino.getUserBalance(user.id),
       ...getStatus(user.id)
     };
