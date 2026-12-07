@@ -18,6 +18,7 @@ const path = require('path');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
 const crates = require('./crates');
+const skins = require('./skins');
 
 const SERVICE_NAME = 'discord-bot.service';
 const MAX_POINTS = 10_000_000; // per actie, tegen tikfouten met een nul te veel
@@ -103,11 +104,18 @@ function getPlayers() {
     keys.get(row.user_id)[row.kind] = row.count;
   }
   const casinoIds = new Set(crates.getCasinoPlayers().map(p => p.id));
+  // Profielfoto: de nieuwste uit de websessies (alleen wie ooit op de site was heeft er een)
+  const avatars = new Map(database.prepare(`
+    SELECT user_id, avatar_url FROM rocket_web_sessions s
+    WHERE avatar_url IS NOT NULL AND last_seen = (SELECT MAX(last_seen) FROM rocket_web_sessions WHERE user_id = s.user_id)
+  `).all().map(r => [r.user_id, r.avatar_url]));
   return database.prepare(`
     SELECT user_id, username, balance, total_earned, total_spent, last_updated FROM users ORDER BY balance DESC, username
   `).all().map(row => ({
     id: row.user_id,
     username: row.username,
+    avatar: avatars.get(row.user_id) || null,
+    skin: skins.skinOf(row.user_id),
     balance: row.balance,
     earned: row.total_earned,
     spent: row.total_spent,

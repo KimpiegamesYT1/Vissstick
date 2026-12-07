@@ -132,7 +132,29 @@
   .who .big { margin-left: auto; text-align: right; }
   .who .big b { color: var(--gold); font-size: 22px; }
   .who .big small { cursor: default; }
-  .placeholder { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 10px; }
+  .placeholder { color: var(--muted); font-size: 14px; text-align: center; padding: 22px 10px 10px; }
+  .who .who-av { flex: none; display: flex; }
+  .who .who-av img, .who .who-av .avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: var(--raise); }
+
+  /* Speler zoeken (met profielfoto) */
+  .picker { position: relative; margin-bottom: 26px; }
+  .picker .field { position: relative; }
+  .picker .field input { width: 100%; padding: 11px 12px 11px 36px; font-size: 15px; }
+  .picker .field svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--muted); }
+  .pick-list { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; list-style: none; margin: 0; padding: 6px; max-height: 360px; overflow: auto;
+    background: var(--side); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
+  .pick-list li { display: flex; align-items: center; gap: 10px; padding: 12px 10px 8px; border-radius: 9px; cursor: pointer; }
+  .pick-list li.on, .pick-list li:hover { background: rgba(63,191,159,.13); }
+  .pick-list li img, .pick-list li .avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--raise); }
+  .pick-list .pn { flex: 1; min-width: 0; }
+  .pick-list .pn b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .pick-list .pn small { color: var(--muted); font-size: 11px; }
+  .pick-list .pb { color: var(--gold); font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pick-list .none { color: var(--muted); cursor: default; justify-content: center; padding: 14px; }
+  .avatar { display: grid; place-items: center; font-weight: 900; color: var(--teal); }
+  td.name .pn { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  td.name .pn > span:not(.vsk):not(.avatar):not(.tag) { overflow: hidden; text-overflow: ellipsis; }
+  td.name img, td.name .avatar { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--raise); font-size: 11px; }
   .section-label { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
   .row { display: flex; gap: 8px; align-items: center; }
   .row > input { flex: 1; }
@@ -278,11 +300,19 @@
 
     <div class="side">
       <section class="card" aria-labelledby="edit-title">
-        <h2 id="edit-title">Speler bewerken</h2>
-        <div id="edit-empty" class="placeholder">Kies links een speler (of zoek met <b>/</b> en druk op Enter).</div>
+        <h2 id="edit-title">Eén speler <span class="extra">punten en keys per persoon</span></h2>
+        <div class="picker">
+          <div class="field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+            <input type="search" id="pick" placeholder="Zoek een speler op naam of ID" autocomplete="off" spellcheck="false"
+              role="combobox" aria-expanded="false" aria-controls="pick-list" aria-autocomplete="list" aria-label="Speler zoeken">
+          </div>
+          <ul class="pick-list" id="pick-list" role="listbox" hidden></ul>
+        </div>
+        <div id="edit-empty" class="placeholder">Zoek hierboven een speler, of klik links in de lijst op een naam.</div>
         <div id="edit" hidden>
           <div class="who">
-            <div class="avatar" id="e-initial"></div>
+            <div class="who-av" id="e-avatar"></div>
             <div style="min-width:0">
               <b id="e-name"></b>
               <small id="e-id" title="Klik om het ID te kopiëren"></small>
@@ -310,7 +340,7 @@
       </section>
 
       <section class="card bulk" aria-labelledby="bulk-title">
-        <h2 id="bulk-title" style="margin:0">Iedereen <span class="extra" id="bulk-count"></span></h2>
+        <h2 id="bulk-title" style="margin:0">Iedereen tegelijk <span class="extra" id="bulk-count"></span></h2>
         <div class="block">
           <b>Keyall</b>
           <div class="row">
@@ -505,6 +535,100 @@
     $('t-keys').innerHTML = data.kinds.map(k => `<div title="${k.plural} in omloop">${KEY_SVG(k.key)}<span>${k.plural}</span><b class="num">${fmt(t.keys[k.key])}</b></div>`).join('');
   }
 
+  // Profielfoto (of eerste letter) met de skin van de speler erboven
+  function avatarOf(p, small) {
+    let av;
+    if (p.avatar) {
+      av = document.createElement('img');
+      av.alt = '';
+      av.loading = 'lazy';
+      av.referrerPolicy = 'no-referrer';
+      av.src = p.avatar;
+    } else {
+      av = document.createElement('span');
+      av.className = 'avatar';
+      av.textContent = (p.username[0] || '?').toUpperCase();
+    }
+    return VSkin.wrap(av, p.skin, { small });
+  }
+
+  // ---------- Speler zoeken ----------
+  let pickIndex = 0;
+  function pickMatches() {
+    const q = $('pick').value.trim().toLowerCase();
+    if (!data || !q) return [];
+    const rank = p => {
+      const name = p.username.toLowerCase();
+      return name === q || p.id === q ? 0 : name.startsWith(q) ? 1 : 2;
+    };
+    return data.players
+      .filter(p => p.username.toLowerCase().includes(q) || p.id.includes(q))
+      .sort((a, b) => rank(a) - rank(b) || b.casino - a.casino || b.balance - a.balance)
+      .slice(0, 10);
+  }
+
+  function renderPick() {
+    const list = $('pick-list');
+    const matches = pickMatches();
+    const open = document.activeElement === $('pick') && $('pick').value.trim() !== '';
+    list.hidden = !open;
+    $('pick').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    pickIndex = Math.min(pickIndex, Math.max(0, matches.length - 1));
+    if (!matches.length) {
+      list.innerHTML = '<li class="none">Niemand gevonden</li>';
+      return;
+    }
+    list.replaceChildren(...matches.map((p, i) => {
+      const li = document.createElement('li');
+      li.role = 'option';
+      li.dataset.id = p.id;
+      if (i === pickIndex) li.className = 'on';
+      li.setAttribute('aria-selected', String(i === pickIndex));
+      const info = document.createElement('div');
+      info.className = 'pn';
+      info.appendChild(document.createElement('b')).textContent = p.username; // textContent: namen nooit als HTML
+      info.appendChild(document.createElement('small')).textContent = `${p.id}${p.casino ? '' : ' · geen casino'}`;
+      const bal = document.createElement('span');
+      bal.className = 'pb';
+      bal.textContent = fmt(p.balance);
+      li.append(avatarOf(p, true), info, bal);
+      return li;
+    }));
+  }
+
+  function choosePick(id) {
+    $('pick').value = '';
+    $('pick').blur();
+    renderPick();
+    select(id);
+  }
+
+  $('pick').addEventListener('input', () => { pickIndex = 0; renderPick(); });
+  $('pick').addEventListener('focus', renderPick);
+  $('pick').addEventListener('blur', () => setTimeout(renderPick, 0));
+  $('pick').addEventListener('keydown', e => {
+    const matches = pickMatches();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (matches.length) pickIndex = (pickIndex + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+      renderPick();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (matches[pickIndex]) choosePick(matches[pickIndex].id);
+    } else if (e.key === 'Escape') {
+      $('pick').value = '';
+      renderPick();
+    }
+  });
+  // mousedown: kiezen vóórdat het zoekveld de focus verliest en de lijst dichtklapt
+  $('pick-list').addEventListener('mousedown', e => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    e.preventDefault();
+    choosePick(li.dataset.id);
+  });
+
   // ---------- Spelerslijst ----------
   function visiblePlayers() {
     const q = $('search').value.trim().toLowerCase();
@@ -535,8 +659,11 @@
       if (p.id === selectedId) tr.className = 'sel';
       const name = tr.appendChild(document.createElement('td'));
       name.className = 'name';
-      name.textContent = p.username; // altijd textContent: namen nooit als HTML
-      if (!p.casino) name.insertAdjacentHTML('beforeend', '<span class="tag">geen casino</span>');
+      const pn = name.appendChild(document.createElement('span'));
+      pn.className = 'pn';
+      pn.append(avatarOf(p, true));
+      pn.appendChild(document.createElement('span')).textContent = p.username; // altijd textContent: namen nooit als HTML
+      if (!p.casino) pn.insertAdjacentHTML('beforeend', '<span class="tag">geen casino</span>');
       const bal = tr.appendChild(document.createElement('td'));
       bal.className = 'r num bal';
       bal.textContent = fmt(p.balance);
@@ -575,7 +702,7 @@
     $('edit').hidden = !p;
     $('edit-empty').hidden = Boolean(p);
     if (!p) return;
-    $('e-initial').textContent = (p.username[0] || '?').toUpperCase();
+    $('e-avatar').replaceChildren(avatarOf(p));
     $('e-name').textContent = p.username;
     $('e-id').textContent = p.id;
     $('e-balance').textContent = fmt(p.balance);
