@@ -61,6 +61,9 @@
  *                             kracht 0..1 (ruwweg botssnelheid / 10 m/s)
  *                             x, z   plaats (m, 0,01)
  *
+ * Exports voor de config: AIM.maxAngle / MAX_ANGLE (6°), SPEED {min 4,2, max 10,6 m/s} met speedFor(power) lineair.
+ * TUNE = afstelling (alleen voor benchmarks).
+ *
  * Determinisme: alle willekeur komt uit de meegegeven rand(); met dezelfde rand-reeks is de uitkomst gelijk.
  */
 
@@ -107,8 +110,8 @@ const K = {
   liftHard: 0.25, // ... en extra boven K.liftHardV: zulke kegels vliegen over hun buren
   liftHardV: 11,
   pinE: 0.4, // stuit kegel-kegel
-  pinEVar: 0.6,          // spreiding daarvan (kegels zijn niet allemaal gelijk: hout, lak, slijtage)
-  kickE: 0.35, // stuit tegen de kickbacks
+  pinEVar: 0.8,          // spreiding daarvan (kegels zijn niet allemaal gelijk: hout, lak, slijtage)
+  kickE: 0.25, // stuit tegen de kickbacks
   ballPinE: 0.68,        // stuit bal-kegel
   ballNoise: 0.35,       // willekeur in het raakvlak bal-kegel (rad)
   pinNoise: 0.5,        // willekeur in het raakvlak kegel-kegel (rad)
@@ -116,7 +119,7 @@ const K = {
   lieAlong: 2.6,         // remming (m/s²) van een liggende kegel langs zijn as (schuiven)
   lieAcross: 1.1,        // ... en dwars op zijn as (rollen)
   tiltK: 0.45,           // deel van een stoot dat de kegel laat kantelen (de rest verschuift hem)
-  rackJitter: 0.02,      // het rek staat nooit op de millimeter (m, totale breedte)
+  rackJitter: 0.03,      // het rek staat nooit op de millimeter (m, totale breedte)
   standFric: 3.2         // remming van een staande, schuivende kegel
 };
 
@@ -131,7 +134,7 @@ const SEG0 = 0.06, SEG1 = 0.3;               // stuk van de as dat meedoet bij b
 const LIE_C = 0.16;                          // zwaartepunt van een liggende kegel vanaf de voet
 const LYING = 1.42;                          // vanaf deze kanteling ligt hij
 
-const DT = 1 / 800;
+const DT = 1 / 700;
 const MAX_T = 8;
 
 // Kegel 1 voorop, dan 2-3, 4-5-6, 7-8-9-10 (van links naar rechts gezien vanaf de speler)
@@ -681,4 +684,4 @@ function simulate(input, rack, rand = Math.random) {
   };
 }
 
-module.exports = { TUNE: K, LANE, BALL_R, PIN_R, PIN_H, PIN_SPOTS, SAMPLE, AIM, SPEED, fullRack, simulate, speedFor };
+module.exports = { TUNE: K, MAX_ANGLE: AIM.maxAngle, LANE, BALL_R, PIN_R, PIN_H, PIN_SPOTS, SAMPLE, AIM, SPEED, fullRack, simulate, speedFor };

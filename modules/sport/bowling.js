@@ -37,7 +37,7 @@ const TURN_AFK_MS = FAST ? 1500 : 6000;   // na twee gemiste beurten op rij word
 // Na de simulatie: zo lang blijft de uitslag van een worp in beeld voor de volgende beurt begint.
 // Sluit aan op het afspelen in de browser: aanloop (APPROACH_MS in sport.html) + simulatie + uitslag in beeld.
 const AFTER_THROW_MS = 2800;   // = APPROACH_MS 1000 + ~1,8 s uitslag; sport.html houdt de uitslag 1,2-2,6 s (POST_MIN/MAX) vast tot de volgende beurt
-const RESULT_MS = FAST ? 4000 : 20000;
+const RESULT_MS = FAST ? 15000 : 20000;
 const AIM_MS = 70;              // live mikken/zwaaien gaat zo vaak (gebundeld) naar de rest
 const HISTORY_SIZE = 10;
 const COLORS = ['#2f7bf5', '#e8413c', '#2bb24c', '#f5a623', '#9b51e0', '#16b3c2'];
