@@ -1,0 +1,1601 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vissstick Sports</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%2334bdef'/%3E%3Ccircle cx='20' cy='21' r='11' fill='%23fff'/%3E%3Ccircle cx='16.5' cy='17' r='1.8' fill='%2334bdef'/%3E%3Ccircle cx='22' cy='16' r='1.8' fill='%2334bdef'/%3E%3Ccircle cx='19.5' cy='21.5' r='1.9' fill='%2334bdef'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --radius: 14px;
+    /* Wii-kleuren voor het spel zelf */
+    --wii: #34bdef;
+    --wii-dark: #1a8fc4;
+    --wii-ink: #4d5963;
+    --wii-soft: #8a98a3;
+    --wii-line: #d6e1e9;
+    --wii-card: #ffffff;
+    --wii-bg: #eef3f6;
+    --round: "Nunito", "Varela Round", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden; }
+  button, input { font: inherit; color: inherit; }
+  .app { max-width: 1500px; margin: 0 auto; padding: 14px 16px 24px; }
+
+  /* Kopregel (zelfde als de andere spellen) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user[hidden] { display: none; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
+  .user button:hover { background: var(--raise); color: var(--text); }
+
+  /* Het speelvlak: licht en rond, zoals een spelcomputer-menu */
+  .stage {
+    position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--line);
+    height: clamp(600px, calc(100vh - 90px), 960px); background: var(--wii-bg); color: var(--wii-ink);
+    font-family: var(--round);
+  }
+  .stage [hidden] { display: none !important; }
+  .screen { position: absolute; inset: 0; }
+
+  /* ================= MENU ================= */
+  .menu {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 30px 24px;
+    background:
+      repeating-linear-gradient(180deg, rgba(255,255,255,.9) 0 3px, rgba(255,255,255,0) 3px 7px),
+      radial-gradient(ellipse at 50% 0%, #ffffff 0%, #e6eef3 55%, #d3e0e8 100%);
+  }
+  .logo { text-align: center; user-select: none; }
+  .logo .top { font-size: 15px; font-weight: 900; letter-spacing: 9px; color: var(--wii-soft); text-indent: 9px; }
+  .logo .big {
+    font-size: clamp(44px, 7vw, 82px); font-weight: 900; line-height: 1; letter-spacing: -1px; margin-top: 4px;
+    color: var(--wii);
+    text-shadow: 0 -2px 0 #fff, 2px 0 0 #fff, -2px 0 0 #fff, 0 3px 0 #fff, 0 7px 0 #b9dff1, 0 12px 24px rgba(52,189,239,.35);
+    font-style: italic;
+  }
+  .logo .sub { margin-top: 12px; font-size: 16px; font-weight: 800; color: var(--wii-soft); }
+  .sports { display: grid; grid-template-columns: repeat(5, minmax(0, 190px)); gap: 18px; width: 100%; justify-content: center; }
+  .sportcard {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 12px 14px;
+    border-radius: 22px; border: 3px solid var(--wii-line); background: linear-gradient(#fff, #f3f7fa);
+    box-shadow: 0 8px 0 #c9d6df, 0 14px 26px rgba(77,89,99,.16); cursor: pointer; color: var(--wii-ink);
+    transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; font-family: var(--round);
+  }
+  .sportcard:hover:not(:disabled), .sportcard:focus-visible { transform: translateY(-5px); border-color: var(--wii); box-shadow: 0 13px 0 #c9d6df, 0 22px 30px rgba(52,189,239,.28), 0 0 0 5px rgba(52,189,239,.22); outline: none; }
+  .sportcard:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 4px 0 #c9d6df; }
+  .sportcard:disabled { cursor: default; filter: grayscale(.85); opacity: .6; }
+  .sportcard svg { width: 100%; max-width: 150px; aspect-ratio: 1; display: block; }
+  .sportcard .nm { font-size: 22px; font-weight: 900; }
+  .sportcard .st { font-size: 12px; font-weight: 800; color: var(--wii-soft); min-height: 16px; text-align: center; }
+  .sportcard .st.live { color: #1aa35a; }
+  .sportcard .tag { position: absolute; top: 10px; right: 10px; font-size: 10px; font-weight: 900; letter-spacing: 1px; padding: 3px 8px; border-radius: 99px; background: var(--wii); color: #fff; }
+  .sportcard .tag.soon { background: #b6c3cc; }
+  .menu .foot { font-size: 13px; font-weight: 700; color: var(--wii-soft); text-align: center; }
+  @media (max-width: 1000px) { .sports { grid-template-columns: repeat(3, minmax(0, 190px)); } }
+  @media (max-width: 640px) { .sports { grid-template-columns: repeat(2, minmax(0, 170px)); gap: 12px; } .menu { justify-content: flex-start; overflow-y: auto; } }
+
+  /* ================= BOWLEN ================= */
+  .bowl { background: #cfe3ef; }
+  #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #c.grab { cursor: grab; }
+  #c.grabbing { cursor: grabbing; }
+  .hud { position: absolute; inset: 0; pointer-events: none; }
+  .hud > * { pointer-events: auto; }
+
+  .wbtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 3px solid var(--wii-line); border-radius: 99px;
+    background: linear-gradient(#fff, #eef4f8); color: var(--wii-ink); font-family: var(--round); font-weight: 900; font-size: 15px;
+    padding: 9px 18px; cursor: pointer; box-shadow: 0 4px 0 #c3d1db; transition: transform .1s ease, border-color .12s ease, box-shadow .12s ease;
+    user-select: none;
+  }
+  .wbtn:hover:not(:disabled) { border-color: var(--wii); box-shadow: 0 4px 0 #c3d1db, 0 0 0 4px rgba(52,189,239,.22); }
+  .wbtn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #c3d1db; }
+  .wbtn:disabled { opacity: .5; cursor: not-allowed; }
+  .wbtn.blue { background: linear-gradient(#5fd0f7, var(--wii)); border-color: var(--wii-dark); color: #fff; box-shadow: 0 4px 0 var(--wii-dark); text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+  .wbtn.blue:hover:not(:disabled) { box-shadow: 0 4px 0 var(--wii-dark), 0 0 0 4px rgba(52,189,239,.3); }
+  .wbtn.green { background: linear-gradient(#7fe0a0, #2bb24c); border-color: #1d8a39; color: #fff; box-shadow: 0 4px 0 #1d8a39; }
+  .wbtn.big { font-size: 19px; padding: 13px 28px; width: 100%; }
+  .wbtn.sq { width: 46px; height: 46px; padding: 0; font-size: 20px; }
+
+  .back { position: absolute; left: 14px; bottom: 14px; z-index: 5; }
+  .quit { position: absolute; left: 120px; bottom: 14px; z-index: 5; }
+  @media (max-width: 700px) { .controls { bottom: 70px; } .hint { bottom: 150px; } }
+
+  /* Scorebord */
+  .score {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(1100px, calc(100% - 24px));
+    background: rgba(255,255,255,.93); border: 3px solid var(--wii-line); border-radius: 18px; padding: 8px 10px;
+    box-shadow: 0 8px 24px rgba(40,70,90,.18); display: flex; flex-direction: column; gap: 4px;
+  }
+  .srow { display: grid; grid-template-columns: 150px repeat(var(--frames), minmax(0, 1fr)) 58px; gap: 3px; align-items: stretch; }
+  .srow.head { font-size: 10px; font-weight: 900; color: var(--wii-soft); text-align: center; }
+  .srow.head > div:first-child { text-align: left; padding-left: 6px; }
+  .sname { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 6px; border-radius: 10px; font-weight: 900; font-size: 13px; color: #fff; background: var(--c); }
+  .sname img, .sname .ph { width: 22px; height: 22px; border-radius: 50%; flex: none; background: rgba(255,255,255,.4); }
+  .sname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow.quit .sname { opacity: .45; }
+  .srow.now .sname { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--c); }
+  .fr { background: #f6f9fb; border: 2px solid var(--wii-line); border-radius: 8px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .fr.now { border-color: var(--wii); background: #e9f8fe; }
+  .fr .rolls { display: flex; justify-content: flex-end; height: 17px; }
+  .fr .rolls i { font-style: normal; width: 17px; display: grid; place-items: center; font-size: 11px; font-weight: 900; border-left: 2px solid var(--wii-line); border-bottom: 2px solid var(--wii-line); }
+  .fr .rolls i.x { color: #e8413c; }
+  .fr .rolls i.sp { color: var(--wii-dark); }
+  .fr .cum { text-align: center; font-weight: 900; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .tot { display: grid; place-items: center; font-weight: 900; font-size: 18px; border-radius: 8px; background: var(--wii-ink); color: #fff; font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) { .srow { grid-template-columns: 34px repeat(var(--frames), minmax(0, 1fr)) 40px; } .sname span { display: none; } .sname { padding: 3px; justify-content: center; } .fr .rolls i { width: 12px; font-size: 9px; } .fr .cum { font-size: 11px; } .tot { font-size: 13px; } }
+
+  /* Beurt-balk */
+  .turn {
+    position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; white-space: nowrap;
+    background: #fff; border: 3px solid var(--c, var(--wii)); border-radius: 99px; padding: 5px 16px 5px 5px; font-weight: 900; font-size: 15px;
+    box-shadow: 0 6px 16px rgba(40,70,90,.18);
+  }
+  .turn img, .turn .ph { width: 30px; height: 30px; border-radius: 50%; background: var(--c); }
+  .turn small { font-size: 12px; color: var(--wii-soft); font-weight: 800; }
+  .turn .tm { width: 34px; height: 34px; position: relative; display: grid; place-items: center; font-size: 12px; color: var(--wii-ink); }
+  .turn .tm svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+
+  /* Paneel (lobby / nieuw potje) */
+  .card {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 28px)); max-height: calc(100% - 28px); overflow-y: auto;
+    background: var(--wii-card); border: 4px solid var(--wii-line); border-radius: 26px; box-shadow: 0 20px 50px rgba(40,70,90,.28);
+    padding: 0 0 18px; scrollbar-width: thin;
+  }
+  .card .ch { background: linear-gradient(#5fd0f7, var(--wii)); color: #fff; padding: 14px 20px 12px; border-radius: 21px 21px 0 0; text-align: center; }
+  .card .ch b { display: block; font-size: 24px; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,.12); }
+  .card .ch small { display: block; margin-top: 2px; font-size: 13px; font-weight: 800; opacity: .9; }
+  .card .cb { padding: 14px 20px 0; display: flex; flex-direction: column; gap: 12px; }
+  .lab { font-size: 12px; font-weight: 900; letter-spacing: 1.5px; color: var(--wii-soft); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pills button { flex: 1 0 auto; border: 3px solid var(--wii-line); background: #f6f9fb; border-radius: 99px; padding: 6px 10px; font-weight: 900; font-size: 14px; color: var(--wii-ink); cursor: pointer; font-family: var(--round); font-variant-numeric: tabular-nums; }
+  .pills button:hover { border-color: var(--wii); }
+  .pills button.on { background: var(--wii); border-color: var(--wii-dark); color: #fff; }
+  .plist { display: flex; flex-direction: column; gap: 6px; }
+  .pl { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 14px; background: #f3f7fa; border: 2px solid var(--wii-line); font-weight: 900; }
+  .pl .av { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--c); flex: none; background: var(--c); object-fit: cover; }
+  .pl .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl .rd { font-size: 12px; color: var(--wii-soft); }
+  .pl .rd.ok { color: #1aa35a; }
+  .pl.me { border-color: var(--wii); }
+  .muted { color: var(--wii-soft); font-size: 13px; font-weight: 700; line-height: 1.45; text-align: center; }
+  .muted code { background: #e8eff4; padding: 1px 7px; border-radius: 6px; color: var(--wii-ink); }
+  .row2 { display: flex; gap: 8px; }
+  .row2 > * { flex: 1; }
+  .bar { height: 10px; border-radius: 99px; background: #e4ecf1; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #5fd0f7, var(--wii)); width: 0; border-radius: 99px; }
+  .statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .statgrid div { background: #f3f7fa; border-radius: 12px; padding: 7px 4px; text-align: center; font-size: 11px; font-weight: 800; color: var(--wii-soft); }
+  .statgrid b { display: block; font-size: 17px; color: var(--wii-ink); font-variant-numeric: tabular-nums; }
+  .hist { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 800; color: var(--wii-soft); }
+  .hist div { display: flex; justify-content: space-between; gap: 8px; }
+  .hist b { color: var(--wii-ink); }
+
+  /* Uitslag */
+  .podium { display: flex; flex-direction: column; gap: 6px; }
+  .podium .pl .sc { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .podium .pl .po { font-size: 12px; color: #1aa35a; min-width: 60px; text-align: right; }
+  .podium .pl .rk { width: 26px; text-align: center; font-size: 18px; color: var(--wii-soft); }
+  .podium .pl.win { background: #fff7d6; border-color: #f2c14e; }
+
+  /* Bediening onderin */
+  .controls { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 14px; }
+  .cgroup { display: flex; flex-direction: column; align-items: center; gap: 5px; background: rgba(255,255,255,.88); border: 3px solid var(--wii-line); border-radius: 20px; padding: 7px 9px; }
+  .cgroup .lb { font-size: 10px; font-weight: 900; letter-spacing: 1.5px; color: var(--wii-soft); }
+  .cgroup .bt { display: flex; gap: 6px; }
+  .hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(77,89,99,.82); color: #fff; font-weight: 800; font-size: 13px; padding: 7px 14px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
+  @media (max-width: 700px) { .hint { white-space: normal; text-align: center; width: calc(100% - 30px); bottom: 104px; } }
+
+  .meter { position: absolute; right: 18px; bottom: 18px; width: 30px; height: 190px; border-radius: 99px; background: rgba(255,255,255,.9); border: 3px solid var(--wii-line); overflow: hidden; pointer-events: none; }
+  .meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #2bb24c, #f5a623 70%, #e8413c); }
+  .meter.spin { width: 190px; height: 30px; }
+  .meter.spin i { top: 0; bottom: 0; left: 50%; width: 6px; height: auto; margin-left: -3px; background: var(--wii-dark); border-radius: 3px; }
+  .meter.spin::before { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 2px; background: var(--wii-line); }
+  .meterlab { position: absolute; right: 14px; font-size: 11px; font-weight: 900; color: var(--wii-ink); background: rgba(255,255,255,.9); padding: 2px 8px; border-radius: 99px; pointer-events: none; }
+
+  /* Grote tekst (STRIKE!) */
+  .big {
+    position: absolute; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; font-family: var(--round);
+    font-size: clamp(54px, 10vw, 120px); font-weight: 900; font-style: italic; letter-spacing: -2px; color: var(--c, var(--wii));
+    text-shadow: 0 -3px 0 #fff, 3px 0 0 #fff, -3px 0 0 #fff, 0 4px 0 #fff, 0 10px 0 rgba(0,0,0,.14);
+    opacity: 0; transform: scale(.4);
+  }
+  .big small { display: block; font-size: 22px; letter-spacing: 0; color: var(--wii-ink); font-style: normal; text-shadow: 0 1px 0 #fff; margin-top: 6px; }
+  .big.show { animation: pop 2s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.4) rotate(-6deg); } 14% { opacity: 1; transform: scale(1.06) rotate(-3deg); } 22% { transform: scale(1) rotate(-3deg); } 82% { opacity: 1; transform: scale(1) rotate(-3deg); } 100% { opacity: 0; transform: scale(1.15) rotate(-3deg); } }
+  .speed { position: absolute; right: 18px; top: 50%; background: rgba(255,255,255,.92); border: 3px solid var(--wii-line); border-radius: 16px; padding: 6px 12px; text-align: center; font-weight: 900; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .speed small { display: block; font-size: 10px; letter-spacing: 1.5px; color: var(--wii-soft); }
+
+  .toast { position: absolute; left: 50%; top: 18px; transform: translate(-50%, -60px); opacity: 0; background: #fff; color: var(--wii-ink); border: 3px solid #e8413c; padding: 9px 16px; border-radius: 99px; font-weight: 900; font-size: 14px; transition: transform .25s ease, opacity .25s ease; z-index: 20; pointer-events: none; max-width: calc(100% - 30px); text-align: center; }
+  .toast.ok { border-color: #2bb24c; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) { .big.show { animation-duration: 2s; animation-timing-function: steps(1); } .sportcard { transition: none; } }
+</style>
+<script src="/skins.js?v=2"></script>
+<script src="/connection.js?v=29"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/sport" aria-label="Vissstick Sports">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#34bdef"/>
+        <circle cx="20" cy="21" r="11" fill="#fff"/>
+        <circle cx="16.5" cy="17" r="1.8" fill="#34bdef"/><circle cx="22" cy="16" r="1.8" fill="#34bdef"/><circle cx="19.5" cy="21.5" r="1.9" fill="#34bdef"/>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>Sports</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <div class="stage" id="stage">
+    <!-- MENU -->
+    <section class="screen menu" id="menu">
+      <div class="logo">
+        <div class="top">VISSSTICK</div>
+        <div class="big">Sports</div>
+        <div class="sub">Kies een sport</div>
+      </div>
+      <div class="sports" id="sports"></div>
+      <div class="foot" id="menuFoot"></div>
+    </section>
+
+    <!-- BOWLEN -->
+    <section class="screen bowl" id="bowl" hidden>
+      <canvas id="c"></canvas>
+      <div class="hud">
+        <div class="score" id="score" hidden></div>
+        <div class="turn" id="turn" hidden></div>
+        <div class="card" id="card" hidden></div>
+        <div class="hint" id="hint" hidden></div>
+        <div class="controls" id="controls" hidden>
+          <div class="cgroup"><span class="lb">PLEK</span><span class="bt"><button class="wbtn sq" id="posL" aria-label="Naar links">◀</button><button class="wbtn sq" id="posR" aria-label="Naar rechts">▶</button></span></div>
+          <div class="cgroup"><span class="lb">RICHTING</span><span class="bt"><button class="wbtn sq" id="angL" aria-label="Draai naar links">↺</button><button class="wbtn sq" id="angR" aria-label="Draai naar rechts">↻</button></span></div>
+          <div class="cgroup"><span class="lb">GOOIEN</span><span class="bt"><button class="wbtn blue" id="throwBtn">Gooi!</button></span></div>
+        </div>
+        <div class="meter" id="meter" hidden><i id="meterFill"></i></div>
+        <div class="meterlab" id="meterLab" hidden></div>
+        <div class="speed" id="speed" hidden></div>
+        <div class="big" id="big"></div>
+        <button class="wbtn back" id="backBtn">◀ Menu</button>
+        <button class="wbtn quit" id="quitBtn" hidden>Opgeven</button>
+        <div class="toast" id="toast"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from '/vendor/three/three.module.js';
+
+// =====================================================
+// HULPJES
+// =====================================================
+const $ = id => document.getElementById(id);
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'text') node.textContent = v;
+    else if (k === 'class') node.className = v;
+    else if (k === 'style') node.style.cssText = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of [].concat(children)) if (c !== null && c !== undefined && c !== false) node.append(c);
+  return node;
+}
+const fmt = n => Number(n || 0).toLocaleString('nl-NL');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+let clockSamples = [], clockOffset = 0;
+function addClockSample(sample) {
+  clockSamples.push(sample);
+  if (clockSamples.length > 12) clockSamples.shift();
+  clockOffset = Math.max(...clockSamples);
+}
+const serverNow = () => Date.now() + clockOffset;
+
+let toastTimer = null;
+function toast(message, ok) {
+  if (!message) return;
+  const box = $('toast');
+  box.textContent = message;
+  box.className = `toast show ${ok ? 'ok' : ''}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.className = 'toast'; }, ok ? 2600 : 4200);
+}
+
+function avatarEl(p, cls) {
+  if (p.avatar) {
+    const img = el('img', { class: cls, alt: '', src: p.avatar, style: `--c:${p.color}` });
+    return window.VSkin ? VSkin.wrap(img, p.skin) : img;
+  }
+  return el('span', { class: `${cls} ph`, style: `--c:${p.color};background:${p.color}` });
+}
+
+// =====================================================
+// GELUID (alles zelf gemaakt met Web Audio)
+// =====================================================
+const audio = (() => {
+  let ctx = null, noise = null, rollSrc = null, rollGain = null;
+  function unlock() {
+    if (!ctx) {
+      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+      noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+  }
+  function tone(freq, start, dur, type = 'triangle', vol = 0.12) {
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, ctx.currentTime + start);
+    g.gain.linearRampToValueAtTime(vol, ctx.currentTime + start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + start + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(ctx.currentTime + start); o.stop(ctx.currentTime + start + dur + 0.05);
+  }
+  function burst(delay, vol, freq, q = 1.4, dur = 0.12) {
+    if (!ctx) return;
+    const s = ctx.createBufferSource(); s.buffer = noise;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain();
+    const t = ctx.currentTime + Math.max(0, delay);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(ctx.destination);
+    s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  }
+  return {
+    unlock,
+    get ready() { return Boolean(ctx); },
+    ding() { tone(988, 0, 0.25, 'sine', 0.1); tone(1319, 0.08, 0.35, 'sine', 0.08); },
+    select() { tone(660, 0, 0.12, 'sine', 0.08); tone(990, 0.05, 0.18, 'sine', 0.07); },
+    click() { tone(1200, 0, 0.05, 'square', 0.03); },
+    turn() { tone(784, 0, 0.18, 'triangle', 0.1); tone(1047, 0.12, 0.3, 'triangle', 0.1); },
+    strike() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.08, 0.4, 'square', 0.045)); tone(1568, 0.42, 0.6, 'triangle', 0.08); },
+    spare() { [659, 880, 1175].forEach((f, i) => tone(f, i * 0.09, 0.35, 'triangle', 0.08)); },
+    sad() { tone(392, 0, 0.3, 'triangle', 0.08); tone(311, 0.22, 0.5, 'triangle', 0.08); },
+    win() { [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.3, 'square', 0.05)); },
+    pins(count, delay = 0) {
+      // Een klap plus losse tikken voor elke vallende kegel
+      burst(delay, 0.5, 1800, 0.8, 0.18);
+      for (let i = 0; i < count; i++) burst(delay + 0.03 + Math.random() * 0.4, 0.18 + Math.random() * 0.2, 2200 + Math.random() * 2500, 2, 0.08);
+    },
+    roll(on, speed = 1) {
+      if (!ctx) return;
+      if (on && !rollSrc) {
+        rollSrc = ctx.createBufferSource(); rollSrc.buffer = noise; rollSrc.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+        rollGain = ctx.createGain(); rollGain.gain.value = 0;
+        rollSrc.connect(f).connect(rollGain).connect(ctx.destination);
+        rollSrc.start();
+      }
+      if (rollGain) rollGain.gain.setTargetAtTime(on ? 0.35 * speed : 0, ctx.currentTime, on ? 0.08 : 0.15);
+      if (!on && rollSrc) {
+        const s = rollSrc; rollSrc = null;
+        setTimeout(() => { try { s.stop(); } catch (e) { /* al gestopt */ } }, 600);
+      }
+    }
+  };
+})();
+addEventListener('pointerdown', () => audio.unlock(), { capture: true });
+addEventListener('keydown', () => audio.unlock(), { capture: true });
+
+// =====================================================
+// STATUS EN SERVER
+// =====================================================
+let me = null, cfg = null, state = null, balance = 0, posting = false;
+const SETTINGS_KEY = 'vss-bowling';
+const settings = Object.assign({ amount: 0, frames: 5 }, (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch (e) { return {}; } })());
+const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* privé-modus */ } };
+
+const linked = () => Boolean(me && me.linked);
+const myId = () => (me && me.user ? me.user.id : null);
+const G = () => (state && state.game) || null;
+function phase() {
+  const g = G();
+  if (!g || g.phase === 'cancelled') return 'idle';
+  if (g.phase === 'result' && serverNow() >= g.nextAt) return 'idle';
+  return g.phase;
+}
+const myPlayer = () => { const g = G(); return g ? g.players.find(p => p.userId === myId()) : null; };
+const isMyTurn = () => { const g = G(); return Boolean(g && g.phase === 'playing' && g.turn && g.turn.userId === myId()); };
+
+async function loadStatus() {
+  try {
+    const res = await fetch('/api/bowling/status', { credentials: 'same-origin' });
+    me = await res.json();
+  } catch (e) {
+    toast('Geen verbinding met de server.');
+    return;
+  }
+  const first = !cfg;
+  cfg = me.config;
+  if (Number.isFinite(me.serverNow)) addClockSample(me.serverNow - Date.now());
+  if (me.linked) balance = me.balance;
+  if (!cfg.frameOptions.includes(settings.frames)) settings.frames = cfg.defaultFrames;
+  if (first) connect();
+  renderAll();
+}
+
+async function post(path, body = {}) {
+  try {
+    const res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (typeof data.balance === 'number') balance = data.balance;
+    return data;
+  } catch (e) {
+    return { ok: false, message: 'Geen verbinding met de server.' };
+  }
+}
+
+function connect() {
+  const es = new EventSource('/api/bowling/stream');
+  es.onmessage = event => {
+    const data = JSON.parse(event.data);
+    addClockSample(data.serverNow - Date.now());
+    applyState(data);
+  };
+  es.addEventListener('time', event => addClockSample(JSON.parse(event.data).serverNow - Date.now()));
+  es.addEventListener('aim', event => { try { onAim(JSON.parse(event.data)); } catch (e) { /* kapot */ } });
+}
+
+let lastGameId = null, lastPhase = null, lastTurnSeq = null, lastThrowSeq = null;
+function applyState(data) {
+  state = data;
+  const g = G();
+  if (g && g.id !== lastGameId) { lastGameId = g.id; lastThrowSeq = null; lastTurnSeq = null; }
+  const ph = g ? g.phase : null;
+  if (ph !== lastPhase) {
+    const prev = lastPhase;
+    lastPhase = ph;
+    if (ph === 'result' && prev === 'playing') onResult(g);
+    if (ph === 'lobby' && prev !== null) audio.select();
+  }
+  if (g && g.throw && g.throw.seq !== lastThrowSeq) {
+    lastThrowSeq = g.throw.seq;
+    if (lane) lane.playThrow(g.throw, g);
+  }
+  if (g && g.turn && g.turn.seq !== lastTurnSeq) {
+    const firstSeen = lastTurnSeq === null;
+    lastTurnSeq = g.turn.seq;
+    if (lane) lane.setTurn(g.turn, g, firstSeen);
+    if (g.turn.ball === 0 && !firstSeen && g.turn.userId === myId()) audio.turn();
+    if (g.turn.userId === myId()) resetAim();
+  }
+  if (!g || g.phase !== 'playing') { if (lane) lane.idle(g); }
+  renderAll();
+}
+
+addEventListener('focus', () => { if (me && !posting) loadStatus(); });
+
+// =====================================================
+// MENU
+// =====================================================
+const SPORTS = [
+  { key: 'bowlen', name: 'Bowlen', ready: true, art: bowlArt },
+  { key: 'tennis', name: 'Tennis', art: tennisArt },
+  { key: 'golf', name: 'Golf', art: golfArt },
+  { key: 'honkbal', name: 'Honkbal', art: baseballArt },
+  { key: 'boksen', name: 'Boksen', art: boxArt }
+];
+function artBg(inner, a = '#eaf7fd', b = '#bfe4f5') {
+  const id = `g${Math.random().toString(36).slice(2, 8)}`;
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><radialGradient id="${id}" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><circle cx="60" cy="60" r="56" fill="url(#${id})" stroke="#fff" stroke-width="4"/>${inner}</svg>`;
+}
+function bowlArt() {
+  const pin = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-22C-3-22-4-19-3.6-15C-3.3-12-2.2-10-2.6-7C-3.4-3-7 1-7 8C-7 14-4 18-3 20H3C4 18 7 14 7 8C7 1 3.4-3 2.6-7C2.2-10 3.3-12 3.6-15C4-19 3-22 0-22Z" fill="#fff" stroke="#b8c6d0" stroke-width="1"/><path d="M-3.2-9.6H3.2M-2.9-7.4H2.9" stroke="#e8413c" stroke-width="1.5"/></g>`;
+  return artBg(`${pin(72, 52, 1.3)}${pin(88, 56, 1.25)}${pin(57, 58, 1.2)}
+    <circle cx="48" cy="82" r="20" fill="#2f7bf5"/><circle cx="42" cy="76" r="20" fill="#5f9dff" opacity=".35"/>
+    <circle cx="42" cy="73" r="3" fill="#123a7a"/><circle cx="51" cy="72" r="3" fill="#123a7a"/><circle cx="47" cy="81" r="3.2" fill="#123a7a"/>`);
+}
+function tennisArt() {
+  return artBg(`<g transform="rotate(-35 60 60)"><ellipse cx="60" cy="42" rx="22" ry="27" fill="none" stroke="#e8413c" stroke-width="5"/><path d="M42 42H78M60 16V68M47 28H73M47 56H73M50 20V64M70 20V64" stroke="#d9e2e8" stroke-width="1.5"/><rect x="56" y="68" width="8" height="32" rx="3" fill="#4d5963"/></g><circle cx="86" cy="82" r="10" fill="#d8ef3a"/><path d="M78 77Q86 82 94 86" fill="none" stroke="#fff" stroke-width="2"/>`, '#f2fbe8', '#cde9b4');
+}
+function golfArt() {
+  return artBg(`<path d="M12 84Q60 64 108 84V100H12Z" fill="#6fcf62"/><ellipse cx="72" cy="86" rx="10" ry="3" fill="#2e7d32"/><path d="M72 86V34" stroke="#4d5963" stroke-width="3"/><path d="M72 34L96 41L72 49Z" fill="#e8413c"/><circle cx="46" cy="80" r="6" fill="#fff" stroke="#c7d3db"/>`, '#e9f8ff', '#bfe4f5');
+}
+function baseballArt() {
+  return artBg(`<circle cx="60" cy="60" r="27" fill="#fff" stroke="#d3dde4" stroke-width="2"/><path d="M42 40Q52 60 42 80M78 40Q68 60 78 80" fill="none" stroke="#e8413c" stroke-width="2.5" stroke-dasharray="3 3"/>`, '#fff6e6', '#f2d9a6');
+}
+function boxArt() {
+  return artBg(`<path d="M38 50Q38 32 58 32H72Q86 32 86 48V64Q86 78 72 78H52Q38 78 38 64Z" fill="#e8413c"/><path d="M38 56Q30 56 30 64Q30 72 40 72" fill="#c92f2b"/><rect x="44" y="78" width="36" height="12" rx="4" fill="#fff"/><path d="M50 40Q60 36 72 40" stroke="#ff8a85" stroke-width="3" fill="none" stroke-linecap="round"/>`, '#fff0f0', '#f5c2c0');
+}
+
+function renderMenu() {
+  const box = $('sports');
+  if (!box.childElementCount) {
+    for (const s of SPORTS) {
+      const card = el('button', { class: 'sportcard', 'data-key': s.key, disabled: !s.ready, onclick: () => { if (s.ready) { audio.select(); openSport(s.key); } } });
+      card.innerHTML = `${s.ready ? '<span class="tag">LIVE</span>' : '<span class="tag soon">BINNENKORT</span>'}${s.art()}<span class="nm">${s.name}</span><span class="st"></span>`;
+      box.append(card);
+    }
+  }
+  const st = box.querySelector('[data-key="bowlen"] .st');
+  const g = G(), ph = phase();
+  st.className = 'st';
+  if (ph === 'lobby') { st.textContent = `Lobby open · ${g.players.length} speler${g.players.length === 1 ? '' : 's'}`; st.classList.add('live'); }
+  else if (ph === 'playing') { st.textContent = `Bezig · ${g.players.length} speler${g.players.length === 1 ? '' : 's'}`; st.classList.add('live'); }
+  else st.textContent = 'Start een potje';
+  $('menuFoot').textContent = linked() ? 'Alle sporten zijn multiplayer: iedereen op de site speelt op dezelfde baan.' : 'Kijken mag altijd. Meespelen? Typ /sport in Discord.';
+}
+
+function openSport(key) {
+  if (key !== 'bowlen') return;
+  if (location.hash !== '#bowlen') history.pushState(null, '', '#bowlen');
+  showView();
+}
+function showView() {
+  const bowl = location.hash === '#bowlen';
+  $('menu').hidden = bowl;
+  $('bowl').hidden = !bowl;
+  if (bowl) {
+    if (!lane) lane = createLane();
+    lane.resize();
+    lane.start();
+    const g = G();
+    if (g) {
+      if (g.turn) lane.setTurn(g.turn, g, true);
+      if (g.throw && g.phase === 'playing') lane.playThrow(g.throw, g);
+      if (g.phase !== 'playing') lane.idle(g);
+    }
+  } else if (lane) lane.stop();
+  renderAll();
+}
+addEventListener('popstate', showView);
+$('backBtn').addEventListener('click', () => { audio.click(); history.pushState(null, '', location.pathname); showView(); });
+
+// =====================================================
+// 3D BAAN
+// =====================================================
+let lane = null;
+
+function createLane() {
+  const L = cfg.lane;
+  const BALL_R = cfg.ballR;
+  const SAMPLE = cfg.sample;
+  const PIN_H = 0.381;
+  const APPROACH_MS = 850;      // aanloop van de speler voordat de bal de baan op gaat
+  const canvas = $('c');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bfdcec');
+  scene.fog = new THREE.Fog('#bfdcec', 26, 48);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 80);
+
+  scene.add(new THREE.HemisphereLight('#ffffff', '#c8a27a', 1.25));
+  const sun = new THREE.DirectionalLight('#ffffff', 1.4);
+  sun.position.set(2, 8, 4);
+  scene.add(sun);
+  const pinLight = new THREE.PointLight('#fff6e0', 6, 6, 1.5);
+  pinLight.position.set(0, 1.4, -18.6);
+  scene.add(pinLight);
+
+  // ---------- Texturen ----------
+  function canvasTex(w, h, draw, repeat) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+    return t;
+  }
+  const LANE_LEN = L.pitZ + 0.2;       // foullijn tot de put
+  const APPROACH = 4.6;
+  const laneTex = canvasTex(512, 4096, (g, w, h) => {
+    const boards = 39;
+    for (let i = 0; i < boards; i++) {
+      const x0 = i * w / boards;
+      const pine = (i < 0) ? false : true;
+      const base = 205 + ((i * 37) % 9) * 3;
+      g.fillStyle = `rgb(${base + 22}, ${base - 22}, ${base - 85})`;
+      g.fillRect(x0, 0, w / boards + 1, h);
+      for (let k = 0; k < 60; k++) {
+        g.fillStyle = `rgba(150, 95, 40, ${0.04 + Math.random() * 0.06})`;
+        g.fillRect(x0 + Math.random() * (w / boards), Math.random() * h, 1.2, 30 + Math.random() * 200);
+      }
+      g.fillStyle = 'rgba(110, 70, 30, .35)';
+      g.fillRect(x0, 0, 1, h);
+      void pine;
+    }
+    // Vlekken voor de pinnen (aan het einde iets lichter)
+    const zToY = z => h - (z / LANE_LEN) * h;
+    // Stippen (2,1 m) en pijlen (4,6 m) op planken 5, 10, 15, 20, 25, 30, 35
+    g.fillStyle = '#2f5aa8';
+    for (const b of [3, 5, 8, 11, 28, 31, 34, 36]) { g.beginPath(); g.arc((b + 0.5) * w / boards, zToY(2.1), 4, 0, Math.PI * 2); g.fill(); }
+    for (const b of [5, 10, 15, 20, 25, 30, 35]) {
+      const cx = (b - 0.5) * w / boards, cy = zToY(4.6 + Math.abs(b - 20) * 0.03);
+      g.beginPath(); g.moveTo(cx, cy - 34); g.lineTo(cx - 6, cy + 10); g.lineTo(cx + 6, cy + 10); g.closePath(); g.fill();
+    }
+    // Kegelplekken
+    g.fillStyle = 'rgba(60, 40, 20, .35)';
+    for (const s of cfg.spots) { g.beginPath(); g.arc(w / 2 + (s.x / (L.halfWidth * 2)) * w, zToY(s.z), 4, 0, Math.PI * 2); g.fill(); }
+  });
+  const approachTex = canvasTex(512, 256, (g, w, h) => {
+    for (let i = 0; i < 39; i++) {
+      const base = 200 + ((i * 53) % 7) * 4;
+      g.fillStyle = `rgb(${base + 22}, ${base - 25}, ${base - 90})`;
+      g.fillRect(i * w / 39, 0, w / 39 + 1, h);
+    }
+    g.fillStyle = '#2f5aa8';
+    for (const b of [5, 10, 15, 20, 25, 30, 35]) for (const y of [0.25, 0.65]) { g.beginPath(); g.arc((b - 0.5) * w / 39, y * h, 4, 0, Math.PI * 2); g.fill(); }
+  });
+  const maskTex = canvasTex(1024, 256, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#2aa7e0'); grd.addColorStop(1, '#1477b5');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    for (let i = -4; i < 20; i++) { g.beginPath(); g.moveTo(i * 80, h); g.lineTo(i * 80 + 40, h); g.lineTo(i * 80 + 160, 0); g.lineTo(i * 80 + 120, 0); g.fill(); }
+    g.font = 'italic 900 120px "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 14; g.strokeStyle = '#0d4f80'; g.strokeText('VISSSTICK', w / 2, h / 2 + 6);
+    g.fillStyle = '#fff'; g.fillText('VISSSTICK', w / 2, h / 2 + 6);
+  });
+  const blobTex = canvasTex(64, 64, (g, w) => {
+    const grd = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    grd.addColorStop(0, 'rgba(40,25,10,.55)'); grd.addColorStop(1, 'rgba(40,25,10,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, w);
+  });
+
+  // ---------- De banen (onze in het midden, buren erlangs voor de sfeer) ----------
+  const laneMat = new THREE.MeshPhongMaterial({ map: laneTex, shininess: 90, specular: '#8a7a6a' });
+  const approachMat = new THREE.MeshPhongMaterial({ map: approachTex, shininess: 40, specular: '#555' });
+  const gutterMat = new THREE.MeshPhongMaterial({ color: '#9aa8b4', shininess: 80, specular: '#ffffff', side: THREE.DoubleSide });
+  const capMat = new THREE.MeshPhongMaterial({ color: '#2b3a48', shininess: 30 });
+  const deckMat = new THREE.MeshPhongMaterial({ color: '#efe2c9', shininess: 70 });
+  const pitMat = new THREE.MeshBasicMaterial({ color: '#141a20' });
+  const wallMat = new THREE.MeshBasicMaterial({ color: '#d7e9f4' });
+  const maskMat = new THREE.MeshBasicMaterial({ map: maskTex });
+  const PITCH = 2 * (L.halfWidth + L.gutter) + 0.34;
+  const neighbourRacks = [];
+
+  function buildLane(offset) {
+    const grp = new THREE.Group();
+    grp.position.x = offset;
+    const lw = L.halfWidth * 2;
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(lw, LANE_LEN), laneMat);
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.set(0, 0, -LANE_LEN / 2);
+    grp.add(surface);
+    const app = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter + 0.34, APPROACH), approachMat);
+    app.rotation.x = -Math.PI / 2;
+    app.position.set(0, 0.001, APPROACH / 2);
+    grp.add(app);
+    // Foullijn
+    const foul = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter, 0.03), new THREE.MeshBasicMaterial({ color: '#c0392b' }));
+    foul.rotation.x = -Math.PI / 2; foul.position.set(0, 0.002, 0);
+    grp.add(foul);
+    // Goten (halve buizen)
+    for (const side of [-1, 1]) {
+      const geo = new THREE.CylinderGeometry(L.gutter / 2, L.gutter / 2, LANE_LEN, 18, 1, true, -Math.PI / 2, Math.PI);
+      const gut = new THREE.Mesh(geo, gutterMat);
+      gut.rotation.x = Math.PI / 2;
+      gut.rotation.y = 0;
+      gut.position.set(side * (L.halfWidth + L.gutter / 2), 0, -LANE_LEN / 2);
+      grp.add(gut);
+      // Scheiding tussen de banen
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.06, LANE_LEN), capMat);
+      cap.position.set(side * (L.halfWidth + L.gutter + 0.085), 0.0, -LANE_LEN / 2);
+      grp.add(cap);
+      // Zijwanden bij de kegels
+      const kick = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 2.2), capMat);
+      kick.position.set(side * (L.halfWidth + L.gutter + 0.03), 0.37, -(L.headPinZ + 0.3));
+      grp.add(kick);
+    }
+    const deck = new THREE.Mesh(new THREE.PlaneGeometry(lw, L.pitZ - L.deckZ), deckMat);
+    deck.rotation.x = -Math.PI / 2; deck.position.set(0, 0.0015, -(L.deckZ + L.pitZ) / 2);
+    grp.add(deck);
+    const pit = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter, 1.4), pitMat);
+    pit.position.set(0, 0.3, -(L.pitZ + 0.9));
+    grp.add(pit);
+    const pitFloor = new THREE.Mesh(new THREE.PlaneGeometry(lw + 2 * L.gutter, 1), pitMat);
+    pitFloor.rotation.x = -Math.PI / 2; pitFloor.position.set(0, -0.4, -(L.pitZ + 0.4));
+    grp.add(pitFloor);
+    const mask = new THREE.Mesh(new THREE.PlaneGeometry(PITCH, PITCH * 0.25), maskMat);
+    mask.position.set(0, 0.95 + PITCH * 0.125, -(L.headPinZ - 0.25));
+    grp.add(mask);
+    scene.add(grp);
+    return grp;
+  }
+  for (let i = -3; i <= 3; i++) buildLane(i * PITCH);
+  // Achterwand, plafond en vloer
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 9, 6), wallMat);
+  back.position.set(0, 3.0 + 0.95, -(L.headPinZ - 0.2));
+  scene.add(back);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 9, 10), new THREE.MeshPhongMaterial({ color: '#7fa7c2' }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.01, 9.5);
+  scene.add(floor);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 9, 30), new THREE.MeshBasicMaterial({ color: '#eef6fb' }));
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 4.2, -6);
+  scene.add(ceil);
+  for (let z = 2; z > -18; z -= 4) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(PITCH * 7, 0.25), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    strip.rotation.x = Math.PI / 2; strip.position.set(0, 4.19, z);
+    scene.add(strip);
+  }
+
+  // ---------- Kegels ----------
+  const profile = [[0, 0], [0.026, 0], [0.04, 0.02], [0.054, 0.06], [0.0605, 0.114], [0.055, 0.17], [0.04, 0.215], [0.026, 0.245], [0.0225, 0.262], [0.025, 0.285], [0.031, 0.315], [0.03, 0.345], [0.02, 0.372], [0, 0.381]];
+  const pinGeo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+  // Rode banden om de hals: kleur per hoogte (via de v-coördinaat van de lathe)
+  const pinTex = canvasTex(4, 256, (g, w, h) => {
+    g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h);
+    const n = profile.length - 1;
+    for (let y = 0; y < h; y++) {
+      const v = 1 - y / h, idx = v * n, i0 = Math.floor(idx), f = idx - i0;
+      const p0 = profile[Math.min(n, i0)], p1 = profile[Math.min(n, i0 + 1)];
+      const height = lerp(p0[1], p1[1], f);
+      if ((height > 0.226 && height < 0.238) || (height > 0.247 && height < 0.259)) { g.fillStyle = '#d6262b'; g.fillRect(0, y, w, 1); }
+    }
+  });
+  pinTex.flipY = true;
+  const pinMat = new THREE.MeshPhongMaterial({ map: pinTex, shininess: 120, specular: '#ffffff' });
+  const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+  const blobGeo = new THREE.PlaneGeometry(1, 1);
+
+  function makePin() {
+    const grp = new THREE.Group();
+    const tilt = new THREE.Group();
+    const mesh = new THREE.Mesh(pinGeo, pinMat);
+    tilt.add(mesh);
+    grp.add(tilt);
+    const blob = new THREE.Mesh(blobGeo, blobMat);
+    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.003; blob.scale.setScalar(0.17);
+    grp.add(blob);
+    grp.userData = { tilt, blob, yaw: 0, spin: (Math.random() - 0.5) * 8 };
+    scene.add(grp);
+    return grp;
+  }
+  const pins = Array.from({ length: 10 }, makePin);
+  // Buurbanen: vaste rekken
+  for (let i = -3; i <= 3; i++) {
+    if (!i) continue;
+    for (const s of cfg.spots) {
+      const p = makePin();
+      p.position.set(i * PITCH + s.x, 0, -s.z);
+      neighbourRacks.push(p);
+    }
+  }
+
+  // ---------- Bal ----------
+  function ballTexture(color) {
+    return canvasTex(256, 128, (g, w, h) => {
+      g.fillStyle = color; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 40; i++) {
+        g.fillStyle = `rgba(255,255,255,${0.04 + Math.random() * 0.08})`;
+        g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 6 + Math.random() * 30, 3 + Math.random() * 10, Math.random() * 3, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = '#10161c';
+      for (const [x, y, r] of [[w * 0.25, h * 0.28, 7], [w * 0.31, h * 0.28, 7], [w * 0.28, h * 0.42, 8]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    });
+  }
+  const ballTextures = new Map();
+  const ballMat = new THREE.MeshPhongMaterial({ color: '#ffffff', shininess: 140, specular: '#ffffff' });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 24), ballMat);
+  scene.add(ball);
+  const ballBlob = new THREE.Mesh(blobGeo, blobMat);
+  ballBlob.rotation.x = -Math.PI / 2; ballBlob.scale.setScalar(0.3);
+  scene.add(ballBlob);
+  function setBallColor(color) {
+    if (!ballTextures.has(color)) ballTextures.set(color, ballTexture(color));
+    ballMat.map = ballTextures.get(color);
+    ballMat.needsUpdate = true;
+  }
+
+  // ---------- Bowler (eenvoudig poppetje, van achteren gezien) ----------
+  const bowler = new THREE.Group();
+  const shirtMat = new THREE.MeshPhongMaterial({ color: '#2f7bf5', shininess: 20 });
+  const skinMat = new THREE.MeshPhongMaterial({ color: '#f3c9a5', shininess: 15 });
+  const hairMat = new THREE.MeshPhongMaterial({ color: '#4a3324', shininess: 30 });
+  const pantsMat = new THREE.MeshPhongMaterial({ color: '#3b4652', shininess: 10 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.32, 6, 16), shirtMat); body.position.y = 0.98; bowler.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 18), skinMat); head.position.y = 1.42; bowler.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat); hair.position.y = 1.44; bowler.add(hair);
+  const legGeo = new THREE.CapsuleGeometry(0.065, 0.42, 4, 10);
+  const legL = new THREE.Mesh(legGeo, pantsMat); legL.position.set(-0.08, 0.32, 0); bowler.add(legL);
+  const legR = new THREE.Mesh(legGeo, pantsMat); legR.position.set(0.08, 0.32, 0); bowler.add(legR);
+  const armGeo = new THREE.CapsuleGeometry(0.05, 0.38, 4, 10); armGeo.translate(0, -0.22, 0);
+  const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.22, 1.2, 0); bowler.add(armL);
+  const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.22, 1.2, 0); bowler.add(armR);
+  const bowlerBlob = new THREE.Mesh(blobGeo, blobMat); bowlerBlob.rotation.x = -Math.PI / 2; bowlerBlob.position.y = 0.004; bowlerBlob.scale.set(0.6, 0.45, 1); bowler.add(bowlerBlob);
+  scene.add(bowler);
+
+  // Mikpijl
+  const aimMat = new THREE.MeshBasicMaterial({ color: '#34bdef', transparent: true, opacity: 0.75, depthWrite: false });
+  const aimArrow = new THREE.Group();
+  for (let i = 0; i < 9; i++) {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.035 + i * 0.002, 16), aimMat);
+    d.rotation.x = -Math.PI / 2; d.position.set(0, 0.004, -(0.8 + i * 0.75));
+    aimArrow.add(d);
+  }
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 3), aimMat);
+  tip.rotation.x = -Math.PI / 2; tip.position.set(0, 0.02, -7.7);
+  aimArrow.add(tip);
+  scene.add(aimArrow);
+
+  // ---------- Toestand ----------
+  const view = {
+    rack: Array(10).fill(null),       // wat er staat (sim-coördinaten)
+    pinDrop: new Array(10).fill(0),   // tijd waarop een kegel neergezet werd (voor het zakken)
+    aim: { x: 0, angle: 0 },          // getoonde mikplek (van wie er aan de beurt is)
+    aimTarget: { x: 0, angle: 0 },
+    play: null,                       // { th, startAt } een worp die nu afgespeeld wordt
+    pendingTurn: null,
+    color: '#2f7bf5',
+    showAim: false,
+    lastBall: null,
+    windup: null,                     // lokaal: zwaai van de speler (aanloop) voor de bal er is
+    cam: { pos: new THREE.Vector3(0.45, 1.85, 4.7), look: new THREE.Vector3(0, 0, -16) }
+  };
+
+  function placeRack(rack, animate) {
+    const now = performance.now();
+    for (let i = 0; i < 10; i++) {
+      const s = rack[i];
+      const p = pins[i];
+      const was = view.rack[i];
+      p.visible = Boolean(s);
+      if (!s) continue;
+      p.position.set(s.x, 0, -s.z);
+      p.userData.tilt.quaternion.identity();
+      p.userData.tilt.position.y = 0;
+      p.userData.yaw = 0;
+      p.rotation.set(0, 0, 0);
+      p.userData.blob.visible = true;
+      view.pinDrop[i] = animate && (!was || Math.hypot(was.x - s.x, was.z - s.z) > 0.01) ? now : 0;
+    }
+    view.rack = rack.map(s => (s ? { x: s.x, z: s.z } : null));
+  }
+
+  function setTurn(turn, g, immediate) {
+    const p = g.players.find(q => q.userId === turn.userId);
+    const apply = () => {
+      view.color = p ? p.color : '#2f7bf5';
+      shirtMat.color.set(view.color);
+      setBallColor(view.color);
+      placeRack(turn.rack, !immediate);
+      view.showAim = true;
+      if (turn.userId !== myId()) { view.aimTarget = { x: 0, angle: 0 }; }
+      view.lastBall = null;
+      view.windup = null;
+      bowler.visible = true;
+    };
+    if (view.play) view.pendingTurn = apply; else apply();
+    void immediate;
+  }
+
+  function idle(g) {
+    if (view.play) return;
+    view.showAim = false;
+    if (view.dirty || !view.rack.some(Boolean)) { placeRack(cfg.spots.map(s => ({ x: s.x, z: s.z })), true); view.dirty = false; }
+    bowler.visible = false;
+    ball.visible = false; ballBlob.visible = false;
+    if (g && g.players && g.players[0]) shirtMat.color.set(g.players[0].color);
+  }
+
+  function playThrow(th, g) {
+    // Te oud (bijvoorbeeld na herladen): direct de eindstand tonen
+    const age = serverNow() - th.at;
+    const p = g.players.find(q => q.userId === th.userId);
+    view.color = p ? p.color : view.color;
+    shirtMat.color.set(view.color);
+    setBallColor(view.color);
+    const total = APPROACH_MS + th.sim.duration * 1000;
+    view.showAim = false;
+    if (view.windup && th.userId === myId()) {
+      // Onze eigen worp: de aanloop loopt al, sluit daarop aan
+      view.play = { th, startAt: view.windup.startAt, fired: {} };
+    } else {
+      view.play = { th, startAt: performance.now() - Math.min(Math.max(0, age), total + 3000), fired: {} };
+    }
+    view.windup = null;
+    if (age > total + 1500) view.play.fired.done = true;
+    // Kegels van voor de worp
+    placeRack(th.rack, false);
+    view.dirty = true;
+  }
+
+  /** Lokaal de aanloop alvast starten (direct na het loslaten, de server-worp volgt) */
+  function windup(on = true) {
+    view.windup = on ? { startAt: performance.now() } : null;
+    view.showAim = !on;
+  }
+
+  function onAimRemote(a) {
+    view.aimTarget = { x: a.x, angle: a.angle };
+  }
+
+  function sampleSim(sim, tau) {
+    const n = sim.ball.length / 2;
+    const f = clamp(tau / SAMPLE, 0, n - 1);
+    const i0 = Math.floor(f), i1 = Math.min(n - 1, i0 + 1), k = f - i0;
+    const bx = lerp(sim.ball[i0 * 2], sim.ball[i1 * 2], k);
+    const bz = lerp(sim.ball[i0 * 2 + 1], sim.ball[i1 * 2 + 1], k);
+    const pinsAt = new Map();
+    const m = sim.ids.length;
+    if (sim.pinStart >= 0 && f >= sim.pinStart && m) {
+      const frames = sim.pins.length / (2 * m);
+      const pf = clamp(f - sim.pinStart, 0, frames - 1);
+      const j0 = Math.floor(pf), j1 = Math.min(frames - 1, j0 + 1), kk = pf - j0;
+      sim.ids.forEach((id, j) => {
+        const a = (j0 * m + j) * 2, b = (j1 * m + j) * 2;
+        pinsAt.set(id, { x: lerp(sim.pins[a], sim.pins[b], kk), z: lerp(sim.pins[a + 1], sim.pins[b + 1], kk) });
+      });
+    }
+    return { bx, bz, pinsAt };
+  }
+
+  const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), upV = new THREE.Vector3(0, 1, 0);
+  let lastFrame = performance.now();
+  let running = false, raf = 0;
+  const camTarget = new THREE.Vector3(), lookTarget = new THREE.Vector3();
+
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    // Mikplek: eigen beurt = direct, anders vloeiend naar wat de server doorgeeft
+    const mine = isMyTurn();
+    const target = mine ? aim : view.aimTarget;
+    view.aim.x = lerp(view.aim.x, target.x, mine ? 1 : 1 - Math.pow(0.001, dt));
+    view.aim.angle = lerp(view.aim.angle, target.angle, mine ? 1 : 1 - Math.pow(0.001, dt));
+
+    const P = view.play;
+    let followZ = null, followX = 0;
+    // De bowler: klaarstaan, aanlopen en loslaten
+    let approachT = null;
+    if (P) approachT = (now - P.startAt) / APPROACH_MS;
+    else if (view.windup) approachT = (now - view.windup.startAt) / APPROACH_MS;
+    const ax = P ? P.th.sim.input.x : view.aim.x;
+    const aAngle = P ? P.th.sim.input.angle : view.aim.angle;
+    const facing = -aAngle * Math.PI / 180;
+    const HOLD = { y: 0.86, z: 1.12 };
+    if (approachT === null) {
+      bowler.position.set(ax - 0.22, 0, 1.25);
+      bowler.rotation.y = facing;
+      body.rotation.x = 0;
+      armL.rotation.x = 0.1;
+      legL.rotation.x = 0; legR.rotation.x = 0;
+      armR.rotation.x = swing.active ? -swing.pull * 1.3 : 0.15 + Math.sin(now / 600) * 0.03;
+      // Bal in de hand (en naar achteren bij het uithalen)
+      ball.visible = view.showAim; ballBlob.visible = false;
+      if (view.showAim) ball.position.set(ax, HOLD.y - (swing.active ? swing.pull * 0.3 : 0), HOLD.z + (swing.active ? swing.pull * 0.45 : 0));
+    } else {
+      const t = clamp(approachT, 0, 1);
+      bowler.position.set(ax - 0.22, -t * 0.12, 1.25 - t * 1.05);
+      bowler.rotation.y = facing;
+      body.rotation.x = -t * 0.35;
+      // Arm: naar achteren en dan naar voren zwaaien
+      const sw = t < 0.55 ? -Math.sin(t / 0.55 * Math.PI / 2) * 1.5 : lerp(-1.5, 0.9, (t - 0.55) / 0.45);
+      armR.rotation.x = sw;
+      armL.rotation.x = -sw * 0.3;
+      legL.rotation.x = Math.sin(t * Math.PI * 3) * 0.5;
+      legR.rotation.x = -Math.sin(t * Math.PI * 3) * 0.5;
+      if (approachT < 1) {
+        // De bal volgt de zwaai: eerst naar achteren en omhoog, dan laag naar voren tot hij de baan raakt
+        const bz = bowler.position.z;
+        let y, z;
+        if (t < 0.55) { const k = Math.sin(t / 0.55 * Math.PI / 2); y = lerp(HOLD.y, 1.05, k); z = lerp(HOLD.z, bz + 0.55, k); }
+        else { const k = (t - 0.55) / 0.45; y = lerp(1.05, BALL_R, Math.sin(k * Math.PI / 2)); z = lerp(bz + 0.55, -L.startZ, k); }
+        ball.position.set(ax, y, z);
+        ball.visible = true;
+        ballBlob.visible = false;
+      }
+    }
+
+    if (P && approachT >= 1) {
+      const sim = P.th.sim;
+      const tau = (now - P.startAt - APPROACH_MS) / 1000;
+      const s = sampleSim(sim, tau);
+      const inGutter = sim.gutterAt !== null && tau >= sim.gutterAt;
+      let by = BALL_R;
+      if (inGutter) by = -L.gutter / 2 + BALL_R * 0.95;
+      if (s.bz > L.pitZ) by -= (s.bz - L.pitZ) * 1.6;
+      const prev = view.lastBall;
+      ball.position.set(s.bx, by, -s.bz);
+      ball.visible = by > -0.5 && tau < sim.duration + 0.5;
+      ballBlob.visible = ball.visible && !inGutter && s.bz < L.pitZ;
+      ballBlob.position.set(s.bx, 0.003, -s.bz);
+      if (prev) {
+        const dx = s.bx - prev.x, dz = -(s.bz - prev.z);
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1e-5) {
+          tmpV.set(dz, 0, -dx).normalize();
+          tmpQ.setFromAxisAngle(tmpV, dist / BALL_R);
+          ball.quaternion.premultiply(tmpQ);
+        }
+        audio.roll(tau < sim.duration && s.bz < L.pitZ && dist > 0.001, clamp(dist / dt / 8, 0.2, 1));
+      }
+      view.lastBall = { x: s.bx, z: s.bz };
+      followZ = s.bz; followX = s.bx;
+
+      // Geluid: de eerste klap
+      if (sim.hitAt !== null && tau >= sim.hitAt && !P.fired.hit && !P.fired.done) { P.fired.hit = true; audio.pins(Math.min(10, P.th.knocked), 0); }
+      if (sim.gutterAt !== null && tau >= sim.gutterAt && !P.fired.gutter && !P.fired.done) { P.fired.gutter = true; audio.click(); }
+
+      // Kegels
+      for (let i = 0; i < 10; i++) {
+        const pin = pins[i];
+        if (!P.th.rack[i]) continue;
+        const pos = s.pinsAt.get(i) || P.th.rack[i];
+        const fall = sim.fall.find(f => f.pin === i);
+        let tilt = 0;
+        if (fall && tau >= fall.t) {
+          const k = clamp((tau - fall.t) / 0.38, 0, 1);
+          tilt = (k * k) * Math.PI / 2;
+          const d = fall.dir;
+          tmpV.set(-Math.cos(d), 0, -Math.sin(d)); // as = omhoog × valrichting (sim-x → x, sim-z → -z)
+          pin.userData.tilt.quaternion.setFromAxisAngle(tmpV, tilt);
+          pin.userData.tilt.position.y = Math.sin(tilt) * 0.06;
+          // Liggende kegels draaien wat rond terwijl ze schuiven
+          const prevPos = pin.userData.prev;
+          if (prevPos) {
+            const mv = Math.hypot(pos.x - prevPos.x, pos.z - prevPos.z);
+            pin.rotation.y += mv * pin.userData.spin;
+          }
+        } else {
+          pin.userData.tilt.quaternion.identity();
+          pin.userData.tilt.position.y = 0;
+          pin.rotation.y = 0;
+        }
+        pin.userData.prev = pos;
+        let py = 0;
+        if (Math.abs(pos.x) > L.halfWidth) py = -0.07;
+        if (pos.z > L.pitZ) py -= (pos.z - L.pitZ) * 2 + 0.1;
+        pin.position.set(pos.x, py, -pos.z);
+        pin.visible = py > -0.8;
+        pin.userData.blob.visible = py > -0.05 && tilt < 0.5;
+      }
+
+      const total = sim.duration;
+      if (tau > total + 0.15 && !P.fired.done) {
+        P.fired.done = true;
+        audio.roll(false);
+        showThrowResult(P.th);
+      }
+      if (tau > total + 1.6 || (P.fired.done && tau > total + 0.2 && view.pendingTurn)) {
+        // Klaar met afspelen
+        if (tau > total + 1.6) {
+          const after = view.pendingTurn;
+          view.pendingTurn = null;
+          view.play = null;
+          view.lastBall = null;
+          for (const pin of pins) pin.userData.prev = null;
+          if (after) after();
+        }
+      }
+    } else if (!P) {
+      // Kegels zakken neer bij een nieuw rek
+      for (let i = 0; i < 10; i++) {
+        const t0 = view.pinDrop[i];
+        if (!t0 || !pins[i].visible) continue;
+        const k = clamp((now - t0) / 380, 0, 1);
+        pins[i].position.y = (1 - k * k) * 0.5;
+        if (k >= 1) view.pinDrop[i] = 0;
+      }
+    }
+
+    // Mikpijl
+    aimArrow.visible = view.showAim && !P && !view.windup && phase() === 'playing';
+    aimArrow.position.set(view.aim.x, 0, 0.6);
+    aimArrow.rotation.y = -view.aim.angle * Math.PI / 180;
+    aimMat.color.set(view.color);
+
+    // Camera
+    if (followZ !== null) {
+      const cz = clamp(followZ - 3.0, -2, L.headPinZ - 3.1);
+      camTarget.set(followX * 0.45, lerp(1.25, 0.75, clamp(followZ / L.headPinZ, 0, 1)), -cz);
+      lookTarget.set(followX * 0.3, 0.12, -(cz + 6));
+    } else if (!P) {
+      camTarget.set(view.aim.x * 0.6 + 0.45, 1.85, 4.7);
+      lookTarget.set(view.aim.x * 0.2, 0.0, -16);
+    }
+    if (followZ !== null || !P) {
+      const k = 1 - Math.pow(followZ !== null ? 0.02 : 0.004, dt);
+      view.cam.pos.lerp(camTarget, k);
+      view.cam.look.lerp(lookTarget, k);
+    }
+    camera.position.copy(view.cam.pos);
+    camera.lookAt(view.cam.look);
+    renderer.render(scene, camera);
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w / h < 0.9 ? 56 : 38;
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', () => { if (running) resize(); });
+
+  placeRack(cfg.spots.map(s => ({ x: s.x, z: s.z })), false);
+  setBallColor('#2f7bf5');
+  ball.visible = false;
+
+  return {
+    resize,
+    start() { if (running) return; running = true; lastFrame = performance.now(); raf = requestAnimationFrame(frame); },
+    stop() { running = false; cancelAnimationFrame(raf); audio.roll(false); },
+    setTurn, playThrow, idle, windup, onAimRemote,
+    busy: () => Boolean(view.play || view.windup)
+  };
+}
+
+// =====================================================
+// MIKKEN EN GOOIEN
+// =====================================================
+const aim = { x: 0, angle: 0 };
+const swing = { active: false, pull: 0 };
+let meterMode = null, meterStart = 0, meterPower = 0, meterRaf = 0;
+let aimSentAt = 0, aimTimer = null, throwing = false;
+
+function resetAim() {
+  // De volgende bal begint op dezelfde plek: handig voor een spare
+  meterMode = null; updateMeter();
+  throwing = false;
+}
+
+function canAct() {
+  const g = G();
+  return linked() && isMyTurn() && !g.turn.busy && !throwing && lane && !lane.busy();
+}
+
+function sendAim() {
+  if (!canAct()) return;
+  const now = Date.now();
+  clearTimeout(aimTimer);
+  const go = () => { aimSentAt = Date.now(); post('/api/bowling/aim', { x: aim.x, angle: aim.angle }); };
+  if (now - aimSentAt > 150) go(); else aimTimer = setTimeout(go, 150 - (now - aimSentAt));
+}
+function moveAim(dx, dAngle) {
+  if (!canAct()) return;
+  aim.x = clamp(aim.x + dx, -cfg.aim.maxX, cfg.aim.maxX);
+  aim.angle = clamp(aim.angle + dAngle, -cfg.aim.maxAngle, cfg.aim.maxAngle);
+  sendAim();
+}
+function onAim(a) {
+  const g = G();
+  if (!g || a.gameId !== g.id || a.userId === myId()) return;
+  if (lane) lane.onAimRemote(a);
+}
+
+async function doThrow(power, spin) {
+  if (!canAct()) return;
+  throwing = true;
+  meterMode = null; updateMeter();
+  lane.windup();
+  renderControls();
+  const res = await post('/api/bowling/throw', { x: aim.x, angle: aim.angle, power, spin });
+  if (!res.ok) {
+    throwing = false;
+    lane.windup(false);
+    toast(res.message || 'Dat lukte niet.');
+    renderAll();
+  }
+}
+
+// Knoppen (vasthouden = blijven bewegen)
+function holdButton(id, fn) {
+  const b = $(id);
+  let timer = null;
+  const stop = () => { clearInterval(timer); timer = null; };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); stop(); timer = setInterval(fn, 60); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, stop));
+}
+holdButton('posL', () => moveAim(-0.02, 0));
+holdButton('posR', () => moveAim(0.02, 0));
+holdButton('angL', () => moveAim(0, -0.25));
+holdButton('angR', () => moveAim(0, 0.25));
+$('throwBtn').addEventListener('click', () => meterStep());
+
+// Meter: kracht (op en neer), dan effect (heen en weer). Spatie of de Gooi-knop.
+function meterStep() {
+  if (!canAct()) return;
+  if (!meterMode) { meterMode = 'power'; meterStart = performance.now(); audio.click(); }
+  else if (meterMode === 'power') { meterPower = meterValue(); meterMode = 'spin'; meterStart = performance.now(); audio.click(); }
+  else if (meterMode === 'spin') { const spin = meterValue(); doThrow(meterPower, spin); return; }
+  updateMeter();
+}
+function meterValue() {
+  const t = (performance.now() - meterStart) / 1000;
+  if (meterMode === 'power') return Math.abs(((t * 0.9) % 2) - 1) * -1 + 1; // 0 → 1 → 0
+  return Math.sin(t * 2.6);                                             // -1 … 1
+}
+function updateMeter() {
+  const m = $('meter'), lab = $('meterLab'), fill = $('meterFill');
+  cancelAnimationFrame(meterRaf);
+  if (!meterMode) { m.hidden = true; lab.hidden = true; return; }
+  m.hidden = false; lab.hidden = false;
+  m.className = meterMode === 'spin' ? 'meter spin' : 'meter';
+  lab.textContent = meterMode === 'power' ? 'KRACHT · druk!' : 'EFFECT · druk!';
+  lab.style.bottom = meterMode === 'spin' ? '56px' : '216px';
+  const tick = () => {
+    const v = meterValue();
+    if (meterMode === 'power') { fill.style.height = `${v * 100}%`; fill.style.left = ''; }
+    else { fill.style.height = ''; fill.style.left = `${50 + v * 46}%`; }
+    meterRaf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+addEventListener('keydown', e => {
+  if ($('bowl').hidden || e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') { moveAim(-0.02, 0); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { moveAim(0.02, 0); e.preventDefault(); }
+  else if (e.key === 'a' || e.key === 'A') moveAim(0, -0.25);
+  else if (e.key === 'd' || e.key === 'D') moveAim(0, 0.25);
+  else if (e.key === ' ' && !e.repeat) { if (canAct()) { e.preventDefault(); meterStep(); } }
+});
+
+// Slepen en zwiepen op de baan
+(() => {
+  const c = $('c');
+  let pts = [], mode = null, startX = 0, startAim = 0, id = null;
+  c.addEventListener('pointerdown', e => {
+    if (!canAct() || meterMode) return;
+    id = e.pointerId;
+    c.setPointerCapture(id);
+    pts = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+    mode = 'pending';
+    startX = e.clientX; startAim = aim.x;
+    c.className = 'grabbing';
+  });
+  c.addEventListener('pointermove', e => {
+    if (e.pointerId !== id || !mode) return;
+    pts.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+    if (pts.length > 40) pts.shift();
+    const dx = e.clientX - pts[0].x, dy = e.clientY - Math.min(...pts.map(p => p.y));
+    const total = { dx: e.clientX - startX, dy: e.clientY - pts[0].y };
+    if (mode === 'pending') {
+      if (Math.abs(total.dx) > 10 && Math.abs(total.dx) > Math.abs(total.dy)) mode = 'move';
+      else if (total.dy > 14) mode = 'swing';
+    }
+    if (mode === 'move') {
+      const w = c.getBoundingClientRect().width;
+      aim.x = clamp(startAim + (e.clientX - startX) * (1.6 / w), -cfg.aim.maxX, cfg.aim.maxX);
+      sendAim();
+    }
+    if (mode === 'swing') {
+      const h = c.getBoundingClientRect().height;
+      const maxY = Math.max(...pts.map(p => p.y));
+      swing.active = true;
+      swing.pull = clamp((maxY - pts[0].y) / (h * 0.3), 0, 1) * clamp(1 - (maxY - e.clientY) / (h * 0.3), 0, 1);
+    }
+    void dx; void dy;
+  });
+  function end(e) {
+    if (e.pointerId !== id) return;
+    id = null;
+    c.className = 'grab';
+    const wasSwing = mode === 'swing';
+    mode = null;
+    swing.active = false; swing.pull = 0;
+    if (!wasSwing || !canAct()) return;
+    // Snelheid van de zwiep: vanaf het laagste punt omhoog, over de laatste ~150 ms (minstens twee punten)
+    let low = 0;
+    pts.forEach((p, i) => { if (p.y >= pts[low].y) low = i; });
+    const up = pts.slice(low);
+    if (up.length < 2) { toast('Trek omlaag en zwiep dan in één keer omhoog!'); return; }
+    const b = up[up.length - 1];
+    let a = up[up.length - 2];
+    for (const p of up) { if (b.t - p.t <= 150) { a = p; break; } }
+    const dt = Math.max(16, b.t - a.t) / 1000;
+    const H = window.innerHeight;
+    const vy = (a.y - b.y) / H / dt;            // schermhoogtes per seconde omhoog
+    const vx = (b.x - a.x) / H / dt;
+    if (vy < 0.6) { toast('Te zacht! Trek omlaag en zwiep snel omhoog.'); return; }
+    const power = clamp((vy - 0.6) / 3.2, 0, 1);
+    const spin = clamp((vx / vy) * 1.6, -1, 1);
+    doThrow(power, spin);
+  }
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; mode = null; swing.active = false; } });
+})();
+
+// =====================================================
+// UITSLAG VAN EEN WORP
+// =====================================================
+function showThrowResult(th) {
+  const g = G();
+  const p = g && g.players.find(q => q.userId === th.userId);
+  const big = $('big');
+  let text = '', sub = '';
+  if (th.label === 'strike') { text = 'STRIKE!'; audio.strike(); }
+  else if (th.label === 'spare') { text = 'SPARE!'; audio.spare(); }
+  else if (th.label === 'gutter') { text = 'Goot…'; audio.sad(); }
+  else if (th.label === 'miss') { text = 'Mis!'; audio.sad(); }
+  else { text = `${th.knocked}`; sub = th.knocked === 1 ? 'kegel' : 'kegels'; }
+  if (th.auto) sub = `${sub ? `${sub} · ` : ''}automatisch gegooid`;
+  if (p && th.userId !== myId()) sub = `${p.username}${sub ? ` · ${sub}` : ''}`;
+  big.style.setProperty('--c', p ? p.color : 'var(--wii)');
+  big.replaceChildren(document.createTextNode(text), sub ? el('small', { text: sub }) : '');
+  big.className = 'big';
+  void big.offsetWidth;
+  big.className = 'big show';
+  const sp = $('speed');
+  sp.replaceChildren(el('small', { text: 'SNELHEID' }), document.createTextNode(`${Math.round(th.sim.input.speed * 3.6)} km/u`));
+  sp.hidden = false;
+  clearTimeout(showThrowResult.timer);
+  showThrowResult.timer = setTimeout(() => { sp.hidden = true; }, 2600);
+  if (th.userId === myId()) throwing = false;
+  setTimeout(renderAll, 50);
+}
+
+function onResult(g) {
+  const won = g.outcome && g.outcome.winners.includes(myId());
+  if (won) audio.win();
+  if (linked()) setTimeout(loadStatus, 300);
+}
+
+// =====================================================
+// WEERGAVE
+// =====================================================
+function renderAll() {
+  renderUser();
+  renderMenu();
+  if (!$('bowl').hidden && cfg) {
+    renderScore();
+    renderTurn();
+    renderCard();
+    renderControls();
+  }
+}
+
+function renderUser() {
+  const box = $('user');
+  box.replaceChildren();
+  if (!linked()) { box.hidden = true; return; }
+  box.hidden = false;
+  const img = el('img', { alt: '' });
+  if (me.user.avatar) img.src = me.user.avatar;
+  box.append(window.VSkin ? VSkin.wrap(img, me.user.skin) : img,
+    el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', { class: 'balance', text: `${fmt(balance)} punten` })]),
+    el('button', { text: 'Uitloggen', onclick: async () => { await post('/api/logout'); location.reload(); } }));
+}
+
+function frameMarks(fr, last) {
+  const out = [];
+  if (!last) {
+    if (fr[0] === 10) return ['', 'X'];
+    if (fr.length > 0) out.push(fr[0] === 0 ? '-' : String(fr[0]));
+    if (fr.length > 1) out.push(fr[0] + fr[1] === 10 ? '/' : fr[1] === 0 ? '-' : String(fr[1]));
+    while (out.length < 2) out.push('');
+    return out;
+  }
+  let fresh = true, prev = 0;
+  for (const r of fr) {
+    if (fresh) {
+      if (r === 10) out.push('X');
+      else { out.push(r === 0 ? '-' : String(r)); fresh = false; prev = r; }
+    } else {
+      out.push(prev + r === 10 ? '/' : r === 0 ? '-' : String(r));
+      fresh = true;
+    }
+  }
+  while (out.length < 3) out.push('');
+  return out;
+}
+
+function renderScore() {
+  const g = G(), box = $('score');
+  const show = g && (g.phase === 'playing' || (g.phase === 'result'));
+  box.hidden = !show;
+  if (!show) return;
+  box.style.setProperty('--frames', g.frameCount);
+  const head = el('div', { class: 'srow head' }, [el('div', { text: g.amount ? `Pot: ${fmt(g.pot)}` : 'Voor de lol' })]);
+  for (let f = 0; f < g.frameCount; f++) head.append(el('div', { text: String(f + 1) }));
+  head.append(el('div', { text: 'Totaal' }));
+  const rows = [head];
+  for (const p of g.players) {
+    const now = g.turn && g.turn.userId === p.userId;
+    const row = el('div', { class: `srow${now ? ' now' : ''}${p.quit ? ' quit' : ''}`, style: `--c:${p.color}` });
+    row.append(el('div', { class: 'sname', style: `--c:${p.color}` }, [avatarEl(p, 'av'), el('span', { text: p.quit ? `${p.username} (weg)` : p.username })]));
+    for (let f = 0; f < g.frameCount; f++) {
+      const fr = p.frames[f] || [];
+      const marks = frameMarks(fr, f === g.frameCount - 1);
+      const cell = el('div', { class: `fr${now && g.turn.frame === f ? ' now' : ''}` });
+      const rolls = el('div', { class: 'rolls' });
+      for (const m of marks) rolls.append(el('i', { class: m === 'X' ? 'x' : m === '/' ? 'sp' : '', text: m }));
+      cell.append(rolls, el('div', { class: 'cum', text: p.cum[f] === null || p.cum[f] === undefined ? '' : String(p.cum[f]) }));
+      row.append(cell);
+    }
+    row.append(el('div', { class: 'tot', text: String(p.total) }));
+    rows.push(row);
+  }
+  box.replaceChildren(...rows);
+}
+
+let turnTimerRaf = 0;
+function renderTurn() {
+  const g = G(), box = $('turn');
+  cancelAnimationFrame(turnTimerRaf);
+  if (!g || g.phase !== 'playing' || !g.turn) { box.hidden = true; return; }
+  const p = g.players.find(q => q.userId === g.turn.userId);
+  if (!p) { box.hidden = true; return; }
+  box.hidden = false;
+  box.style.top = `${$('score').offsetHeight + 22}px`;
+  box.style.setProperty('--c', p.color);
+  const mine = p.userId === myId();
+  const lastFrame = g.turn.frame === g.frameCount - 1;
+  const ring = el('span', { class: 'tm' });
+  ring.innerHTML = `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#e4ecf1" stroke-width="4"/><circle id="ringC" cx="18" cy="18" r="15" fill="none" stroke="${p.color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="0"/></svg><b id="ringT"></b>`;
+  box.replaceChildren(avatarEl(p, 'av'),
+    el('span', {}, [document.createTextNode(mine ? 'Jouw beurt!' : `${p.username} is aan de beurt`), el('br'), el('small', { text: `Frame ${g.turn.frame + 1}${lastFrame ? ' (laatste)' : ''} · bal ${g.turn.ball + 1}` })]),
+    ring);
+  const tick = () => {
+    const left = Math.max(0, g.turn.deadline - serverNow());
+    const total = cfg.turnMs;
+    const c = document.getElementById('ringC'), t = document.getElementById('ringT');
+    if (!c || !G() || !G().turn || G().turn.seq !== g.turn.seq) return;
+    const busy = g.turn.busy || (lane && lane.busy());
+    c.setAttribute('stroke-dashoffset', String(94.25 * (1 - clamp(left / total, 0, 1))));
+    t.textContent = busy ? '' : String(Math.ceil(left / 1000));
+    turnTimerRaf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function renderControls() {
+  const can = canAct();
+  $('controls').hidden = !can;
+  const hint = $('hint');
+  hint.hidden = !can;
+  if (can) hint.textContent = meterMode ? 'Druk op het goede moment (spatie of Gooi!)' : 'Sleep opzij = plek · A/D = richting · trek omlaag en zwiep omhoog = gooien (of spatie)';
+  $('c').className = can ? 'grab' : '';
+  if (!can && meterMode) { meterMode = null; updateMeter(); }
+  const p = myPlayer();
+  $('quitBtn').hidden = !(phase() === 'playing' && p && !p.quit);
+}
+
+function renderCard() {
+  const g = G(), ph = phase(), card = $('card');
+  const mineP = myPlayer();
+  if (ph === 'playing') { card.hidden = true; return; }
+  card.hidden = false;
+  const parts = [];
+  if (ph === 'idle') {
+    const sub = g && g.phase === 'cancelled' && g.message ? g.message : 'Iedereen op de site speelt op dezelfde baan';
+    parts.push(header('Bowlen', sub));
+    const body = el('div', { class: 'cb' });
+    if (!linked()) {
+      body.append(el('p', { class: 'muted' }, [document.createTextNode('Kijken mag altijd. Meespelen? Typ '), el('code', { text: '/sport' }), document.createTextNode(' in Discord voor je persoonlijke link.')]));
+    } else {
+      body.append(labelled('INZET PER SPELER', settings.amount ? `${fmt(settings.amount)} punten` : 'gratis', pills(cfg.chips, settings.amount, v => { settings.amount = v; saveSettings(); renderCard(); }, v => (v === 0 ? 'Gratis' : fmt(v)))));
+      body.append(labelled('FRAMES', `${settings.frames} frames`, pills(cfg.frameOptions, settings.frames, v => { settings.frames = v; saveSettings(); renderCard(); }, v => String(v))));
+      body.append(el('p', { class: 'muted', text: settings.amount ? 'Iedereen zet hetzelfde in. De hoogste score pakt de hele pot. Alleen? Dan speel je zonder inzet.' : 'Gratis: gewoon voor de eer.' }));
+      body.append(el('button', { class: 'wbtn blue big', text: 'Start een potje', disabled: posting, onclick: startGame }));
+    }
+    if (me && me.stats) body.append(statsBlock(me.stats));
+    if (state && state.history && state.history.length) body.append(historyBlock(state.history));
+    parts.push(body);
+  } else if (ph === 'lobby') {
+    const left = Math.max(0, g.lobbyEndsAt - serverNow());
+    parts.push(header('Lobby', `${g.startedBy} start ${g.frameCount} frames · ${g.amount ? `inzet ${fmt(g.amount)}` : 'gratis'}`));
+    const body = el('div', { class: 'cb' });
+    const bar = el('div', { class: 'bar' }, [el('i', { id: 'lobbyFill' })]);
+    body.append(el('div', {}, [el('div', { class: 'lab' }, [el('span', { text: 'BEGINT OVER' }), el('span', { id: 'lobbyLeft', text: `${Math.ceil(left / 1000)} s` })]), bar]));
+    const list = el('div', { class: 'plist' });
+    for (const p of g.players) {
+      list.append(el('div', { class: `pl${p.userId === myId() ? ' me' : ''}`, style: `--c:${p.color}` }, [avatarEl(p, 'av'), el('span', { class: 'nm', text: p.username }), el('span', { class: `rd${p.ready ? ' ok' : ''}`, text: p.ready ? 'Klaar!' : 'Wacht…' })]));
+    }
+    body.append(labelled('SPELERS', `${g.players.length}/${cfg.maxPlayers}`, list));
+    if (g.amount) body.append(el('p', { class: 'muted', text: `Pot nu: ${fmt(g.pot)} punten. De hoogste score pakt alles.` }));
+    if (!linked()) body.append(el('p', { class: 'muted' }, [document.createTextNode('Meedoen? Typ '), el('code', { text: '/sport' }), document.createTextNode(' in Discord.')]));
+    else if (!mineP) body.append(el('button', { class: 'wbtn blue big', text: g.amount ? `Doe mee (${fmt(g.amount)} punten)` : 'Doe mee', disabled: posting || g.players.length >= cfg.maxPlayers, onclick: joinGame }));
+    else {
+      body.append(el('div', { class: 'row2' }, [
+        el('button', { class: 'wbtn green big', text: mineP.ready ? 'Wachten op de rest…' : 'Klaar!', disabled: posting || mineP.ready, onclick: readyGame }),
+        el('button', { class: 'wbtn', text: 'Stap uit', disabled: posting, onclick: leaveGame })
+      ]));
+    }
+    parts.push(body);
+    cancelAnimationFrame(renderCard.raf);
+    renderCard.raf = requestAnimationFrame(function tick() {
+      const fill = document.getElementById('lobbyFill');
+      if (!fill || phase() !== 'lobby') return;
+      const l = Math.max(0, G().lobbyEndsAt - serverNow());
+      fill.style.width = `${(1 - l / cfg.lobbyMs) * 100}%`;
+      const t = document.getElementById('lobbyLeft');
+      if (t) t.textContent = `${Math.ceil(l / 1000)} s`;
+      renderCard.raf = requestAnimationFrame(tick);
+    });
+  } else if (ph === 'result') {
+    const winners = g.players.filter(p => g.outcome && g.outcome.winners.includes(p.userId));
+    parts.push(header(winners.length === 1 ? `${winners[0].username} wint!` : winners.length ? 'Gelijkspel!' : 'Afgelopen', g.amount ? `Pot: ${fmt(g.pot)} punten` : `${g.frameCount} frames, voor de lol`));
+    const body = el('div', { class: 'cb' });
+    const pod = el('div', { class: 'podium' });
+    const ranked = [...g.players].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
+    for (const p of ranked) {
+      pod.append(el('div', { class: `pl${winners.includes(p) ? ' win' : ''}${p.userId === myId() ? ' me' : ''}`, style: `--c:${p.color}` }, [
+        el('span', { class: 'rk', text: p.rank ? String(p.rank) : '–' }), avatarEl(p, 'av'), el('span', { class: 'nm', text: p.username }),
+        el('span', { class: 'po', text: p.payout ? `+${fmt(p.payout)}` : '' }), el('span', { class: 'sc', text: String(p.total) })
+      ]));
+    }
+    body.append(pod);
+    const left = Math.max(0, g.nextAt - serverNow());
+    body.append(el('p', { class: 'muted', text: `Over ${Math.ceil(left / 1000)} s kan het volgende potje beginnen.` }));
+    body.append(el('button', { class: 'wbtn', text: '◀ Terug naar het menu', onclick: () => { history.pushState(null, '', location.pathname); showView(); } }));
+    parts.push(body);
+    clearTimeout(renderCard.timer);
+    renderCard.timer = setTimeout(renderAll, Math.min(1000, left + 50));
+  }
+  card.replaceChildren(...parts);
+}
+
+function header(title, sub) { return el('div', { class: 'ch' }, [el('b', { text: title }), sub ? el('small', { text: sub }) : null]); }
+function labelled(label, value, node) { return el('div', {}, [el('div', { class: 'lab' }, [el('span', { text: label }), el('span', { text: value })]), node]); }
+function pills(values, current, onPick, label) {
+  return el('div', { class: 'pills' }, values.map(v => el('button', { class: v === current ? 'on' : '', text: label(v), onclick: () => { audio.click(); onPick(v); } })));
+}
+function statsBlock(s) {
+  return labelled('JOUW STATS', '', el('div', { class: 'statgrid' }, [
+    el('div', {}, [el('b', { text: fmt(s.games_played) }), 'potjes']),
+    el('div', {}, [el('b', { text: fmt(s.wins) }), 'gewonnen']),
+    el('div', {}, [el('b', { text: fmt(s.strikes) }), 'strikes']),
+    el('div', {}, [el('b', { text: s.best_score === null ? '–' : String(s.best_score) }), 'beste (10)'])
+  ]));
+}
+function historyBlock(list) {
+  return labelled('LAATSTE POTJES', '', el('div', { class: 'hist' }, list.slice(0, 5).map(h => el('div', {}, [
+    el('span', {}, [el('b', { text: h.winner || 'niemand' }), document.createTextNode(` · ${h.players} speler${h.players === 1 ? '' : 's'} · ${h.frames} frames`)]),
+    el('span', { text: h.best === null ? '' : `${h.best} pt${h.amount ? ` · ${fmt(h.amount)} inzet` : ''}` })
+  ]))));
+}
+
+async function act(path, body) {
+  if (posting) return null;
+  posting = true;
+  renderAll();
+  const res = await post(path, body);
+  posting = false;
+  if (!res.ok) toast(res.message || 'Dat lukte niet.');
+  else if (res.message) toast(res.message, true);
+  renderAll();
+  return res;
+}
+const startGame = () => act('/api/bowling/start', { amount: settings.amount, frames: settings.frames });
+const joinGame = () => act('/api/bowling/join');
+const readyGame = () => act('/api/bowling/ready');
+const leaveGame = () => act('/api/bowling/leave');
+
+$('quitBtn').addEventListener('click', () => { if (confirm('Opgeven? Je inzet blijft in de pot.')) leaveGame(); });
+
+// =====================================================
+// START
+// =====================================================
+renderMenu();
+loadStatus().then(() => { showView(); });
+</script>
+</body>
+</html>

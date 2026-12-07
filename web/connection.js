@@ -431,6 +431,7 @@
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
     { key: 'routegok', name: 'Routegok', desc: 'Raad de reistijd van een route ergens op aarde', live: true },
     { key: 'wieisjson', name: 'Wie is JSON', desc: 'Zoek JSON in de menigte, hoe sneller hoe meer', live: true },
+    { key: 'sport', name: 'Sports', desc: 'Vissstick Sports: bowlen tegen de rest, om de beurt', live: true },
     { key: 'fuik', name: 'Fuiken', desc: 'Zet je fuiken uit en haal elk kwartier je vangst op' }
   ];
   const NAV_LINKS = [
@@ -672,7 +673,23 @@
     </svg>`;
   }
 
-  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, fuik: fuikArt };
+  function sportArt() {
+    const pin = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-22C-3-22-4-19-3.6-15C-3.3-12-2.2-10-2.6-7C-3.4-3-7 1-7 8C-7 14-4 18-3 20H3C4 18 7 14 7 8C7 1 3.4-3 2.6-7C2.2-10 3.3-12 3.6-15C4-19 3-22 0-22Z" fill="#fff" stroke="#c9d3dc" stroke-width=".8"/><path d="M-3.1-9.5H3.1M-2.8-7.6H2.8" stroke="#e8413c" stroke-width="1.3"/></g>`;
+    return `<svg viewBox="0 0 160 90" aria-hidden="true"><defs>
+      <linearGradient id="vn-sp-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eaf6fd"/><stop offset="1" stop-color="#b9def3"/></linearGradient>
+      <linearGradient id="vn-sp-ln" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c79a"/><stop offset="1" stop-color="#c9955c"/></linearGradient>
+      <radialGradient id="vn-sp-bl" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#7fb4ff"/><stop offset=".6" stop-color="#2f7bf5"/><stop offset="1" stop-color="#173f8f"/></radialGradient></defs>
+      <rect width="160" height="90" fill="url(#vn-sp-bg)"/>
+      <path d="M0 18H160M0 30H160M0 42H160" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
+      <path d="M62 50H98L134 90H26Z" fill="url(#vn-sp-ln)"/>
+      <path d="M80 50V90M71 50L60 90M89 50L100 90" stroke="#a8743f" stroke-opacity=".35"/>
+      ${pin(80, 46, .62)}${pin(73, 47, .62)}${pin(87, 47, .62)}${pin(66, 48, .62)}${pin(94, 48, .62)}
+      <circle cx="54" cy="74" r="11" fill="url(#vn-sp-bl)"/><circle cx="51" cy="69" r="1.5" fill="#0c2552"/><circle cx="56" cy="68.5" r="1.5" fill="#0c2552"/><circle cx="53.5" cy="73" r="1.6" fill="#0c2552"/>
+      <text x="10" y="22" font-family="system-ui,sans-serif" font-size="13" font-weight="800" fill="#3d6f93" letter-spacing=".5">SPORTS</text>
+    </svg>`;
+  }
+
+  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, fuik: fuikArt };
 
   const NAV_CSS = `
     .nav { display: flex; align-items: center; gap: 4px; background: var(--nav-bg, var(--panel, #16181b)); border: 1px solid var(--line, rgba(255,255,255,.07));

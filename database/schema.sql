@@ -445,6 +445,22 @@ CREATE TABLE IF NOT EXISTS json_stats (
     last_played DATETIME
 );
 
+-- Vissstick Sports: Bowlen (best_score alleen van volledige potjes van 10 frames)
+CREATE TABLE IF NOT EXISTS bowling_stats (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    games_played INTEGER DEFAULT 0,
+    total_bet INTEGER DEFAULT 0,
+    total_payout INTEGER DEFAULT 0,
+    biggest_win INTEGER DEFAULT 0,
+    wins INTEGER DEFAULT 0,
+    best_score INTEGER,
+    strikes INTEGER DEFAULT 0,
+    spares INTEGER DEFAULT 0,
+    gutters INTEGER DEFAULT 0,
+    last_played DATETIME
+);
+
 -- Routegok (website)
 CREATE TABLE IF NOT EXISTS routegok_stats (
     user_id TEXT PRIMARY KEY,
