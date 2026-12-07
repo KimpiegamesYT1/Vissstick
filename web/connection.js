@@ -743,8 +743,7 @@
     ${H} > .brand svg { width: 36px; height: 36px; }
     ${H} > nav.nav { flex: none; order: 0; width: auto; margin: 0 auto 0 6px; }
     /* Vaste breedte (past 'Wie is JSON'), zodat de knoppen erna op elke pagina op dezelfde plek staan */
-    ${H} > nav.nav > .vn-trigger { box-sizing: border-box; min-width: 148px; justify-content: flex-start; }
-    ${H} > nav.nav > .vn-trigger .vn-chev { margin-left: auto; }
+    ${H} > nav.nav > .vn-trigger { box-sizing: border-box; min-width: 148px; justify-content: center; }
     ${H} > :not(.brand):not(nav) { flex: none; order: 0; margin-left: 0; }
     ${H} > .user { box-sizing: border-box; height: 42px; padding-top: 0; padding-bottom: 0; }
     ${H} > .user > div { line-height: 1.2; }
