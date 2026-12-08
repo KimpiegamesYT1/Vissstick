@@ -492,7 +492,8 @@ function createCasinoWebHandler() {
   }
 
   function handleLogin(req, res, url) {
-    const next = LOGIN_TARGETS.includes(url.searchParams.get('next')) ? url.searchParams.get('next') : '/rocket';
+    // Het doel komt uit de vaste lijst zelf, nooit rechtstreeks uit de URL
+    const next = LOGIN_TARGETS[LOGIN_TARGETS.indexOf(url.searchParams.get('next'))] || '/rocket';
     const ipLimit = actionLimiter.check(`login:${getClientIp(req)}`);
     const token = ipLimit.allowed ? rocketAuth.redeemLoginCode(url.searchParams.get('code')) : null;
     if (!token) {

@@ -17,6 +17,7 @@ const SHOP_ITEMS = {
   haribo: { name: 'Haribo', price: HARIBO_PRICE, stock: 3, maxPerUser: 2, cooldownMs: 24 * 60 * 60 * 1000 },
   lolly: { name: 'lolly', price: 2000, stock: 10, maxPerUser: null, cooldownMs: 24 * 60 * 60 * 1000 }
 };
+const SHOP_STOCK_COLUMNS = { haribo: 'haribo_stock', lolly: 'lolly_stock' }; // vaste kolomnamen per product
 const SOLD_OUT = { '2026-12': ['haribo'] }; // eenmalig: in deze maand niet meer te koop
 const SHOP_ADMIN_ID = '617675043735863327'; // @kimpiegamesyt, ziet alle aankopen
 const shopEvents = new EventEmitter(); // 'purchase' na een aankoop (bot.js logt die in Discord)
@@ -559,10 +560,11 @@ function buyShopItem(userId, username, item) {
     // Trek punten af
     subtractBalance(userId, price);
 
-    // Verlaag voorraad (item komt uit SHOP_ITEMS, dus veilig als kolomnaam)
+    // Verlaag voorraad. De kolomnaam komt uit een vaste lijst, nooit rechtstreeks uit de invoer
+    const column = SHOP_STOCK_COLUMNS[item];
     db.prepare(`
       UPDATE shop_inventory
-      SET ${item}_stock = ${item}_stock - 1, last_updated = datetime('now')
+      SET ${column} = ${column} - 1, last_updated = datetime('now')
       WHERE id = 1
     `).run();
 
