@@ -172,7 +172,7 @@ export class VoxelWorld {
       const full = shape === 'vol';
       const kind = i === 0 ? null
         : m.vloeibaar && matId !== 15 ? 'water'
-          : m.lichtgevend ? 'glow'
+          : m.lichtgevend || tex === 'lava' ? 'glow'
             : shape === 'plant' ? 'plant'
               : tex === 'bladeren' ? 'leaves'
                 : CUTOUT.has(tex) ? 'cutout'
@@ -189,6 +189,7 @@ export class VoxelWorld {
         occludes: i !== 0 && full && kind === 'opaque' && !!m.vast,
         ...lightProps(mats, header.palette[i], i),
         water: kind === 'water',
+        lava: tex === 'lava',
         solidFull: i !== 0 && full && !!m.vast,
         // Houdt regen tegen (zuurregen, later ook bliksem/zon): alles behalve lucht en planten. Water ook.
         stopsRain: i !== 0 && shape !== 'plant',
@@ -235,7 +236,26 @@ export class VoxelWorld {
       uMarkKleur: { value: new THREE.Color(0xffd84a) },
       uMarkMate: { value: 0 },                                    // 0..1
     };
-    for (const m of Object.values(this.materials)) markeerbaar(m, this.markering);
+    // Markering per blok (De vloer is lava: elk blok waar je op stond kleurt geel → oranje → rood). Een kleine
+    // textuur met per kolom (x, z) één gemarkeerd blok: r = y + 1 (0 = geen), g = fase (0, 1, 2). Zit ook vanaf het
+    // laden in de shaders (uLavaAan 0 = uit). Aanpassen: markeerBlok() en daarna lavaMarkering.bijwerken().
+    const [sx, , sz] = this.size;
+    const data = new Uint8Array(sx * sz * 4);
+    const tex = new THREE.DataTexture(data, sx, sz, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.needsUpdate = true;
+    this.lavaMarkering = {
+      data, tex, veranderd: false,
+      uniforms: {
+        uLavaTex: { value: tex },
+        uLavaMaat: { value: new THREE.Vector2(sx, sz) },
+        uLavaAan: { value: 0 },
+        uLavaKleuren: { value: [new THREE.Color(0xe8c23a), new THREE.Color(0xe8761e), new THREE.Color(0xa8302a)] },
+      },
+      // Pas aan het eind van een tick: hooguit één upload (±48 kB) per tick, en alleen als er iets veranderde.
+      bijwerken() { if (this.veranderd) { this.veranderd = false; tex.needsUpdate = true; } },
+    };
+    for (const m of Object.values(this.materials)) markeerbaar(m, { ...this.markering, ...this.lavaMarkering.uniforms });
     this.materials.plant = this.materials.cutout;
     this.materials.leaves = this.materials.cutout;
     this.leafDepth = leafDepthMaterial(map);
@@ -246,6 +266,15 @@ export class VoxelWorld {
     for (let cy = 0; cy < this.chunkCount[1]; cy++)
       for (let cz = 0; cz < this.chunkCount[2]; cz++)
         for (let cx = 0; cx < this.chunkCount[0]; cx++) this.dirty.set(this.chunkKey(cx, cy, cz), { first: -Infinity, last: -Infinity });
+  }
+
+  // Blok (x, y, z) krijgt lavakleur `fase` (0 geel, 1 oranje, 2 rood), of geen kleur meer (fase < 0).
+  // Eén gemarkeerd blok per kolom: een nieuw blok in dezelfde kolom vervangt het oude.
+  markeerBlok(x, y, z, fase) {
+    const L = this.lavaMarkering, i = (z * this.size[0] + x) * 4, d = L.data;
+    if (fase < 0) { if (d[i] !== y + 1) return; d[i] = d[i + 1] = d[i + 3] = 0; }
+    else { d[i] = y + 1; d[i + 1] = fase; d[i + 3] = 255; }
+    L.veranderd = true;
   }
 
   inside(x, y, z) {
@@ -467,7 +496,7 @@ export class VoxelWorld {
               if (onBoundary) {
                 const nb = pb[pi + F.nd];
                 if (occ[nb]) continue;
-                if (b.full && nb === id && (b.kind === 'glass' || b.water)) continue; // glas tegen glas, water tegen water
+                if (b.full && nb === id && (b.kind === 'glass' || b.water || b.lava)) continue; // glas tegen glas, water tegen water, lava tegen lava
                 if (b.water && (isWater[nb] || isSolidFull[nb])) continue;
               }
 
@@ -607,19 +636,38 @@ function markeerbaar(mat, uniforms) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-varying vec2 vMarkPos;`)
+varying vec2 vMarkPos;
+varying vec3 vMarkCel;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vMarkPos = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+vec3 markWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vMarkPos = markWp.xz;
+// Een stukje het blok in (tegen de normaal in): floor() geeft dan het blok waar dit vlak bij hoort.
+vMarkCel = markWp - normalize(mat3(modelMatrix) * normal) * 0.25;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec4 uMarkBox;
 uniform vec3 uMarkKleur;
 uniform float uMarkMate;
-varying vec2 vMarkPos;`)
+uniform sampler2D uLavaTex;
+uniform vec2 uLavaMaat;
+uniform float uLavaAan;
+uniform vec3 uLavaKleuren[3];
+varying vec2 vMarkPos;
+varying vec3 vMarkCel;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 if (uMarkMate > 0.0 && all(greaterThanEqual(vMarkPos, uMarkBox.xy)) && all(lessThanEqual(vMarkPos, uMarkBox.zw))) {
   float helder = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   diffuseColor.rgb = mix(diffuseColor.rgb, uMarkKleur * (0.45 + 0.75 * helder), uMarkMate);
+}
+if (uLavaAan > 0.5) {
+  vec3 cel = floor(vMarkCel);
+  vec4 lm = texelFetch(uLavaTex, ivec2(clamp(cel.xz, vec2(0.0), uLavaMaat - 1.0)), 0);
+  if (lm.a > 0.0 && abs(lm.r * 255.0 - 1.0 - cel.y) < 0.5) {
+    float fase = lm.g * 255.0;
+    vec3 k = fase < 0.5 ? uLavaKleuren[0] : fase < 1.5 ? uLavaKleuren[1] : uLavaKleuren[2];
+    float helder = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(diffuseColor.rgb, k * (0.5 + 0.7 * helder), 0.94);
+  }
 }`);
   };
   mat.customProgramCacheKey = () => sleutel + '+markering';

@@ -84,6 +84,15 @@ const CSS = `
 .dh-feed div { background: rgba(12,16,22,.55); padding: 4px 9px; border-radius: 6px; width: fit-content; max-width: 100%;
                transition: opacity .6s; text-shadow: none; }
 .dh-feed div.out { opacity: 0; }
+/* In brand (lava): vlammen die onderin het beeld oplaaien, zoals Minecraft. */
+.dh-fire { position: absolute; left: 0; right: 0; bottom: 0; height: 42%; opacity: 0; transition: opacity .25s; pointer-events: none;
+           background: radial-gradient(ellipse 18% 70% at 20% 100%, rgba(255,200,60,.85), transparent 70%),
+                       radial-gradient(ellipse 16% 60% at 50% 100%, rgba(255,140,30,.8), transparent 70%),
+                       radial-gradient(ellipse 18% 75% at 80% 100%, rgba(255,190,50,.85), transparent 70%),
+                       linear-gradient(0deg, rgba(255,90,10,.55), transparent 80%);
+           mix-blend-mode: screen; transform-origin: 50% 100%; }
+.dh-fire.on { opacity: 1; animation: dh-flame .35s infinite alternate ease-in-out; }
+@keyframes dh-flame { from { transform: scaleY(.88) scaleX(1.02); filter: hue-rotate(0deg); } to { transform: scaleY(1.06) scaleX(.98); filter: hue-rotate(-12deg); } }
 `;
 
 // Luchtbelletje: lichtblauw met een witte glans.
@@ -127,6 +136,7 @@ export class Hud {
     }
     this.root = el('div', 'dh', parent);
     this.lowEl = el('div', 'dh-low', this.root);
+    this.fireEl = el('div', 'dh-fire', this.root);
     this.vignette = el('div', 'dh-vignette', this.root);
     this.titleBox = el('div', 'dh-title', this.root);
     this.titleK = el('div', 'k', this.titleBox);
@@ -201,6 +211,13 @@ export class Hud {
     this.healthEl.classList.toggle('low', lvl === 3);
     if (this.lastHp !== undefined && hp < this.lastHp) this.hurt(this.lastHp - hp);
     this.lastHp = hp;
+  }
+
+  // Vlammen onderin het beeld zolang je in brand staat.
+  fire(on) {
+    if (on === this.lastFire) return;
+    this.lastFire = on;
+    this.fireEl.classList.toggle('on', on);
   }
 
   // Luchtbalk boven de hartjes (10 belletjes), alleen zichtbaar als hij niet vol is. air/max in ticks.

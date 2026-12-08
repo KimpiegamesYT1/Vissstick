@@ -19,7 +19,7 @@ export function lightProps(materials, entry, index) {
     // Lampen houden daglicht tegen, maar geven zelf licht.
     blocksLight: solid && (shape === 'vol' || /^(onder|boven|trap)/.test(shape)),
     lightCost: filtered ? 2 : 1,
-    emits: m.lichtgevend ? 15 : 0,
+    emits: m.lichtgevend || tex === 'lava' ? 15 : 0,   // lava geeft licht, zoals in Minecraft
   };
 }
 

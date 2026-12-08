@@ -121,6 +121,7 @@ import { Effecten } from '/disasters/js/effecten.js';
 import { explodeer } from '/disasters/js/explosie.js';
 import { tntregen } from '/disasters/js/rampen/tntregen.js';
 import { atoombom } from '/disasters/js/rampen/atoombom.js';
+import { vloerlava } from '/disasters/js/rampen/vloerlava.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -353,9 +354,12 @@ const hud = new Hud();
 const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
   verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming',
   zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen', tnt: ['ontplofte in de TNT-regen', 'ging dansen in de TNT-regen'],
-  atoombom: ['zocht geen dekking voor de Atoombom', 'ontplofte door de Atoombom', 'was niet snel genoeg weg voor de Atoombom'] };
+  atoombom: ['zocht geen dekking voor de Atoombom', 'ontplofte door de Atoombom', 'was niet snel genoeg weg voor de Atoombom'],
+  // Lava komt (nog) alleen van De vloer is lava; ook doodgaan aan de brand daarna telt mee.
+  lava: ['viel voorover terwijl De vloer is lava', 'zag De vloer is lava aan voor water', 'kende de regels van De vloer is lava niet'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
+  hud.fire(!player.dead && player.burning > 0);
   for (const e of player.takeEvents()) {
     if (e.type === 'schade' || e.type === 'herstel') hud.health(e.health);
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
@@ -694,6 +698,7 @@ try {
   rampen.register(zuurregen());
   rampen.register(tntregen());
   rampen.register(atoombom());
+  rampen.register(vloerlava());
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);

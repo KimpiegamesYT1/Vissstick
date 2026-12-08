@@ -192,6 +192,14 @@ const TILES = {
       px(x, y, [230 + v * 25, 90 + v * 90 + r() * 20, 20 + v * 30]);
     }
   },
+  // Obsidiaan: bijna zwart met paarse vlekjes (zoals Minecraft).
+  obsidiaan(px, r) {
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const vlek = Math.sin(x * 1.7 + y * 0.9) + Math.cos(y * 1.3 - x * 0.6) > 1.2 || r() < 0.06;
+      const v = 0.85 + r() * 0.3;
+      px(x, y, vlek ? [70 * v, 45 * v, 105 * v] : [26 * v, 18 * v, 38 * v]);
+    }
+  },
 };
 for (const [kleur, rgb] of Object.entries({ rood: [200, 40, 40], roze: [240, 140, 180], paars: [170, 90, 200], geel: [250, 215, 50], blauw: [70, 120, 230], wit: [245, 245, 240] })) {
   TILES['bloem_' + kleur] = (px, r) => {
@@ -204,7 +212,7 @@ for (const [kleur, rgb] of Object.entries({ rood: [200, 40, 40], roze: [240, 140
   };
 }
 
-const UNTINTED = new Set(['gras_zijkant', 'boekenkast', 'ladder', 'lava', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit']);
+const UNTINTED = new Set(['gras_zijkant', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit']);
 
 // Andere texture voor boven/onder/zijkant: { top, side, bottom } met optionele vaste kleur.
 const FACE_TEX = {

@@ -35,6 +35,9 @@ export const PLAYER = {
   maxAir: 300,       // ticks adem onder water (15 s, zoals Minecraft)
   airRefill: 15,     // ticks adem terug per tick boven water (volle balk in 1 s)
   drown: 2,          // schade per seconde als de adem op is (1 hartje)
+  lava: 4,           // schade in lava (2 hartjes), door de onkwetsbaarheid hooguit elke 0,5 s, zoals Minecraft
+  burn: 300,         // ticks in brand na lava (15 s, zoals Minecraft); water blust
+  burnDamage: 1,     // schade per seconde in brand (een half hartje)
   maxKnock: 1.2,     // hoogste snelheid door wegslingeren, blokken per tick (24 blok/s)
   // Geen automatisch herstel: levens komen alleen terug via heal() (bijv. later een powerup).
 };
@@ -44,7 +47,7 @@ const EPS = 1e-4;
 // Botsingskaders per paletnummer, uit de header van de map.
 export function collisionTable(header) {
   const mats = header.materials;
-  return header.palette.map(([matId, , shape], i) => {
+  return header.palette.map(([matId, , shape, tex], i) => {
     const m = mats[matId] || {};
     const kind = shape.split(':')[0];
     let boxes = [];
@@ -56,7 +59,7 @@ export function collisionTable(header) {
     }
     // Hekken en muren (1,5 hoog) mag je niet vanuit een sprong op stappen; al het andere wel (sprintspringen op een trap).
     const tall = kind === 'hek' || kind === 'muur';
-    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall })), climb: !!m.klimbaar, liquid: !!m.vloeibaar };
+    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall })), climb: !!m.klimbaar, liquid: !!m.vloeibaar, hot: tex === 'lava' };
   });
 }
 
@@ -69,6 +72,7 @@ export class Player {
     this.vel = { x: 0, y: 0, z: 0 }; // blokken per tick
     this.onGround = false;
     this.inLiquid = false;
+    this.inLava = false;
     this.onLadder = false;
     this.sprinting = false;
     this.sneaking = false;
@@ -85,6 +89,7 @@ export class Player {
     this.air = PLAYER.maxAir;  // adem in ticks
     this.eyeInLiquid = false;
     this.drownTicks = 0;
+    this.burning = 0;          // ticks nog in brand
     this.sinceDamage = 1e9;    // ticks sinds de laatste schade
   }
 
@@ -300,6 +305,7 @@ export class Player {
     // Is de wereld veranderd (ramp)? Dan zitten we misschien vast in een nieuw blok.
     if (this.world.version !== this.worldVersion) { this.worldVersion = this.world.version; this.unstick(); }
     this.inLiquid = this.touches('liquid');
+    this.inLava = this.inLiquid && this.touches('hot');
     this.onLadder = this.touches('climb', 0.05);
     this.sneaking = sneak;
     // Sprinten alleen vooruit en niet tijdens sluipen; blijft aan tot je stopt.
@@ -315,7 +321,8 @@ export class Player {
     mx *= 0.98; mz *= 0.98;
 
     let accel, drag;
-    if (this.inLiquid) { accel = 0.02; drag = 0.8; }
+    if (this.inLava) { accel = 0.02; drag = 0.5; }   // lava is stroperiger dan water (Minecraft)
+    else if (this.inLiquid) { accel = 0.02; drag = 0.8; }
     else if (this.onGround) { accel = this.sprinting ? PLAYER.sprint : PLAYER.walk; drag = PLAYER.friction; }
     else { accel = this.sprinting ? PLAYER.airSprint : PLAYER.air; drag = PLAYER.airDrag; }
 
@@ -377,7 +384,8 @@ export class Player {
 
     // Demping en zwaartekracht na het bewegen, zoals in Minecraft.
     v.x *= drag; v.z *= drag;
-    if (this.inLiquid) v.y = v.y * 0.8 - 0.02;
+    if (this.inLava) v.y = v.y * 0.5 - 0.02;
+    else if (this.inLiquid) v.y = v.y * 0.8 - 0.02;
     else v.y = (v.y - PLAYER.gravity) * PLAYER.vDrag;
 
     this.pos = { x: (r.box[0] + r.box[3]) / 2, y: r.box[1], z: (r.box[2] + r.box[5]) / 2 };
@@ -398,14 +406,25 @@ export class Player {
       this.fallDistance = 0;
     }
     if (this.pos.y < PLAYER.voidY && !this.dead) this.damage(Infinity, 'void');
+    this.updateBurn();
     this.updateAir();
+  }
+
+  // Lava: schade zolang je erin staat, en daarna nog een tijd in brand (elke seconde een half hartje). Water blust.
+  updateBurn() {
+    if (this.dead) { this.burning = 0; return; }
+    if (this.inLava) {
+      this.burning = PLAYER.burn;
+      this.damage(PLAYER.lava, 'lava');
+    } else if (this.inLiquid) this.burning = 0;
+    else if (this.burning > 0 && --this.burning % PLAYER.tps === 0) this.damage(PLAYER.burnDamage, 'lava');
   }
 
   // Adem: met je hoofd onder water loopt de luchtbalk leeg, daarna elke seconde schade ('verdronken').
   updateAir() {
     const eyeY = this.pos.y + (this.sneaking ? PLAYER.sneakEye : PLAYER.eye);
     const b = this.world.getBlock(Math.floor(this.pos.x), Math.floor(eyeY), Math.floor(this.pos.z));
-    this.eyeInLiquid = !!this.table[b]?.liquid;
+    this.eyeInLiquid = !!this.table[b]?.liquid && !this.table[b].hot;   // in lava raak je geen adem kwijt
     if (this.dead) return;
     if (!this.eyeInLiquid) {
       this.air = Math.min(PLAYER.maxAir, this.air + PLAYER.airRefill);
