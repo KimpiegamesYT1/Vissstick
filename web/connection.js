@@ -240,10 +240,11 @@
     .vso.collapsed:not(:hover) .vso-btn { padding-right: 8px; gap: 6px; }
     .vso.collapsed:not(:hover) .vso-count { max-width: 0; opacity: 0; margin-left: -6px; }
     .vso.instant .vso-btn, .vso.instant .vso-count { transition: none; }
-    .vso-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; min-width: 200px; max-width: 260px; max-height: 320px; overflow: auto;
+    .vso-pop { position: fixed; inset: auto; margin: 0; z-index: 2147483647; box-sizing: border-box; min-width: 200px; max-width: 260px; max-height: 320px; overflow: auto;
       background: var(--side, #1b1d21); border: 1px solid var(--line, rgba(255,255,255,.07)); border-radius: 12px; padding: 6px;
-      box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+      color: var(--text, #eceae6); font-family: inherit; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
     .vso-pop[hidden] { display: none; }
+    .vso-pop[popover]:not(:popover-open) { display: none; }
     .vso-pop h3 { margin: 4px 8px 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #8d9299); }
     .vso-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--text, #eceae6); }
     .vso-row .vso-av { border: 0; width: 28px; height: 28px; }
@@ -341,13 +342,29 @@
       pop: root.querySelector('.vso-pop'),
       list: root.querySelector('.vso-list')
     };
-    const setOpen = open => {
-      ui.pop.hidden = !open;
+    // De lijst staat in de top layer (Popover API), zodat hij altijd boven alles op de pagina ligt, wat de
+    // stacking context van de kopregel ook is. Zonder Popover API: position fixed met de hoogste z-index.
+    const usePopover = typeof ui.pop.showPopover === 'function';
+    if (usePopover) { ui.pop.setAttribute('popover', 'manual'); ui.pop.hidden = false; }
+    const place = () => {
+      const r = ui.button.getBoundingClientRect();
+      ui.pop.style.top = `${Math.round(r.bottom + 8)}px`;
+      ui.pop.style.right = `${Math.max(8, Math.round(document.documentElement.clientWidth - r.right))}px`;
+    };
+    let open = false;
+    const setOpen = next => {
+      if (next === open) return;
+      open = next;
+      if (open) place();
+      if (usePopover) { if (open) ui.pop.showPopover(); else ui.pop.hidePopover(); }
+      else ui.pop.hidden = !open;
       ui.button.setAttribute('aria-expanded', String(open));
     };
+    window.addEventListener('resize', () => { if (open) place(); });
+    window.addEventListener('scroll', () => { if (open) place(); }, { passive: true, capture: true });
     ui.button.addEventListener('click', event => {
       event.stopPropagation();
-      setOpen(ui.pop.hidden);
+      setOpen(!open);
     });
     document.addEventListener('click', event => { if (!root.contains(event.target)) setOpen(false); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') setOpen(false); });
