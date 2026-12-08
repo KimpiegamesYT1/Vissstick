@@ -12,9 +12,9 @@
 
 export const ATOOMBOM = {
   fasen: [              // [kleur, seconden, mate]: zo lang is het kwart zo gekleurd
-    [0xd29a2c, 8, 0.9],   // geel   } zoals Hypixel: de blokken worden gele, oranje en rode
-    [0xc2652c, 8, 0.9],   // oranje } hardened clay (terracotta), dus gedekte kleuren die het
-    [0xb03a2c, 8, 0.92],  // rood   } blok bijna helemaal bedekken (de textuur schemert nog door)
+    [0xd29a2c, 4, 0.9],   // geel   } zoals Hypixel: de blokken worden gele, oranje en rode
+    [0xc2652c, 4, 0.9],   // oranje } hardened clay (terracotta), dus gedekte kleuren die het
+    [0xb03a2c, 4, 0.92],  // rood   } blok bijna helemaal bedekken (de textuur schemert nog door)
   ],
   aftellen: 5,          // seconden, daarna de knal (het kwart blijft rood en knippert)
   tegel: 8,             // 8×8 kolommen: een tegel van 16×16 kostte tot 16 ms licht in één tick
