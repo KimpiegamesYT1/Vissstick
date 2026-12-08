@@ -3,7 +3,8 @@
 // location. A crumbling sound and block breaking animations happen near the edge of the sinkhole to warn nearby
 // players before blocks are broken. Sinkhole is a persistent disaster and will last until the end of the game."
 // - Middelpunt: een willekeurige kolom op het bebouwde deel (niet te dicht bij de rand), op het oppervlak.
-// - De straal groeit gestaag (0,35 blok/s) tot `max`; alles binnen de bol verdwijnt, behalve onbreekbare blokken
+// - Het middelpunt ligt diep (halverwege oppervlak en bodem); de bol begint net onder het oppervlak en groeit gestaag
+//   (0,35 blok/s) tot hij door de bodem van de map gaat (een gat naar de leegte) en het gat boven ±15 blokken straal is; alles binnen de bol verdwijnt, behalve onbreekbare blokken
 //   (sterkte Infinity). Water en planten gaan dus wel mee: het gat slikt alles, en een plant op een weggezakt blok
 //   zweeft niet. Daarna blijft de ramp aan (persistent), maar er verdwijnt niets meer.
 // - Waarschuwing: per kolom barst het hoogste blok dat nog staat (eerst het dak, daarna de bodem of wand van de kom)
@@ -21,9 +22,11 @@
 import { MARK } from './voeten.js';
 
 export const ZINKGAT = {
-  snelheid: 0.35,       // blok/s dat de straal groeit (de grootste bol van 35 is na ±1¾ min bereikt)
+  snelheid: 0.35,       // blok/s dat het gat aan het oppervlak breder wordt (straal 15 na ±50 s)
   start: 1.5,           // beginstraal
-  max: 35,              // grootste straal
+  max: 35,              // grootste straal (behalve als de bol anders de bodem niet haalt)
+  diepte: 0.5,          // middelpunt op deze fractie van de hoogte van het oppervlak (0 = bodem, 1 = oppervlak)
+  gatBoven: 15,         // straal van het gat aan het oppervlak als de bol zijn grootste straal heeft
   rand: 14,             // minstens zoveel kolommen van de rand van het bebouwde deel
   emmer: 0.25,          // blok: breedte van een afstandsemmer
   waarschuwing: 2,      // blok buiten de straal waar de barsten beginnen
@@ -57,15 +60,24 @@ export function zinkgat() {
         const x = x0 + m + Math.floor(Math.random() * Math.max(1, x1 - x0 - 2 * m)), z = z0 + m + Math.floor(Math.random() * Math.max(1, z1 - z0 - 2 * m));
         if (w.roof[z * sx + x]) { cx = x; cz = z; break; }
       }
-      const cy = Math.max(0, w.roof[cz * sx + cx] - 1);
+      // Het middelpunt ligt diep, halverwege tussen het oppervlak en de bodem: dan komt de bol zowel boven door het
+      // oppervlak als onder door de bodem (een gat naar de leegte) zonder de hele map op te slokken.
+      const top = Math.max(0, w.roof[cz * sx + cx] - 1), cy = Math.floor(top * Z.diepte);
       s.c = { x: cx + 0.5, y: cy + 0.5, z: cz + 0.5 };
-      s.r = Z.start;
+      // Grootste straal: het gat aan het oppervlak wordt `gatBoven` breed (straal), en de bol moet door de bodem.
+      s.max = Math.max(cy + 2, Math.min(Z.max, Math.hypot(top - cy, Z.gatBoven)));
+      // Onder de grond zie je niets: begin net onder het oppervlak, zodat de barsten er snel zijn.
+      // De groei geldt voor wat je ziet: s.a = straal van het gat aan het oppervlak (negatief: nog zoveel eronder).
+      s.d = top - cy;
+      s.a = -(Z.waarschuwing + 1);
+      s.r = Math.max(Z.start, s.d + s.a);
+      s.laatstIn = -1e9;   // tick waarop de speler voor het laatst in de bol was (voor het doodsbericht)
       s.t = 0;
       s.gem = 2;
       s.kan = Uint8Array.from(w.info, b => b.material?.sterkte === Infinity ? 0 : 1);   // alleen onbreekbaar blijft staan
 
       // Alle blokken in de grootste bol, gesorteerd op afstand (telsortering, emmers van `emmer` blok).
-      const R = Z.max, E = Z.emmer, nE = Math.ceil(R / E) + 1, b = w.blocks;
+      const R = s.max, E = Z.emmer, nE = Math.ceil(R / E) + 1, b = w.blocks;
       const xa = Math.max(0, Math.floor(s.c.x - R)), xb = Math.min(sx - 1, Math.ceil(s.c.x + R));
       const ya = Math.max(0, Math.floor(s.c.y - R)), yb = Math.min(sy - 1, Math.ceil(s.c.y + R));
       const za = Math.max(0, Math.floor(s.c.z - R)), zb = Math.min(sz - 1, Math.ceil(s.c.z + R));
@@ -117,14 +129,17 @@ export function zinkgat() {
     tick(ctx, s) {
       const w = ctx.world, Z = ZINKGAT, [sx, , sz] = w.size;
       s.t++;
-      s.r = Math.min(Z.max, s.r + Z.snelheid / ctx.tps);
+      s.a += Z.snelheid / ctx.tps;
+      s.r = Math.min(s.max, Math.max(Z.start, s.a < 0 ? s.d + s.a : Math.hypot(s.d, s.a)));
+      const p = ctx.player();
+      if (p && !p.dead && Math.hypot(p.pos.x - s.c.x, p.pos.y - s.c.y, p.pos.z - s.c.z) <= s.r + Z.marge) s.laatstIn = s.t;
 
       // Barsten (de waarschuwing): per kolom binnen r + waarschuwing het hoogste blok dat nog staat. Ligt het op
       // afstand (r, r + waarschuwing], dan barst het (stap 1 → 2 → 3 naarmate de rand nadert); ligt het al binnen de
       // straal maar is het nog niet weg (het weghalen loopt achter), dan stap 3.
       const b0 = w.blocks, n = s.kolH.length, W = Z.waarschuwing, plaat = sx * sz;
       while (s.nKol < n && s.kolH[s.nKol] <= s.r + W) s.nKol++;
-      if (s.r >= Z.max && !s.wacht.size) s.rustig = true;
+      if (s.r >= s.max && !s.wacht.size) s.rustig = true;
       let nKr = 0;
       for (let k = 0; k < s.nKol; k++) {
         const x = s.kolX[k], z = s.kolZ[k];
@@ -183,8 +198,7 @@ export function zinkgat() {
     oorzaak(ctx, s, cause, pos) {
       if (cause !== 'val' && cause !== 'void') return null;
       if (!s?.c || !pos) return null;
-      const d = Math.hypot(pos.x - s.c.x, pos.z - s.c.z);
-      return d <= s.r + ZINKGAT.marge ? 'zinkgat' : null;
+      return s.t - s.laatstIn <= 3 * ctx.tps ? 'zinkgat' : null;   // de laatste 3 s in de bol geweest
     },
 
     // De barsten gaan weg; wat al weg is, blijft weg.
