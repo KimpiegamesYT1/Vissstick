@@ -1959,7 +1959,14 @@ const astro = (() => {
   const faceState = { mood: 'happy', talk: 0, blink: 0 };
   // Vaste wenkbrauwhaartjes (anders trillen ze elk frame)
   const browHairs = Array.from({ length: 34 }, (_, i) => ({ f: i / 33, off: (Math.random() - 0.5) * 6, len: 7 + Math.random() * 6, a: Math.random() }));
+  let faceSig = '';
   function drawFace(t) {
+    // Alleen opnieuw tekenen (en naar de GPU uploaden) als het gezicht zichtbaar verandert: anders ging er elk
+    // frame een 256×256 textuur over de lijn, ook als Stella stil stond te kijken
+    const talkNow = faceState.talk > 0 ? (Math.sin(t * 19) * 0.5 + 0.5) * (0.6 + Math.sin(t * 7.3) * 0.4) : 0;
+    const sig = `${faceState.mood}|${faceState.blink > 0}|${Math.round(Math.sin(t * 0.7) * 2.2 * 4)}|${Math.round(talkNow * 24)}`;
+    if (sig === faceSig) return;
+    faceSig = sig;
     const g = faceC.getContext('2d'), m = faceState.mood;
     g.clearRect(0, 0, 256, 256);
     const ey = 92, ex = 46, open = !(faceState.blink > 0);
