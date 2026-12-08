@@ -43,6 +43,68 @@ function lightColor(sky, lamp, glow) {
 }
 const WHITE = new THREE.Color(1, 1, 1);
 
+// Water: Lambert (dus zon, schaduw en mist zoals de rest) met daarbovenop
+// - kleine bewegende rimpels, berekend uit de wereldpositie (geen texture, dus geen naden in de atlas),
+// - weerkaatsing van de lucht als je er schuin op kijkt (fresnel) en een glans van de zon,
+//   allebei alleen waar daglicht komt (wdata.y), zodat water binnen niet gaat glimmen,
+// - doorzichtigheid per hoek (wdata.x): ondiep water helderder, zijkanten bijna doorzichtig.
+function waterMaterial(uniforms) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec2 wdata;
+varying vec2 vWData;
+varying vec3 vWPos;
+varying vec3 vWNrm;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vWData = wdata;
+vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vWNrm = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uTime;
+uniform vec3 uSunDir;
+uniform vec3 uSky;
+varying vec2 vWData;
+varying vec3 vWPos;
+varying vec3 vWNrm;
+// Hoogte van de rimpels op een punt (een paar golven door elkaar), plus de helling ervan.
+vec3 ripples(vec2 p) {
+  float t = uTime;
+  vec2 d1 = vec2(0.8, 0.6), d2 = vec2(-0.5, 0.85), d3 = vec2(0.95, -0.3);
+  float a1 = dot(p, d1) * 2.3 + t * 1.4, a2 = dot(p, d2) * 3.1 - t * 1.1, a3 = dot(p, d3) * 5.7 + t * 2.2;
+  float h = sin(a1) * 0.5 + sin(a2) * 0.35 + sin(a3) * 0.15;
+  vec2 g = d1 * cos(a1) * 1.15 + d2 * cos(a2) * 1.08 + d3 * cos(a3) * 0.85;
+  return vec3(h, g);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+bool wTop = abs(vWNrm.y) > 0.5;
+vec3 wr = ripples(wTop ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y * 0.6 + uTime * 0.8));
+diffuseColor.rgb *= 0.93 + 0.07 * wr.x;
+diffuseColor.a = vWData.x;`)
+      .replace('#include <opaque_fragment>', `{
+  float sky = vWData.y * vWData.y;
+  vec3 V = normalize(cameraPosition - vWPos);
+  vec3 N = normalize(vWNrm);
+  if (wTop) N = normalize(vec3(-wr.y * 0.06, 1.0, -wr.z * 0.06)) * sign(vWNrm.y);
+  if (!gl_FrontFacing) N = -N;
+  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  if (wTop && gl_FrontFacing) {
+    outgoingLight = mix(outgoingLight, uSky * mix(0.55, 1.0, sky), fres * mix(0.35, 0.8, sky));
+    diffuseColor.a = mix(diffuseColor.a, 0.95, fres * 0.6);
+    float spec = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 180.0) * sky;
+    outgoingLight += vec3(1.0, 0.95, 0.82) * spec * 1.6;
+    diffuseColor.a = max(diffuseColor.a, spec);
+  }
+}
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'vissstick-water';
+  return mat;
+}
+
 export class VoxelWorld {
   constructor({ header, blocks }) {
     this.header = header;
@@ -82,11 +144,17 @@ export class VoxelWorld {
     });
 
     const map = this.atlas.texture;
+    // Tijd, zonrichting en luchtkleur voor het water (de pagina zet ze elke frame).
+    this.waterUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uSky: { value: new THREE.Color(0xa9cdea) },
+    };
     this.materials = {
       opaque: new THREE.MeshLambertMaterial({ map, vertexColors: true }),
       cutout: new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
       glass: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
-      water: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false }),
+      water: waterMaterial(this.waterUniforms),
       glow: new THREE.MeshBasicMaterial({ map, vertexColors: true }),
     };
     this.materials.plant = this.materials.cutout;
@@ -168,7 +236,7 @@ export class VoxelWorld {
     }
 
     const buffers = {};
-    const buf = kind => buffers[kind] || (buffers[kind] = { pos: [], nrm: [], col: [], uv: [], idx: [] });
+    const buf = kind => buffers[kind] || (buffers[kind] = { pos: [], nrm: [], col: [], uv: [], idx: [], wd: [] });
     const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
     const x1 = Math.min(x0 + CHUNK, this.size[0]), y1 = Math.min(y0 + CHUNK, this.size[1]), z1 = Math.min(z0 + CHUNK, this.size[2]);
     const color = new THREE.Color();
@@ -206,7 +274,7 @@ export class VoxelWorld {
 
               // Per hoek: ambient occlusion (alleen volle blokken) en zacht licht uit de laag vóór het vlak.
               const ao = [1, 1, 1, 1];
-              const lit = [];
+              const lit = [], skyAt = [];
               const t = [0, 1, 2].filter(i => n[i] === 0);
               // Vlak binnen het blok (bijv. trede van een trap): licht van het blok zelf, tenzij dat zelf licht tegenhoudt.
               const frontOwn = b.water || (!onBoundary && !b.blocksLight);
@@ -227,6 +295,18 @@ export class VoxelWorld {
                 if (!side2) { const [a, c] = this.lightAt(bx + o2[0], by + o2[1], bz + o2[2]); sSum += a; lSum += c; cnt++; }
                 if (!cor && !(side1 && side2)) { const [a, c] = this.lightAt(bx + o1[0] + o2[0], by + o1[1] + o2[1], bz + o1[2] + o2[2]); sSum += a; lSum += c; cnt++; }
                 lit.push(lightColor(sSum / cnt, lSum / cnt, b.kind === 'glow'));
+                skyAt.push(sSum / cnt / 15);
+              }
+
+              // Water: bovenvlak doorzichtiger naarmate het ondieper is, zijkanten en onderkant licht (geen blauwe muren).
+              let wAlpha = 0, wDark = 1;
+              if (b.water) {
+                if (n[1] > 0) {
+                  let d = 1;
+                  while (d < 6 && this.info[this.getBlock(x, y - d, z)].water) d++;
+                  wAlpha = Math.min(0.82, 0.42 + 0.08 * d);
+                  wDark = 1.08 - 0.06 * d;
+                } else wAlpha = n[1] < 0 ? 0.3 : 0.24;
               }
 
               const ft = b.faces[F.kind];
@@ -242,6 +322,11 @@ export class VoxelWorld {
                 const vv = F.us > 0 ? p[F.ua] : 1 - p[F.ua];
                 target.uv.push(r.u0 + u * (r.u1 - r.u0), r.v0 + vv * (r.v1 - r.v0));
                 color.copy(baseColor).multiplyScalar(noise * ao[v] * FACE_SHADE[f]).multiply(lit[v]);
+                if (b.water) {
+                  // Water: vlakke kleur (zonder vaste schaduw per kant), daglicht apart voor de glans.
+                  color.copy(baseColor).multiplyScalar(wDark).multiply(lit[v]);
+                  target.wd.push(wAlpha, skyAt[v]);
+                }
                 target.col.push(color.r, color.g, color.b);
               }
               // Diagonaal zo kiezen dat de AO niet scheef oogt.
@@ -259,6 +344,7 @@ export class VoxelWorld {
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.nrm, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(data.col, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
+      if (kind === 'water') geo.setAttribute('wdata', new THREE.Float32BufferAttribute(data.wd, 2));
       geo.setIndex(data.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(data.idx, 1) : new THREE.Uint16BufferAttribute(data.idx, 1));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, this.materials[kind]);
