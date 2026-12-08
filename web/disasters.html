@@ -127,6 +127,7 @@ import { zinkgat } from '/disasters/js/rampen/zinkgat.js';
 import { roodlicht } from '/disasters/js/rampen/roodlicht.js';
 import { disco } from '/disasters/js/rampen/disco.js';
 import { aambeeldregen } from '/disasters/js/rampen/aambeeldregen.js';
+import { halfleven } from '/disasters/js/rampen/halfleven.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
@@ -350,7 +351,7 @@ function respawn() {
   const s = lijst[spawnIndex++ % lijst.length];
   player.spawn(s);
   player.takeEvents();
-  hud.health(player.health);
+  hud.health(player.health, player.maxHealth);
   hud.clearTitle();
   flying = false;
   updateHelp();
@@ -372,7 +373,7 @@ function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   hud.fire(!player.dead && player.burning > 0);
   for (const e of player.takeEvents()) {
-    if (e.type === 'schade' || e.type === 'herstel') hud.health(e.health);
+    if (e.type === 'schade' || e.type === 'herstel') hud.health(e.health, player.maxHealth);
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
     if (e.type === 'schade' && e.cause === 'val' && e.health > 0) (rampen ? rampen.ctx.melding : hud.actionBar.bind(hud))([['−' + e.amount, 'rood'], [' valschade', 'grijs']], 1.5);
     if (e.type === 'dood') {
@@ -697,7 +698,7 @@ try {
   }
 
   // HUD: levens, scoreboard en een welkomsttitel (?hud=demo / ?hud=uitslag om het ontwerp te bekijken).
-  hud.health(player.health);
+  hud.health(player.health, player.maxHealth);
   // Rampen: elk in een eigen bestand onder js/rampen/ (overzicht: docs/disasters/rampen.md).
   // Aan/uit zetten: het rampenmenu (toets M).
   const showScoreboard = () => hud.scoreboard({
@@ -719,6 +720,7 @@ try {
   rampen.register(roodlicht());
   rampen.register(disco());
   rampen.register(aambeeldregen());
+  rampen.register(halfleven());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {

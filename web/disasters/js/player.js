@@ -77,13 +77,14 @@ export class Player {
     this.sprinting = false;
     this.sneaking = false;
     this.acc = 0;
+    this.maxHealth = PLAYER.maxHealth;   // rampen kunnen dit verlagen (Half leven: 10)
     this.invoerTicks = 0;   // telt de ticks waarin de speler zelf bewoog (toets of sprong); voor rampen als Rood licht, groen licht
     this.events = [];   // { type: 'schade' | 'dood' | 'herstel', ... }, op te halen met takeEvents()
     this.resetHealth();
   }
 
   resetHealth() {
-    this.health = PLAYER.maxHealth;
+    this.health = this.maxHealth;
     this.dead = false;
     this.fallDistance = 0;
     this.hurtTicks = 0;        // nog onkwetsbaar
@@ -110,10 +111,17 @@ export class Player {
     return taken;
   }
 
+  // Ander maximum (Half leven): levens erboven gaan eraf, de hartjes in de HUD volgen.
+  setMaxHealth(max) {
+    this.maxHealth = max;
+    if (this.health > max) this.health = max;
+    this.events.push({ type: 'herstel', amount: 0, health: this.health });
+  }
+
   heal(amount) {
     if (this.dead) return;
     const before = this.health;
-    this.health = Math.min(PLAYER.maxHealth, this.health + amount);
+    this.health = Math.min(this.maxHealth, this.health + amount);
     if (this.health !== before) this.events.push({ type: 'herstel', amount: this.health - before, health: this.health });
   }
 
