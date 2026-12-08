@@ -25,6 +25,17 @@
   .msg .keys:empty { display: none; }
   .msg #settingsBtn { display: block; pointer-events: auto; margin: 12px auto 0; font-size: 13px; }
   .underwater { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(30, 80, 170, .18), rgba(10, 40, 110, .5)); }
+  /* Laadscherm: blijft staan tot alles klaar is en de fps stabiel is. */
+  .loading { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; color: #e8eef4;
+             background: radial-gradient(ellipse at 50% 40%, #1d2a3a, #0a0f16 75%); transition: opacity .5s; }
+  .loading.out { opacity: 0; pointer-events: none; }
+  .loading .box { width: min(420px, calc(100vw - 48px)); text-align: center; }
+  .loading h1 { margin: 0 0 4px; font: 800 44px/1.1 system-ui, sans-serif; letter-spacing: .06em; color: #f2d36b;
+                text-shadow: 0 3px 0 #6b4a10, 0 6px 18px rgba(0,0,0,.5); }
+  .loading .map { margin-bottom: 26px; color: #8fd3e8; font-size: 15px; font-weight: 600; min-height: 1.2em; }
+  .loading .bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.5); }
+  .loading .fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #3d7fd1, #6ad0ee); transition: width .2s; }
+  .loading .step { margin-top: 10px; font-size: 13px; color: #9fb0c0; }
   .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5, 8, 12, .45); }
   .overlay[hidden] { display: none; }
   .panel { width: min(440px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 10px; background: rgba(10, 16, 24, .92);
@@ -48,6 +59,10 @@
 <div class="fps" id="fps">– fps</div>
 <div class="cross" id="cross" hidden></div>
 <div class="underwater" id="underwater" hidden></div>
+<div class="loading" id="loading"><div class="box">
+  <h1>DISASTERS</h1><div class="map" id="loadMap"></div>
+  <div class="bar"><div class="fill" id="loadFill"></div></div><div class="step" id="loadStep">Map downloaden…</div>
+</div></div>
 <div class="center"><div class="msg"><span id="msg">Map laden…</span><div class="keys" id="keysHelp"></div><button id="settingsBtn" hidden>Instellingen</button></div></div>
 <div class="overlay" id="settings" hidden>
   <div class="panel">
@@ -232,6 +247,7 @@ function followShadow() {
 const keys = new Set();
 let yaw = 0, pitch = -0.35, speed = 14, locked = false;
 let flying = false, player = null;
+let loading = true;   // laadscherm staat nog: klikken start het spel nog niet
 addEventListener('keydown', e => {
   keys.add(e.code);
   if (locked && (e.code === 'Space' || e.ctrlKey)) e.preventDefault();
@@ -259,6 +275,7 @@ addEventListener('blur', () => keys.clear());
 // Een klik waar dan ook (ook op het bericht "Klik om te spelen") start het spel, behalve op de knop Instellingen en in het menu zelf.
 document.addEventListener('click', e => {
   if (!$('settings').hidden || e.target.closest('#settingsBtn, #settings')) return;
+  if (loading) return;
   renderer.domElement.requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {
@@ -440,13 +457,44 @@ $('settings').addEventListener('click', e => { if (e.target === $('settings')) s
 applyLevel(currentLevel());
 
 // ---------- Laden ----------
+// Laadscherm met voortgang: map downloaden (0–10%), chunks bouwen (10–60%), shaders (60–70%),
+// alles naar de videokaart (70–75%) en daarna opwarmen tot de fps stabiel is (75–100%, zie de lus).
+let warmup = null;
+function loadProgress(frac, step) {
+  $('loadFill').style.width = `${Math.round(frac * 100)}%`;
+  if (step) $('loadStep').textContent = step;
+}
+// Even de pagina laten tekenen (voortgang tonen). Geen requestAnimationFrame: dat staat stil in een tabblad op de achtergrond.
+const yieldFrame = () => new Promise(r => setTimeout(r, 0));
+function finishLoading() {
+  loading = false;
+  warmup = null;
+  loadProgress(1, 'Klaar');
+  $('loading').classList.add('out');
+  if (!params.has('cam') && !params.has('hud')) hud.title($('loadMap').textContent, 'Verken de map', { stay: 2 });
+  setTimeout(() => { $('loading').hidden = true; }, 600);
+  $('msg').innerHTML = flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
+  $('settingsBtn').hidden = false;
+  if (params.get('ui') === '0') document.querySelector('.center').hidden = true;   // ?ui=0: zonder startbericht (voor screenshots)
+}
+$('msg').textContent = '';
+
 try {
   const t0 = performance.now();
   const map = await loadMap(`/disasters/maps/${mapId}.vdm`);
   const t1 = performance.now();
+  $('loadMap').textContent = map.header.naam;
+  loadProgress(0.1, 'Wereld bouwen…');
+  await yieldFrame();
   world = new VoxelWorld(map);
   world.waterUniforms.uSunDir.value.copy(SUN_DIR);
-  world.update();
+  const chunkTotal = world.dirty.size;
+  while (world.dirty.size) {
+    const until = performance.now() + 40;   // ~40 ms bouwen, dan de voortgang laten zien
+    while (world.dirty.size && performance.now() < until) world.update(4);
+    loadProgress(0.1 + 0.5 * (1 - world.dirty.size / chunkTotal));
+    await yieldFrame();
+  }
   const t2 = performance.now();
   scene.add(world.group);
 
@@ -515,7 +563,6 @@ try {
   });
   rampen = new DisasterManager({ world, player: () => player, hud, onChange: showScoreboard });
   showScoreboard();
-  if (!params.has('cam')) hud.title(map.header.naam, 'Verken de map', { stay: 2 });
   if (params.get('hud') === 'demo') hud.demo();
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
 
@@ -526,20 +573,31 @@ try {
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
   updateHelp();
   // Alle shaders (scène, schaduw, GTAO) nu al compileren, niet pas bij het eerste beeld: voorkomt haperen na het laden.
+  loadProgress(0.6, 'Shaders voorbereiden…');
+  await yieldFrame();
   await renderer.compileAsync(scene, camera);
+  // Alle chunks één keer tekenen zonder weglaten buiten beeld: zo staat alles al op de videokaart
+  // en hapert het niet de eerste keer dat je je omdraait.
+  loadProgress(0.7, 'Wereld naar de videokaart…');
+  await yieldFrame();
+  const culled = [];
+  scene.traverse(o => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
   const aoWas = gtao.enabled;
   gtao.enabled = true;
   renderer.shadowMap.needsUpdate = true;
   followShadow();
   composer.render(0);
+  for (const o of culled) o.frustumCulled = true;
   gtao.enabled = aoWas;
   renderer.shadowMap.needsUpdate = true;
-  $('msg').innerHTML = flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
-  $('settingsBtn').hidden = false;
-  if (params.get('ui') === '0') document.querySelector('.center').hidden = true;   // ?ui=0: zonder startbericht (voor screenshots)
+  // Opwarmen: de lus draait al onder het laadscherm; dat verdwijnt als de fps stabiel is (zie de lus).
+  loadProgress(0.75, 'Opwarmen…');
+  warmup = { frames: 0, start: performance.now(), times: [] };
 } catch (err) {
   console.error(err);
   $('msg').textContent = `Fout: ${err.message}`;
+  $('loadStep').textContent = `Laden mislukt: ${err.message}`;
+  $('loadFill').style.background = '#c0392b';
   $('hud').textContent = 'Laden mislukt';
 }
 
@@ -597,6 +655,17 @@ renderer.setAnimationLoop(now => {
   followShadow();
   composer.render(dt);
   frames++;
+  // Opwarmen achter het laadscherm: minstens 30 frames, klaar als de laatste 10 frames rustig zijn (of na 5 s).
+  if (warmup) {
+    warmup.frames++;
+    warmup.times.push(dt);
+    if (warmup.times.length > 10) warmup.times.shift();
+    const target = settings.maxFps ? 1 / settings.maxFps : 1 / 60;
+    const worst = Math.max(...warmup.times);
+    const calm = warmup.frames >= 30 && worst < target * 2.2;
+    loadProgress(0.75 + 0.25 * Math.min(1, warmup.frames / 30) * (calm ? 1 : 0.9));
+    if (calm || now - warmup.start > 5000) finishLoading();
+  }
   if (now - fpsTime > 500) {
     fps = Math.round(frames * 1000 / (now - fpsTime));
     frames = 0; fpsTime = now;
