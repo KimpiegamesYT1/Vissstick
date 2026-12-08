@@ -49,7 +49,6 @@
   .user button:hover { background: var(--raise); color: var(--text); }
 
   /* Achtergrond met leven */
-  @property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
   :root { --k: 1; }
   body { background: transparent; }
   .bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, #17151f, var(--bg) 65%); }
@@ -78,11 +77,16 @@
   .crate.k-gold { --accent: #f2c14e; --accent2: rgba(242,193,78,.34); }
   .crate.has { box-shadow: 0 30px 80px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent); }
   /* draaiende gloeirand */
-  .crate.has::before { content: ''; position: absolute; inset: -1px; border-radius: 29px; padding: 2px; pointer-events: none;
-    background: conic-gradient(from var(--ang), transparent 0 55%, var(--accent) 80%, #fff 90%, transparent 100%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: spinAng 5s linear infinite; }
-  @keyframes spinAng { to { --ang: 360deg; } }
+  /* De gradient wordt één keer getekend en alleen gedraaid (transform → compositor/GPU). Voorheen draaide
+     'from var(--ang)' de gradient zelf, waardoor de browser de rand van alle drie de kisten elk frame opnieuw
+     moest rasteren: de belangrijkste oorzaak van het haperen op deze pagina. */
+  .crate .glow { display: none; position: absolute; inset: -1px; border-radius: 29px; padding: 2px; pointer-events: none; overflow: hidden;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .crate.has .glow { display: block; }
+  .crate .glow b { position: absolute; left: 50%; top: 50%; width: 200%; aspect-ratio: 1; translate: -50% -50%;
+    background: conic-gradient(transparent 0 55%, var(--accent) 80%, #fff 90%, transparent 100%);
+    animation: spinGlow 5s linear infinite; will-change: transform; }
+  @keyframes spinGlow { to { transform: rotate(360deg); } }
   .crate .stagebox { position: relative; width: min(290px, 86%); margin: 0 auto; }
   .crate .aura { position: absolute; left: 50%; top: 52%; width: 130%; aspect-ratio: 1; transform: translate(-50%, -50%);
     background: radial-gradient(circle, var(--accent2), transparent 62%); opacity: .25; pointer-events: none; }
@@ -116,15 +120,22 @@
   .crate.has .have b { color: #fff; text-shadow: 0 0 22px var(--accent); }
   .crate:not(.has) .have svg { filter: grayscale(1) opacity(.5); }
   .crate .open {
-    position: relative; overflow: hidden; width: 100%; margin-top: 20px; border: 0; border-radius: 14px; padding: 16px; font-size: 17px; font-weight: 800; letter-spacing: .5px; cursor: pointer;
+    position: relative; overflow: hidden; width: 100%; border: 0; border-radius: 14px; padding: 16px; font-size: 17px; font-weight: 800; letter-spacing: .5px; cursor: pointer;
     background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 65%, #fff), var(--accent)); color: #241600;
     box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 -3px 0 rgba(0,0,0,.18);
-    transition: transform .06s, filter .15s; animation: ready 2.4s ease-in-out infinite; transform: translateZ(30px);
+    transition: transform .06s, filter .15s; transform: translateZ(30px);
   }
+  /* Pulserende gloed onder de knop: een vaste schaduw waarvan alleen de doorzichtigheid animeert (compositor).
+     Voorheen animeerde de box-shadow zelf, wat elk frame opnieuw schilderen van alle drie de knoppen kostte. */
+  .crate .openwrap { position: relative; margin-top: 20px; }
+  .crate .openwrap::before { content: ''; position: absolute; inset: 0; border-radius: 14px; pointer-events: none; opacity: 0;
+    box-shadow: 0 10px 44px color-mix(in srgb, var(--accent) 80%, transparent); animation: readyGlow 2.4s ease-in-out infinite; will-change: opacity; }
+  .crate .openwrap:has(> .open:disabled)::before { display: none; }
+  @keyframes readyGlow { 50% { opacity: .8; } }
+  @keyframes ready { 50% { box-shadow: 0 10px 44px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 -3px 0 rgba(0,0,0,.18); } }
   .crate .open::after { content: ''; position: absolute; top: 0; left: 0; width: 40%; height: 100%; transform: translateX(-150%) skewX(-20deg);
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: sheen 3.2s ease-in-out infinite; }
   @keyframes sheen { 0%, 55% { transform: translateX(-150%) skewX(-20deg); } 100% { transform: translateX(350%) skewX(-20deg); } }
-  @keyframes ready { 50% { box-shadow: 0 10px 44px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 -3px 0 rgba(0,0,0,.18); } }
   .crate .open:hover:not(:disabled) { filter: brightness(1.08); }
   .crate .open:active:not(:disabled) { transform: translateZ(30px) scale(.98); }
   .crate .open:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; animation: none; }
@@ -306,7 +317,7 @@
     .nav { order: 3; width: 100%; margin: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .crate .art, .crate .open, .crate .aura, .bg i { animation: none; }
+    .crate .art, .crate .open, .crate .openwrap::before, .crate .aura, .bg i { animation: none; }
   }
 </style>
 <script src="/skins.js?v=2"></script>
@@ -647,6 +658,7 @@
       const sparks = Array.from({ length: 7 }, (_, i) =>
         `<i class="sp" style="--x:${12 + i * 12}%;--s:${8 + (i * 5) % 9}px;--t:${2.6 + (i % 4) * .7}s;--d:${-i * .6}s"></i>`).join('');
       card.append(
+        el('i', { class: 'glow', html: '<b></b>' }),
         el('div', { class: 'stagebox' }, [
           el('div', { class: 'aura' }), el('div', { class: 'rays' }),
           el('div', { class: 'art', html: chestSVG(c.key) }),
@@ -655,7 +667,7 @@
         el('h3', { text: c.name }),
         el('div', { class: 'tag', html: `${coinSVG()}<span>tot ${fmt(top)}</span>` }),
         el('div', { class: 'have', html: `${keySVG(c.key, true)}<b>${n}</b>` }),
-        el('button', { class: 'open', type: 'button', text: n > 0 ? 'Openen' : 'Geen key', disabled: n < 1 || busy, onclick: () => openCrate(c.key) })
+        el('div', { class: 'openwrap' }, [el('button', { class: 'open', type: 'button', text: n > 0 ? 'Openen' : 'Geen key', disabled: n < 1 || busy, onclick: () => openCrate(c.key) })])
       );
       // Kantelen met de muis
       card.addEventListener('pointermove', e => {
