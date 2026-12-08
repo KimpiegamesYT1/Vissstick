@@ -8,7 +8,7 @@ import { createAtlas } from './atlas.js';
 import { CUTOUT, lightProps, computeLight, lightRegion, relight } from './light.js';
 
 export const CHUNK = 16;
-const SETTLE = 120, MAX_WAIT = 400;   // ms, zie update()
+const SETTLE = 150, MAX_WAIT = 1500;   // ms, zie update()
 // Soorten meshes die schaduw werpen. Planten niet (dunne kruisjes geven streepjes); bladeren laten gevlekt licht door.
 const SHADOW_KINDS = ['opaque', 'cutout', 'leaves', 'glow'];
 
@@ -52,7 +52,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 //   allebei alleen waar daglicht komt (wdata.y), zodat water binnen niet gaat glimmen,
 // - doorzichtigheid per hoek (wdata.x): ondiep water helderder, zijkanten bijna doorzichtig.
 function waterMaterial(uniforms) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -160,7 +160,10 @@ export class VoxelWorld {
     this.materials = {
       opaque: new THREE.MeshLambertMaterial({ map, vertexColors: true }),
       cutout: new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
-      glass: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+      // forceSinglePass: anders tekent three.js doorzichtig + dubbelzijdig in twee passes en zoekt het per mesh,
+      // per frame twee keer het shaderprogramma opnieuw op (material.needsUpdate). Dat kostte veel fps zodra er
+      // veel chunks met water of glas in beeld zijn (bijv. tijdens een overstroming).
+      glass: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
       water: waterMaterial(this.waterUniforms),
       glow: new THREE.MeshBasicMaterial({ map, vertexColors: true }),
     };
@@ -194,7 +197,9 @@ export class VoxelWorld {
   // Daarna wordt het licht rond de veranderingen opnieuw berekend en worden alleen de chunks
   // waar een blok of het licht veranderde (plus de buren bij een rand) opnieuw gebouwd, verspreid over de frames (update).
   // Geeft het gebied terug dat veranderde ({x0..z1}), of null als er niets veranderde.
-  applyChanges(changes) {
+  // settle: zoveel ms wachten met herbouwen na de laatste wijziging in een chunk (zie update); een ramp die
+  // in veel kleine stappen werkt (overstroming) kiest langer, zodat elke chunk maar één keer opnieuw gebouwd wordt.
+  applyChanges(changes, { settle = SETTLE } = {}) {
     const [sx, , sz] = this.size;
     const box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -1, y1: -1, z1: -1 };
     const touched = [];
@@ -210,14 +215,14 @@ export class VoxelWorld {
     }
     if (!touched.length) return null;
     const lit = relight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box));
-    for (const i of touched) this.markAround(i);
-    for (const i of lit) this.markAround(i);
+    for (const i of touched) this.markAround(i, settle);
+    for (const i of lit) this.markAround(i, settle);
     this.version++;
     return box;
   }
 
   // Markeert de chunk(s) van blok i en van zijn buren (vlakken, AO en licht van een hoek kijken één blok verder).
-  markAround(i) {
+  markAround(i, settle = SETTLE) {
     const [sx, , sz] = this.size;
     const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
     const [nx, ny, nz] = this.chunkCount;
@@ -230,23 +235,24 @@ export class VoxelWorld {
         for (let cx = cxa; cx <= cxb; cx++) {
           const key = this.chunkKey(cx, cy, cz);
           const d = this.dirty.get(key);
-          if (d) d.last = now; else this.dirty.set(key, { first: now, last: now });
+          if (d) { d.last = now; d.settle = Math.max(d.settle, settle); } else this.dirty.set(key, { first: now, last: now, settle });
         }
   }
 
   chunkKey(cx, cy, cz) { return `${cx},${cy},${cz}`; }
 
-  // Bouwt maximaal `budget` chunks opnieuw (zodat een grote verandering niet één frame blokkeert).
+  // Bouwt maximaal `budget` chunks opnieuw, en stopt eerder als dat al `ms` milliseconden duurt
+  // (minstens één chunk), zodat een grote verandering niet één frame blokkeert.
   // Een chunk die net nog gemarkeerd is, wacht even (SETTLE ms): een ramp die blok voor blok of tegel voor tegel
   // werkt, raakt dezelfde chunk vaak een paar keer achter elkaar; zo wordt hij één keer gebouwd in plaats van elke tick.
   // Langer dan MAX_WAIT ms wachten doet hij nooit. Geeft het aantal opnieuw gebouwde chunks terug.
-  update(budget = Infinity) {
+  update(budget = Infinity, ms = Infinity) {
     if (!this.dirty.size) return 0;
     const now = performance.now();
     let n = 0;
     for (const [key, d] of this.dirty) {
-      if (n >= budget) break;
-      if (now - d.last < SETTLE && now - d.first < MAX_WAIT) continue;
+      if (n >= budget || (n > 0 && performance.now() - now >= ms)) break;
+      if (now - d.last < (d.settle ?? SETTLE) && now - d.first < MAX_WAIT) continue;
       n++;
       this.dirty.delete(key);
       const [cx, cy, cz] = key.split(',').map(Number);

@@ -9,7 +9,7 @@
 //     tick(ctx, state, t)          // elke tick; t = seconden sinds de start. Geeft 'klaar' om zelf te stoppen
 //     stop(ctx, state)             // opruimen (deeltjes weg, ...); blokken blijven zoals ze zijn
 //   }
-// ctx = { world, player(), hud, change(lijst), tps }. Alleen rampen veranderen de wereld, via ctx.change
+// ctx = { world, player(), hud, change(lijst, { settle }), tps }. Alleen rampen veranderen de wereld, via ctx.change
 // ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
 
 export const TPS = 20;
@@ -23,7 +23,7 @@ export class DisasterManager {
     this.ctx = {
       world, hud, tps: TPS,
       player: typeof player === 'function' ? player : () => player,
-      change: list => world.applyChanges(list),
+      change: (list, opts) => world.applyChanges(list, opts),
     };
   }
 

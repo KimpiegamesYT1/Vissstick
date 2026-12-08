@@ -11,6 +11,7 @@
 export const OVERSTROMING = {
   hoogte: 26,          // standaard vloedhoogte (bovenste waterlaag = hoogte - 1)
   laagTijd: 4,         // seconden per laag
+  bezinken: 600,       // ms: chunks pas herbouwen als de tegels eromheen ook klaar zijn (één keer i.p.v. ~3 keer)
   tegel: 16,           // een laag loopt vol in tegels van tegel×tegel, één per tick (klein gebied voor het licht)
   schade: 1,           // schade (half hartje) ...
   schadeElke: 40,      // ... elke zoveel ticks met de voeten in vloedwater
@@ -62,7 +63,7 @@ export function overstroming({ hoogte } = {}) {
           ctx.hud?.actionBar([['Het water stijgt!', 'blauw']], 1.5);
       }
       if (s.queue) {
-        ctx.change(s.queue.shift());
+        ctx.change(s.queue.shift(), { settle: OVERSTROMING.bezinken });
         if (!s.queue.length) s.queue = null;
       }
 

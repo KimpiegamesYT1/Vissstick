@@ -56,5 +56,6 @@ Debugtoets = toets 1–9 in `disasters.html` (de n-de geregistreerde ramp).
 | Explosies (bol blokken weg + schade) | ⬜ | Meteoren, TNT, Atoombom, Hete aardappel |
 | Vuur dat zich verspreidt | ⬜ | Meteoren, Zonnevlam |
 | Wezens (draken, withers, zombies, vleermuizen, dieren) | ⬜ | 3, 9, 13, 14, 16 |
+| Snel herbouwen van chunks tijdens rampen | 🔨 | Overstroming: nog pieken van 20–35 ms in `world.update` (elke chunk ~3× herbouwd; `buildChunk` tot 26 ms). Ideeën: buildChunk sneller (getypte arrays), of bouwen in een Web Worker. |
 | Geluid | ⬜ | waarschuwingen (fase 7) |
 | Markeerblok vloedhoogte in de converter | ⬜ | Overstroming (nu een vaste standaard) |
