@@ -228,6 +228,14 @@ export class VoxelWorld {
       water: waterMaterial(this.waterUniforms),
       glow: new THREE.MeshBasicMaterial({ map, vertexColors: true }),
     };
+    // Markering (Atoombom: een kwart van de map kleurt geel → oranje → rood): één rechthoek in x/z die op de
+    // videokaart wordt ingekleurd. Zit vanaf het laden in alle shaders (mate 0 = uit), dus aanzetten kost niets.
+    this.markering = {
+      uMarkBox: { value: new THREE.Vector4(0, 0, 0, 0) },        // x0, z0, x1, z1 (wereldcoördinaten)
+      uMarkKleur: { value: new THREE.Color(0xffd84a) },
+      uMarkMate: { value: 0 },                                    // 0..1
+    };
+    for (const m of Object.values(this.materials)) markeerbaar(m, this.markering);
     this.materials.plant = this.materials.cutout;
     this.materials.leaves = this.materials.cutout;
     this.leafDepth = leafDepthMaterial(map);
@@ -590,6 +598,33 @@ export class VoxelWorld {
 
 // Schaduw van bladeren: naast de gaten in de texture valt een deel van de bladeren willekeurig weg
 // (in vakjes van 1/4 blok), zodat er gevlekt zonlicht door een boom valt in plaats van één donkere vlek.
+// Voegt de markering (zie VoxelWorld.markering) toe aan een materiaal: binnen de rechthoek krijgt het blok de
+// kleur van de markering, met het licht en de textuur (helderheid) er nog in, zoals gekleurde terracotta.
+function markeerbaar(mat, uniforms) {
+  const eerder = mat.onBeforeCompile, sleutel = mat.customProgramCacheKey?.call(mat) ?? '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    eerder.call(mat, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vMarkPos;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vMarkPos = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec4 uMarkBox;
+uniform vec3 uMarkKleur;
+uniform float uMarkMate;
+varying vec2 vMarkPos;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (uMarkMate > 0.0 && all(greaterThanEqual(vMarkPos, uMarkBox.xy)) && all(lessThanEqual(vMarkPos, uMarkBox.zw))) {
+  float helder = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMarkKleur * (0.45 + 0.75 * helder), uMarkMate);
+}`);
+  };
+  mat.customProgramCacheKey = () => sleutel + '+markering';
+}
+
 function leafDepthMaterial(map) {
   const mat = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide });
   mat.onBeforeCompile = shader => {

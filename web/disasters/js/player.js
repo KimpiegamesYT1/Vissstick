@@ -91,7 +91,7 @@ export class Player {
   // Schade oplopen. cause: 'val', 'void', of later de naam van een ramp. Geeft de echte schade terug.
   damage(amount, cause) {
     if (this.dead || amount <= 0) return 0;
-    if (this.hurtTicks > 0 && cause !== 'void') return 0;
+    if (this.hurtTicks > 0 && amount !== Infinity) return 0;   // void en atoombom (Infinity) doden altijd
     const taken = Math.min(this.health, amount);
     this.health -= taken;
     this.hurtTicks = PLAYER.invulnerable;
