@@ -1,0 +1,60 @@
+# Disasters: rampen-overzicht
+
+We bouwen de rampen één voor één, zodat elke ramp apart getest kan worden.
+Bron: Hypixel Wiki, pagina Disasters (zie ook `onderzoek.md` hoofdstuk 3 en 4).
+
+Status: ⬜ nog niet · 🔨 bezig · ✅ klaar (getest) · ⏸ wacht op iets anders (staat erbij waarop)
+
+Debugtoets = toets 1–9 in `disasters.html` (de n-de geregistreerde ramp).
+
+## Primaire rampen (14)
+
+| # | Ramp | Status | Bestand | Opmerkingen |
+|---|---|---|---|---|
+| 1 | Overstroming (Flood) | ✅ | `js/rampen/overstroming.js` | Water stijgt elke 4 s een laag tot de vloedhoogte (`header.markers.vloed`, anders y 26; `?vloed=n` om te testen), in tegels van 16×16 per tick (≤ 7 ms). In vloedwater ½ hart per 2 s; onder water luchtbalk (15 s) en daarna verdrinken (1 hart/s). ⏸ Doorstijgen in de laatste 20 s: pas met de golven (fase 6). ⏸ Boot: met de powerups. |
+| 2 | Zuurregen (Acid Rain) | ⬜ | | Schade zonder dak, blokken aan de lucht lossen op (zwak eerst). ⏸ Hard Hat: met de powerups. |
+| 3 | Draken (Dragons) | ⬜ | | 3 draken, slopen blokken, 1,5–3 hartjes schade + knockback. Nodig: knockback, vliegende wezens. |
+| 4 | Brekende grond (Fragile Ground) | ⬜ | | Blok onder je barst in 3 stappen. Nodig: barst-textuur. |
+| 5 | Bliksem (Lightning) | ⬜ | | Hoge punten, willekeurige spelers en stilstaande spelers; 1 s gele waarschuwing. |
+| 6 | Meteorenregen (Meteor Shower) | ⬜ | | Explosies + brand die zich verspreidt. Nodig: explosies, vuur. |
+| 7 | Zinkgat (Sinkhole) | ⬜ | | Bol die steeds groter wordt, met afbrokkelen aan de rand. |
+| 8 | Zonnevlam (Solar Flare) | ⬜ | | In de zon vlieg je in brand; blokken in de zon gaan soms stuk. Duurt één golf. |
+| 9 | Stormloop (Stampede) | ⬜ | | Elke ~20 s waarschuwing op een hoogte, dan een rij dieren over de map. Nodig: knockback. |
+| 10 | De vloer is lava (The Floor is Lava) | ⬜ | | Geel → oranje → rood → lava; naast water obsidiaan. Duurt één golf. |
+| 11 | TNT-regen (TNT Rain) | ⬜ | | Vallende TNT die ontploft. Nodig: explosies. |
+| 12 | Tornado | ⬜ | | Draaiende kegel die blokken opzuigt en spelers lanceert. |
+| 13 | Withers | ⬜ | | 3 withers die spelers in zicht beschieten. Nodig: zichtlijnen, projectielen. |
+| 14 | Zombie-apocalyps (Zombie Apocalypse) | ⬜ | | Zombies die blokken slopen om bij je te komen; dood = zombie. Nodig: mobs, slaan. Pas na multiplayer. |
+
+## Secundaire rampen (13)
+
+| # | Ramp | Status | Bestand | Opmerkingen |
+|---|---|---|---|---|
+| 15 | Aambeeldregen (Anvil Rain) | ⬜ | | Aambeelden doden je; breken blokken behalve materiaalblokken. |
+| 16 | Vleermuizen (Bat Swarm) | ⬜ | | Pakken je op, ½ hart per seconde; slaan laat ze los. |
+| 17 | Black-out (Blackout) | ⬜ | | Blind, niet sprinten. Duurt één golf. |
+| 18 | Disco! | ⬜ | | Blijf bewegen, anders ½ hart schade. Duurt één golf. |
+| 19 | Aan de grond (Grounded) | ⬜ | | Springen uit, willekeurige duur. |
+| 20 | Half leven (Half Health) | ⬜ | | Max 5 hartjes. |
+| 21 | Hete aardappel (Hot Potato) | ⏸ | | Doorgeven door te slaan. Pas met multiplayer. |
+| 22 | Hypixel zegt (Hypixel Says) | ⬜ | | Eigen naam nodig ("Vissstick zegt!"). Opdrachten: omhoog/omlaag klikken, springen, sluipen, rondje draaien. |
+| 23 | Atoombom (Nuke) | ⬜ | | Een kwart van de map kleurt geel → oranje → rood, aftellen 5 s, dan weg. |
+| 24 | Zuivering (Purge) | ⏸ | | PvP tot de helft over is. Pas met multiplayer. |
+| 25 | Rood licht, groen licht | ⬜ | | Bewegen bij rood = veel schade, 1 s speling. |
+| 26 | Wisselen (Swappage) | ⏸ | | Spelers ruilen van plek. Pas met multiplayer. |
+| 27 | Weerwolf (Werewolf) | ⏸ | | Eén speler wordt weerwolf. Pas met multiplayer. |
+
+## Gedeelde onderdelen die rampen nodig hebben
+
+| Onderdeel | Status | Voor |
+|---|---|---|
+| Blokken veranderen + licht/chunks (`world.applyChanges`) | ✅ | alles |
+| Rampen-systeem (`DisasterManager`, debugtoetsen) | ✅ | alles |
+| Luchtbalk + verdrinken | ✅ | Overstroming |
+| Regen/deeltjes | ⬜ | Zuurregen, Bliksem, Zonnevlam |
+| Knockback / wegslingeren | ⬜ | Draken, Stormloop, Tornado, Meteoren, TNT |
+| Explosies (bol blokken weg + schade) | ⬜ | Meteoren, TNT, Atoombom, Hete aardappel |
+| Vuur dat zich verspreidt | ⬜ | Meteoren, Zonnevlam |
+| Wezens (draken, withers, zombies, vleermuizen, dieren) | ⬜ | 3, 9, 13, 14, 16 |
+| Geluid | ⬜ | waarschuwingen (fase 7) |
+| Markeerblok vloedhoogte in de converter | ⬜ | Overstroming (nu een vaste standaard) |

@@ -32,6 +32,13 @@ const CSS = `
 @keyframes dh-beat { 0%, 100% { transform: translateY(0); } 15% { transform: translateY(-2px); } 30% { transform: translateY(0); } }
 .dh-health.hit { animation: dh-hit .35s; }
 @keyframes dh-hit { 0%, 100% { transform: translateX(-50%); } 25% { transform: translateX(calc(-50% - 4px)); } 75% { transform: translateX(calc(-50% + 4px)); } }
+.dh-air { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; gap: 6px; height: 24px;
+           filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); transition: opacity .4s; }
+.dh-air.off { opacity: 0; }
+.dh-air .bub { width: 24px; height: 24px; transition: opacity .15s, transform .15s; }
+.dh-air .bub.leeg { opacity: 0; transform: scale(.4); }
+.dh-air .bub.pop { animation: dh-bubpop .35s ease-out forwards; }
+@keyframes dh-bubpop { 0% { opacity: 1; transform: scale(1); } 50% { opacity: .9; transform: scale(1.35); } 100% { opacity: 0; transform: scale(1.6); } }
 .dh-vignette { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease-out;
                background: radial-gradient(ellipse at center, rgba(200,10,10,.12) 25%, rgba(190,0,0,.55) 65%, rgba(140,0,0,.9) 100%); }
 .dh-vignette.on { transition: opacity .05s; }
@@ -62,6 +69,11 @@ const CSS = `
                transition: opacity .6s; text-shadow: none; }
 .dh-feed div.out { opacity: 0; }
 `;
+
+// Luchtbelletje: lichtblauw met een witte glans.
+const BUBBLE = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="rgba(120,190,255,.35)" stroke="#d8f0ff" stroke-width="2"/>
+  <circle cx="12" cy="12" r="9.5" fill="none" stroke="#0b2a4a" stroke-opacity=".55" stroke-width="1" transform="scale(1.12) translate(-1.3 -1.3)"/>
+  <path d="M7.5 10a4.6 4.6 0 0 1 3.5-3.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`;
 
 // Hartje: donkerrood met een lichte glans; leeg = donker met rand.
 const HEART_PATH = 'M11 19.2 2.6 11A5.2 5.2 0 0 1 11 4.6a5.2 5.2 0 0 1 8.4 6.4Z';
@@ -105,6 +117,8 @@ export class Hud {
     this.titleS = el('div', 's', this.titleBox);
     this.countEl = el('div', 'dh-count', this.root);
     this.actionEl = el('div', 'dh-action', this.root);
+    this.airEl = el('div', 'dh-air off', this.root);
+    for (let i = 0; i < 10; i++) el('div', 'bub', this.airEl).innerHTML = BUBBLE;   // vaste SVG
     this.healthEl = el('div', 'dh-health', this.root);
     this.healthEl.hidden = true;
     this.board = el('div', 'dh-board', this.root);
@@ -167,6 +181,20 @@ export class Hud {
     this.healthEl.classList.toggle('low', lvl === 3);
     if (this.lastHp !== undefined && hp < this.lastHp) this.hurt(this.lastHp - hp);
     this.lastHp = hp;
+  }
+
+  // Luchtbalk boven de hartjes (10 belletjes), alleen zichtbaar als hij niet vol is. air/max in ticks.
+  air(air, max = 300) {
+    const n = Math.max(0, Math.ceil(air / max * 10 - 0.001));
+    this.airEl.classList.toggle('off', air >= max);
+    if (n === this.lastAir) return;
+    [...this.airEl.children].forEach((b, i) => {
+      const leeg = i >= n;
+      // Een belletje dat net leeg raakt, knapt (alleen als de balk zakt).
+      if (leeg && i < (this.lastAir ?? 10) && this.lastAir > n) { b.className = 'bub pop'; return; }
+      b.className = leeg ? 'bub leeg' : 'bub';
+    });
+    this.lastAir = n;
   }
 
   // Rode flits over het scherm, sterker en langer bij meer schade.

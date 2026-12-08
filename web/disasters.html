@@ -90,6 +90,7 @@ import { VoxelWorld } from '/disasters/js/world.js';
 import { Player, PLAYER, collisionTable } from '/disasters/js/player.js';
 import { Hud } from '/disasters/js/hud.js';
 import { DisasterManager } from '/disasters/js/disasters.js';
+import { overstroming } from '/disasters/js/rampen/overstroming.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -316,8 +317,10 @@ function respawn() {
 
 // ---------- HUD en schade ----------
 const hud = new Hud();
-const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade' };
+const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
+  verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming' };
 function handlePlayerEvents() {
+  hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   for (const e of player.takeEvents()) {
     if (e.type === 'schade' || e.type === 'herstel') hud.health(e.health);
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
@@ -554,7 +557,7 @@ try {
 
   // HUD: levens, scoreboard en een welkomsttitel (?hud=demo / ?hud=uitslag om het ontwerp te bekijken).
   hud.health(player.health);
-  // Rampen: nog geen echte rampen geregistreerd (komen in losse bestanden, rampen.register(...)).
+  // Rampen: elk in een eigen bestand onder js/rampen/ (overzicht: docs/disasters/rampen.md).
   // Debug: toets 1..9 start/stopt de n-de geregistreerde ramp.
   const showScoreboard = () => hud.scoreboard({
     title: 'DISASTERS',
@@ -562,6 +565,8 @@ try {
     footer: 'vissstick',
   });
   rampen = new DisasterManager({ world, player: () => player, hud, onChange: showScoreboard });
+  // Volgorde = debugtoets. ?vloed=n: andere vloedhoogte om te testen.
+  rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   showScoreboard();
   if (params.get('hud') === 'demo') hud.demo();
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }

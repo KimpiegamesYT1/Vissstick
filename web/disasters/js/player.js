@@ -32,6 +32,9 @@ export const PLAYER = {
   safeFall: 4,       // zoveel blokken vallen kan zonder schade (Minecraft: 3)
   fallDamage: 0.5,   // schade per blok daarboven, 1 schade = half hartje (Minecraft: 1)
   invulnerable: 10,  // ticks onkwetsbaar na schade (0,5 s)
+  maxAir: 300,       // ticks adem onder water (15 s, zoals Minecraft)
+  airRefill: 15,     // ticks adem terug per tick boven water (volle balk in 1 s)
+  drown: 2,          // schade per seconde als de adem op is (1 hartje)
   // Geen automatisch herstel: levens komen alleen terug via heal() (bijv. later een powerup).
 };
 
@@ -78,6 +81,9 @@ export class Player {
     this.dead = false;
     this.fallDistance = 0;
     this.hurtTicks = 0;        // nog onkwetsbaar
+    this.air = PLAYER.maxAir;  // adem in ticks
+    this.eyeInLiquid = false;
+    this.drownTicks = 0;
     this.sinceDamage = 1e9;    // ticks sinds de laatste schade
   }
 
@@ -300,11 +306,13 @@ export class Player {
     else if (this.onGround) { accel = this.sprinting ? PLAYER.sprint : PLAYER.walk; drag = PLAYER.friction; }
     else { accel = this.sprinting ? PLAYER.airSprint : PLAYER.air; drag = PLAYER.airDrag; }
 
-    if (jump && this.onGround && !this.inLiquid) {
+    // Op de grond altijd gewoon springen, ook als je kader net water raakt (rand van een vijver of fontein);
+    // alleen zwevend in het water zwem je omhoog.
+    if (jump && this.onGround) {
       v.y = PLAYER.jump;
       if (this.sprinting) { v.x += -Math.sin(yaw) * PLAYER.sprintJump; v.z += -Math.cos(yaw) * PLAYER.sprintJump; }
     }
-    if (jump && this.inLiquid) v.y += 0.04;
+    else if (jump && this.inLiquid) v.y += 0.04;
     accel *= PLAYER.speedScale;
     v.x += mx * accel;
     v.z += mz * accel;
@@ -377,5 +385,22 @@ export class Player {
       this.fallDistance = 0;
     }
     if (this.pos.y < PLAYER.voidY && !this.dead) this.damage(Infinity, 'void');
+    this.updateAir();
+  }
+
+  // Adem: met je hoofd onder water loopt de luchtbalk leeg, daarna elke seconde schade ('verdronken').
+  updateAir() {
+    const eyeY = this.pos.y + (this.sneaking ? PLAYER.sneakEye : PLAYER.eye);
+    const b = this.world.getBlock(Math.floor(this.pos.x), Math.floor(eyeY), Math.floor(this.pos.z));
+    this.eyeInLiquid = !!this.table[b]?.liquid;
+    if (this.dead) return;
+    if (!this.eyeInLiquid) {
+      this.air = Math.min(PLAYER.maxAir, this.air + PLAYER.airRefill);
+      this.drownTicks = 0;
+    } else if (this.air > 0) this.air--;
+    else if (++this.drownTicks >= PLAYER.tps) {
+      this.drownTicks = 0;
+      this.damage(PLAYER.drown, 'verdronken');
+    }
   }
 }
