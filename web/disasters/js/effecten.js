@@ -401,6 +401,20 @@ export class Effecten {
     }
   }
 
+  // Weggezakte blokken (Zinkgat): een paar stukjes die bijna recht naar beneden vallen, in de kleur van het blok.
+  // lijst[van..] = [[x, y, z, ...], ...] (nog vóór het weghalen); hooguit `max` stukjes.
+  vallen(lijst, van = 0, max = 4) {
+    const w = this.world, [sx, , sz] = w.size, n = lijst.length - van;
+    for (let k = 0; k < Math.min(n, max); k++) {
+      const [bx, by, bz] = lijst[van + Math.floor(Math.random() * n)];
+      const info = w.info[w.blocks[(by * sz + bz) * sx + bx]];
+      if (!info || info.air) continue;
+      this.brok.add(bx + 0.2 + Math.random() * 0.6, by + 0.3 + Math.random() * 0.4, bz + 0.2 + Math.random() * 0.6,
+        (Math.random() - 0.5) * 1.2, -Math.random() * 1.5, (Math.random() - 0.5) * 1.2,
+        EFFECT.brokDuur[0] + Math.random() * (EFFECT.brokDuur[1] - EFFECT.brokDuur[0]), 0.15 + Math.random() * 0.2, info.color);
+    }
+  }
+
   // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.
   tnt(lijst) { this.tntBlokken.lijst = lijst; }
 
