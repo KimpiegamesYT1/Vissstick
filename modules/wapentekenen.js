@@ -8,7 +8,8 @@
  *   3. inspecting - een LLM met beeldherkenning bekijkt beide wapens (wat is het, hoe sterk, waar hou je het vast).
  *   4. battle     - rondes. Iedereen begint met START_HP. Elke ronde typen beide spelers een aanval; wie het eerst
  *                   indient, valt als eerste aan. De LLM bepaalt de schade (max MAX_HIT, dus nooit in één klap dood)
- *                   en maakt van elke aanval een animatie uit vaste bouwstenen (zie wapentekenen/attacks.js).
+ *                   en animeert elke aanval helemaal zelf, frame voor frame (geen vaste acties; de server
+ *                   controleert en begrenst alleen de animatiedata, zie wapentekenen/attacks.js).
  *                   Knock-out = gewonnen. Na MAX_ROUNDS wint wie de meeste HP over heeft.
  *   5. result     - uitslag. Na RESULT_MS kan het volgende duel.
  *
@@ -34,7 +35,7 @@ const CHIPS = [10, 25, 50, 100, 250, 500];
 const WAIT_MS = 180000;          // zo lang wacht een duel op een tegenstander
 const DRAW_MS = 100000;          // tekentijd
 const INSPECT_MAX_MS = 45000;    // zo lang mag de LLM over de wapens doen
-const ROUND_JUDGE_MAX_MS = 30000;
+const ATTACK_JUDGE_MAX_MS = 50000;  // zo lang mag de LLM over het animeren van een aanval doen
 const START_HP = 100;
 const MAX_ROUNDS = 8;
 const ROUND_INPUT_MS = 35000;    // zo lang heb je om een aanval te typen
@@ -112,7 +113,7 @@ function publicBattle(b) {
     introStartAt: b.introStartAt,
     inputEndsAt: b.stage === 'input' ? b.inputEndsAt : null,
     attacked: b.pending.map(Boolean),
-    rounds: b.rounds,
+    rounds: b.rounds.map((r, i) => (i === b.rounds.length - 1 ? r : { ...r, attacks: r.attacks.map(({ anim, ...rest }) => rest) })),
     outroStartAt: b.outroStartAt,
     outroEndsAt: b.outroEndsAt
   };
@@ -477,30 +478,43 @@ function resolveRound(d) {
   b.stage = 'resolving';
   emitUpdate();
 
-  const context = {
-    ronde: b.round,
-    max_rondes: MAX_ROUNDS,
-    spelers: d.players.map(p => ({
-      speler: p.slot + 1,
-      naam: p.username,
-      wapen: p.weaponName,
-      wat_is_getekend: d.weapons[p.slot].what || 'onbekend',
-      kracht: d.weapons[p.slot].power,
-      hp: b.hp[p.slot]
-    })),
-    vorige_ronde: b.rounds.length ? b.rounds[b.rounds.length - 1].attacks.map(a => ({ speler: a.by + 1, getypt: a.text, schade: a.damage })) : [],
-    aanvallen: order.map(slot => ({ speler: slot + 1, getypt: b.pending[slot].text }))
-  };
-  withTimeout(judge.judgeRound(context), ROUND_JUDGE_MAX_MS)
-    .then(raw => (raw && Array.isArray(raw.aanvallen) ? raw.aanvallen : []))
-    .catch(error => {
-      console.error('[WAPENTEKENEN] Ronde beoordelen mislukt, eenvoudige scheidsrechter:', error && error.message ? error.message : error);
+  // Elke aanval krijgt zijn eigen verzoek (tegelijk): de LLM beoordeelt en animeert hem helemaal zelf
+  const fighter = slot => ({
+    naam: d.players[slot].username,
+    wapen: d.players[slot].weaponName,
+    wat_is_getekend: d.weapons[slot].what || 'onbekend',
+    kracht: d.weapons[slot].power,
+    kleur_van_het_wapen: d.weapons[slot].color,
+    hp: b.hp[slot]
+  });
+  const jobs = order.map(slot => {
+    const other = b.pending[1 - slot];
+    const context = {
+      ronde: b.round,
+      max_rondes: MAX_ROUNDS,
+      aanvaller: fighter(slot),
+      verdediger: fighter(1 - slot),
+      getypt: b.pending[slot].text,
+      wat_de_verdediger_deze_ronde_doet: other ? other.text : 'niets',
+      vorige_aanval_van_de_verdediger: lastAttackOf(b, 1 - slot)
+    };
+    return withTimeout(judge.judgeAttack(context), ATTACK_JUDGE_MAX_MS).catch(error => {
+      console.error('[WAPENTEKENEN] Aanval beoordelen mislukt, eenvoudige scheidsrechter:', error && error.message ? error.message : error);
       return null;
-    })
-    .then(list => {
-      if (duel !== d || d.phase !== 'battle' || b.stage !== 'resolving') return;
-      safe(d, () => playRound(d, order, list));
     });
+  });
+  Promise.all(jobs).then(list => {
+    if (duel !== d || d.phase !== 'battle' || b.stage !== 'resolving') return;
+    safe(d, () => playRound(d, order, list));
+  });
+}
+
+function lastAttackOf(b, slot) {
+  for (let i = b.rounds.length - 1; i >= 0; i--) {
+    const a = b.rounds[i].attacks.find(x => x.by === slot && !x.skipped);
+    if (a) return a.text;
+  }
+  return null;
 }
 
 function playRound(d, order, list) {
@@ -514,29 +528,40 @@ function playRound(d, order, list) {
     const target = 1 - slot;
     // Al knock-out door de eerste aanval? Dan komt de tweede er niet meer aan te pas
     if (b.hp[slot] <= 0) {
-      done.push({ by: slot, text, skipped: true, damage: 0, story: `${d.players[slot].username} ligt al knock-out.`, offset, durMs: 0, steps: [] });
+      done.push({ by: slot, text, skipped: true, damage: 0, story: `${d.players[slot].username} ligt al knock-out.`, offset, durMs: 0, hitAt: 0 });
       return;
     }
-    const raw = list ? (list.find(a => a && Number(a.speler) === slot + 1) || list[i]) : null;
+    const raw = list[i];
     const weapon = d.weapons[slot];
-    let result;
+    let result = null;
+    let built = null;
     let fallback = false;
     if (raw && typeof raw === 'object') {
-      const tooStrong = raw.te_sterk === true;
-      const damage = clamp(Math.round(Number(raw.schade) || 0), 0, tooStrong ? attacks.OP_MAX_HIT : attacks.MAX_HIT);
-      result = { damage, tooStrong, story: cleanText(raw.verhaal, 120), rawSteps: raw.stappen };
-    } else {
-      result = attacks.fallbackAttack(text, weapon);
+      built = attacks.cleanAnimation(raw.animatie || raw.animation);
+      if (built) {
+        const tooStrong = raw.te_sterk === true;
+        const damage = clamp(Math.round(Number(raw.schade) || 0), 0, tooStrong ? attacks.OP_MAX_HIT : attacks.MAX_HIT);
+        result = { damage, tooStrong, story: cleanText(raw.verhaal, 120) };
+      } else {
+        console.error('[WAPENTEKENEN] Onbruikbare animatie van de LLM, eenvoudige scheidsrechter');
+      }
+    }
+    if (!result) {
+      const fb = attacks.fallbackAttack(text, weapon);
+      result = fb;
+      built = attacks.cleanAnimation(fb.anim);
       fallback = true;
     }
     result.damage = Math.min(result.damage, b.hp[target]);
-    const built = attacks.buildSteps(result.rawSteps, { text, damage: result.damage, tooStrong: result.tooStrong, color: weapon.color });
     b.hp[target] -= result.damage;
-    done.push({ by: slot, text, damage: result.damage, tooStrong: result.tooStrong, story: result.story, fallback, offset, durMs: built.durMs, steps: built.steps, hpAfter: [...b.hp] });
+    done.push({
+      by: slot, text, damage: result.damage, tooStrong: result.tooStrong, story: result.story, fallback,
+      offset, durMs: built.durMs, hitAt: built.hitAt, anim: built.anim, hpAfter: [...b.hp]
+    });
     offset += built.durMs + ATTACK_GAP_MS;
   });
   const startAt = now + ROUND_LEAD_MS;
-  const endsAt = startAt + Math.max(0, offset - ATTACK_GAP_MS) + 300;
+  const endsAt = startAt + Math.max(0, offset - ATTACK_GAP_MS) + 400;
   b.rounds.push({ n: b.round, startAt, endsAt, hpBefore, hpAfter: [...b.hp], attacks: done });
   b.stage = 'animating';
   emitUpdate();
