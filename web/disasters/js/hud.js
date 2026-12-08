@@ -19,12 +19,12 @@ const CSS = `
             opacity: 0; transform: scale(1.6); }
 .dh-count.pop { animation: dh-pop .9s ease-out forwards; }
 @keyframes dh-pop { 0% { opacity: 0; transform: scale(1.6); } 15% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(.9); } }
-.dh-action { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; font-size: 17px; font-weight: 700;
+.dh-action { position: absolute; left: 0; right: 0; bottom: 78px; text-align: center; font-size: 17px; font-weight: 700;
              opacity: 0; transition: opacity .4s; }
 .dh-action.on { opacity: 1; }
-.dh-health { position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%); display: flex; gap: 3px; align-items: center;
+.dh-health { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center;
               filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); }
-.dh-health .heart { position: relative; width: 22px; height: 20px; }
+.dh-health .heart { position: relative; width: 30px; height: 27px; }
 .dh-health .heart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dh-health .heart .full { clip-path: inset(0 100% 0 0); transition: clip-path .2s; }
 .dh-health.low .heart { animation: dh-beat .9s infinite; }
