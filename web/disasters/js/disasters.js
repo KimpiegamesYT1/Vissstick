@@ -10,19 +10,20 @@
 //     stop(ctx, state)             // opruimen (deeltjes weg, ...); blokken blijven zoals ze zijn
 //   }
 // ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps }. lucht (alleen in de browser, kan ontbreken):
-// { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. Alleen rampen veranderen de wereld, via ctx.change
+// { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. effecten (ook alleen in de browser):
+// { explosie(x, y, z, straal) } voor vuurbal, rook en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
 // ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
 
 export const TPS = 20;
 
 export class DisasterManager {
-  constructor({ world, player, hud, lucht = null, onChange = () => {} }) {
+  constructor({ world, player, hud, lucht = null, effecten = null, onChange = () => {} }) {
     this.defs = [];            // geregistreerde rampen, in volgorde (debugtoetsen 1..9)
     this.active = new Map();   // id -> { def, state, ticks }
     this.acc = 0;
     this.onChange = onChange;  // na start/stop (bijv. scoreboard bijwerken)
     this.ctx = {
-      world, hud, lucht, tps: TPS,
+      world, hud, lucht, effecten, tps: TPS,
       player: typeof player === 'function' ? player : () => player,
       change: (list, opts) => world.applyChanges(list, opts),
     };

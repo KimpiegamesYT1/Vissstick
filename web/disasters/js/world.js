@@ -374,6 +374,16 @@ export class VoxelWorld {
     this.lamp = lamp;
   }
 
+  // Opwarmen tijdens het laden: een blok bovenop het midden een paar keer weghalen en terugzetten (de wereld is daarna
+  // precies gelijk). Anders is de eerste echte wijziging (explosie, zuur) ~10 ms trager doordat de lichtcode nog koud is.
+  warmLight(rondes = 6) {
+    const [sx, , sz] = this.size;
+    const x = sx >> 1, z = sz >> 1, top = this.roofAt(x, z);
+    if (!top) return;
+    const v = this.getBlock(x, top - 1, z);
+    for (let k = 0; k < rondes; k++) { this.applyChanges([[x, top - 1, z, 0]]); this.applyChanges([[x, top - 1, z, v]]); }
+  }
+
   lightAt(x, y, z) {
     if (!this.inside(x, y, z)) return [15, 0];
     const i = (y * this.size[2] + z) * this.size[0] + x;

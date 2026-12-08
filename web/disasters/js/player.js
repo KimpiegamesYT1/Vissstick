@@ -35,6 +35,7 @@ export const PLAYER = {
   maxAir: 300,       // ticks adem onder water (15 s, zoals Minecraft)
   airRefill: 15,     // ticks adem terug per tick boven water (volle balk in 1 s)
   drown: 2,          // schade per seconde als de adem op is (1 hartje)
+  maxKnock: 1.2,     // hoogste snelheid door wegslingeren, blokken per tick (24 blok/s)
   // Geen automatisch herstel: levens komen alleen terug via heal() (bijv. later een powerup).
 };
 
@@ -108,6 +109,18 @@ export class Player {
     const before = this.health;
     this.health = Math.min(PLAYER.maxHealth, this.health + amount);
     if (this.health !== before) this.events.push({ type: 'herstel', amount: this.health - before, health: this.health });
+  }
+
+  // Wegslingeren (explosies, later draken, stormloop, tornado): snelheid in blokken per tick erbij, zoals in Minecraft.
+  // Met een plafond, en altijd een beetje omhoog: anders eet de wrijving op de grond (×0,55 per tick) de duw meteen op.
+  knockback(x, y, z) {
+    if (this.dead) return;
+    const v = this.vel, max = PLAYER.maxKnock;
+    v.x = Math.max(-max, Math.min(max, v.x + x));
+    v.z = Math.max(-max, Math.min(max, v.z + z));
+    const lift = Math.max(y, Math.min(0.35, Math.hypot(x, z) * 0.5));
+    v.y = Math.min(max, Math.max(v.y, 0) + lift);
+    this.onGround = false;
   }
 
   takeEvents() {

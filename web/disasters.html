@@ -117,6 +117,9 @@ import { DisasterManager } from '/disasters/js/disasters.js';
 import { overstroming } from '/disasters/js/rampen/overstroming.js';
 import { zuurregen } from '/disasters/js/rampen/zuurregen.js';
 import { Regen } from '/disasters/js/regen.js';
+import { Effecten } from '/disasters/js/effecten.js';
+import { explodeer } from '/disasters/js/explosie.js';
+import { explosietest } from '/disasters/js/rampen/explosietest.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -345,7 +348,7 @@ function respawn() {
 const hud = new Hud();
 const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
   verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming',
-  zuurregen: 'loste op in de Zuurregen' };
+  zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen' };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   for (const e of player.takeEvents()) {
@@ -360,7 +363,7 @@ function handlePlayerEvents() {
   }
 }
 
-let hurtKick = 0;
+let hurtKick = 0, shakeT = 0;
 let eye = PLAYER.eye, bob = 0, stride = 0, lastPos = { x: 0, y: 0, z: 0 };
 function setFov(target, dt) {
   if (Math.abs(camera.fov - target) < 0.05) return;
@@ -396,8 +399,16 @@ function walk(dt) {
   // Klap: het beeld kantelt kort opzij en dipt even (zoals in Minecraft), dooft in ~0,5 s uit.
   hurtKick = Math.max(0, hurtKick - dt * 2.2);
   const kick = hurtKick * hurtKick;
-  camera.rotation.set(pitch + Math.abs(Math.cos(ph - 0.2) * bob) * 0.06 - kick * 0.06, yaw, Math.sin(ph) * bob * 0.04 + kick * 0.16, 'YXZ');
-  camera.position.set(p.x, p.y + eye - Math.abs(Math.cos(ph) * bob), p.z);
+  // Schudden door een explosie dichtbij (effecten.schud, 0..1): dooft in ~0,6 s uit.
+  let shX = 0, shZ = 0, shY = 0;
+  if (effecten && effecten.schud > 0) {
+    effecten.schud = Math.max(0, effecten.schud - dt * 1.7);
+    shakeT += dt;
+    const k = effecten.schud * effecten.schud;
+    shX = Math.sin(shakeT * 47) * k * 0.035; shZ = Math.sin(shakeT * 39 + 1.3) * k * 0.03; shY = Math.sin(shakeT * 53 + 2.1) * k * 0.08;
+  }
+  camera.rotation.set(pitch + Math.abs(Math.cos(ph - 0.2) * bob) * 0.06 - kick * 0.06 + shX, yaw, Math.sin(ph) * bob * 0.04 + kick * 0.16 + shZ, 'YXZ');
+  camera.position.set(p.x, p.y + eye - Math.abs(Math.cos(ph) * bob) + shY, p.z);
   camera.translateX(Math.sin(ph) * bob * 0.5);
   // Sprint-FOV naar de echte snelheid (zoals Minecraft): tegen een muur aan sprinten verbreedt het beeld niet.
   const speed = Math.hypot(player.pos.x - player.prev.x, player.pos.z - player.prev.z) * PLAYER.tps;   // blokken per seconde
@@ -427,6 +438,7 @@ function moveCamera(dt) {
 let spawnGroup = null;
 function toggleSpawns() { if (spawnGroup) spawnGroup.visible = !spawnGroup.visible; }
 
+let effecten = null;   // vuurbal, rook en schudden voor explosies (js/effecten.js)
 let world, clouds, rampen, hudStatic = '', hudHelp = '';
 
 // ---------- Instellingen en kwaliteit ----------
@@ -667,10 +679,14 @@ try {
     rows: [['Map', [[map.header.naam, 'cyaan']]], ['Modus', 'Oefenen'], null, ...rampen.scoreboardRows()],
     footer: 'vissstick',
   });
-  rampen = new DisasterManager({ world, player: () => player, hud, lucht, onChange: showScoreboard });
+  effecten = new Effecten(camera);
+  scene.add(effecten.group);
+  rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard });
   // Volgorde = debugtoets. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
+  // ?test=explosies: knallen rond de speler (explosies en wegslingeren testen).
+  if (params.get('test') === 'explosies') rampen.register(explosietest());
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);
@@ -686,7 +702,7 @@ try {
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
 
   const s = world.stats();
-  window.__disasters = { world, player, hud, rampen, camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  window.__disasters = { world, player, hud, rampen, effecten, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
@@ -695,6 +711,8 @@ try {
   loadProgress(0.6, 'Shaders voorbereiden…');
   await yieldFrame();
   await renderer.compileAsync(scene, camera);
+  effecten.klaar = true;
+  world.warmLight();
   // Alle chunks één keer tekenen zonder weglaten buiten beeld: zo staat alles al op de videokaart
   // en hapert het niet de eerste keer dat je je omdraait.
   loadProgress(0.7, 'Wereld naar de videokaart…');
@@ -765,6 +783,7 @@ renderer.setAnimationLoop(now => {
   // Veranderde chunks bouwen; de schaduwkaart alleen opnieuw als er iets veranderde dat schaduw werpt.
   if (rampen) rampen.update(dt);
   updateWeer(dt);
+  if (effecten) effecten.update(dt);
   if (world) { world.update(8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {
     c.position.x += dt * 1.5;

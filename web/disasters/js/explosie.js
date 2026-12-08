@@ -1,0 +1,112 @@
+// Explosies (voor Meteorenregen, TNT-regen, Atoombom, ...): een bol blokken weg, schade en wegslingeren.
+// Zonder Three.js, zodat het ook in Node te testen is. Het beeld (vuurbal, rook, schudden) doet de pagina via ctx.effecten.
+//
+// Zuinig met rekenwerk:
+// - De bolvorm per straal wordt één keer berekend (BOLLEN) en daarna hergebruikt.
+// - Alle blokken van één explosie gaan in één ctx.change: licht en chunks worden één keer bijgewerkt.
+//   Meerdere explosies in dezelfde tick: geef een `verzamel`-lijst mee en roep zelf één keer ctx.change aan.
+// - Schade: drie korte zichtlijnen (voeten, midden, hoofd) door de blokken; geen natuurkunde per blok.
+
+export const EXPLOSIE = {
+  straal: 3.5,      // blokken; zwak materiaal gaat iets verder, sterk minder ver (zie bereik)
+  schade: 14,       // schade (½ hartjes) vlak bij het midden; loopt lineair af tot 0 op 2 × de straal
+  kracht: 1.1,      // wegslingeren vlak bij het midden, blokken per tick
+  rafel: 0.25,      // de rand is rafelig: per blok tot zoveel × de straal minder ver
+  bezinken: 40,     // ms: chunks vrijwel meteen herbouwen (de wolk verbergt de eerste frames)
+};
+
+// Hoe ver (× de straal) een blok met deze sterkte nog kapot gaat: wol/glas 1,14 · hout/aarde 1 · steen 0,67 · metaal 0,44.
+// Onbreekbaar, water en lava nooit (sterkte ≤ 0 of Infinity).
+export function bereik(sterkte) {
+  return sterkte > 0 && sterkte !== Infinity ? 1 / (0.75 + 0.25 * sterkte) : 0;
+}
+
+const BOLLEN = new Map();   // hele straal -> Int16Array [dx, dy, dz, ...] en Float32Array afstanden, van binnen naar buiten
+function bol(r) {
+  const R = Math.ceil(r);
+  let b = BOLLEN.get(R);
+  if (b) return b;
+  const pts = [];
+  for (let dy = -R; dy <= R; dy++)
+    for (let dz = -R; dz <= R; dz++)
+      for (let dx = -R; dx <= R; dx++) {
+        const d = Math.hypot(dx, dy, dz);
+        if (d <= R + 0.5) pts.push([dx, dy, dz, d]);
+      }
+  pts.sort((a, b) => a[3] - b[3]);
+  b = { off: Int16Array.from(pts.flatMap(p => p.slice(0, 3))), dist: Float32Array.from(pts, p => p[3]) };
+  BOLLEN.set(R, b);
+  return b;
+}
+
+// Sterkte per paletnummer (bereik al uitgerekend), per wereld één keer.
+const BEREIK = new WeakMap();
+function bereikTabel(world) {
+  let t = BEREIK.get(world);
+  if (!t) BEREIK.set(world, t = Float32Array.from(world.info, b => b.air || b.material?.vloeibaar ? 0 : bereik(b.material?.sterkte)));
+  return t;
+}
+
+// Welk deel van de lijn van (ax, ay, az) naar (bx, by, bz) is vrij? 1 = niets ertussen, 0 = muur.
+// Stapt door de blokken (DDA); het blok waar de explosie zelf in zit telt niet mee.
+function vrij(world, ax, ay, az, bx, by, bz) {
+  const solid = world.isSolidFull, blocks = world.blocks, [sx, sy, sz] = world.size;
+  let x = Math.floor(ax), y = Math.floor(ay), z = Math.floor(az);
+  const ex = Math.floor(bx), ey = Math.floor(by), ez = Math.floor(bz);
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const stx = Math.sign(dx), sty = Math.sign(dy), stz = Math.sign(dz);
+  const tdx = stx ? Math.abs(1 / dx) : Infinity, tdy = sty ? Math.abs(1 / dy) : Infinity, tdz = stz ? Math.abs(1 / dz) : Infinity;
+  let tx = stx ? (stx > 0 ? x + 1 - ax : ax - x) * tdx : Infinity;
+  let ty = sty ? (sty > 0 ? y + 1 - ay : ay - y) * tdy : Infinity;
+  let tz = stz ? (stz > 0 ? z + 1 - az : az - z) * tdz : Infinity;
+  for (let n = 0; n < 64 && (x !== ex || y !== ey || z !== ez); n++) {
+    if (tx < ty && tx < tz) { x += stx; tx += tdx; } else if (ty < tz) { y += sty; ty += tdy; } else { z += stz; tz += tdz; }
+    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
+    if (solid[blocks[(y * sz + z) * sx + x]]) return 0;
+  }
+  return 1;
+}
+
+// Laat een explosie afgaan in (x, y, z) (wereldcoördinaten, midden van de knal).
+// opts: { straal, schade, kracht, oorzaak, verzamel } — verzamel: lijst waar de blokwijzigingen in komen
+// (dan past de aanroeper ze zelf in één keer toe). Geeft { blokken, schade } terug.
+export function explodeer(ctx, x, y, z, opts = {}) {
+  const { straal = EXPLOSIE.straal, schade = EXPLOSIE.schade, kracht = EXPLOSIE.kracht, oorzaak = 'explosie', verzamel = null } = opts;
+  const w = ctx.world;
+  const [sx, sy, sz] = w.size;
+
+  // Speler: schade en wegslingeren, met de blokken nog heel (een muur tussen jou en de knal beschermt).
+  let geraakt = 0;
+  const p = ctx.player();
+  if (p && !p.dead) {
+    const mx = p.pos.x, my = p.pos.y + 0.9, mz = p.pos.z;
+    const d = Math.hypot(mx - x, my - y, mz - z);
+    const impact = 1 - d / (2 * straal);
+    if (impact > 0) {
+      const zicht = (vrij(w, x, y, z, mx, p.pos.y + 0.1, mz) + vrij(w, x, y, z, mx, my, mz) + vrij(w, x, y, z, mx, p.pos.y + 1.6, mz)) / 3;
+      const k = impact * zicht;
+      if (k > 0) {
+        geraakt = p.damage(Math.ceil(schade * k), oorzaak);
+        const n = d > 0.01 ? 1 / d : 0;
+        p.knockback((mx - x) * n * kracht * k, (my - y) * n * kracht * k, (mz - z) * n * kracht * k);
+      }
+    }
+  }
+
+  // Blokken: de bol van binnen naar buiten; per blok een rafelige rand en een bereik naar sterkte.
+  const tab = bereikTabel(w), { off, dist } = bol(straal * 1.15);
+  const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
+  const lijst = verzamel || [];
+  const voor = lijst.length;
+  for (let i = 0, j = 0; i < dist.length; i++, j += 3) {
+    const bx = cx + off[j], by = cy + off[j + 1], bz = cz + off[j + 2];
+    if (bx < 0 || by < 0 || bz < 0 || bx >= sx || by >= sy || bz >= sz) continue;
+    const r = tab[w.blocks[(by * sz + bz) * sx + bx]];
+    if (!r) continue;
+    if (dist[i] <= straal * r * (1 - EXPLOSIE.rafel * Math.random())) lijst.push([bx, by, bz, 0]);
+  }
+  const blokken = lijst.length - voor;
+  if (!verzamel && blokken) ctx.change(lijst, { settle: EXPLOSIE.bezinken });
+  ctx.effecten?.explosie(x, y, z, straal);
+  return { blokken, schade: geraakt };
+}
