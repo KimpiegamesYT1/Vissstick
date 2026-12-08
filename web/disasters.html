@@ -131,8 +131,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;
-const EXPOSURE = 1.2;
-renderer.toneMappingExposure = EXPOSURE;
+renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // De schaduwkaart wordt niet elke frame opnieuw getekend (dat kostte per frame ~330 draw calls, met GTAO zelfs twee keer),
@@ -349,7 +348,7 @@ function respawn() {
 const hud = new Hud();
 const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
   verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming',
-  zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen', tnt: 'werd opgeblazen door TNT' };
+  zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen', tnt: ['ontplofte in de TNT-regen', 'ging dansen in de TNT-regen'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   for (const e of player.takeEvents()) {
@@ -357,8 +356,10 @@ function handlePlayerEvents() {
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
     if (e.type === 'schade' && e.cause === 'val' && e.health > 0) hud.actionBar([['−' + e.amount, 'rood'], [' valschade', 'grijs']], 1.5);
     if (e.type === 'dood') {
-      hud.title('Je bent dood', `Je ${DOOD[e.cause] || 'bent omgekomen'}`, { stay: 2.2, accent: 'rood' });
-      hud.message([['Jij', 'geel'], [' ' + (DOOD[e.cause] || 'bent omgekomen'), 'grijs']]);
+      // Een oorzaak kan meerdere berichten hebben (zoals bij Hypixel): dan een willekeurige.
+      const d = DOOD[e.cause], tekst = (Array.isArray(d) ? d[Math.floor(Math.random() * d.length)] : d) || 'bent omgekomen';
+      hud.title('Je bent dood', `Je ${tekst}`, { stay: 2.2, accent: 'rood' });
+      hud.message([['Jij', 'geel'], [' ' + tekst, 'grijs']]);
       respawnTimer = setTimeout(respawn, 3000);
     }
   }
@@ -788,11 +789,6 @@ renderer.setAnimationLoop(now => {
   updateWeer(dt);
   if (effecten) {
     effecten.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
-    // Flits van een explosie dichtbij: het beeld licht heel even op (geen echte lamp: die zou alle shaders laten hercompileren).
-    if (effecten.flits > 0 || renderer.toneMappingExposure !== EXPOSURE) {
-      effecten.flits = Math.max(0, effecten.flits - dt * 5);
-      renderer.toneMappingExposure = EXPOSURE * (1 + 0.9 * effecten.flits * effecten.flits);
-    }
   }
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {

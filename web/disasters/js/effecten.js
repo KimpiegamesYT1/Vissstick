@@ -1,6 +1,7 @@
-// Effecten voor rampen (ctx.effecten): nu de vuurbal en rookwolk van een explosie, en het schudden van de camera.
+// Effecten voor rampen (ctx.effecten): de knal (wolkjes zoals Minecraft), rook en brokstukken van een explosie,
+// vallende TNT, en het schudden van de camera.
 //
-// Zuinig: alle vuurballen samen zijn één InstancedMesh, alle rookwolken ook: hooguit 2 draw calls, hoeveel
+// Zuinig: alle knalwolkjes samen zijn één InstancedMesh, net als de rook, de brokstukken en de TNT: hooguit 4 draw calls, hoeveel
 // explosies er ook tegelijk zijn, en 0 als er niets is (dan staan ze onzichtbaar). Geen lampen, geen schaduw,
 // niet in de diepte voor GTAO. De CPU schrijft per frame alleen een positie, grootte en leeftijd per bol.
 // De shaders worden bij het laden al gecompileerd (zie de pagina), zodat de eerste knal niet hapert.
@@ -8,16 +9,17 @@
 import * as THREE from '/vendor/three/three.module.js';
 
 export const EFFECT = {
-  maxVuur: 160,     // vuurwolken + vonken samen
-  maxRook: 320,
-  maxBrok: 240,
-  vuurPerKnal: 8,
-  vonkenPerKnal: 14,
-  rookPerKnal: 18,
-  brokkenPerKnal: 36,   // hooguit zoveel brokstukken per knal (uit de blokken die weg gaan)
-  rookDuur: [2.6, 4.5],
-  brokDuur: [2.2, 3.6],
-  schudAfstand: 7,  // × de straal: verder weg schudt en flitst het niet meer
+  maxKnal: 200,     // knalwolkjes
+  maxRook: 160,
+  maxBrok: 200,
+  knalPerKnal: 16,  // witte wolkjes die kort na elkaar opploppen (zoals de explosie-deeltjes in Minecraft)
+  knalDuur: [0.3, 0.6],
+  knalSpreiding: 0.25,  // s: zo lang na de knal kan een wolkje nog opploppen
+  rookPerKnal: 8,
+  rookDuur: [0.8, 1.5],
+  brokkenPerKnal: 18,   // hooguit zoveel brokstukken per knal (uit de blokken die weg gaan)
+  brokDuur: [1, 1.8],
+  schudAfstand: 2.5,    // × de straal: alleen vlakbij schudt het beeld
 };
 
 
@@ -42,18 +44,17 @@ void main() {
   #include <fog_vertex>
 }`;
 
-const VUUR_FRAG = `
+const KNAL_FRAG = `
 varying float vLife;
 varying float vUp;
 varying float vFace;
+#include <fog_pars_fragment>
 void main() {
-  // Geel-wit, dan diep oranje, dan roetig donkerrood. Niet boven 1: dan bleekt de tone mapping het uit tot perzik.
-  // Het midden is het heetst, de rand roder (dat geeft diepte); alleen het uiterste randje is doorzichtig.
-  vec3 hot = vec3(1.0, 0.9, 0.5), mid = vec3(1.0, 0.42, 0.04), end = vec3(0.22, 0.06, 0.02);
-  float t = clamp(vLife + (1.0 - vFace) * 0.5, 0.0, 1.0);
-  vec3 c = t < 0.25 ? mix(hot, mid, t / 0.25) : mix(mid, end, (t - 0.25) / 0.75);
-  float a = clamp(1.6 * (1.0 - vLife * vLife), 0.0, 1.0) * smoothstep(0.0, 0.3, vFace);
-  gl_FragColor = vec4(min(c * (0.85 + 0.25 * vUp), vec3(1.0)), a);
+  // Zoals de explosie-deeltjes in Minecraft: eerst wit (een tikje warm), dan steeds grijzer en weg.
+  vec3 c = mix(vec3(1.0, 0.97, 0.9), vec3(0.42, 0.41, 0.4), smoothstep(0.0, 0.85, vLife)) * (0.8 + 0.25 * vUp);
+  float a = (1.0 - smoothstep(0.55, 1.0, vLife)) * smoothstep(0.0, 0.3, vFace);
+  gl_FragColor = vec4(min(c, vec3(1.0)), a);
+  #include <fog_fragment>
 }`;
 
 const ROOK_FRAG = `
@@ -63,8 +64,8 @@ varying float vFace;
 #include <fog_pars_fragment>
 void main() {
   // Eerst donker en roetig, daarna lichter grijs; boven lichter dan onder.
-  vec3 c = mix(vec3(0.08, 0.07, 0.06), vec3(0.3, 0.29, 0.28), smoothstep(0.05, 0.7, vLife)) * (0.65 + 0.5 * vUp);
-  float a = 0.9 * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
+  vec3 c = mix(vec3(0.25, 0.24, 0.23), vec3(0.45, 0.44, 0.43), smoothstep(0.0, 0.7, vLife)) * (0.65 + 0.5 * vUp);
+  float a = 0.75 * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
   gl_FragColor = vec4(c, a);
   #include <fog_fragment>
 }`;
@@ -90,11 +91,12 @@ class Bollen {
     this.mesh.count = 0;
   }
 
-  add(x, y, z, vx, vy, vz, dur, s0, s1) {
+  // wacht: zoveel seconden later pas zichtbaar worden.
+  add(x, y, z, vx, vy, vz, dur, s0, s1, wacht = 0) {
     if (this.n >= this.max) return;   // vol: deze bol overslaan
     const i = this.n++, d = this.d;
     d.x[i] = x; d.y[i] = y; d.z[i] = z; d.vx[i] = vx; d.vy[i] = vy; d.vz[i] = vz;
-    d.age[i] = 0; d.dur[i] = dur; d.s0[i] = s0; d.s1[i] = s1; d.seed[i] = Math.random();
+    d.age[i] = -wacht; d.dur[i] = dur; d.s0[i] = s0; d.s1[i] = s1; d.seed[i] = Math.random();
   }
 
   update(dt, rise) {
@@ -103,14 +105,14 @@ class Bollen {
     for (let i = 0; i < this.n; i++) {
       const age = d.age[i] + dt;
       if (age >= d.dur[i]) continue;   // op: valt weg (de rest schuift op)
-      const t = age / d.dur[i];
+      const t = Math.max(0, age) / d.dur[i];   // negatieve leeftijd: wacht nog (onzichtbaar, grootte 0)
       const drag = Math.exp(-dt * 3);
       const vx = d.vx[i] * drag, vy = d.vy[i] * drag + rise * dt, vz = d.vz[i] * drag;
       const x = d.x[i] + vx * dt, y = d.y[i] + vy * dt, z = d.z[i] + vz * dt;
       // Compact houden: bol i naar plek n.
       d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = vx; d.vy[n] = vy; d.vz[n] = vz;
       d.age[n] = age; d.dur[n] = d.dur[i]; d.s0[n] = d.s0[i]; d.s1[n] = d.s1[i]; d.seed[n] = d.seed[i];
-      const s = d.s0[n] + (d.s1[n] - d.s0[n]) * (1 - (1 - t) * (1 - t) * (1 - t));   // snel groot, dan rustig
+      const s = age < 0 ? 0 : d.s0[n] + (d.s1[n] - d.s0[n]) * (1 - (1 - t) * (1 - t) * (1 - t));   // snel groot, dan rustig
       const o = n * 16;
       m[o] = s; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = s; m[o + 6] = 0; m[o + 7] = 0;
@@ -212,7 +214,7 @@ class Brokken {
 
 // TNT-blokken (TNT-regen): de ramp houdt de lijst bij (20 ticks/s), hier tekenen we ze vloeiend tussen de ticks
 // (vorige → huidige stand), in één InstancedMesh. Textuur: een klein pixelplaatje (zijkant links, bovenkant rechts).
-// Knipperen = wit oplichten, sneller als de lont bijna op is.
+// Knipperen = wit oplichten (om de 5 ticks).
 const TNT_VERTEX = `
 attribute float aFlash;
 varying vec2 vUv;
@@ -296,8 +298,8 @@ class TntBlokken {
       m[o + 4] = 0; m[o + 5] = 1; m[o + 6] = 0; m[o + 7] = 0;
       m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = 1; m[o + 11] = 0;
       m[o + 12] = t.px + (t.x - t.px) * alpha; m[o + 13] = t.py + (t.y - t.py) * alpha; m[o + 14] = t.pz + (t.z - t.pz) * alpha; m[o + 15] = 1;
-      // Knipperen tijdens de lont: eerst rustig (om de 8 ticks), het laatste stuk snel (om de 3).
-      f[i] = t.lont > 0 && Math.floor(t.lont / (t.lont < 14 ? 3 : 8)) % 2 === 0 ? 1 : 0;
+      // Knipperen zoals primed TNT in Minecraft: om de 5 ticks wit, de hele val lang.
+      f[i] = Math.floor(t.leeftijd / 5) % 2 === 1 ? 1 : 0;
     }
     this.mesh.count = n;
     this.mesh.visible = n > 0;
@@ -321,59 +323,51 @@ export class Effecten {
     this.camera = camera;
     this.group = new THREE.Group();
     const geo = new THREE.IcosahedronGeometry(1, 2);
-    const vuur = new THREE.ShaderMaterial({
-      vertexShader: VERTEX, fragmentShader: VUUR_FRAG,
-      transparent: true, depthWrite: false, fog: false,
+    const knal = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      vertexShader: VERTEX, fragmentShader: KNAL_FRAG,
+      transparent: true, depthWrite: false, fog: true,
     });
     const rook = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       vertexShader: VERTEX, fragmentShader: ROOK_FRAG,
       transparent: true, depthWrite: false, fog: true,
     });
-    this.vuur = new Bollen(EFFECT.maxVuur, vuur, geo);
+    this.knal = new Bollen(EFFECT.maxKnal, knal, geo);
     this.rook = new Bollen(EFFECT.maxRook, rook, geo);
     this.brok = new Brokken(EFFECT.maxBrok, world);
     this.tntBlokken = new TntBlokken(64);
-    this.vuur.mesh.renderOrder = 5;
+    this.knal.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
-    this.vuur.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(this.tntBlokken.mesh, this.brok.mesh, this.rook.mesh, this.vuur.mesh);
+    this.knal.mesh.count = this.rook.mesh.count = 1;
+    this.group.add(this.tntBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
-    this.flits = 0;   // 0..1, de pagina laat het beeld er even van oplichten en dooft het zelf uit
     this.klaar = false;   // de pagina zet dit op true als de shaders gecompileerd zijn; tot dan niets verbergen
   }
 
-  // Flits, vuurwolken, vonken en rook in (x, y, z); schudden en flitsen naar de afstand tot de camera.
+  // Knal zoals in Minecraft: witte wolkjes die kort na elkaar opploppen, grijs worden en weg zijn, en wat rook.
+  // Het beeld schudt alleen als je er vlak bij staat.
   explosie(x, y, z, straal = 4) {
     const r = straal;
-    // Flits: een korte, felle bol (heel kort leven = wit-geel).
-    this.vuur.add(x, y, z, 0, 0, 0, 0.12, r * 0.35, r * 0.8);
-    // Vuurwolken die naar buiten schieten en opbollen.
-    for (let k = 0; k < EFFECT.vuurPerKnal; k++) {
-      const [dx, dy, dz] = richting(0.35), sp = r * (2.2 + Math.random() * 2.2);
-      this.vuur.add(x + dx * r * 0.2, y + dy * r * 0.2, z + dz * r * 0.2, dx * sp, dy * sp, dz * sp,
-        0.45 + Math.random() * 0.35, r * 0.2, r * (0.4 + Math.random() * 0.3));
+    for (let k = 0; k < EFFECT.knalPerKnal; k++) {
+      // Willekeurig in de bol (het eerste wolkje in het midden), iets naar buiten drijvend.
+      const [dx, dy, dz] = richting(0.3), afst = k === 0 ? 0 : r * (0.25 + Math.random() * 0.65);
+      const dur = EFFECT.knalDuur[0] + Math.random() * (EFFECT.knalDuur[1] - EFFECT.knalDuur[0]);
+      this.knal.add(x + dx * afst, y + dy * afst * 0.7, z + dz * afst, dx * 1.5, dy * 1.5 + 0.5, dz * 1.5,
+        dur, r * 0.15, r * (0.28 + Math.random() * 0.2), k === 0 ? 0 : Math.random() * EFFECT.knalSpreiding);
     }
-    // Vonken: klein, snel en krimpend.
-    for (let k = 0; k < EFFECT.vonkenPerKnal; k++) {
-      const [dx, dy, dz] = richting(0.2), sp = 12 + Math.random() * 14;
-      this.vuur.add(x, y, z, dx * sp, dy * sp, dz * sp, 0.35 + Math.random() * 0.35, 0.16, 0.04);
-    }
-    // Rook: eerst naar buiten, dan langzaam omhoog en uitdijen.
     for (let k = 0; k < EFFECT.rookPerKnal; k++) {
-      const [dx, dy, dz] = richting(0.45), sp = r * (0.9 + Math.random() * 1.6);
+      const [dx, dy, dz] = richting(0.5), sp = r * (0.5 + Math.random());
       const dur = EFFECT.rookDuur[0] + Math.random() * (EFFECT.rookDuur[1] - EFFECT.rookDuur[0]);
-      this.rook.add(x + dx * r * 0.35, y + dy * r * 0.3, z + dz * r * 0.35, dx * sp, dy * sp * 0.7, dz * sp,
-        dur, r * 0.25, r * (0.5 + Math.random() * 0.45));
+      this.rook.add(x + dx * r * 0.4, y + dy * r * 0.3, z + dz * r * 0.4, dx * sp, dy * sp * 0.6, dz * sp,
+        dur, r * 0.15, r * (0.3 + Math.random() * 0.2), 0.1 + Math.random() * 0.2);
     }
     const c = this.camera.position;
     const d = Math.hypot(c.x - x, c.y - y, c.z - z);
-    const dichtbij = Math.min(1, 1.15 - d / (r * EFFECT.schudAfstand));
-    this.schud = Math.max(this.schud, dichtbij * Math.min(1, r / 3));
-    this.flits = Math.max(this.flits, Math.min(1, 1.3 - d / (r * EFFECT.schudAfstand)));
+    this.schud = Math.max(this.schud, Math.min(1, 1.2 - d / (r * EFFECT.schudAfstand)) * Math.min(1, r / 3));
   }
 
   // Brokstukken uit de blokken die weg gaan: lijst[van..] = [[x, y, z, ...], ...] (nog vóór het weghalen).
@@ -390,19 +384,19 @@ export class Effecten {
       dx /= l; dy /= l; dz /= l;
       const sp = 5 + Math.random() * 7 * (1.2 - l / (straal * 1.2));
       this.brok.add(px, py, pz, dx * sp + (Math.random() - 0.5) * 3, Math.abs(dy) * sp + 5 + Math.random() * 6, dz * sp + (Math.random() - 0.5) * 3,
-        EFFECT.brokDuur[0] + Math.random() * (EFFECT.brokDuur[1] - EFFECT.brokDuur[0]), 0.28 + Math.random() * 0.3, info.color);
+        EFFECT.brokDuur[0] + Math.random() * (EFFECT.brokDuur[1] - EFFECT.brokDuur[0]), 0.2 + Math.random() * 0.25, info.color);
     }
   }
 
-  // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, lont }) die de ramp bijhoudt, of null.
+  // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.
   tnt(lijst) { this.tntBlokken.lijst = lijst; }
 
   // alpha: hoe ver we tussen de vorige en de volgende ramp-tick zijn (0..1), voor vloeiend vallen.
   update(dt, alpha = 1) {
     if (!this.klaar) return;
     if (this.tntBlokken.lijst || this.tntBlokken.mesh.visible) this.tntBlokken.update(alpha);
-    if (this.vuur.n || this.vuur.mesh.visible) this.vuur.update(dt, 0);
-    if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.8);
+    if (this.knal.n || this.knal.mesh.visible) this.knal.update(dt, 0);
+    if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.2);
     if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);
   }
 }

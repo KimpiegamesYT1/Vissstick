@@ -1,8 +1,9 @@
-// TNT-regen (TNT Rain): TNT valt uit de lucht, landt, knippert en ontploft.
-// - Steeds één blok in de buurt van de speler (anders ontloop je het te makkelijk) en een paar willekeurig over de map.
-// - Vallen zoals in Minecraft (zwaartekracht 0,04 per tick, demping 0,98). Na de landing nog `lont` ticks, dan de knal.
-//   Valt de grond eronder weg (een andere knal), dan valt het verder. In water zakt het langzaam en sloopt de knal niets.
-// - Kettingreactie: TNT vlak bij een knal wordt weggeslingerd en gaat snel ook af.
+// TNT-regen (TNT Rain), zoals bij Hypixel: "primed TNT will randomly fall from the sky. After hitting a solid block,
+// the TNT will ignite and explode". Blijft tot het einde van het potje.
+// - Willekeurig over de map (alleen boven kolommen waar iets staat). Knippert al tijdens het vallen (primed).
+// - Vallen zoals in Minecraft (zwaartekracht 0,04 per tick, demping 0,98); bij het raken van een vast blok de knal
+//   (na `lont` ticks, bijna meteen). In water zakt hij langzaam en sloopt de knal niets.
+// - Kettingreactie: TNT vlak bij een knal wordt weggeslingerd.
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
 // - Alle knallen van één tick gaan in één ctx.change (één keer licht en chunks bijwerken), en hooguit `maxKnallen`
@@ -13,16 +14,13 @@
 import { explodeer } from '../explosie.js';
 
 export const TNTREGEN = {
-  bijSpeler: 30,        // ticks tussen twee TNT bij de speler
-  spreidSpeler: 5,      // blokken: zo ver naast de speler
-  willekeurig: 14,      // ticks tussen twee TNT ergens op de map
-  lont: 40,             // ticks na de landing (2 s)
+  elke: 6,              // ticks tussen twee TNT (ergens willekeurig op de map)
+  lont: 2,              // ticks na het raken van een blok: bijna meteen
   maxLeven: 240,        // ticks: daarna ontploft hij hoe dan ook (bijv. als hij blijft vallen)
   maxKnallen: 2,        // per tick; de rest wacht een tick
   max: 48,              // zoveel TNT tegelijk, hooguit
   straal: 4,
   schade: 14,
-  ketting: [8, 24],     // ticks lont voor TNT die door een andere knal wordt geraakt
 };
 
 export function tntregen() {
@@ -30,7 +28,7 @@ export function tntregen() {
     id: 'tntregen',
     naam: 'TNT-regen',
     kleur: 'rood',
-    tekst: 'Kijk omhoog en ren weg als het knippert!',
+    tekst: 'TNT valt uit de lucht! Zoek dekking!',
 
     start(ctx, s) {
       const w = ctx.world;
@@ -43,14 +41,12 @@ export function tntregen() {
       });
       s.liquid = Uint8Array.from(w.info, b => b.material?.vloeibaar ? 1 : 0);
       s.tnt = [];
-      s.speler = 10;
       s.random = 0;
       ctx.effecten?.tnt(s.tnt);
     },
 
     tick(ctx, s) {
       const w = ctx.world, [sx, sy, sz] = w.size;
-      const p = ctx.player();
 
       // Nieuwe TNT boven de map.
       const nieuw = (x, z) => {
@@ -58,13 +54,8 @@ export function tntregen() {
         const y = sy + 4 + Math.random() * 6;
         s.tnt.push({ x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, lont: -1, leeftijd: 0, nat: false });
       };
-      if (--s.speler <= 0 && p && !p.dead) {
-        s.speler = TNTREGEN.bijSpeler;
-        const a = Math.random() * Math.PI * 2, r = Math.random() * TNTREGEN.spreidSpeler;
-        nieuw(Math.floor(p.pos.x + Math.cos(a) * r) + 0.5, Math.floor(p.pos.z + Math.sin(a) * r) + 0.5);
-      }
       if (--s.random <= 0) {
-        s.random = TNTREGEN.willekeurig;
+        s.random = TNTREGEN.elke;
         for (let k = 0; k < 20; k++) {   // een kolom zoeken waar iets staat (anders valt hij in de leegte)
           const x = Math.floor(Math.random() * sx), z = Math.floor(Math.random() * sz);
           if (w.roofAt(x, z)) { nieuw(x + 0.5, z + 0.5); break; }
@@ -112,15 +103,14 @@ export function tntregen() {
           t.weg = true;
           const cx = t.x, cy = t.y + 0.5, cz = t.z;
           explodeer(ctx, cx, cy, cz, { straal: TNTREGEN.straal, schade: TNTREGEN.schade, oorzaak: 'tnt', verzamel: lijst, sloop: !t.nat });
-          // Kettingreactie: TNT in de buurt wegslingeren en een korte lont geven.
+          // Kettingreactie: TNT in de buurt wegslingeren; die ontploft dan zodra hij weer ergens op valt.
           for (const o of s.tnt) {
             if (o.weg) continue;
             const dx = o.x - cx, dy = o.y + 0.5 - cy, dz = o.z - cz, d = Math.hypot(dx, dy, dz);
             if (d > TNTREGEN.straal * 1.5) continue;
             const k = (1 - d / (TNTREGEN.straal * 1.5)) * 0.8 / (d || 1);
             o.vx += dx * k; o.vy += Math.max(0.2, dy * k + 0.25); o.vz += dz * k;
-            const kort = TNTREGEN.ketting[0] + Math.floor(Math.random() * (TNTREGEN.ketting[1] - TNTREGEN.ketting[0]));
-            o.lont = o.lont < 0 ? kort : Math.min(o.lont, kort);
+            o.lont = -1;   // weer in de lucht: pas bij de volgende landing
           }
         }
         for (const t of knallen.slice(TNTREGEN.maxKnallen)) t.lont = 1;   // volgende tick
