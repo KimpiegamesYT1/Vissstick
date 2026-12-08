@@ -69,10 +69,10 @@ function vrij(world, ax, ay, az, bx, by, bz) {
 }
 
 // Laat een explosie afgaan in (x, y, z) (wereldcoördinaten, midden van de knal).
-// opts: { straal, schade, kracht, oorzaak, verzamel } — verzamel: lijst waar de blokwijzigingen in komen
-// (dan past de aanroeper ze zelf in één keer toe). Geeft { blokken, schade } terug.
+// opts: { straal, schade, kracht, oorzaak, verzamel, sloop } — verzamel: lijst waar de blokwijzigingen in komen
+// (dan past de aanroeper ze zelf in één keer toe); sloop: false = geen blokken weg (bijv. TNT in water). Geeft { blokken, schade } terug.
 export function explodeer(ctx, x, y, z, opts = {}) {
-  const { straal = EXPLOSIE.straal, schade = EXPLOSIE.schade, kracht = EXPLOSIE.kracht, oorzaak = 'explosie', verzamel = null } = opts;
+  const { straal = EXPLOSIE.straal, schade = EXPLOSIE.schade, kracht = EXPLOSIE.kracht, oorzaak = 'explosie', verzamel = null, sloop = true } = opts;
   const w = ctx.world;
   const [sx, sy, sz] = w.size;
 
@@ -99,7 +99,7 @@ export function explodeer(ctx, x, y, z, opts = {}) {
   const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
   const lijst = verzamel || [];
   const voor = lijst.length;
-  for (let i = 0, j = 0; i < dist.length; i++, j += 3) {
+  for (let i = 0, j = 0; sloop && i < dist.length; i++, j += 3) {
     const bx = cx + off[j], by = cy + off[j + 1], bz = cz + off[j + 2];
     if (bx < 0 || by < 0 || bz < 0 || bx >= sx || by >= sy || bz >= sz) continue;
     const r = tab[w.blocks[(by * sz + bz) * sx + bx]];

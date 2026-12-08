@@ -210,6 +210,104 @@ class Brokken {
   }
 }
 
+// TNT-blokken (TNT-regen): de ramp houdt de lijst bij (20 ticks/s), hier tekenen we ze vloeiend tussen de ticks
+// (vorige → huidige stand), in één InstancedMesh. Textuur: een klein pixelplaatje (zijkant links, bovenkant rechts).
+// Knipperen = wit oplichten, sneller als de lont bijna op is.
+const TNT_VERTEX = `
+attribute float aFlash;
+varying vec2 vUv;
+varying float vFlash;
+varying float vShade;
+#include <fog_pars_vertex>
+void main() {
+  vShade = normal.y > 0.5 ? 1.0 : normal.y < -0.5 ? 0.5 : abs(normal.x) > 0.5 ? 0.8 : 0.68;
+  vUv = vec2(uv.x * 0.5 + (abs(normal.y) > 0.5 ? 0.5 : 0.0), uv.y);
+  vFlash = aFlash;
+  vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const TNT_FRAG = `
+uniform sampler2D uMap;
+varying vec2 vUv;
+varying float vFlash;
+varying float vShade;
+#include <fog_pars_fragment>
+void main() {
+  vec3 c = texture2D(uMap, vUv).rgb * vShade * 1.15;
+  gl_FragColor = vec4(mix(c, vec3(1.0), vFlash * 0.75), 1.0);
+  #include <fog_fragment>
+}`;
+
+function tntTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = 16;
+  const g = cv.getContext('2d');
+  // Zijkant: rood met donkere streepjes, een witte band met "TNT".
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const band = y >= 4 && y <= 11;
+    g.fillStyle = band ? ((x + y) % 7 ? '#ece7df' : '#d9d3ca') : (x % 4 === 0 ? '#8e2219' : (y % 5 ? '#c93a2b' : '#b23326'));
+    g.fillRect(x, y, 1, 1);
+  }
+  const L = { T: ['###', '.#.', '.#.', '.#.', '.#.'], N: ['#..#', '##.#', '#.##', '#..#', '#..#'] };
+  let ox = 2;
+  for (const ch of 'TNT') {
+    L[ch].forEach((row, r) => [...row].forEach((c, k) => { if (c === '#') { g.fillStyle = '#1d1b1b'; g.fillRect(ox + k, 5 + r + 0.5 | 0, 1, 1); } }));
+    ox += L[ch][0].length + 1;
+  }
+  // Bovenkant: grijs met rode rand en een donker gat voor de lont.
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const rand = x === 0 || y === 0 || x === 15 || y === 15;
+    g.fillStyle = rand ? '#b23326' : ((x * 3 + y * 5) % 7 ? '#a5a19b' : '#8f8b85');
+    g.fillRect(16 + x, y, 1, 1);
+  }
+  g.fillStyle = '#2a2420'; g.fillRect(16 + 6, 6, 4, 4);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+class TntBlokken {
+  constructor(max) {
+    this.max = max;
+    this.lijst = null;
+    const geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+    geo.translate(0, 0.49, 0);   // stand = midden van de onderkant
+    this.flash = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aFlash', this.flash);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: tntTexture() } },
+      vertexShader: TNT_VERTEX, fragmentShader: TNT_FRAG, fog: true,
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 1;
+  }
+
+  update(alpha) {
+    const l = this.lijst, m = this.mesh.instanceMatrix.array, f = this.flash.array;
+    const n = l ? Math.min(l.length, this.max) : 0;
+    for (let i = 0; i < n; i++) {
+      const t = l[i], o = i * 16;
+      m[o] = 1; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
+      m[o + 4] = 0; m[o + 5] = 1; m[o + 6] = 0; m[o + 7] = 0;
+      m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = 1; m[o + 11] = 0;
+      m[o + 12] = t.px + (t.x - t.px) * alpha; m[o + 13] = t.py + (t.y - t.py) * alpha; m[o + 14] = t.pz + (t.z - t.pz) * alpha; m[o + 15] = 1;
+      // Knipperen tijdens de lont: eerst rustig (om de 8 ticks), het laatste stuk snel (om de 3).
+      f[i] = t.lont > 0 && Math.floor(t.lont / (t.lont < 14 ? 3 : 8)) % 2 === 0 ? 1 : 0;
+    }
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.flash.clearUpdateRanges(); this.flash.addUpdateRange(0, n); this.flash.needsUpdate = true;
+    }
+  }
+}
+
 // Willekeurige richting, met een voorkeur voor omhoog (up: 0 = rondom, 1 = alleen bovenste helft).
 function richting(up) {
   const a = Math.random() * Math.PI * 2;
@@ -235,11 +333,12 @@ export class Effecten {
     this.vuur = new Bollen(EFFECT.maxVuur, vuur, geo);
     this.rook = new Bollen(EFFECT.maxRook, rook, geo);
     this.brok = new Brokken(EFFECT.maxBrok, world);
+    this.tntBlokken = new TntBlokken(64);
     this.vuur.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.vuur.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(this.brok.mesh, this.rook.mesh, this.vuur.mesh);
+    this.group.add(this.tntBlokken.mesh, this.brok.mesh, this.rook.mesh, this.vuur.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -295,8 +394,13 @@ export class Effecten {
     }
   }
 
-  update(dt) {
+  // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, lont }) die de ramp bijhoudt, of null.
+  tnt(lijst) { this.tntBlokken.lijst = lijst; }
+
+  // alpha: hoe ver we tussen de vorige en de volgende ramp-tick zijn (0..1), voor vloeiend vallen.
+  update(dt, alpha = 1) {
     if (!this.klaar) return;
+    if (this.tntBlokken.lijst || this.tntBlokken.mesh.visible) this.tntBlokken.update(alpha);
     if (this.vuur.n || this.vuur.mesh.visible) this.vuur.update(dt, 0);
     if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.8);
     if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);

@@ -119,7 +119,7 @@ import { zuurregen } from '/disasters/js/rampen/zuurregen.js';
 import { Regen } from '/disasters/js/regen.js';
 import { Effecten } from '/disasters/js/effecten.js';
 import { explodeer } from '/disasters/js/explosie.js';
-import { explosietest } from '/disasters/js/rampen/explosietest.js';
+import { tntregen } from '/disasters/js/rampen/tntregen.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -349,7 +349,7 @@ function respawn() {
 const hud = new Hud();
 const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
   verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming',
-  zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen' };
+  zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen', tnt: 'werd opgeblazen door TNT' };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   for (const e of player.takeEvents()) {
@@ -686,8 +686,7 @@ try {
   // Volgorde = debugtoets. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
-  // Test (toets 3): knallen rond de speler, om explosies en wegslingeren te testen. Weg zodra er echte explosie-rampen zijn.
-  rampen.register(explosietest());
+  rampen.register(tntregen());
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);
@@ -743,7 +742,7 @@ try {
 function updateHelp() {
   hudHelp = flying
     ? '<b>Vliegen</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid · F lopen · P spawns · O schaduw in hoeken</span>'
-    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · 1 overstroming · 2 zuurregen · 3 explosies (test) · F3 info</span>';
+    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · 1 overstroming · 2 zuurregen · 3 TNT-regen · F3 info</span>';
   $('hud').innerHTML = hudStatic + hudHelp;
   // Per toets niet afbreken (vaste spaties), alleen tussen de toetsen.
   $('keysHelp').textContent = (flying
@@ -788,7 +787,7 @@ renderer.setAnimationLoop(now => {
   const rampBusy = performance.now() - tRamp > 3;
   updateWeer(dt);
   if (effecten) {
-    effecten.update(dt);
+    effecten.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
     // Flits van een explosie dichtbij: het beeld licht heel even op (geen echte lamp: die zou alle shaders laten hercompileren).
     if (effecten.flits > 0 || renderer.toneMappingExposure !== EXPOSURE) {
       effecten.flits = Math.max(0, effecten.flits - dt * 5);
