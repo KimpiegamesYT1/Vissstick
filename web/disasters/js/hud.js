@@ -10,11 +10,27 @@ const COLORS = {
 const CSS = `
 .dh { position: fixed; inset: 0; pointer-events: none; font-family: system-ui, 'Segoe UI', sans-serif; color: #f4f6f8; z-index: 5;
       text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 12px rgba(0,0,0,.35); }
-.dh-title { position: absolute; left: 0; right: 0; top: 30%; text-align: center; opacity: 0; transition: opacity .35s, transform .35s;
-            transform: translateY(8px) scale(.96); }
-.dh-title.on { opacity: 1; transform: none; }
-.dh-title .t { font-size: clamp(38px, 6.5vw, 84px); font-weight: 900; letter-spacing: .02em; line-height: 1.05; text-transform: uppercase; }
-.dh-title .s { margin-top: 10px; font-size: clamp(16px, 2.1vw, 26px); font-weight: 600; opacity: .95; }
+.dh-title { --acc: #ffd84a; position: absolute; left: 0; right: 0; top: 41%; transform: translateY(-50%); text-align: center;
+            padding: 18px 0 20px; opacity: 0; transition: opacity .35s; }
+/* Donkere band achter de titel, vervaagt naar de zijkanten. */
+.dh-title::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: scaleX(.6); transition: transform .5s cubic-bezier(.2,1,.3,1);
+                    background: linear-gradient(90deg, transparent, rgba(8,12,18,.55) 25%, rgba(8,12,18,.62) 50%, rgba(8,12,18,.55) 75%, transparent); }
+.dh-title.on { opacity: 1; }
+.dh-title.on::before { transform: none; }
+.dh-title .k { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 4px; font-size: clamp(12px, 1.3vw, 16px); font-weight: 900;
+               letter-spacing: .32em; text-transform: uppercase; color: var(--acc); }
+.dh-title .k:empty { display: none; }
+.dh-title .k::before, .dh-title .k::after { content: ''; width: 34px; height: 2px; background: currentColor; opacity: .7; }
+.dh-title .t { font-size: clamp(40px, 6.6vw, 88px); font-weight: 900; letter-spacing: .04em; line-height: 1; text-transform: uppercase;
+               text-shadow: 0 4px 0 rgba(0,0,0,.55), 0 0 26px color-mix(in srgb, var(--acc) 55%, transparent), 0 0 3px rgba(0,0,0,.6); }
+.dh-title .bar { width: min(420px, 50vw); height: 4px; margin: 12px auto 10px; border-radius: 2px; transform: scaleX(0);
+                 background: linear-gradient(90deg, transparent, var(--acc) 20%, var(--acc) 80%, transparent);
+                 box-shadow: 0 0 12px var(--acc); transition: transform .55s .12s cubic-bezier(.2,1,.3,1); }
+.dh-title .s { font-size: clamp(15px, 1.8vw, 22px); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #e6ecf2; }
+.dh-title.on .t { animation: dh-tin .6s cubic-bezier(.2,1.4,.4,1) both; }
+.dh-title.on .k, .dh-title.on .s { animation: dh-tin .5s .1s ease-out both; }
+.dh-title.on .bar { transform: none; }
+@keyframes dh-tin { from { opacity: 0; transform: translateY(12px) scale(.94); } }
 .dh-count { position: absolute; left: 0; right: 0; top: 47%; text-align: center; font-size: clamp(60px, 10vw, 140px); font-weight: 900;
             opacity: 0; transform: scale(1.6); }
 .dh-count.pop { animation: dh-pop .9s ease-out forwards; }
@@ -113,7 +129,9 @@ export class Hud {
     this.lowEl = el('div', 'dh-low', this.root);
     this.vignette = el('div', 'dh-vignette', this.root);
     this.titleBox = el('div', 'dh-title', this.root);
+    this.titleK = el('div', 'k', this.titleBox);
     this.titleT = el('div', 't', this.titleBox);
+    el('div', 'bar', this.titleBox);
     this.titleS = el('div', 's', this.titleBox);
     this.countEl = el('div', 'dh-count', this.root);
     this.actionEl = el('div', 'dh-action', this.root);
@@ -129,9 +147,11 @@ export class Hud {
     this.timers = {};
   }
 
-  // Grote titel in het midden. Tijden in seconden.
-  title(title, subtitle = '', { fadeIn = 0.35, stay = 2.5, fadeOut = 0.6 } = {}) {
+  // Grote titel in het midden. Tijden in seconden. accent = kleur van label, lijn en gloed; kicker = klein label erboven.
+  title(title, subtitle = '', { fadeIn = 0.35, stay = 2.5, fadeOut = 0.6, accent = 'geel', kicker = '' } = {}) {
     clearTimeout(this.timers.title);
+    this.titleBox.style.setProperty('--acc', COLORS[accent] || accent);
+    write(this.titleK, kicker);
     write(this.titleT, title);
     write(this.titleS, subtitle);
     this.titleBox.style.transitionDuration = `${fadeIn}s`;

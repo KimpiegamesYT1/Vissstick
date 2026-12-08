@@ -12,7 +12,7 @@ Debugtoets = toets 1–9 in `disasters.html` (de n-de geregistreerde ramp).
 | # | Ramp | Status | Bestand | Opmerkingen |
 |---|---|---|---|---|
 | 1 | Overstroming (Flood) | ✅ | `js/rampen/overstroming.js` | Water stijgt elke 4 s een laag tot de vloedhoogte (`header.markers.vloed`, anders y 26; `?vloed=n` om te testen), in tegels van 16×16 per tick (≤ 7 ms). In vloedwater ½ hart per 2 s; onder water luchtbalk (15 s) en daarna verdrinken (1 hart/s). Blijft tot het einde van het potje; het water zakt nooit (Hypixel: "persistent", de map wordt per potje opnieuw geladen). ⏸ Doorstijgen in de laatste 20 s: pas met de golven (fase 6). ⏸ Boot: met de powerups. |
-| 2 | Zuurregen (Acid Rain) | ⬜ | | Schade zonder dak, blokken aan de lucht lossen op (zwak eerst). ⏸ Hard Hat: met de powerups. |
+| 2 | Zuurregen (Acid Rain) | ✅ | `js/rampen/zuurregen.js` | Groene regen (`js/regen.js`) en een groengrijze lucht. Zonder dak boven je ogen (`world.roof`) meteen 1 hart en daarna 1 hart per seconde (de wachttijd loopt door onder een dak, dus er snel doorheen rennen helpt niet); water telt als dak. Het bovenste blok van elke kolom lost op naar `sterkte` (1 = ±45 s): bladeren ±14 s, wol/glas ±23 s, hout ±45 s, steen ±2¼ min, metaal ±4½ min, onbreekbaar nooit. Per tick krijgt 5% van de kolommen zuur (alleen optellen); echt weghalen per tegel van 16×16, hooguit één tegel per 4 ticks. Gemeten (echte GPU): ramp 0,2 ms per frame, frame p95 19,2 ms tegenover 18,8 ms zonder ramp. Blijft tot het einde van het potje. ⏸ Hard Hat: met de powerups. |
 | 3 | Draken (Dragons) | ⬜ | | 3 draken, slopen blokken, 1,5–3 hartjes schade + knockback. Nodig: knockback, vliegende wezens. |
 | 4 | Brekende grond (Fragile Ground) | ⬜ | | Blok onder je barst in 3 stappen. Nodig: barst-textuur. |
 | 5 | Bliksem (Lightning) | ⬜ | | Hoge punten, willekeurige spelers en stilstaande spelers; 1 s gele waarschuwing. |
@@ -51,7 +51,9 @@ Debugtoets = toets 1–9 in `disasters.html` (de n-de geregistreerde ramp).
 | Blokken veranderen + licht/chunks (`world.applyChanges`) | ✅ | alles |
 | Rampen-systeem (`DisasterManager`, debugtoetsen) | ✅ | alles |
 | Luchtbalk + verdrinken | ✅ | Overstroming |
-| Regen/deeltjes | ⬜ | Zuurregen, Bliksem, Zonnevlam |
+| Regen (`js/regen.js`, via `ctx.lucht.regen/tint`) | ✅ | Zuurregen; later ook voor andere weer-rampen. 5000 strepen in één draw call, alles in de shader, stopt op daken (dakkaart als texture). Shader wordt vooraf gecompileerd. |
+| Dakkaart `world.roof` (hoogste blok per kolom dat regen tegenhoudt) | ✅ | Zuurregen; straks Bliksem (hoge punten) en Zonnevlam (in de zon) |
+| Deeltjes (vonken, rook, spetters) | ⬜ | Bliksem, Meteoren, Zonnevlam |
 | Knockback / wegslingeren | ⬜ | Draken, Stormloop, Tornado, Meteoren, TNT |
 | Explosies (bol blokken weg + schade) | ⬜ | Meteoren, TNT, Atoombom, Hete aardappel |
 | Vuur dat zich verspreidt | ⬜ | Meteoren, Zonnevlam |

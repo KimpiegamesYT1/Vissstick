@@ -9,19 +9,20 @@
 //     tick(ctx, state, t)          // elke tick; t = seconden sinds de start. Geeft 'klaar' om zelf te stoppen
 //     stop(ctx, state)             // opruimen (deeltjes weg, ...); blokken blijven zoals ze zijn
 //   }
-// ctx = { world, player(), hud, change(lijst, { settle }), tps }. Alleen rampen veranderen de wereld, via ctx.change
+// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps }. lucht (alleen in de browser, kan ontbreken):
+// { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. Alleen rampen veranderen de wereld, via ctx.change
 // ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
 
 export const TPS = 20;
 
 export class DisasterManager {
-  constructor({ world, player, hud, onChange = () => {} }) {
+  constructor({ world, player, hud, lucht = null, onChange = () => {} }) {
     this.defs = [];            // geregistreerde rampen, in volgorde (debugtoetsen 1..9)
     this.active = new Map();   // id -> { def, state, ticks }
     this.acc = 0;
     this.onChange = onChange;  // na start/stop (bijv. scoreboard bijwerken)
     this.ctx = {
-      world, hud, tps: TPS,
+      world, hud, lucht, tps: TPS,
       player: typeof player === 'function' ? player : () => player,
       change: (list, opts) => world.applyChanges(list, opts),
     };
@@ -42,7 +43,7 @@ export class DisasterManager {
     this.active.set(id, entry);
     const { hud } = this.ctx;
     if (hud) {
-      hud.title([[def.naam, def.kleur || 'wit']], def.tekst || '', { stay: 2.5 });
+      hud.title(def.naam, def.tekst || '', { stay: 2.5, accent: def.kleur || 'geel', kicker: 'Ramp' });
       hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
     }
     def.start?.(this.ctx, entry.state);

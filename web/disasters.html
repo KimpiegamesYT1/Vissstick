@@ -25,17 +25,36 @@
   .msg .keys:empty { display: none; }
   .msg #settingsBtn { display: block; pointer-events: auto; margin: 12px auto 0; font-size: 13px; }
   .underwater { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(30, 80, 170, .18), rgba(10, 40, 110, .5)); }
-  /* Laadscherm: blijft staan tot alles klaar is en de fps stabiel is. */
-  .loading { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; color: #e8eef4;
-             background: radial-gradient(ellipse at 50% 40%, #1d2a3a, #0a0f16 75%); transition: opacity .5s; }
+  /* Laadscherm: doorzichtig, met de map erachter die chunk voor chunk verschijnt terwijl de camera eromheen draait.
+     Zelfde stijl als de HUD (js/hud.js): dikke witte hoofdletters met harde schaduw, geel als accent. */
+  .loading { position: fixed; inset: 0; z-index: 50; color: #f4f6f8; font-family: system-ui, 'Segoe UI', sans-serif;
+             text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 12px rgba(0,0,0,.35); transition: opacity .5s;
+             background: linear-gradient(to bottom, rgba(8,12,18,.6), rgba(8,12,18,0) 34%, rgba(8,12,18,0) 58%, rgba(8,12,18,.8)); }
   .loading.out { opacity: 0; pointer-events: none; }
-  .loading .box { width: min(420px, calc(100vw - 48px)); text-align: center; }
-  .loading h1 { margin: 0 0 4px; font: 800 44px/1.1 system-ui, sans-serif; letter-spacing: .06em; color: #f2d36b;
-                text-shadow: 0 3px 0 #6b4a10, 0 6px 18px rgba(0,0,0,.5); }
-  .loading .map { margin-bottom: 26px; color: #8fd3e8; font-size: 15px; font-weight: 600; min-height: 1.2em; }
-  .loading .bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.5); }
-  .loading .fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #3d7fd1, #6ad0ee); transition: width .2s; }
-  .loading .step { margin-top: 10px; font-size: 13px; color: #9fb0c0; }
+  .loading .ld-top { position: absolute; left: 0; right: 0; top: 7vh; text-align: center; }
+  .loading .ld-title { font-size: clamp(46px, 8vw, 104px); font-weight: 900; letter-spacing: .03em; line-height: 1; text-transform: uppercase;
+                       animation: ld-in .7s cubic-bezier(.2,1.4,.4,1) both; }
+  .loading .ld-map { margin-top: 12px; min-height: 1.2em; font-size: clamp(16px, 2.1vw, 24px); font-weight: 800; letter-spacing: .14em;
+                     text-transform: uppercase; color: #ffd84a; }
+  .loading .ld-map:not(:empty) { animation: ld-in .5s ease-out both; }
+  .loading .ld-bottom { position: absolute; left: 50%; bottom: 9vh; width: min(640px, calc(100vw - 48px)); transform: translateX(-50%); }
+  .loading .ld-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-weight: 700; font-size: 15px; }
+  .loading .ld-pct { font-weight: 900; font-size: 20px; font-variant-numeric: tabular-nums; color: #ffd84a; }
+  .loading .ld-bar { height: 12px; border-radius: 7px; background: rgba(12,16,22,.62); overflow: hidden;
+                     box-shadow: inset 0 2px 3px rgba(0,0,0,.5), 0 2px 0 rgba(0,0,0,.35); }
+  .loading .ld-fill { position: relative; height: 100%; width: 0; border-radius: 7px; overflow: hidden; transition: width .25s;
+                      background: linear-gradient(180deg, #ffe680, #ffc21a 55%, #e89a00); }
+  .loading .ld-fill::after { content: ''; position: absolute; inset: 0; animation: ld-shine 1.4s linear infinite;
+                             background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%); }
+  .loading.fout .ld-fill { width: 100% !important; background: #c8241d; }
+  .loading .ld-tip { margin-top: 14px; min-height: 1.4em; text-align: center; font-size: 14px; font-weight: 600; color: #c9d3dc; transition: opacity .4s; }
+  .loading .ld-tip b { color: #ffd84a; }
+  .loading .ld-curtain { position: absolute; inset: 0; background: #0a0f16; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .loading.cut .ld-curtain { opacity: 1; }
+  @keyframes ld-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+  @keyframes ld-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  /* Tijdens het laden geen HUD, fps of startbericht door het laadscherm heen. */
+  body.is-loading .dh, body.is-loading .hud, body.is-loading .fps, body.is-loading .center { visibility: hidden; }
   .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5, 8, 12, .45); }
   .overlay[hidden] { display: none; }
   .panel { width: min(440px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 10px; background: rgba(10, 16, 24, .92);
@@ -54,15 +73,20 @@
   .cross::after { left: 0; top: 6px; width: 14px; height: 2px; }
 </style>
 </head>
-<body>
+<body class="is-loading">
 <div class="hud" id="hud" hidden>Map laden…</div>
 <div class="fps" id="fps">– fps</div>
 <div class="cross" id="cross" hidden></div>
 <div class="underwater" id="underwater" hidden></div>
-<div class="loading" id="loading"><div class="box">
-  <h1>DISASTERS</h1><div class="map" id="loadMap"></div>
-  <div class="bar"><div class="fill" id="loadFill"></div></div><div class="step" id="loadStep">Map downloaden…</div>
-</div></div>
+<div class="loading" id="loading">
+  <div class="ld-top"><div class="ld-title">Disasters</div><div class="ld-map" id="loadMap"></div></div>
+  <div class="ld-bottom">
+    <div class="ld-row"><span id="loadStep">Map downloaden…</span><span class="ld-pct" id="loadPct">0%</span></div>
+    <div class="ld-bar"><div class="ld-fill" id="loadFill"></div></div>
+    <div class="ld-tip" id="loadTip"></div>
+  </div>
+  <div class="ld-curtain"></div>
+</div>
 <div class="center"><div class="msg"><span id="msg">Map laden…</span><div class="keys" id="keysHelp"></div><button id="settingsBtn" hidden>Instellingen</button></div></div>
 <div class="overlay" id="settings" hidden>
   <div class="panel">
@@ -91,6 +115,8 @@ import { Player, PLAYER, collisionTable } from '/disasters/js/player.js';
 import { Hud } from '/disasters/js/hud.js';
 import { DisasterManager } from '/disasters/js/disasters.js';
 import { overstroming } from '/disasters/js/rampen/overstroming.js';
+import { zuurregen } from '/disasters/js/rampen/zuurregen.js';
+import { Regen } from '/disasters/js/regen.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -318,7 +344,8 @@ function respawn() {
 // ---------- HUD en schade ----------
 const hud = new Hud();
 const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
-  verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming' };
+  verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming',
+  zuurregen: 'loste op in de Zuurregen' };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   for (const e of player.takeEvents()) {
@@ -326,7 +353,7 @@ function handlePlayerEvents() {
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
     if (e.type === 'schade' && e.cause === 'val' && e.health > 0) hud.actionBar([['−' + e.amount, 'rood'], [' valschade', 'grijs']], 1.5);
     if (e.type === 'dood') {
-      hud.title([['Je bent dood', 'rood']], `Je ${DOOD[e.cause] || 'bent omgekomen'}`, { stay: 2.2 });
+      hud.title('Je bent dood', `Je ${DOOD[e.cause] || 'bent omgekomen'}`, { stay: 2.2, accent: 'rood' });
       hud.message([['Jij', 'geel'], [' ' + (DOOD[e.cause] || 'bent omgekomen'), 'grijs']]);
       respawnTimer = setTimeout(respawn, 3000);
     }
@@ -459,23 +486,90 @@ $('settingsClose').onclick = () => showSettings(false);
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) showSettings(false); });
 applyLevel(currentLevel());
 
+// ---------- Weer (voor rampen: ctx.lucht) ----------
+// regen(kleur): regen aan (zie js/regen.js), null = uit. tint(kleur, mate): lucht, mist en zon kleuren
+// geleidelijk (in ~2 s) naar die kleur; null = terug naar normaal.
+const SKY_BASE = horizon.clone(), SUN_BASE = sun.intensity;
+const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0 };
+const lucht = {
+  // De regen-mesh bestaat al vanaf het laden (onzichtbaar), zodat zijn shader vooraf gecompileerd is.
+  regen(kleur) {
+    weer.regenAan = kleur;
+    if (!weer.regen) return;
+    weer.regen.mesh.visible = kleur != null;
+    if (kleur != null) weer.regen.setColor(kleur);
+  },
+  tint(kleur, mate = 0.4) {
+    if (kleur == null) { weer.doel = 0; return; }
+    weer.tint.setHex(kleur);
+    weer.doel = mate;
+  },
+};
+const domeWhite = new THREE.Color(1, 1, 1);
+function updateWeer(dt) {
+  if (weer.mate === weer.doel) return;
+  const step = dt / 2;
+  weer.mate = weer.mate < weer.doel ? Math.min(weer.doel, weer.mate + step) : Math.max(weer.doel, weer.mate - step);
+  horizon.copy(SKY_BASE).lerp(weer.tint, weer.mate);
+  fogAir.color.copy(horizon);
+  if (!underwater) scene.fog.color.copy(horizon);
+  window.__dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate);
+  sun.intensity = SUN_BASE * (1 - 0.35 * weer.mate);
+}
+
 // ---------- Laden ----------
 // Laadscherm met voortgang: map downloaden (0–10%), chunks bouwen (10–60%), shaders (60–70%),
 // alles naar de videokaart (70–75%) en daarna opwarmen tot de fps stabiel is (75–100%, zie de lus).
 let warmup = null;
 function loadProgress(frac, step) {
   $('loadFill').style.width = `${Math.round(frac * 100)}%`;
+  $('loadPct').textContent = `${Math.round(frac * 100)}%`;
   if (step) $('loadStep').textContent = step;
+}
+// Tips onder de laadbalk, om de paar seconden een andere.
+const TIPS = [
+  '<b>Overstroming:</b> zoek hoge grond, onder water loopt je lucht leeg.',
+  '<b>Zuurregen:</b> blijf onder een dak, hout en glas lossen als eerste op.',
+  'Tegen een muur aan? Houd <b>spatie</b> ingedrukt om te klimmen.',
+  'Sprinten met <b>shift</b> of door twee keer snel op <b>W</b> te drukken.',
+  'Vast komen te zitten? Met <b>R</b> ga je terug naar een spawnpunt.',
+  'Met <b>F</b> wissel je tussen lopen en vliegen.',
+];
+let tipIndex = Math.floor(Math.random() * TIPS.length);
+const showTip = () => { $('loadTip').innerHTML = TIPS[tipIndex++ % TIPS.length]; };
+showTip();
+const tipTimer = setInterval(() => {
+  $('loadTip').style.opacity = 0;
+  setTimeout(() => { showTip(); $('loadTip').style.opacity = 1; }, 400);
+}, 4500);
+// Tijdens het laden draait de camera langzaam om de map heen (de map verschijnt chunk voor chunk).
+const orbitLook = new THREE.Vector3();
+function orbitCamera(now) {
+  // Kijkpunt boven het midden: zo staat de map lager in beeld, onder de titel.
+  const r = Math.min(mapReach * 1.1, 200);
+  const t = now / 1000 * 0.07;
+  camera.position.set(mapCenter.x + Math.sin(t) * r, Math.min(mapBox.max.y + r * 0.2, mapBox.max.y + 28), mapCenter.z + Math.cos(t) * r);
+  orbitLook.set(mapCenter.x, mapBox.max.y * 0.6, mapCenter.z);
+  camera.lookAt(orbitLook);
 }
 // Even de pagina laten tekenen (voortgang tonen). Geen requestAnimationFrame: dat staat stil in een tabblad op de achtergrond.
 const yieldFrame = () => new Promise(r => setTimeout(r, 0));
 function finishLoading() {
-  loading = false;
   warmup = null;
-  loadProgress(1, 'Klaar');
-  $('loading').classList.add('out');
-  if (!params.has('cam') && !params.has('hud')) hud.title($('loadMap').textContent, 'Verken de map', { stay: 2 });
-  setTimeout(() => { $('loading').hidden = true; }, 600);
+  loadProgress(1, 'Klaar!');
+  clearInterval(tipTimer);
+  // Overgang: eerst even 100% laten zien (anders springt hij te snel weg), dan kort zwart,
+  // dan pas de camera naar de speler (anders zie je hem verspringen), dan het laadscherm weg.
+  setTimeout(() => $('loading').classList.add('cut'), 1600);
+  setTimeout(() => {
+    loading = false;
+    setTimeout(() => {
+      document.body.classList.remove('is-loading');
+      $('loading').classList.add('out');
+      if (!params.has('cam') && !params.has('hud')) hud.title($('loadMap').textContent, 'Verken de map', { stay: 2, kicker: 'Disasters' });
+      setTimeout(() => { $('loading').hidden = true; }, 600);
+    }, 80);
+  }, 1600 + 260);
   $('msg').innerHTML = flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
   $('settingsBtn').hidden = false;
   if (params.get('ui') === '0') document.querySelector('.center').hidden = true;   // ?ui=0: zonder startbericht (voor screenshots)
@@ -491,15 +585,7 @@ try {
   await yieldFrame();
   world = new VoxelWorld(map);
   world.waterUniforms.uSunDir.value.copy(SUN_DIR);
-  const chunkTotal = world.dirty.size;
-  while (world.dirty.size) {
-    const until = performance.now() + 40;   // ~40 ms bouwen, dan de voortgang laten zien
-    while (world.dirty.size && performance.now() < until) world.update(4);
-    loadProgress(0.1 + 0.5 * (1 - world.dirty.size / chunkTotal));
-    await yieldFrame();
-  }
-  const t2 = performance.now();
-  scene.add(world.group);
+  scene.add(world.group);   // nu al, zodat je de map achter het laadscherm ziet opbouwen
 
   const [sx, sy, sz] = map.header.size;
   const center = new THREE.Vector3(sx / 2, sy / 3, sz / 2);
@@ -509,6 +595,23 @@ try {
   mapCenter = center;
   mapReach = Math.hypot(sx, sy, sz) / 2 + 4;
   window.__dome.position.set(center.x, 0, center.z);
+
+  const chunkTotal = world.dirty.size;
+  let shadowAt = -1e9;
+  while (world.dirty.size) {
+    const until = performance.now() + 40;   // ~40 ms bouwen, dan de voortgang laten zien
+    while (world.dirty.size && performance.now() < until) world.update(4);
+    loadProgress(0.1 + 0.5 * (1 - world.dirty.size / chunkTotal));
+    // De render-lus draait nog niet: zelf een beeld tekenen, zodat de map achter het laadscherm groeit.
+    // Schaduw hooguit 3× per seconde bijwerken (de hele map in de schaduwkaart is duur).
+    const now = performance.now();
+    if (world.takeShadowDirty() && now - shadowAt > 330) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
+    orbitCamera(now);
+    followShadow();
+    composer.render(0);
+    await yieldFrame();
+  }
+  const t2 = performance.now();
 
   // Wolken: platte blokken die langzaam overdrijven.
   clouds = new THREE.Group();
@@ -564,9 +667,20 @@ try {
     rows: [['Map', [[map.header.naam, 'cyaan']]], ['Modus', 'Oefenen'], null, ...rampen.scoreboardRows()],
     footer: 'vissstick',
   });
-  rampen = new DisasterManager({ world, player: () => player, hud, onChange: showScoreboard });
+  rampen = new DisasterManager({ world, player: () => player, hud, lucht, onChange: showScoreboard });
   // Volgorde = debugtoets. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
+  rampen.register(zuurregen());
+  // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
+  {
+    const r = new Regen(world);
+    renderer.compileAsync(r.mesh, camera, scene).then(() => {
+      r.mesh.visible = weer.regenAan != null;
+      if (weer.regenAan != null) r.setColor(weer.regenAan);
+      scene.add(r.mesh);
+      weer.regen = r;
+    });
+  }
   showScoreboard();
   if (params.get('hud') === 'demo') hud.demo();
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
@@ -602,7 +716,8 @@ try {
   console.error(err);
   $('msg').textContent = `Fout: ${err.message}`;
   $('loadStep').textContent = `Laden mislukt: ${err.message}`;
-  $('loadFill').style.background = '#c0392b';
+  $('loading').classList.add('fout');
+  clearInterval(tipTimer);
   $('hud').textContent = 'Laden mislukt';
 }
 
@@ -644,10 +759,12 @@ renderer.setAnimationLoop(now => {
   const dt = Math.min(0.1, (now - last) / 1000);
   if (settings.kwaliteit === 'auto') auto.frame(now - last, settings.maxFps);
   last = now;
-  if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
+  if (loading && mapCenter && !params.has('cam')) orbitCamera(now);
+  else if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
   else walk(dt);
   // Veranderde chunks bouwen; de schaduwkaart alleen opnieuw als er iets veranderde dat schaduw werpt.
   if (rampen) rampen.update(dt);
+  updateWeer(dt);
   if (world) { world.update(8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {
     c.position.x += dt * 1.5;
