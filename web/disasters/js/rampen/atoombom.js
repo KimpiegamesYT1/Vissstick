@@ -1,5 +1,5 @@
 // Atoombom (Nuke), zoals bij Hypixel: een willekeurig kwart van de map kleurt geel, dan oranje, dan rood, er wordt
-// 5 seconden afgeteld en dan is dat hele kwart weg. Wie er dan nog in staat, gaat dood. Daarna stopt de ramp vanzelf.
+// 5 seconden afgeteld en dan is dat hele kwart weg (secundaire ramp). Wie er dan nog in staat, gaat dood. Daarna stopt de ramp vanzelf.
 // - Het kwart: de map (het deel waar blokken staan) in vier stukken langs het midden in x en z.
 // - Kleuren doet de videokaart (world.markering: een rechthoek in de shaders van alle blokken), er verandert dus
 //   niets aan de blokken tot de knal.
@@ -12,9 +12,9 @@
 
 export const ATOOMBOM = {
   fasen: [              // [kleur, seconden, mate]: zo lang is het kwart zo gekleurd
-    [0xffd84a, 8, 0.55],  // geel
-    [0xff9a2e, 8, 0.6],   // oranje
-    [0xff3b2e, 8, 0.65],  // rood
+    [0xd29a2c, 8, 0.9],   // geel   } zoals Hypixel: de blokken worden gele, oranje en rode
+    [0xc2652c, 8, 0.9],   // oranje } hardened clay (terracotta), dus gedekte kleuren die het
+    [0xb03a2c, 8, 0.92],  // rood   } blok bijna helemaal bedekken (de textuur schemert nog door)
   ],
   aftellen: 5,          // seconden, daarna de knal (het kwart blijft rood en knippert)
   tegel: 8,             // 8×8 kolommen: een tegel van 16×16 kostte tot 16 ms licht in één tick
@@ -27,6 +27,7 @@ export function atoombom() {
   return {
     id: 'atoombom',
     naam: 'Atoombom',
+    soort: 'secundair',   // Hypixel: secondary disaster, tijdelijk (tot de ontploffing)
     kleur: 'oranje',
     tekst: 'Een kwart van de map wordt weggevaagd!',
 

@@ -27,6 +27,7 @@ export function zuurregen() {
   return {
     id: 'zuurregen',
     naam: 'Zuurregen',
+    soort: 'primair',
     kleur: 'groen',
     tekst: 'Zoek een dak boven je hoofd!',
 

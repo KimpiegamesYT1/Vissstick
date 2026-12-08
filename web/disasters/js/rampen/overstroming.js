@@ -22,6 +22,7 @@ export function overstroming({ hoogte } = {}) {
   return {
     id: 'overstroming',
     naam: 'Overstroming',
+    soort: 'primair',
     kleur: 'blauw',
     tekst: 'Het water stijgt!',
 

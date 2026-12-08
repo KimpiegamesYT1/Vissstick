@@ -353,7 +353,7 @@ const hud = new Hud();
 const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'testte de schade',
   verdronken: 'bent verdronken', overstroming: 'verdronk in de stijgende Overstroming',
   zuurregen: 'loste op in de Zuurregen', explosie: 'werd opgeblazen', tnt: ['ontplofte in de TNT-regen', 'ging dansen in de TNT-regen'],
-  atoombom: 'werd weggevaagd door de Atoombom' };
+  atoombom: ['zocht geen dekking voor de Atoombom', 'ontplofte door de Atoombom', 'was niet snel genoeg weg voor de Atoombom'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   for (const e of player.takeEvents()) {

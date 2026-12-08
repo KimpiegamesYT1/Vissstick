@@ -27,6 +27,7 @@ export function tntregen() {
   return {
     id: 'tntregen',
     naam: 'TNT-regen',
+    soort: 'primair',
     kleur: 'rood',
     tekst: 'TNT valt uit de lucht! Zoek dekking!',
 
