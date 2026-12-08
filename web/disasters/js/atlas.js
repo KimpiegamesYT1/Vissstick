@@ -16,8 +16,10 @@ function rng(seed) {
 
 // Elke tekenfunctie krijgt een setter px(x, y, grijs 0..255 | [r,g,b], alpha?) en een random-functie.
 const TILES = {
-  glad(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 236 + r() * 16 - (x === 0 || y === 0 ? 10 : 0) - (x === 15 || y === 15 ? 18 : 0)); },
-  beton(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 238 + r() * 12); },
+  // Glad: zachte afschuining zoals gladde steen in Minecraft (licht boven/links, donkerder onder/rechts).
+  glad(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 238 + r() * 10 - (x === 0 || y === 0 ? 4 : 0) - (x === 15 || y === 15 ? 12 : 0)); },
+  // Beton: bijna egaal, heel fijne korrel (zoals in Minecraft).
+  beton(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 244 + r() * 8 - (r() < 0.04 ? 6 : 0)); },
   kwarts(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 244 + r() * 11 - (y === 15 ? 12 : 0)); },
   klei(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 226 + r() * 22 - (r() < 0.06 ? 20 : 0)); },
   steen(px, r) {
@@ -32,14 +34,15 @@ const TILES = {
         const d = (x - px2 - ox) ** 2 + (y - py - oy) ** 2;
         if (d < d1) { d2 = d1; d1 = d; c = shade; } else if (d < d2) d2 = d;
       }
-      px(x, y, Math.sqrt(d2) - Math.sqrt(d1) < 1.1 ? 135 : c - r() * 15);
+      px(x, y, Math.sqrt(d2) - Math.sqrt(d1) < 1.1 ? 150 : c - r() * 15);
     }
   },
+  // Stenen bakstenen: twee rijen met lichtere voegen en lichte bovenrand per steen.
   stenen(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
       const row = y >> 3, joint = row === 0 ? x === 15 : x === 7;
       const mortar = y % 8 === 7 || joint;
-      px(x, y, mortar ? 172 : 215 + r() * 30 - (y % 8 === 0 ? -10 : 0));
+      px(x, y, mortar ? 188 : 222 + r() * 22 + (y % 8 === 0 ? 8 : 0));
     }
   },
   baksteen(px, r) {
@@ -49,12 +52,17 @@ const TILES = {
       px(x, y, mortar ? [205, 200, 192] : 200 + r() * 45);
     }
   },
+  // Planken: vier planken van 4 pixels met een donkere onderrand, houtnerf en korte verspringende voegen.
   planken(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
-      const board = y >> 2, seam = y % 4 === 3;
+      const board = y >> 2, ly = y % 4;
       const end = (x + board * 5) % 16 === 0;
-      const grain = Math.sin((x + board * 7) * 0.9 + board) * 8;
-      px(x, y, seam || end ? 172 : 218 + grain + r() * 18);
+      const grain = Math.sin((x + board * 6) * 0.7 + board * 2) * 5 + (r() < 0.12 ? -9 : 0);
+      let v = 232 + grain + r() * 10;
+      if (ly === 0) v += 6;
+      if (ly === 3) v = 198 + r() * 6;
+      if (end) v = 205;
+      px(x, y, v);
     }
   },
   stam(px, r) {
@@ -69,14 +77,20 @@ const TILES = {
       px(x, y, d > 6.5 ? 170 : (Math.floor(d) % 2 ? 215 : 240) + r() * 12);
     }
   },
+  // Wol: zachte vezelstructuur zonder harde lijnen.
   wol(px, r) {
-    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 220 + r() * 25 - ((x + y * 3) % 5 === 0 ? 14 : 0));
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const fiber = ((x * 3 + y * 5) % 7 === 0 ? -9 : 0) + ((x + y * 2) % 5 === 0 ? 5 : 0);
+      px(x, y, 232 + r() * 16 + fiber);
+    }
   },
+  // Glas zoals Minecraft: lichte rand, verder helder, met een paar schuine glansstreepjes linksboven.
   glas(px) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
       const edge = x === 0 || y === 0 || x === 15 || y === 15;
-      const streak = (x - y === 3 || x - y === 4 || x - y === -6) && x > 2 && x < 13;
-      px(x, y, 255, edge ? 230 : streak ? 140 : 45);
+      if (edge) { px(x, y, x === 15 || y === 15 ? 205 : 245, 255); continue; }
+      const streak = (x === 2 && y === 5) || (x === 3 && y === 4) || (x === 4 && y === 3) || (x === 2 && y === 7) || (x === 3 && y === 6) || (x === 4 && y === 5) || (x === 5 && y === 4) || (x === 6 && y === 3) || (x === 13 && y === 11) || (x === 12 && y === 12);
+      px(x, y, 255, streak ? 150 : 28);
     }
   },
   aarde(px, r) {
@@ -97,12 +111,14 @@ const TILES = {
   water(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 215 + Math.sin((x + y * 0.5) * 0.8) * 18 + r() * 14);
   },
+  // Metaal: gladde plaat met een lichte rand en een subtiele schaduwrand (zoals het ijzerblok).
   metaal(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
-      let v = 226 + r() * 10;
+      let v = 232 + r() * 8;
       if (x === 0 || y === 0) v = 250;
-      if (x === 15 || y === 15) v = 165;
-      if ((x === 2 || x === 13) && (y === 2 || y === 13)) v = 180;
+      else if (x === 15 || y === 15) v = 190;
+      else if (x === 1 || y === 1) v = 242;
+      else if (x === 14 || y === 14) v = 215;
       px(x, y, v);
     }
   },

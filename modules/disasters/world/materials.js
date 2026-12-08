@@ -39,10 +39,47 @@ const DYES = {
   lime: 0x70b919, pink: 0xed8dac, gray: 0x3e4447, light_gray: 0x8e8e86, cyan: 0x158991,
   purple: 0x792aac, blue: 0x35399d, brown: 0x724728, green: 0x546d1b, red: 0xa12722, black: 0x141519,
 };
+// Echte Minecraft-terracotta (gedempt, niet de felle verfkleur).
+const TERRACOTTA = {
+  white: 0xd1b2a1, orange: 0xa15325, magenta: 0x95586c, light_blue: 0x716c89, yellow: 0xba8524,
+  lime: 0x677535, pink: 0xa14e4e, gray: 0x392a23, light_gray: 0x876b62, cyan: 0x575b5b,
+  purple: 0x764656, blue: 0x4a3b5b, brown: 0x4d3323, green: 0x4c532a, red: 0x8e3c2e, black: 0x251610,
+};
+
+// Dempt een kleur: verzadiging omlaag (naar het grijs van dezelfde helderheid).
+function calm(c, factor) {
+  const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  const l = r * 0.3 + g * 0.59 + b * 0.11;
+  const f = v => Math.max(0, Math.min(255, Math.round(l + (v - l) * factor)));
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+}
+
+// Kleur per soort gekleurd blok. Wol en beton zijn minder fel dan de ruwe verfkleur.
+const DYE_COLOR = {
+  wol: (d, c) => calm(c, 0.8),
+  klei: d => TERRACOTTA[d],
+  glazuur: (d, c) => calm(mix(c, 0xffffff, 0.1), 0.85),
+  poeder: (d, c) => calm(mix(c, 0xffffff, 0.15), 0.8),
+  beton: (d, c) => calm(c, 0.88),
+  glas: (d, c) => mix(calm(c, 0.85), 0xffffff, 0.3),
+  shulker: (d, c) => calm(c, 0.85),
+};
+// Exact dezelfde formules als hierboven, maar voor het omzetten van bestaande mapbestanden
+// (kleur oud -> nieuw) zonder de bronwereld.
+const DYE_OLD = {
+  wol: c => c,
+  klei: c => mix(c, 0x8a5a44, 0.45),
+  glazuur: c => mix(c, 0xffffff, 0.1),
+  poeder: c => mix(c, 0xffffff, 0.15),
+  beton: c => c,
+  glas: c => mix(c, 0xffffff, 0.3),
+  shulker: c => c,
+};
+
 const DYE_RE = new RegExp('^(' + Object.keys(DYES).sort((a, b) => b.length - a.length).join('|') + ')_');
 
 const WOODS = {
-  oak: 0xb8945f, spruce: 0x735532, birch: 0xd7c185, jungle: 0xb88764, acacia: 0xad5d32,
+  oak: 0xb8945f, spruce: 0x735532, birch: 0xd7c185, jungle: 0xb88764, acacia: 0xa8643a,
   dark_oak: 0x4a3220, mangrove: 0x773636, cherry: 0xe3b3ac, bamboo: 0xc9b35a, crimson: 0x6a344b, warped: 0x2b6963,
 };
 const WOOD_RE = new RegExp('^(' + Object.keys(WOODS).sort((a, b) => b.length - a.length).join('|') + ')_');
@@ -87,8 +124,8 @@ const SPECIFIC = [
   [/^clay$/, M.klei, 0xa0a6b4, 'klei'],
   [/quartz_pillar/, M.kwarts, 0xece6de, 'pilaar'],
   [/quartz/, M.kwarts, 0xece6de, 'kwarts'],
-  [/smooth_red_sandstone/, M.zandsteen, 0xb5622b, 'glad'],
-  [/red_sandstone/, M.zandsteen, 0xb5622b, 'zandsteen'],
+  [/smooth_red_sandstone/, M.zandsteen, 0xb06a35, 'glad'],
+  [/red_sandstone/, M.zandsteen, 0xb06a35, 'zandsteen'],
   [/smooth_sandstone/, M.zandsteen, 0xd8cb9b, 'glad'],
   [/sandstone/, M.zandsteen, 0xd8cb9b, 'zandsteen'],
   [/dark_prismarine/, M.steen, 0x3d6b59, 'prismarine'],
@@ -96,9 +133,9 @@ const SPECIFIC = [
   [/prismarine/, M.steen, 0x6aa89a, 'prismarine'],
   [/^iron_bars$/, M.metaal, 0xb8b8b8, 'metaal'],
   [/^iron_block$|^anvil|chipped_anvil|damaged_anvil|iron_trapdoor/, M.metaal, 0xdcdcdc, 'metaal'],
-  [/^gold_block$/, M.metaal, 0xf5d044, 'metaal'],
-  [/^diamond_block$/, M.metaal, 0x62e3d9, 'metaal'],
-  [/^emerald_block$/, M.metaal, 0x2ad457, 'metaal'],
+  [/^gold_block$/, M.metaal, 0xf0cf4e, 'metaal'],
+  [/^diamond_block$/, M.metaal, 0x66d9d0, 'metaal'],
+  [/^emerald_block$/, M.metaal, 0x3ec65f, 'metaal'],
   [/copper/, M.metaal, 0xc06a4e, 'metaal'],
   [/^coal_block$/, M.steen, 0x1d1d1d, 'steen'],
   [/^(obsidian|crying_obsidian|bedrock|barrier)$/, M.onbreekbaar, 0x241a33, 'steen'],
@@ -108,22 +145,22 @@ const SPECIFIC = [
   [/packed_ice|blue_ice|^ice$/, M.ijs, 0x9ec0f4, 'ijs'],
   [/^snow_block$|powder_snow/, M.ijs, 0xf8fafa, 'glad'],
   [/^(dirt|coarse_dirt|rooted_dirt|mud|farmland|dirt_path)$/, M.aarde, 0x8a6244, 'aarde'],
-  [/^(grass_block|podzol|mycelium|moss_block)$/, M.gras, 0x79b04a, 'gras'],
+  [/^(grass_block|podzol|mycelium|moss_block)$/, M.gras, 0x7fae55, 'gras'],
   [/^(sand|suspicious_sand)$/, M.zand, 0xdbcfa3, 'zand'],
-  [/^red_sand$/, M.zand, 0xbe6a30, 'zand'],
+  [/^red_sand$/, M.zand, 0xb86d3a, 'zand'],
   [/^gravel$/, M.zand, 0x857f7c, 'cobble'],
-  [/leaves/, M.bladeren, 0x4f8a34, 'bladeren'],
+  [/leaves/, M.bladeren, 0x578a3c, 'bladeren'],
   [/^water$|bubble_column/, M.water, 0x3a66d0, 'water'],
   [/^lava$/, M.lava, 0xffffff, 'lava'],
   [/^ladder$|scaffolding/, M.ladder, 0xb08850, 'ladder'],
   [/^brown_mushroom_block$/, M.zacht, 0x956f51, 'paddenstoel'],
-  [/^red_mushroom_block$/, M.zacht, 0xb02a28, 'paddenstoel'],
+  [/^red_mushroom_block$/, M.zacht, 0xa23a30, 'paddenstoel'],
   [/^mushroom_stem$/, M.zacht, 0xcbc4b9, 'glad'],
-  [/sponge/, M.zacht, 0xc3c04d, 'spons'],
-  [/^hay_block$/, M.zacht, 0xc9a52a, 'hooi'],
-  [/^melon$/, M.zacht, 0x74951c, 'pilaar'],
-  [/pumpkin/, M.zacht, 0xc67418, 'pilaar'],
-  [/^slime_block$|honey_block/, M.slijm, 0x70bc5e, 'glad'],
+  [/sponge/, M.zacht, 0xbfb852, 'spons'],
+  [/^hay_block$/, M.zacht, 0xbf9d30, 'hooi'],
+  [/^melon$/, M.zacht, 0x6f9022, 'pilaar'],
+  [/pumpkin/, M.zacht, 0xc07a1e, 'pilaar'],
+  [/^slime_block$|honey_block/, M.slijm, 0x78b568, 'glad'],
   [/bookshelf/, M.hout, 0xb8945f, 'boekenkast'],
   [/^(note_block|jukebox|crafting_table|chest|trapped_chest|barrel|loom|cartography_table|fletching_table|smithing_table|composter)$/, M.hout, 0x8a6440, 'planken'],
   [/^(furnace|blast_furnace|smoker|dispenser|dropper|observer|piston|sticky_piston|stonecutter)$/, M.steen, 0x8a8a8a, 'cobble'],
@@ -155,7 +192,7 @@ function translate(fullName, props = {}, unknown) {
   if (DROP.test(name)) return null;
 
   const potted = name.startsWith('potted_');
-  if (!potted && PLANT.test(name)) return { material: M.plant, color: 0x6fa83f, shape: 'plant', tex: 'plant' };
+  if (!potted && PLANT.test(name)) return { material: M.plant, color: 0x72a24a, shape: 'plant', tex: 'plant' };
   if (!potted) for (const [re, tex] of FLOWERS) if (re.test(name)) return { material: M.plant, color: 0xffffff, shape: 'plant', tex };
 
   const shape = shapeOf(name, props);
@@ -164,13 +201,14 @@ function translate(fullName, props = {}, unknown) {
   if (dye) {
     const c = DYES[dye[1]];
     const rest = name.slice(dye[0].length);
-    if (/^wool|^bed|^carpet/.test(rest)) return { material: M.wol, color: c, shape, tex: 'wol' };
-    if (/^glazed_terracotta/.test(rest)) return { material: M.klei, color: mix(c, 0xffffff, 0.1), shape, tex: 'stenen' };
-    if (/^terracotta/.test(rest)) return { material: M.klei, color: mix(c, 0x8a5a44, 0.45), shape, tex: 'klei' };
-    if (/^concrete_powder/.test(rest)) return { material: M.zand, color: mix(c, 0xffffff, 0.15), shape, tex: 'zand' };
-    if (/^concrete/.test(rest)) return { material: M.steen, color: c, shape, tex: 'beton' };
-    if (/^stained_glass/.test(rest)) return { material: M.glas, color: mix(c, 0xffffff, 0.3), shape, tex: 'glas' };
-    if (/^shulker_box/.test(rest)) return { material: M.steen, color: c, shape, tex: 'glad' };
+    const col = k => DYE_COLOR[k](dye[1], c);
+    if (/^wool|^bed|^carpet/.test(rest)) return { material: M.wol, color: col('wol'), shape, tex: 'wol' };
+    if (/^glazed_terracotta/.test(rest)) return { material: M.klei, color: col('glazuur'), shape, tex: 'stenen' };
+    if (/^terracotta/.test(rest)) return { material: M.klei, color: col('klei'), shape, tex: 'klei' };
+    if (/^concrete_powder/.test(rest)) return { material: M.zand, color: col('poeder'), shape, tex: 'zand' };
+    if (/^concrete/.test(rest)) return { material: M.steen, color: col('beton'), shape, tex: 'beton' };
+    if (/^stained_glass/.test(rest)) return { material: M.glas, color: col('glas'), shape, tex: 'glas' };
+    if (/^shulker_box/.test(rest)) return { material: M.steen, color: col('shulker'), shape, tex: 'glad' };
   }
 
   for (const [re, material, color, tex] of SPECIFIC) {
@@ -189,4 +227,4 @@ function translate(fullName, props = {}, unknown) {
   return { material: M.steen, color: 0x8a8a8a, shape, tex: 'steen' };
 }
 
-module.exports = { MATERIALS, M, translate };
+module.exports = { MATERIALS, M, translate, DYES, DYE_OLD, DYE_COLOR, calm };
