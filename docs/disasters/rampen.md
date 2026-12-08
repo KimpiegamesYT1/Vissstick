@@ -11,7 +11,7 @@ Debugtoets = toets 1–9 in `disasters.html` (de n-de geregistreerde ramp).
 
 | # | Ramp | Status | Bestand | Opmerkingen |
 |---|---|---|---|---|
-| 1 | Overstroming (Flood) | ✅ | `js/rampen/overstroming.js` | Water stijgt elke 4 s een laag tot de vloedhoogte (`header.markers.vloed`, anders y 26; `?vloed=n` om te testen), in tegels van 16×16 per tick (≤ 7 ms). In vloedwater ½ hart per 2 s; onder water luchtbalk (15 s) en daarna verdrinken (1 hart/s). ⏸ Doorstijgen in de laatste 20 s: pas met de golven (fase 6). ⏸ Boot: met de powerups. |
+| 1 | Overstroming (Flood) | ✅ | `js/rampen/overstroming.js` | Water stijgt elke 4 s een laag tot de vloedhoogte (`header.markers.vloed`, anders y 26; `?vloed=n` om te testen), in tegels van 16×16 per tick (≤ 7 ms). In vloedwater ½ hart per 2 s; onder water luchtbalk (15 s) en daarna verdrinken (1 hart/s). Blijft tot het einde van het potje; het water zakt nooit (Hypixel: "persistent", de map wordt per potje opnieuw geladen). ⏸ Doorstijgen in de laatste 20 s: pas met de golven (fase 6). ⏸ Boot: met de powerups. |
 | 2 | Zuurregen (Acid Rain) | ⬜ | | Schade zonder dak, blokken aan de lucht lossen op (zwak eerst). ⏸ Hard Hat: met de powerups. |
 | 3 | Draken (Dragons) | ⬜ | | 3 draken, slopen blokken, 1,5–3 hartjes schade + knockback. Nodig: knockback, vliegende wezens. |
 | 4 | Brekende grond (Fragile Ground) | ⬜ | | Blok onder je barst in 3 stappen. Nodig: barst-textuur. |

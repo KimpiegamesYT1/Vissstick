@@ -8,6 +8,9 @@ import { createAtlas } from './atlas.js';
 import { CUTOUT, lightProps, computeLight, lightRegion, relight } from './light.js';
 
 export const CHUNK = 16;
+const SETTLE = 120, MAX_WAIT = 400;   // ms, zie update()
+// Soorten meshes die schaduw werpen. Planten niet (dunne kruisjes geven streepjes); bladeren laten gevlekt licht door.
+const SHADOW_KINDS = ['opaque', 'cutout', 'leaves', 'glow'];
 
 // Per richting: normaal + 4 hoeken (tegen de klok in, van buiten gezien: linksonder, rechtsonder, rechtsboven, linksboven).
 const FACES = [
@@ -112,7 +115,10 @@ export class VoxelWorld {
     this.blocks = blocks;
     this.group = new THREE.Group();
     this.chunks = new Map();
-    this.dirty = new Set();
+    // Chunks die opnieuw gebouwd moeten worden: key -> { first, last } (wanneer voor het eerst / laatst gemarkeerd).
+    this.dirty = new Map();
+    this.shadowSig = new Map();   // key -> handtekening van de vormen die schaduw werpen
+    this.shadowDirty = false;     // is er iets veranderd dat schaduw werpt? (zie takeShadowDirty)
     this.version = 0;   // telt op bij elke verandering van de wereld
     this.atlas = createAtlas();
 
@@ -167,7 +173,7 @@ export class VoxelWorld {
     this.chunkCount = this.size.map(s => Math.ceil(s / CHUNK));
     for (let cy = 0; cy < this.chunkCount[1]; cy++)
       for (let cz = 0; cz < this.chunkCount[2]; cz++)
-        for (let cx = 0; cx < this.chunkCount[0]; cx++) this.dirty.add(this.chunkKey(cx, cy, cz));
+        for (let cx = 0; cx < this.chunkCount[0]; cx++) this.dirty.set(this.chunkKey(cx, cy, cz), { first: -Infinity, last: -Infinity });
   }
 
   inside(x, y, z) {
@@ -215,29 +221,46 @@ export class VoxelWorld {
     const [sx, , sz] = this.size;
     const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
     const [nx, ny, nz] = this.chunkCount;
+    const now = performance.now();
     const cxa = Math.max(0, Math.floor((x - 1) / CHUNK)), cxb = Math.min(nx - 1, Math.floor((x + 1) / CHUNK));
     const cya = Math.max(0, Math.floor((y - 1) / CHUNK)), cyb = Math.min(ny - 1, Math.floor((y + 1) / CHUNK));
     const cza = Math.max(0, Math.floor((z - 1) / CHUNK)), czb = Math.min(nz - 1, Math.floor((z + 1) / CHUNK));
     for (let cy = cya; cy <= cyb; cy++)
       for (let cz = cza; cz <= czb; cz++)
-        for (let cx = cxa; cx <= cxb; cx++) this.dirty.add(this.chunkKey(cx, cy, cz));
+        for (let cx = cxa; cx <= cxb; cx++) {
+          const key = this.chunkKey(cx, cy, cz);
+          const d = this.dirty.get(key);
+          if (d) d.last = now; else this.dirty.set(key, { first: now, last: now });
+        }
   }
 
   chunkKey(cx, cy, cz) { return `${cx},${cy},${cz}`; }
 
   // Bouwt maximaal `budget` chunks opnieuw (zodat een grote verandering niet één frame blokkeert).
-  // Geeft het aantal opnieuw gebouwde chunks terug (0 = niets veranderd, dus ook de schaduwkaart blijft geldig).
+  // Een chunk die net nog gemarkeerd is, wacht even (SETTLE ms): een ramp die blok voor blok of tegel voor tegel
+  // werkt, raakt dezelfde chunk vaak een paar keer achter elkaar; zo wordt hij één keer gebouwd in plaats van elke tick.
+  // Langer dan MAX_WAIT ms wachten doet hij nooit. Geeft het aantal opnieuw gebouwde chunks terug.
   update(budget = Infinity) {
     if (!this.dirty.size) return 0;
+    const now = performance.now();
     let n = 0;
-    for (const key of this.dirty) {
+    for (const [key, d] of this.dirty) {
       if (n >= budget) break;
+      if (now - d.last < SETTLE && now - d.first < MAX_WAIT) continue;
       n++;
       this.dirty.delete(key);
       const [cx, cy, cz] = key.split(',').map(Number);
       this.buildChunk(key, cx, cy, cz);
     }
     return n;
+  }
+
+  // Is er sinds de vorige vraag iets veranderd dat schaduw werpt? Alleen dan hoeft de schaduwkaart opnieuw
+  // (water en een andere lichtkleur veranderen de schaduw niet).
+  takeShadowDirty() {
+    const d = this.shadowDirty;
+    this.shadowDirty = false;
+    return d;
   }
 
   occludesAt(x, y, z) {
@@ -365,6 +388,16 @@ export class VoxelWorld {
           }
         }
 
+    // Handtekening van de vormen die schaduw werpen: gelijk = schaduwkaart hoeft niet opnieuw.
+    let sig = 0;
+    for (const kind of SHADOW_KINDS) {
+      const pos = buffers[kind]?.pos;
+      if (!pos) continue;
+      sig += pos.length * 7919;
+      for (let i = 0; i < pos.length; i++) sig = (sig + pos[i] * ((i % 13) + 1)) % 1e9;
+    }
+    if (this.shadowSig.get(key) !== sig) { this.shadowSig.set(key, sig); this.shadowDirty = true; }
+
     const meshes = [];
     for (const [kind, data] of Object.entries(buffers)) {
       if (!data.idx.length) continue;
@@ -377,8 +410,7 @@ export class VoxelWorld {
       geo.setIndex(data.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(data.idx, 1) : new THREE.Uint16BufferAttribute(data.idx, 1));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, this.materials[kind]);
-      // Planten werpen geen schaduw (dunne kruisjes geven streepjes); bladeren laten gevlekt licht door.
-      mesh.castShadow = kind === 'opaque' || kind === 'cutout' || kind === 'leaves' || kind === 'glow';
+      mesh.castShadow = SHADOW_KINDS.includes(kind);
       mesh.receiveShadow = kind !== 'glow';
       // Chunks staan op hun plek (geen verplaatsing): scheelt per frame het doorrekenen van honderden matrices.
       mesh.matrixAutoUpdate = false;

@@ -646,9 +646,9 @@ renderer.setAnimationLoop(now => {
   last = now;
   if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
   else walk(dt);
-  // Veranderde chunks: de schaduwkaart opnieuw tekenen.
+  // Veranderde chunks bouwen; de schaduwkaart alleen opnieuw als er iets veranderde dat schaduw werpt.
   if (rampen) rampen.update(dt);
-  if (world && world.update(8)) renderer.shadowMap.needsUpdate = true;
+  if (world) { world.update(8); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {
     c.position.x += dt * 1.5;
     if (c.position.x > clouds.userData.center.x + 250) c.position.x -= 500;
