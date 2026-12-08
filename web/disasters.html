@@ -127,6 +127,7 @@ import { zinkgat } from '/disasters/js/rampen/zinkgat.js';
 import { roodlicht } from '/disasters/js/rampen/roodlicht.js';
 import { disco } from '/disasters/js/rampen/disco.js';
 import { aambeeldregen } from '/disasters/js/rampen/aambeeldregen.js';
+import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -286,6 +287,11 @@ let yaw = 0, pitch = -0.35, speed = 14, locked = false;
 let flying = false, player = null;
 let loading = true;   // laadscherm staat nog: klikken start het spel nog niet
 addEventListener('keydown', e => {
+  // Rampenmenu open: geen beweging of andere toetsen (Escape en pijltjes doet het menu zelf).
+  if (rampenMenu?.isOpen) {
+    if (e.code === 'KeyM' && !e.repeat) rampenMenu.close();
+    return;
+  }
   keys.add(e.code);
   if (locked && (e.code === 'Space' || e.ctrlKey)) e.preventDefault();
   // Twee keer snel W = sprinten, zoals in Minecraft.
@@ -296,12 +302,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && player) respawn();
   if (e.code === 'F3') { e.preventDefault(); $('hud').hidden = !$('hud').hidden; }   // debug-info aan/uit
   if (e.code === 'KeyK' && player && !flying) player.damage(4, 'test');           // debug: schade testen
-  // Debug: toets 1..9 start of stopt een ramp (spelers slopen zelf nooit iets; alleen rampen veranderen de wereld).
-  if (/^Digit[1-9]$/.test(e.code) && rampen && !e.repeat) {
-    const def = rampen.defs[Number(e.code.slice(5)) - 1];
-    if (def) rampen.toggle(def.id);
-    else hud.actionBar([['Nog geen ramp op toets ' + e.code.slice(5), 'grijs']], 1.5);
-  }
+  // M: rampenmenu (kiezen welke rampen aan staan; spelers slopen zelf nooit iets, alleen rampen veranderen de wereld).
+  if (e.code === 'KeyM' && rampenMenu && !e.repeat) rampenMenu.open();
   if (e.code === 'KeyO') { aoOn = !aoOn; gtao.enabled = aoOn && level.ao > 0; }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyW') tapSprint = false; });
@@ -311,7 +313,7 @@ addEventListener('beforeunload', e => { if (locked || keys.size) e.preventDefaul
 addEventListener('blur', () => keys.clear());
 // Een klik waar dan ook (ook op het bericht "Klik om te spelen") start het spel, behalve op de knop Instellingen en in het menu zelf.
 document.addEventListener('click', e => {
-  if (!$('settings').hidden || e.target.closest('#settingsBtn, #settings')) return;
+  if (!$('settings').hidden || rampenMenu?.isOpen || e.target.closest('#settingsBtn, #settings, #rampenmenu')) return;
   if (loading) return;
   renderer.domElement.requestPointerLock();
 });
@@ -463,7 +465,7 @@ let spawnGroup = null;
 function toggleSpawns() { if (spawnGroup) spawnGroup.visible = !spawnGroup.visible; }
 
 let effecten = null;   // vuurbal, rook en schudden voor explosies (js/effecten.js)
-let world, clouds, rampen, hudStatic = '', hudHelp = '';
+let world, clouds, rampen, rampenMenu, hudStatic = '', hudHelp = '';
 
 // ---------- Instellingen en kwaliteit ----------
 const settings = loadSettings();
@@ -697,7 +699,7 @@ try {
   // HUD: levens, scoreboard en een welkomsttitel (?hud=demo / ?hud=uitslag om het ontwerp te bekijken).
   hud.health(player.health);
   // Rampen: elk in een eigen bestand onder js/rampen/ (overzicht: docs/disasters/rampen.md).
-  // Debug: toets 1..9 start/stopt de n-de geregistreerde ramp.
+  // Aan/uit zetten: het rampenmenu (toets M).
   const showScoreboard = () => hud.scoreboard({
     title: 'DISASTERS',
     rows: [['Map', [[map.header.naam, 'cyaan']]], ['Modus', 'Oefenen'], null, ...rampen.scoreboardRows()],
@@ -706,7 +708,7 @@ try {
   effecten = new Effecten(camera, world);
   scene.add(effecten.group);
   rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard });
-  // Volgorde = debugtoets. ?vloed=n: andere vloedhoogte om te testen.
+  // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
   rampen.register(tntregen());
@@ -717,6 +719,7 @@ try {
   rampen.register(roodlicht());
   rampen.register(disco());
   rampen.register(aambeeldregen());
+  rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);
@@ -732,7 +735,7 @@ try {
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
 
   const s = world.stats();
-  window.__disasters = { world, player, hud, rampen, effecten, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  window.__disasters = { world, player, hud, rampen, rampenMenu, effecten, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
@@ -772,12 +775,12 @@ try {
 function updateHelp() {
   hudHelp = flying
     ? '<b>Vliegen</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid · F lopen · P spawns · O schaduw in hoeken</span>'
-    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · 1 overstroming · 2 zuurregen · 3 TNT-regen · F3 info</span>';
+    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · M rampen · F3 info</span>';
   $('hud').innerHTML = hudStatic + hudHelp;
   // Per toets niet afbreken (vaste spaties), alleen tussen de toetsen.
   $('keysHelp').textContent = (flying
-    ? 'WASD vliegen · spatie/ctrl omhoog/omlaag · shift snel · F lopen'
-    : 'WASD lopen · spatie springen · shift sprinten · ctrl/C sluipen · R respawn · F vliegen · F3 debug-info')
+    ? 'WASD vliegen · spatie/ctrl omhoog/omlaag · shift snel · F lopen · M rampen'
+    : 'WASD lopen · spatie springen · shift sprinten · ctrl/C sluipen · R respawn · F vliegen · M rampen · F3 debug-info')
     .split(' · ').map(k => k.replaceAll(' ', '\u00a0')).join(' · ');
 }
 
