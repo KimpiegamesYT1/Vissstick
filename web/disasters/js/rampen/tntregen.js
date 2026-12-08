@@ -2,8 +2,8 @@
 // the TNT will ignite and explode". Blijft tot het einde van het potje.
 // - Willekeurig over de map (alleen boven kolommen waar iets staat). Knippert al tijdens het vallen (primed).
 // - Vallen zoals in Minecraft (zwaartekracht 0,04 per tick, demping 0,98); bij het raken van een vast blok de knal
-//   (na `lont` ticks, bijna meteen). In water zakt hij langzaam en sloopt de knal niets.
-// - Kettingreactie: TNT vlak bij een knal wordt weggeslingerd.
+//   blijft hij nog `lont` ticks (3 s) liggen en knallen. In water zakt hij langzaam en sloopt de knal niets.
+// - Kettingreactie: TNT vlak bij een knal wordt weggeslingerd (zijn lont loopt gewoon door).
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
 // - Alle knallen van één tick gaan in één ctx.change (één keer licht en chunks bijwerken), en hooguit `maxKnallen`
@@ -15,7 +15,7 @@ import { explodeer } from '../explosie.js';
 
 export const TNTREGEN = {
   elke: 6,              // ticks tussen twee TNT (ergens willekeurig op de map)
-  lont: 2,              // ticks na het raken van een blok: bijna meteen
+  lont: 60,             // ticks na het raken van een blok (3 s), dan de knal
   maxLeven: 240,        // ticks: daarna ontploft hij hoe dan ook (bijv. als hij blijft vallen)
   maxKnallen: 2,        // per tick; de rest wacht een tick
   max: 48,              // zoveel TNT tegelijk, hooguit
@@ -103,14 +103,13 @@ export function tntregen() {
           t.weg = true;
           const cx = t.x, cy = t.y + 0.5, cz = t.z;
           explodeer(ctx, cx, cy, cz, { straal: TNTREGEN.straal, schade: TNTREGEN.schade, oorzaak: 'tnt', verzamel: lijst, sloop: !t.nat });
-          // Kettingreactie: TNT in de buurt wegslingeren; die ontploft dan zodra hij weer ergens op valt.
+          // Kettingreactie: TNT in de buurt wegslingeren; een lont die al loopt, loopt gewoon door.
           for (const o of s.tnt) {
             if (o.weg) continue;
             const dx = o.x - cx, dy = o.y + 0.5 - cy, dz = o.z - cz, d = Math.hypot(dx, dy, dz);
             if (d > TNTREGEN.straal * 1.5) continue;
             const k = (1 - d / (TNTREGEN.straal * 1.5)) * 0.8 / (d || 1);
             o.vx += dx * k; o.vy += Math.max(0.2, dy * k + 0.25); o.vz += dz * k;
-            o.lont = -1;   // weer in de lucht: pas bij de volgende landing
           }
         }
         for (const t of knallen.slice(TNTREGEN.maxKnallen)) t.lont = 1;   // volgende tick
