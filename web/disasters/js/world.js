@@ -641,8 +641,9 @@ varying vec3 vMarkCel;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vec3 markWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vMarkPos = markWp.xz;
-// Een stukje het blok in (tegen de normaal in): floor() geeft dan het blok waar dit vlak bij hoort.
-vMarkCel = markWp - normalize(mat3(modelMatrix) * normal) * 0.25;`);
+// Een klein stukje het blok in (tegen de normaal in): floor() geeft dan het blok waar dit vlak bij hoort.
+// Klein, want tapijt is maar 1/16 dik.
+vMarkCel = markWp - normalize(mat3(modelMatrix) * normal) * 0.01;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec4 uMarkBox;

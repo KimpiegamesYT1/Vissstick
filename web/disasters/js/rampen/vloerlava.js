@@ -1,7 +1,7 @@
 // De vloer is lava (The Floor is Lava), zoals bij Hypixel: "blocks the player stands on will turn to lava over time.
 // Upon first stepping on a block, it will quickly change from yellow wool to orange wool to red wool, then convert to a
 // lava source which does not flow". Naast water wordt het obsidiaan. Tijdelijk: duurt één golf.
-// - Elk blok waar je op staat (alle blokken onder je voeten, ook als je op een rand staat) begint te kleuren en
+// - Het blok waar je op staat (één tegelijk: onder je midden, of op een rand het dichtstbijzijnde) begint te kleuren en
 //   loopt daarna door tot lava, ook als je er al af bent.
 // - Grenst het blok aan water (opzij, erboven of eronder), dan wordt het obsidiaan in plaats van lava.
 // - Onbreekbare blokken (en dus obsidiaan) veranderen niet; lucht, water, lava en planten ook niet.
@@ -64,22 +64,23 @@ export function vloerlava() {
       w.lavaMarkering.bijwerken();
     },
 
-    // De blokken onder de voeten van de speler (de hoeken van het botsingskader) die hun bovenkant daar hebben.
+    // Het ene blok waar de speler op staat: direct onder zijn midden, of (op een rand) het steunende blok onder
+    // zijn voeten dat het dichtst bij zijn midden ligt. Altijd maar één blok tegelijk.
     opVoeten(w, s, p) {
-      const [sx, , sz] = w.size, h = 0.3 - 0.02, y = Math.floor(p.pos.y - 0.01);
-      for (const [dx, dz] of [[-h, -h], [h, -h], [-h, h], [h, h]]) {
+      const [sx, , sz] = w.size, h = 0.3 - 0.02, y = Math.floor(p.pos.y - 0.01), voet = p.pos.y - y;
+      let best = -1, bestD = Infinity, bx = 0, bz = 0, bid = 0;
+      for (const [dx, dz] of [[0, 0], [-h, -h], [h, -h], [-h, h], [h, h]]) {
         const x = Math.floor(p.pos.x + dx), z = Math.floor(p.pos.z + dz);
         if (!w.inside(x, y, z)) continue;
-        const i = (y * sz + z) * sx + x;
-        if (s.blokken.has(i)) continue;
-        const id = w.blocks[i];
-        if (!s.kan[id]) continue;
-        // Staat de speler echt op dit blok (de bovenkant van een van zijn vormen raakt de voeten)?
-        const voet = p.pos.y - y;
+        const i = (y * sz + z) * sx + x, id = w.blocks[i];
+        // Draagt dit blok de speler (de bovenkant van een van zijn vormen raakt de voeten)?
         if (!w.info[id].boxes.some(b => Math.abs(b[4] - voet) < 0.05)) continue;
-        s.blokken.set(i, { x, y, z, id, t: 0 });
-        w.markeerBlok(x, y, z, 0);
+        const d = Math.hypot(x + 0.5 - p.pos.x, z + 0.5 - p.pos.z);
+        if (d < bestD) { bestD = d; best = i; bx = x; bz = z; bid = id; }
       }
+      if (best < 0 || s.blokken.has(best) || !s.kan[bid]) return;
+      s.blokken.set(best, { x: bx, y, z: bz, id: bid, t: 0 });
+      w.markeerBlok(bx, y, bz, 0);
     },
 
     naastWater(w, s, { x, y, z }) {
