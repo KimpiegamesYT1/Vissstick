@@ -13,7 +13,10 @@
  *   GET  /stats                     Statistieken en leaderboard van alle spelers
  *   GET  /connection.js             verbindingspopup voor alle casino-pagina's
  *   GET  /skins.js                  art van de skins boven profielfoto's (VSkin.wrap), op elke pagina
- *   GET  /vendor/three/*.js         three.js (uit node_modules)
+ *   GET  /vendor/three/*.js         three.js en een paar addons (uit node_modules, vaste lijst)
+ *   GET  /disasters                 Disasters: prototype (lopen door een map, fase 2)
+ *   GET  /disasters/js/<naam>.js    scripts van Disasters (web/disasters/js)
+ *   GET  /disasters/maps/<id>.vdm   Disasters-maps (eigen blokkenformaat, gzip)
  *   GET  /cards/<naam>.png          kaartafbeeldingen
  *   GET  /audio/<naam>.mp3          achtergrondmuziek (web/audio)
  *   GET  /login?code=...&next=...   eenmalige code uit Discord inwisselen voor een sessie-cookie
@@ -144,9 +147,17 @@ const ONLINE_GAMES = {
   stats: 'Stats'
 };
 const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/admin'];
+const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
 const VENDOR_FILES = {
-  'three.module.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.module.js'),
-  'three.core.js': path.join(__dirname, '..', 'node_modules', 'three', 'build', 'three.core.js')
+  'three.module.js': path.join(THREE_DIR, 'build', 'three.module.js'),
+  'three.core.js': path.join(THREE_DIR, 'build', 'three.core.js'),
+  // Losse three.js-addons (vaste lijst): nabewerking met GTAO voor Disasters.
+  ...Object.fromEntries([
+    'postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/OutputPass.js',
+    'postprocessing/GTAOPass.js', 'postprocessing/Pass.js', 'postprocessing/ShaderPass.js', 'postprocessing/MaskPass.js',
+    'shaders/CopyShader.js', 'shaders/OutputShader.js', 'shaders/GTAOShader.js', 'shaders/PoissonDenoiseShader.js',
+    'math/SimplexNoise.js'
+  ].map(f => [`addons/${f}`, path.join(THREE_DIR, 'examples', 'jsm', f)]))
 };
 const CARDS_DIR = path.join(__dirname, '..', 'audio', 'Cards');
 const CSP = "default-src 'self'; img-src 'self' data: https://cdn.discordapp.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
@@ -227,9 +238,9 @@ function notModified(res, tag) {
   return false;
 }
 
-function sendStatic(res, body, contentType) {
+function sendStatic(res, body, contentType, cacheControl = 'public, max-age=86400') {
   setBaseHeaders(res);
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', cacheControl);
   if (COMPRESSIBLE.test(contentType)) res.setHeader('Vary', 'Accept-Encoding');
   if (Buffer.isBuffer(body)) {
     const tag = bodyTag(body);
@@ -304,7 +315,8 @@ function createCasinoWebHandler() {
     keys: fs.readFileSync(path.join(WEB_DIR, 'keys.html')),
     shop: fs.readFileSync(path.join(WEB_DIR, 'shop.html')),
     stats: fs.readFileSync(path.join(WEB_DIR, 'stats.html')),
-    admin: fs.readFileSync(path.join(WEB_DIR, 'admin.html'))
+    admin: fs.readFileSync(path.join(WEB_DIR, 'admin.html')),
+    disasters: fs.readFileSync(path.join(WEB_DIR, 'disasters.html'))
   };
   const staticCache = new Map();
   // Alvast comprimeren, zodat ook de eerste bezoeker na een herstart kleine bestanden krijgt
@@ -900,6 +912,10 @@ function createCasinoWebHandler() {
           sendJson(res, 200, payload);
           return true;
         }
+        case '/disasters':
+        case '/disasters/':
+          sendPage(res, pages.disasters);
+          return true;
         case '/sport':
         case '/sport/':
           sendPage(res, pages.sport);
@@ -1115,8 +1131,8 @@ function createCasinoWebHandler() {
           break;
       }
 
-      const vendorMatch = pathname.match(/^\/vendor\/three\/(three\.(?:module|core)\.js)$/);
-      if (vendorMatch) {
+      const vendorMatch = pathname.match(/^\/vendor\/three\/((?:addons\/[a-z]+\/)?[A-Za-z.]+\.js)$/);
+      if (vendorMatch && Object.hasOwn(VENDOR_FILES, vendorMatch[1])) {
         sendStatic(res, readStatic(VENDOR_FILES[vendorMatch[1]]), 'text/javascript; charset=utf-8');
         return true;
       }
@@ -1159,6 +1175,20 @@ function createCasinoWebHandler() {
         res.setHeader('Content-Type', 'image/png');
         res.setHeader('Cache-Control', 'private, max-age=3600');
         res.end(body);
+        return true;
+      }
+      const disastersJsMatch = pathname.match(/^\/disasters\/js\/([a-z0-9-]+\.js)$/);
+      if (disastersJsMatch) {
+        const file = path.join(WEB_DIR, 'disasters', 'js', disastersJsMatch[1]);
+        if (!fs.existsSync(file)) return false;
+        sendStatic(res, readStatic(file), 'text/javascript; charset=utf-8', 'no-cache');
+        return true;
+      }
+      const disastersMapMatch = pathname.match(/^\/disasters\/maps\/([a-z0-9-]+\.vdm)$/);
+      if (disastersMapMatch) {
+        const file = path.join(WEB_DIR, 'disasters', 'maps', disastersMapMatch[1]);
+        if (!fs.existsSync(file)) return false;
+        sendStatic(res, readStatic(file), 'application/octet-stream', 'no-cache');
         return true;
       }
       const audioMatch = pathname.match(/^\/audio\/([a-z0-9-]+\.mp3)$/);

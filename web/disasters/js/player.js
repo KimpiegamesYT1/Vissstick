@@ -1,0 +1,358 @@
+// Speler: zwaartekracht, lopen, springen, ladders en zwemmen, met botsingen tegen de blokvormen.
+// Bewust zonder Three.js, zodat de natuurkunde ook in Node te testen is.
+// Coördinaten: x/z horizontaal, y omhoog; pos = midden van de voeten.
+
+import { shapeBoxes } from './shapes.js';
+
+// Waarden zoals in Minecraft: de natuurkunde draait op 20 ticks per seconde, snelheden in blokken per tick.
+export const PLAYER = {
+  half: 0.3,         // halve breedte
+  height: 1.8,
+  eye: 1.62,
+  sneakEye: 1.27,
+  tps: 20,
+  speedScale: 1.15,  // iets sneller dan Minecraft (1 = precies Minecraft)
+  walk: 0.1,         // versnelling op de grond (~4,3 blok/s)
+  sprint: 0.13,      // ~5,6 blok/s, met sprintspringen ~7
+  sneak: 0.3,        // factor op de invoer (~1,3 blok/s)
+  air: 0.02,         // versnelling in de lucht
+  airSprint: 0.026,
+  friction: 0.546,   // horizontale demping op de grond per tick (0,6 × 0,91)
+  airDrag: 0.91,
+  gravity: 0.08,
+  vDrag: 0.98,
+  jump: 0.42,        // ~1,25 blok hoog
+  sprintJump: 0.2,   // extra zet vooruit bij springen tijdens sprinten
+  step: 0.6,         // automatisch opstappen (treden, halve blokken)
+  climb: 0.118,      // ladder omhoog (~2,35 blok/s)
+  ladderFall: 0.15,  // maximaal zakken op een ladder
+  voidY: -30,        // hieronder: dood (void)
+  // Levens en schade (in ticks van 1/20 s, zoals in Minecraft).
+  maxHealth: 20,
+  safeFall: 4,       // zoveel blokken vallen kan zonder schade (Minecraft: 3)
+  fallDamage: 0.5,   // schade per blok daarboven, 1 schade = half hartje (Minecraft: 1)
+  invulnerable: 10,  // ticks onkwetsbaar na schade (0,5 s)
+  // Geen automatisch herstel: levens komen alleen terug via heal() (bijv. later een powerup).
+};
+
+const EPS = 1e-4;
+
+// Botsingskaders per paletnummer, uit de header van de map.
+export function collisionTable(header) {
+  const mats = header.materials;
+  return header.palette.map(([matId, , shape], i) => {
+    const m = mats[matId] || {};
+    const kind = shape.split(':')[0];
+    let boxes = [];
+    // Niet vast: lucht, planten, water en ladders (klimbaar). Tapijt is een laagje van 1/16 waar je op staat.
+    if (i !== 0 && m.vast && kind !== 'plant') {
+      boxes = shapeBoxes(shape);
+      // Hekken en muren zijn 1,5 hoog, zodat je er niet overheen springt.
+      if (kind === 'hek' || kind === 'muur') boxes = boxes.map(b => [b[0], b[1], b[2], b[3], 1.5, b[5]]);
+    }
+    // Hekken en muren (1,5 hoog) mag je niet vanuit een sprong op stappen; al het andere wel (sprintspringen op een trap).
+    const tall = kind === 'hek' || kind === 'muur';
+    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall })), climb: !!m.klimbaar, liquid: !!m.vloeibaar };
+  });
+}
+
+export class Player {
+  constructor(world, table) {
+    this.world = world;     // heeft getBlock(x, y, z)
+    this.table = table;
+    this.pos = { x: 0, y: 0, z: 0 };
+    this.prev = { ...this.pos };   // stand bij de vorige tick, voor vloeiend tekenen
+    this.vel = { x: 0, y: 0, z: 0 }; // blokken per tick
+    this.onGround = false;
+    this.inLiquid = false;
+    this.onLadder = false;
+    this.sprinting = false;
+    this.sneaking = false;
+    this.acc = 0;
+    this.events = [];   // { type: 'schade' | 'dood' | 'herstel', ... }, op te halen met takeEvents()
+    this.resetHealth();
+  }
+
+  resetHealth() {
+    this.health = PLAYER.maxHealth;
+    this.dead = false;
+    this.fallDistance = 0;
+    this.hurtTicks = 0;        // nog onkwetsbaar
+    this.sinceDamage = 1e9;    // ticks sinds de laatste schade
+  }
+
+  // Schade oplopen. cause: 'val', 'void', of later de naam van een ramp. Geeft de echte schade terug.
+  damage(amount, cause) {
+    if (this.dead || amount <= 0) return 0;
+    if (this.hurtTicks > 0 && cause !== 'void') return 0;
+    const taken = Math.min(this.health, amount);
+    this.health -= taken;
+    this.hurtTicks = PLAYER.invulnerable;
+    this.sinceDamage = 0;
+    this.events.push({ type: 'schade', amount: taken, cause, health: this.health });
+    if (this.health <= 0) {
+      this.dead = true;
+      this.events.push({ type: 'dood', cause });
+    }
+    return taken;
+  }
+
+  heal(amount) {
+    if (this.dead) return;
+    const before = this.health;
+    this.health = Math.min(PLAYER.maxHealth, this.health + amount);
+    if (this.health !== before) this.events.push({ type: 'herstel', amount: this.health - before, health: this.health });
+  }
+
+  takeEvents() {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  spawn([x, y, z]) {
+    this.pos = { x, y: y + EPS, z };
+    this.prev = { ...this.pos };
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.onGround = false;
+    this.sprinting = false;
+    this.acc = 0;
+    this.resetHealth();
+  }
+
+  // Stand tussen de laatste twee ticks, voor de camera.
+  renderPos() {
+    const t = Math.min(1, this.acc * PLAYER.tps);
+    const { prev: a, pos: b } = this;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+  }
+
+  // Alle vaste kaders (wereldcoördinaten) die het gebied [lo, hi] raken.
+  boxesIn(x0, y0, z0, x1, y1, z1) {
+    const out = [];
+    for (let y = Math.floor(y0) - 1; y <= Math.floor(y1); y++)   // -1: hekken steken boven hun blok uit
+      for (let z = Math.floor(z0); z <= Math.floor(z1); z++)
+        for (let x = Math.floor(x0); x <= Math.floor(x1); x++) {
+          const t = this.table[this.world.getBlock(x, y, z)];
+          if (!t) continue;
+          for (const b of t.boxes) {
+            const bx = [x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]];
+            if (bx[3] > x0 && bx[0] < x1 && bx[4] > y0 && bx[1] < y1 && bx[5] > z0 && bx[2] < z1) out.push(Object.assign(bx, { tall: b.tall }));
+          }
+        }
+    return out;
+  }
+
+  aabb(p = this.pos) {
+    const h = PLAYER.half;
+    return [p.x - h, p.y, p.z - h, p.x + h, p.y + PLAYER.height, p.z + h];
+  }
+
+  // Verplaatst het kader stap voor stap per as (y, x, z) en stopt tegen kaders. Geeft de echte verplaatsing.
+  sweep(box, dx, dy, dz) {
+    const near = this.boxesIn(
+      Math.min(box[0], box[0] + dx), Math.min(box[1], box[1] + dy), Math.min(box[2], box[2] + dz),
+      Math.max(box[3], box[3] + dx), Math.max(box[4], box[4] + dy), Math.max(box[5], box[5] + dz));
+    const b = box.slice();
+    const clip = (axis, d) => {
+      const o1 = (axis + 1) % 3, o2 = (axis + 2) % 3;
+      for (const c of near) {
+        if (c[o1 + 3] <= b[o1] + EPS || c[o1] >= b[o1 + 3] - EPS) continue;
+        if (c[o2 + 3] <= b[o2] + EPS || c[o2] >= b[o2 + 3] - EPS) continue;
+        if (d > 0 && c[axis] >= b[axis + 3] - EPS) d = Math.min(d, c[axis] - b[axis + 3]);
+        else if (d < 0 && c[axis + 3] <= b[axis] + EPS) d = Math.max(d, c[axis + 3] - b[axis]);
+      }
+      b[axis] += d; b[axis + 3] += d;
+      return d;
+    };
+    const ry = clip(1, dy), rx = clip(0, dx), rz = clip(2, dz);
+    return { box: b, dx: rx, dy: ry, dz: rz };
+  }
+
+  // Raakt het kader een blok met deze eigenschap?
+  touches(key, grow = 0, lift = 0) {
+    const [x0, y0, z0, x1, y1, z1] = this.aabb({ ...this.pos, y: this.pos.y + lift });
+    for (let y = Math.floor(y0); y <= Math.floor(y1 - EPS); y++)
+      for (let z = Math.floor(z0 - grow); z <= Math.floor(z1 + grow - EPS); z++)
+        for (let x = Math.floor(x0 - grow); x <= Math.floor(x1 + grow - EPS); x++)
+          if (this.table[this.world.getBlock(x, y, z)]?.[key]) return true;
+    return false;
+  }
+
+  // input: { forward, right (-1..1), yaw, jump, sprint, sneak }. Geeft 'void' als de speler eruit valt.
+  update(dt, input) {
+    this.acc += Math.min(dt, 0.25);
+    let event = null;
+    while (this.acc >= 1 / PLAYER.tps) {
+      this.acc -= 1 / PLAYER.tps;
+      this.prev = { ...this.pos };
+      event = this.tick(this.dead ? { yaw: input.yaw } : input) || event;
+    }
+    return event;
+  }
+
+  // Eén stukje beweging met opstappen. Opstappen: als we horizontaal ergens tegenaan lopen, proberen we het
+  // een stukje hoger: omhoog, opzij en dan weer omlaag tot de beoogde hoogte (in de lucht) of tot we ergens op staan.
+  // In de lucht mag dat ook (trap op sprintspringen), behalve bovenop hekken en muren. Muren van 2 blokken
+  // blijven onhaalbaar: sprong 1,25 + opstap 0,6 < 2.
+  moveStep(box, dx, dy, dz, grounded, nudged = false) {
+    const r = this.sweep(box, dx, dy, dz);
+    const blockedH = Math.abs(r.dx - dx) > EPS || Math.abs(r.dz - dz) > EPS;
+    if (!blockedH) return { ...r, blockedH };
+    const res = this.stepUp(box, r, dx, dy, dz, grounded);
+    return res.blockedH && !nudged ? this.nudge(box, res, dx, dy, dz, grounded) : res;
+  }
+
+  // Hoeken: raak je een obstakel maar met een randje (≤ 0,35 blok), schuif dan opzij en probeer het opnieuw.
+  nudge(box, best, dx, dy, dz, grounded) {
+    const main = Math.abs(dx) >= Math.abs(dz) ? 0 : 2, side = 2 - main;
+    const d = main === 0 ? dx : dz;
+    const ahead = this.boxesIn(box[0] + Math.min(dx, 0), box[1] + 0.01, box[2] + Math.min(dz, 0), box[3] + Math.max(dx, 0), box[4] - 0.01, box[5] + Math.max(dz, 0));
+    const progress = m => (main === 0 ? m.dx : m.dz) * Math.sign(d);
+    let out = best;
+    for (const c of ahead) {
+      if (c[main + 3] > box[main] + EPS && c[main] < box[main + 3] - EPS) continue;   // al naast ons, niet vóór ons
+      for (const shift of [c[side + 3] - box[side], c[side] - box[side + 3]]) {
+        if (Math.abs(shift) > 0.35 || Math.abs(shift) < EPS) continue;
+        const sh = shift + Math.sign(shift) * 0.001;
+        const moved = this.sweep(box, side === 0 ? sh : 0, 0, side === 2 ? sh : 0);
+        if (Math.abs((side === 0 ? moved.dx : moved.dz) - sh) > EPS) continue;
+        const m = this.moveStep(moved.box, dx, dy, dz, grounded, true);
+        if (progress(m) > progress(out) + 0.02)
+          out = { ...m, dx: m.dx + moved.dx, dz: m.dz + moved.dz };
+      }
+    }
+    return out;
+  }
+
+  stepUp(box, r, dx, dy, dz, grounded) {
+    const blockedH = true;
+    const up = this.sweep(box, 0, PLAYER.step, 0);
+    const over = this.sweep(up.box, dx, 0, dz);
+    const want = grounded ? -up.dy : dy - up.dy;
+    const down = this.sweep(over.box, 0, want, 0);
+    // In de lucht niet opstappen als je dan bovenop een hek of muur uitkomt (anders klim je erover).
+    const b = down.box;
+    const onTall = !grounded && this.boxesIn(b[0], b[1] - 0.01, b[2], b[3], b[1] + EPS, b[5]).some(c => c.tall && c[4] <= b[1] + 0.02);
+    if (onTall || Math.hypot(over.dx, over.dz) <= Math.hypot(r.dx, r.dz) + EPS) return grounded || dy <= 0 ? { ...r, blockedH } : this.duck(box, r, dx, dy, dz);
+    return {
+      box: down.box, dx: over.dx, dy: up.dy + down.dy, dz: over.dz,
+      blockedH: Math.abs(over.dx - dx) > EPS || Math.abs(over.dz - dz) > EPS,
+      stepped: { landed: want < 0 && Math.abs(down.dy - want) > EPS },
+    };
+  }
+
+  // Hoofd stoten in de lucht (plafondrand boven een trap): tot 0,5 lager onder de rand door schuiven.
+  duck(box, r, dx, dy, dz) {
+    const blocked = { ...r, blockedH: true };
+    const low = this.sweep(box, 0, Math.min(dy, 0) - 0.5, 0);
+    if (low.dy > -EPS) return blocked;
+    const over = this.sweep(low.box, dx, 0, dz);
+    if (Math.hypot(over.dx, over.dz) <= Math.hypot(r.dx, r.dz) + EPS) return blocked;
+    // Zo hoog mogelijk blijven: weer omhoog tot de oorspronkelijke hoogte (of tot het plafond).
+    const back = this.sweep(over.box, 0, box[1] + dy - over.box[1], 0);
+    return { box: back.box, dx: over.dx, dy: low.dy + back.dy, dz: over.dz,
+      blockedH: Math.abs(over.dx - dx) > EPS || Math.abs(over.dz - dz) > EPS };
+  }
+
+  tick({ forward = 0, right = 0, yaw = 0, jump = false, sprint = false, sneak = false }) {
+    const v = this.vel;
+    this.inLiquid = this.touches('liquid');
+    this.onLadder = this.touches('climb', 0.05);
+    this.sneaking = sneak;
+    // Sprinten alleen vooruit en niet tijdens sluipen; blijft aan tot je stopt.
+    if (sprint && forward > 0 && !sneak) this.sprinting = true;
+    if (forward <= 0 || sneak) this.sprinting = false;
+
+    // Invoer in de kijkrichting, genormaliseerd.
+    let mx = -Math.sin(yaw) * forward + Math.cos(yaw) * right;
+    let mz = -Math.cos(yaw) * forward - Math.sin(yaw) * right;
+    const len = Math.hypot(mx, mz);
+    if (len > 1) { mx /= len; mz /= len; }
+    if (sneak) { mx *= PLAYER.sneak; mz *= PLAYER.sneak; }
+    mx *= 0.98; mz *= 0.98;
+
+    let accel, drag;
+    if (this.inLiquid) { accel = 0.02; drag = 0.8; }
+    else if (this.onGround) { accel = this.sprinting ? PLAYER.sprint : PLAYER.walk; drag = PLAYER.friction; }
+    else { accel = this.sprinting ? PLAYER.airSprint : PLAYER.air; drag = PLAYER.airDrag; }
+
+    if (jump && this.onGround && !this.inLiquid) {
+      v.y = PLAYER.jump;
+      if (this.sprinting) { v.x += -Math.sin(yaw) * PLAYER.sprintJump; v.z += -Math.cos(yaw) * PLAYER.sprintJump; }
+    }
+    if (jump && this.inLiquid) v.y += 0.04;
+    accel *= PLAYER.speedScale;
+    v.x += mx * accel;
+    v.z += mz * accel;
+
+    if (this.onLadder) {
+      v.x = Math.max(-0.15, Math.min(0.15, v.x));
+      v.z = Math.max(-0.15, Math.min(0.15, v.z));
+      v.y = Math.max(v.y, sneak ? 0 : -PLAYER.ladderFall);
+      if (jump || (this.pushing && len > 0)) v.y = Math.max(v.y, PLAYER.climb);   // een gewone sprong blijft een sprong
+      // Bovenaan de ladder (erboven geen ladder meer): nog één sprong om eroverheen/erop te komen.
+      if (jump && v.y <= PLAYER.climb && !this.touches('climb', 0.05, 1)) v.y = PLAYER.jump;
+    }
+
+    // Bewegen in stukjes van hoogstens 0,25 blok, elk met een eigen opstap: met sprintspringen ga je
+    // ~0,66 blok per tick en zou je anders in één keer twee halve treden (1 blok) moeten nemen.
+    const box = this.aabb();
+    const dx = v.x, dy = v.y, dz = v.z;
+    let grounded = (this.onGround || this.inLiquid) && dy <= 0;
+    const parts = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
+    let r = { box, dx: 0, dy: 0, dz: 0 }, stepped = null, blockedH = false;
+    for (let i = 0; i < parts; i++) {
+      const m = this.moveStep(r.box, dx / parts, dy / parts, dz / parts, grounded);
+      if (dy < 0 && m.dy > dy / parts + EPS) grounded = true;   // geland: de rest van de tick telt als op de grond
+      r = { box: m.box, dx: r.dx + m.dx, dy: r.dy + m.dy, dz: r.dz + m.dz };
+      blockedH = m.blockedH;
+      if (m.stepped) stepped = m.stepped;
+      else if (Math.abs(m.dy - dy / parts) > EPS) stepped = null;   // daarna gewoon ergens op/tegen gekomen
+    }
+
+    // Sluipen: niet van een rand af lopen.
+    if (sneak && this.onGround && !this.inLiquid) {
+      const fall = (b) => this.boxesIn(b[0] + 0.05, b[1] - 0.6, b[2] + 0.05, b[3] - 0.05, b[1], b[5] - 0.05).length === 0;
+      const tryX = [r.box[0], box[1], box[2], r.box[3], box[4], box[5]];
+      if (fall(tryX)) { r.box[0] = box[0]; r.box[3] = box[3]; r.dx = 0; v.x = 0; }
+      const tryZ = [r.box[0], box[1], r.box[2], r.box[3], box[4], r.box[5]];
+      if (fall(tryZ)) { r.box[2] = box[2]; r.box[5] = box[5]; r.dz = 0; v.z = 0; }
+    }
+
+    this.pushing = blockedH;
+    if (Math.abs(r.dx - dx) > EPS) v.x = 0;
+    if (Math.abs(r.dz - dz) > EPS) v.z = 0;
+    // Op de grond = er zit echt iets direct onder de voeten (en we gaan niet omhoog). Niet afleiden uit
+    // 'de val werd ergens afgeremd': met opstappen en opgedeelde beweging kan dat ook midden in de lucht.
+    const fb = r.box;
+    const support = this.boxesIn(fb[0] + EPS, fb[1] - 0.01, fb[2] + EPS, fb[3] - EPS, fb[1] + EPS, fb[5] - EPS).some(c => c[4] <= fb[1] + 0.01);
+    this.onGround = support && v.y <= 0;
+    if (this.onGround) v.y = 0;
+    else if (dy > 0 && r.dy < dy - EPS && !stepped) v.y = 0;   // hoofd gestoten
+
+    // Demping en zwaartekracht na het bewegen, zoals in Minecraft.
+    v.x *= drag; v.z *= drag;
+    if (this.inLiquid) v.y = v.y * 0.8 - 0.02;
+    else v.y = (v.y - PLAYER.gravity) * PLAYER.vDrag;
+
+    this.pos = { x: (r.box[0] + r.box[3]) / 2, y: r.box[1], z: (r.box[2] + r.box[5]) / 2 };
+    this.updateHealth(r.dy);
+    return this.pos.y < PLAYER.voidY ? 'void' : null;
+  }
+
+  // Valschade, void en herstel; na het bewegen van een tick. fell = verticale verplaatsing deze tick.
+  updateHealth(fell) {
+    if (this.hurtTicks > 0) this.hurtTicks--;
+    this.sinceDamage++;
+    // Ladder en water vangen je val op (ook landen in water: geen schade).
+    if (this.onLadder || this.inLiquid || this.touches('liquid')) this.fallDistance = 0;
+    else if (fell < 0) this.fallDistance -= fell;
+    if (this.onGround) {
+      const dmg = Math.ceil((this.fallDistance - PLAYER.safeFall - 0.01) * PLAYER.fallDamage);
+      if (dmg > 0) this.damage(dmg, 'val');
+      this.fallDistance = 0;
+    }
+    if (this.pos.y < PLAYER.voidY && !this.dead) this.damage(Infinity, 'void');
+  }
+}

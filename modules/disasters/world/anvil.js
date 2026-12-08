@@ -1,0 +1,84 @@
+// Leest een Minecraft Java-wereld (Anvil-formaat, 1.18+) in.
+// Geeft per chunk de secties met blokken terug, als palet + index per blok.
+
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const { parseNbt } = require('./nbt');
+
+const SECTOR = 4096;
+
+function decompressChunk(type, data) {
+  if (type === 1) return zlib.gunzipSync(data);
+  if (type === 2) return zlib.inflateSync(data);
+  if (type === 3) return data;
+  throw new Error(`Chunk-compressie ${type} wordt niet ondersteund`);
+}
+
+// Pakt de blokindexen uit een long-array (sinds 1.16 lopen ze niet over longs heen).
+function unpackIndices(data, paletteSize, count = 4096) {
+  const out = new Uint16Array(count);
+  if (paletteSize <= 1 || !data) return out;
+  const bits = Math.max(4, Math.ceil(Math.log2(paletteSize)));
+  const perLong = Math.floor(64 / bits);
+  const mask = (1n << BigInt(bits)) - 1n;
+  for (let i = 0; i < count; i++) {
+    const long = BigInt.asUintN(64, data[Math.floor(i / perLong)]);
+    out[i] = Number((long >> BigInt((i % perLong) * bits)) & mask);
+  }
+  return out;
+}
+
+function readRegionFile(file) {
+  const buf = fs.readFileSync(file);
+  const chunks = [];
+  for (let i = 0; i < 1024; i++) {
+    const offset = buf.readUIntBE(i * 4, 3);
+    if (!offset) continue;
+    const start = offset * SECTOR;
+    const length = buf.readInt32BE(start);
+    const type = buf.readUInt8(start + 4);
+    const nbt = parseNbt(decompressChunk(type, buf.subarray(start + 5, start + 4 + length)));
+    chunks.push(readChunk(nbt));
+  }
+  return chunks;
+}
+
+function readChunk(nbt) {
+  const sections = [];
+  for (const s of nbt.sections || []) {
+    const states = s.block_states;
+    if (!states || !states.palette) continue;
+    const palette = states.palette.map(p => p.Name);
+    if (palette.length === 1 && palette[0] === 'minecraft:air') continue;
+    const props = states.palette.map(p => p.Properties || {});
+    sections.push({ y: s.Y, palette, props, indices: unpackIndices(states.data, palette.length) });
+  }
+  return { x: nbt.xPos, z: nbt.zPos, sections };
+}
+
+// Alle chunks van de overworld van een wereldmap.
+function readWorld(worldDir) {
+  const regionDir = path.join(worldDir, 'region');
+  const chunks = [];
+  for (const f of fs.readdirSync(regionDir)) {
+    if (f.endsWith('.mca')) chunks.push(...readRegionFile(path.join(regionDir, f)));
+  }
+  return chunks;
+}
+
+// Loopt over alle niet-lucht blokken: cb(x, y, z, naam, eigenschappen) in wereldcoördinaten.
+function forEachBlock(chunks, cb) {
+  for (const c of chunks) {
+    for (const s of c.sections) {
+      for (let i = 0; i < 4096; i++) {
+        const idx = s.indices[i];
+        const name = s.palette[idx];
+        if (name === 'minecraft:air' || name === 'minecraft:cave_air' || name === 'minecraft:void_air') continue;
+        cb(c.x * 16 + (i & 15), s.y * 16 + (i >> 8), c.z * 16 + ((i >> 4) & 15), name, s.props[idx]);
+      }
+    }
+  }
+}
+
+module.exports = { readWorld, forEachBlock, unpackIndices };

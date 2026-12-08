@@ -1,0 +1,330 @@
+// Blokkenwereld voor Three.js: houdt de blokken bij en bouwt per chunk (16³) meshes
+// met alleen de zichtbare vlakken, textures uit de atlas en ambient occlusion in de hoeken.
+// Verandert er een blok (setBlock), dan worden alleen de betrokken chunks opnieuw gebouwd.
+
+import * as THREE from '/vendor/three/three.module.js';
+import { shapeBoxes } from './shapes.js';
+import { createAtlas } from './atlas.js';
+import { CUTOUT, lightProps, computeLight } from './light.js';
+
+export const CHUNK = 16;
+
+// Per richting: normaal + 4 hoeken (tegen de klok in, van buiten gezien: linksonder, rechtsonder, rechtsboven, linksboven).
+const FACES = [
+  { n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
+  { n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+  { n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
+  { n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+  { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+  { n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
+];
+for (const f of FACES) {
+  const axis = (a, b) => [0, 1, 2].find(i => a[i] !== b[i]);
+  f.axis = f.n.findIndex(v => v !== 0);
+  f.ra = axis(f.c[0], f.c[1]); f.rs = f.c[1][f.ra] - f.c[0][f.ra];
+  f.ua = axis(f.c[0], f.c[3]); f.us = f.c[3][f.ua] - f.c[0][f.ua];
+  f.kind = f.n[1] > 0 ? 'top' : f.n[1] < 0 ? 'bottom' : 'side';
+}
+const AO_LEVELS = [0.3, 0.52, 0.76, 1];
+// Vaste schaduw per kant (zoals in Minecraft): geeft blokranden diepte, ook waar geen zon komt.
+const FACE_SHADE = [0.8, 0.8, 1, 0.6, 0.9, 0.9];
+const LAMP_TINT = new THREE.Color(1.0, 0.82, 0.6);
+
+// Helderheid uit daglicht (0..15) en lamplicht (0..15). Binnen iets donkerder dan buiten, maar altijd goed te zien.
+function lightColor(sky, lamp, glow) {
+  if (glow) return new THREE.Color(1, 1, 1);
+  const s = 0.5 + 0.5 * Math.pow(sky / 15, 1.4);
+  const l = Math.pow(lamp / 15, 1.8) * 1.5;
+  return new THREE.Color(
+    Math.max(s, l * LAMP_TINT.r),
+    Math.max(s, l * LAMP_TINT.g),
+    Math.max(s, l * LAMP_TINT.b),
+  );
+}
+const WHITE = new THREE.Color(1, 1, 1);
+
+export class VoxelWorld {
+  constructor({ header, blocks }) {
+    this.header = header;
+    this.size = header.size;
+    this.blocks = blocks;
+    this.group = new THREE.Group();
+    this.chunks = new Map();
+    this.dirty = new Set();
+    this.atlas = createAtlas();
+
+    const mats = header.materials;
+    this.info = header.palette.map(([matId, color, shape, tex], i) => {
+      const m = mats[matId] || {};
+      const boxes = shapeBoxes(shape);
+      const full = shape === 'vol';
+      const kind = i === 0 ? null
+        : m.vloeibaar && matId !== 15 ? 'water'
+          : m.lichtgevend ? 'glow'
+            : shape === 'plant' ? 'plant'
+              : tex === 'bladeren' ? 'leaves'
+                : CUTOUT.has(tex) ? 'cutout'
+              : m.doorzichtig ? 'glass' : 'opaque';
+      return {
+        air: i === 0,
+        material: m,
+        color: new THREE.Color().setHex(color),
+        shape, boxes, full,
+        plant: shape === 'plant',
+        kind,
+        faces: { top: this.atlas.faceTex(tex, 'top'), side: this.atlas.faceTex(tex, 'side'), bottom: this.atlas.faceTex(tex, 'bottom') },
+        // Dekt een buurvlak volledig af (dan hoeft dat vlak niet getekend te worden)?
+        occludes: i !== 0 && full && kind === 'opaque' && !!m.vast,
+        ...lightProps(mats, header.palette[i], i),
+        water: kind === 'water',
+        solidFull: i !== 0 && full && !!m.vast,
+      };
+    });
+
+    const map = this.atlas.texture;
+    this.materials = {
+      opaque: new THREE.MeshLambertMaterial({ map, vertexColors: true }),
+      cutout: new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
+      glass: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+      water: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false }),
+      glow: new THREE.MeshBasicMaterial({ map, vertexColors: true }),
+    };
+    this.materials.plant = this.materials.cutout;
+    this.materials.leaves = this.materials.cutout;
+    this.leafDepth = leafDepthMaterial(map);
+
+    this.computeLight();
+
+    this.chunkCount = this.size.map(s => Math.ceil(s / CHUNK));
+    for (let cy = 0; cy < this.chunkCount[1]; cy++)
+      for (let cz = 0; cz < this.chunkCount[2]; cz++)
+        for (let cx = 0; cx < this.chunkCount[0]; cx++) this.dirty.add(this.chunkKey(cx, cy, cz));
+  }
+
+  inside(x, y, z) {
+    return x >= 0 && y >= 0 && z >= 0 && x < this.size[0] && y < this.size[1] && z < this.size[2];
+  }
+
+  getBlock(x, y, z) {
+    if (!this.inside(x, y, z)) return 0;
+    return this.blocks[(y * this.size[2] + z) * this.size[0] + x];
+  }
+
+  setBlock(x, y, z, value) {
+    if (!this.inside(x, y, z)) return;
+    const i = (y * this.size[2] + z) * this.size[0] + x;
+    if (this.blocks[i] === value) return;
+    this.blocks[i] = value;
+    // De chunk zelf en de buren (vlakken en AO aan de rand) opnieuw bouwen.
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const cx = Math.floor((x + dx) / CHUNK), cy = Math.floor((y + dy) / CHUNK), cz = Math.floor((z + dz) / CHUNK);
+          if (cx >= 0 && cy >= 0 && cz >= 0 && cx < this.chunkCount[0] && cy < this.chunkCount[1] && cz < this.chunkCount[2])
+            this.dirty.add(this.chunkKey(cx, cy, cz));
+        }
+  }
+
+  chunkKey(cx, cy, cz) { return `${cx},${cy},${cz}`; }
+
+  // Bouwt maximaal `budget` chunks opnieuw (zodat een grote verandering niet één frame blokkeert).
+  // Geeft het aantal opnieuw gebouwde chunks terug (0 = niets veranderd, dus ook de schaduwkaart blijft geldig).
+  update(budget = Infinity) {
+    if (!this.dirty.size) return 0;
+    let n = 0;
+    for (const key of this.dirty) {
+      if (n >= budget) break;
+      n++;
+      this.dirty.delete(key);
+      const [cx, cy, cz] = key.split(',').map(Number);
+      this.buildChunk(key, cx, cy, cz);
+    }
+    return n;
+  }
+
+  occludesAt(x, y, z) {
+    return this.info[this.getBlock(x, y, z)].occludes;
+  }
+
+  // Licht per blok (0..15), zie light.js.
+  // TODO (fase 3): na slopen alleen het gebied rond de wijziging opnieuw berekenen.
+  computeLight() {
+    const { sky, lamp } = computeLight(this.size, this.blocks, this.info);
+    this.sky = sky;
+    this.lamp = lamp;
+  }
+
+  lightAt(x, y, z) {
+    if (!this.inside(x, y, z)) return [15, 0];
+    const i = (y * this.size[2] + z) * this.size[0] + x;
+    return [this.sky[i], this.lamp[i]];
+  }
+
+  buildChunk(key, cx, cy, cz) {
+    const old = this.chunks.get(key);
+    if (old) {
+      for (const mesh of old) { this.group.remove(mesh); mesh.geometry.dispose(); }
+      this.chunks.delete(key);
+    }
+
+    const buffers = {};
+    const buf = kind => buffers[kind] || (buffers[kind] = { pos: [], nrm: [], col: [], uv: [], idx: [] });
+    const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
+    const x1 = Math.min(x0 + CHUNK, this.size[0]), y1 = Math.min(y0 + CHUNK, this.size[1]), z1 = Math.min(z0 + CHUNK, this.size[2]);
+    const color = new THREE.Color();
+    const p = [0, 0, 0];
+
+    for (let y = y0; y < y1; y++)
+      for (let z = z0; z < z1; z++)
+        for (let x = x0; x < x1; x++) {
+          const id = this.getBlock(x, y, z);
+          if (!id) continue;
+          const b = this.info[id];
+          const target = buf(b.kind);
+          // Kleine variatie per blok, zodat grote vlakken niet egaal ogen.
+          const noise = 0.94 + 0.06 * hash3(x, y, z);
+
+          if (b.plant) { this.emitPlant(target, b, x, y, z, noise); continue; }
+
+
+          // Water: bovenkant iets lager als er geen water boven zit.
+          let boxes = b.boxes;
+          if (b.water && !this.info[this.getBlock(x, y + 1, z)].water) boxes = [[0, 0, 0, 1, 0.875, 1]];
+
+          for (const box of boxes) {
+            for (let f = 0; f < 6; f++) {
+              const F = FACES[f];
+              const a = F.axis, n = F.n;
+              const onBoundary = n[a] > 0 ? box[a + 3] === 1 : box[a] === 0;
+              if (onBoundary) {
+                const nb = this.getBlock(x + n[0], y + n[1], z + n[2]);
+                const nbInfo = this.info[nb];
+                if (nbInfo.occludes) continue;
+                if (b.full && nb === id && (b.kind === 'glass' || b.water)) continue; // glas tegen glas, water tegen water
+                if (b.water && (nbInfo.water || nbInfo.solidFull)) continue;
+              }
+
+              // Per hoek: ambient occlusion (alleen volle blokken) en zacht licht uit de laag vóór het vlak.
+              const ao = [1, 1, 1, 1];
+              const lit = [];
+              const t = [0, 1, 2].filter(i => n[i] === 0);
+              // Vlak binnen het blok (bijv. trede van een trap): licht van het blok zelf, tenzij dat zelf licht tegenhoudt.
+              const frontOwn = b.water || (!onBoundary && !b.blocksLight);
+              const bx = frontOwn ? x : x + n[0], by = frontOwn ? y : y + n[1], bz = frontOwn ? z : z + n[2];
+              for (let v = 0; v < 4; v++) {
+                const corner = F.c[v];
+                const s1 = corner[t[0]] ? 1 : -1, s2 = corner[t[1]] ? 1 : -1;
+                const o1 = [0, 0, 0], o2 = [0, 0, 0];
+                o1[t[0]] = s1; o2[t[1]] = s2;
+                const side1 = this.occludesAt(bx + o1[0], by + o1[1], bz + o1[2]);
+                const side2 = this.occludesAt(bx + o2[0], by + o2[1], bz + o2[2]);
+                const cor = this.occludesAt(bx + o1[0] + o2[0], by + o1[1] + o2[1], bz + o1[2] + o2[2]);
+                if (b.full && b.kind === 'opaque') ao[v] = AO_LEVELS[side1 && side2 ? 0 : 3 - (side1 + side2 + cor)];
+                // Gemiddelde van de (niet-dichte) blokken rond deze hoek.
+                const [s0, l0] = this.lightAt(bx, by, bz);
+                let sSum = s0, lSum = l0, cnt = 1;
+                if (!side1) { const [a, c] = this.lightAt(bx + o1[0], by + o1[1], bz + o1[2]); sSum += a; lSum += c; cnt++; }
+                if (!side2) { const [a, c] = this.lightAt(bx + o2[0], by + o2[1], bz + o2[2]); sSum += a; lSum += c; cnt++; }
+                if (!cor && !(side1 && side2)) { const [a, c] = this.lightAt(bx + o1[0] + o2[0], by + o1[1] + o2[1], bz + o1[2] + o2[2]); sSum += a; lSum += c; cnt++; }
+                lit.push(lightColor(sSum / cnt, lSum / cnt, b.kind === 'glow'));
+              }
+
+              const ft = b.faces[F.kind];
+              const r = ft.rect;
+              const baseColor = ft.color !== undefined ? color.setHex(ft.color).clone() : ft.tint ? b.color : WHITE;
+              const base = target.pos.length / 3;
+              for (let v = 0; v < 4; v++) {
+                const corner = F.c[v];
+                for (let i = 0; i < 3; i++) p[i] = corner[i] ? box[i + 3] : box[i];
+                target.pos.push(x + p[0], y + p[1], z + p[2]);
+                target.nrm.push(n[0], n[1], n[2]);
+                const u = F.rs > 0 ? p[F.ra] : 1 - p[F.ra];
+                const vv = F.us > 0 ? p[F.ua] : 1 - p[F.ua];
+                target.uv.push(r.u0 + u * (r.u1 - r.u0), r.v0 + vv * (r.v1 - r.v0));
+                color.copy(baseColor).multiplyScalar(noise * ao[v] * FACE_SHADE[f]).multiply(lit[v]);
+                target.col.push(color.r, color.g, color.b);
+              }
+              // Diagonaal zo kiezen dat de AO niet scheef oogt.
+              if (ao[0] + ao[2] < ao[1] + ao[3]) target.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+              else target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            }
+          }
+        }
+
+    const meshes = [];
+    for (const [kind, data] of Object.entries(buffers)) {
+      if (!data.idx.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(data.pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.nrm, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(data.col, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
+      geo.setIndex(data.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(data.idx, 1) : new THREE.Uint16BufferAttribute(data.idx, 1));
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, this.materials[kind]);
+      // Planten werpen geen schaduw (dunne kruisjes geven streepjes); bladeren laten gevlekt licht door.
+      mesh.castShadow = kind === 'opaque' || kind === 'cutout' || kind === 'leaves' || kind === 'glow';
+      mesh.receiveShadow = kind !== 'glow';
+      // Chunks staan op hun plek (geen verplaatsing): scheelt per frame het doorrekenen van honderden matrices.
+      mesh.matrixAutoUpdate = false;
+      if (kind === 'leaves') mesh.customDepthMaterial = this.leafDepth;
+      // Doorzichtig spul telt niet mee voor de schaduw in hoeken (GTAO), anders worden ruiten en water vlekkerig.
+      mesh.userData.noAO = kind === 'glass' || kind === 'water' || kind === 'plant';
+      if (kind === 'glass') mesh.renderOrder = 1;
+      if (kind === 'water') mesh.renderOrder = 2;
+      this.group.add(mesh);
+      meshes.push(mesh);
+    }
+    if (meshes.length) this.chunks.set(key, meshes);
+  }
+
+  // Plant: twee diagonale vlakken in een kruis.
+  emitPlant(target, b, x, y, z, noise) {
+    const r = b.faces.side.rect;
+    const [sk, lp] = this.lightAt(x, y, z);
+    const c = (b.faces.side.tint ? b.color : WHITE).clone().multiplyScalar(noise).multiply(lightColor(sk, lp, false));
+    const quads = [[[0.15, 0.15], [0.85, 0.85]], [[0.15, 0.85], [0.85, 0.15]]];
+    for (const [[ax, az], [bx, bz]] of quads) {
+      const base = target.pos.length / 3;
+      const pts = [[ax, 0, az], [bx, 0, bz], [bx, 0.9, bz], [ax, 0.9, az]];
+      const uvs = [[0, 0], [1, 0], [1, 0.9], [0, 0.9]];
+      for (let v = 0; v < 4; v++) {
+        target.pos.push(x + pts[v][0], y + pts[v][1], z + pts[v][2]);
+        target.nrm.push(0, 1, 0);
+        target.uv.push(r.u0 + uvs[v][0] * (r.u1 - r.u0), r.v0 + uvs[v][1] * (r.v1 - r.v0));
+        target.col.push(c.r, c.g, c.b);
+      }
+      target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+
+  stats() {
+    let triangles = 0, meshes = 0;
+    for (const list of this.chunks.values()) for (const m of list) { meshes++; triangles += m.geometry.index.count / 3; }
+    return { triangles, meshes };
+  }
+}
+
+// Schaduw van bladeren: naast de gaten in de texture valt een deel van de bladeren willekeurig weg
+// (in vakjes van 1/4 blok), zodat er gevlekt zonlicht door een boom valt in plaats van één donkere vlek.
+function leafDepthMaterial(map) {
+  const mat = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide });
+  mat.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeafPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+        vec3 cell = floor(vLeafPos * 4.0 + 0.001);
+        if (fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < 0.45) discard;`);
+  };
+  mat.customProgramCacheKey = () => 'leafDepth';
+  return mat;
+}
+
+function hash3(x, y, z) {
+  let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}

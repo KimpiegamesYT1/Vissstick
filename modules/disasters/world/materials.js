@@ -1,0 +1,192 @@
+// Ons eigen blokkenpalet voor Disasters. Minecraft is alleen het bouwgereedschap:
+// elk Minecraft-blok wordt vertaald naar
+//   material: gedrag (sterkte, brandbaar, ...)
+//   color:    kleur (vermenigvuldigd met de texture)
+//   shape:    vorm, zie web/disasters/js/shapes.js (vol, onder, trap:n:onder:straight, ruit:1010, ...)
+//   tex:      texture, zie web/disasters/js/atlas.js (planken, steen, glas, ...)
+//
+// sterkte: hoe lang een blok zuur, explosies enz. weerstaat (1 = gemiddeld, Infinity = onbreekbaar)
+
+const MATERIALS = [
+  { id: 0, key: 'lucht', vast: false },
+  { id: 1, key: 'steen', sterkte: 3, vast: true },
+  { id: 2, key: 'baksteen', sterkte: 3, vast: true },
+  { id: 3, key: 'klei', sterkte: 4, vast: true },        // terracotta: sterk, zoals bij Hypixel
+  { id: 4, key: 'metaal', sterkte: 6, vast: true },
+  { id: 5, key: 'kwarts', sterkte: 5, vast: true },
+  { id: 6, key: 'zandsteen', sterkte: 2, vast: true },
+  { id: 7, key: 'hout', sterkte: 1, vast: true, brandbaar: true },
+  { id: 8, key: 'wol', sterkte: 0.5, vast: true, brandbaar: true },
+  { id: 9, key: 'glas', sterkte: 0.5, vast: true, doorzichtig: true },
+  { id: 10, key: 'aarde', sterkte: 1, vast: true },
+  { id: 11, key: 'gras', sterkte: 1, vast: true },
+  { id: 12, key: 'zand', sterkte: 1, vast: true },
+  { id: 13, key: 'bladeren', sterkte: 0.3, vast: true, doorzichtig: true, brandbaar: true },
+  { id: 14, key: 'water', vast: false, vloeibaar: true, doorzichtig: true },
+  { id: 15, key: 'lava', vast: false, vloeibaar: true },
+  { id: 16, key: 'ladder', sterkte: 0.5, vast: false, klimbaar: true, brandbaar: true, doorzichtig: true },
+  { id: 17, key: 'ijs', sterkte: 1, vast: true, glad: true },
+  { id: 18, key: 'onbreekbaar', sterkte: Infinity, vast: true },
+  { id: 19, key: 'zacht', sterkte: 0.7, vast: true, brandbaar: true }, // spons, hooi, paddenstoel, meloen
+  { id: 20, key: 'licht', sterkte: 1, vast: true, lichtgevend: true },
+  { id: 21, key: 'slijm', sterkte: 1, vast: true, stuiterend: true },
+  { id: 22, key: 'plant', sterkte: 0.1, vast: false, doorzichtig: true, brandbaar: true },
+];
+const M = Object.fromEntries(MATERIALS.map(m => [m.key, m.id]));
+
+const DYES = {
+  white: 0xe9ecec, orange: 0xf07613, magenta: 0xbd44b3, light_blue: 0x3aafd9, yellow: 0xf8c627,
+  lime: 0x70b919, pink: 0xed8dac, gray: 0x3e4447, light_gray: 0x8e8e86, cyan: 0x158991,
+  purple: 0x792aac, blue: 0x35399d, brown: 0x724728, green: 0x546d1b, red: 0xa12722, black: 0x141519,
+};
+const DYE_RE = new RegExp('^(' + Object.keys(DYES).sort((a, b) => b.length - a.length).join('|') + ')_');
+
+const WOODS = {
+  oak: 0xb8945f, spruce: 0x735532, birch: 0xd7c185, jungle: 0xb88764, acacia: 0xad5d32,
+  dark_oak: 0x4a3220, mangrove: 0x773636, cherry: 0xe3b3ac, bamboo: 0xc9b35a, crimson: 0x6a344b, warped: 0x2b6963,
+};
+const WOOD_RE = new RegExp('^(' + Object.keys(WOODS).sort((a, b) => b.length - a.length).join('|') + ')_');
+
+function mix(a, b, t) {
+  const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t;
+  const g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t;
+  const bl = (a & 255) * (1 - t) + (b & 255) * t;
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
+}
+
+// Blokken die we weglaten: klein, niet vast of puur decoratie. Deuren en hekpoorten laten we weg,
+// zodat doorgangen open zijn.
+const DROP = /(button|pressure_plate|sign|banner|torch|^(soul_)?lantern$|rail|lever|tripwire|cobweb|_head$|_skull$|_door$|fence_gate|cake|brewing_stand|^redstone(_wire)?$|repeater|comparator|^snow$|sugar_cane|kelp|seagrass|^string$|^light$|structure_void|daylight_detector|hopper|cauldron|candle|chain$|end_rod|vine)/;
+
+// Planten: kruisvormig, met bloemkleur.
+const FLOWERS = [
+  [/rose_bush|poppy|red_tulip/, 'bloem_rood'], [/peony|pink_tulip/, 'bloem_roze'], [/lilac|allium/, 'bloem_paars'],
+  [/dandelion|sunflower/, 'bloem_geel'], [/blue_orchid|cornflower/, 'bloem_blauw'],
+  [/azure_bluet|oxeye_daisy|white_tulip|lily_of_the_valley/, 'bloem_wit'], [/orange_tulip/, 'bloem_geel'],
+];
+const PLANT = /^(short_grass|tall_grass|fern|large_fern|dead_bush|.*_sapling|bush|brown_mushroom|red_mushroom)$/;
+
+// Vaste blokken: [patroon, materiaal, kleur, texture]
+const SPECIFIC = [
+  [/^smooth_stone(_slab)?$/, M.steen, 0xa6a6a6, 'glad'],
+  [/^stone(_slab|_stairs)?$/, M.steen, 0x8f8f8f, 'steen'],
+  [/mossy_cobblestone/, M.steen, 0x7a8a6a, 'cobble'],
+  [/cobblestone/, M.steen, 0x8a8a8a, 'cobble'],
+  [/stone_brick/, M.steen, 0x8b8b8b, 'stenen'],
+  [/polished_andesite/, M.steen, 0x8a8d8b, 'glad'],
+  [/andesite/, M.steen, 0x8a8a8a, 'steen'],
+  [/polished_diorite/, M.steen, 0xc8c8c8, 'glad'],
+  [/diorite/, M.steen, 0xc4c4c4, 'steen'],
+  [/polished_granite/, M.steen, 0x9a6b57, 'glad'],
+  [/granite/, M.steen, 0x9a6b57, 'steen'],
+  [/deepslate|tuff|blackstone|basalt/, M.steen, 0x4f4f52, 'steen'],
+  [/end_stone/, M.steen, 0xdbde9e, 'steen'],
+  [/nether_brick/, M.baksteen, 0x3a1d20, 'baksteen'],
+  [/^brick/, M.baksteen, 0xa05a48, 'baksteen'],
+  [/^terracotta$/, M.klei, 0x985e43, 'klei'],
+  [/^clay$/, M.klei, 0xa0a6b4, 'klei'],
+  [/quartz_pillar/, M.kwarts, 0xece6de, 'pilaar'],
+  [/quartz/, M.kwarts, 0xece6de, 'kwarts'],
+  [/smooth_red_sandstone/, M.zandsteen, 0xb5622b, 'glad'],
+  [/red_sandstone/, M.zandsteen, 0xb5622b, 'zandsteen'],
+  [/smooth_sandstone/, M.zandsteen, 0xd8cb9b, 'glad'],
+  [/sandstone/, M.zandsteen, 0xd8cb9b, 'zandsteen'],
+  [/dark_prismarine/, M.steen, 0x3d6b59, 'prismarine'],
+  [/prismarine_brick/, M.steen, 0x6bb3a6, 'stenen'],
+  [/prismarine/, M.steen, 0x6aa89a, 'prismarine'],
+  [/^iron_bars$/, M.metaal, 0xb8b8b8, 'metaal'],
+  [/^iron_block$|^anvil|chipped_anvil|damaged_anvil|iron_trapdoor/, M.metaal, 0xdcdcdc, 'metaal'],
+  [/^gold_block$/, M.metaal, 0xf5d044, 'metaal'],
+  [/^diamond_block$/, M.metaal, 0x62e3d9, 'metaal'],
+  [/^emerald_block$/, M.metaal, 0x2ad457, 'metaal'],
+  [/copper/, M.metaal, 0xc06a4e, 'metaal'],
+  [/^coal_block$/, M.steen, 0x1d1d1d, 'steen'],
+  [/^(obsidian|crying_obsidian|bedrock|barrier)$/, M.onbreekbaar, 0x241a33, 'steen'],
+  [/^sea_lantern$/, M.licht, 0xd6ece4, 'licht'],
+  [/glowstone|shroomlight|froglight|redstone_lamp/, M.licht, 0xf2d48a, 'licht'],
+  [/^glass(_pane)?$|^tinted_glass$/, M.glas, 0xf2fbff, 'glas'],
+  [/packed_ice|blue_ice|^ice$/, M.ijs, 0x9ec0f4, 'ijs'],
+  [/^snow_block$|powder_snow/, M.ijs, 0xf8fafa, 'glad'],
+  [/^(dirt|coarse_dirt|rooted_dirt|mud|farmland|dirt_path)$/, M.aarde, 0x8a6244, 'aarde'],
+  [/^(grass_block|podzol|mycelium|moss_block)$/, M.gras, 0x79b04a, 'gras'],
+  [/^(sand|suspicious_sand)$/, M.zand, 0xdbcfa3, 'zand'],
+  [/^red_sand$/, M.zand, 0xbe6a30, 'zand'],
+  [/^gravel$/, M.zand, 0x857f7c, 'cobble'],
+  [/leaves/, M.bladeren, 0x4f8a34, 'bladeren'],
+  [/^water$|bubble_column/, M.water, 0x3a66d0, 'water'],
+  [/^lava$/, M.lava, 0xffffff, 'lava'],
+  [/^ladder$|scaffolding/, M.ladder, 0xb08850, 'ladder'],
+  [/^brown_mushroom_block$/, M.zacht, 0x956f51, 'paddenstoel'],
+  [/^red_mushroom_block$/, M.zacht, 0xb02a28, 'paddenstoel'],
+  [/^mushroom_stem$/, M.zacht, 0xcbc4b9, 'glad'],
+  [/sponge/, M.zacht, 0xc3c04d, 'spons'],
+  [/^hay_block$/, M.zacht, 0xc9a52a, 'hooi'],
+  [/^melon$/, M.zacht, 0x74951c, 'pilaar'],
+  [/pumpkin/, M.zacht, 0xc67418, 'pilaar'],
+  [/^slime_block$|honey_block/, M.slijm, 0x70bc5e, 'glad'],
+  [/bookshelf/, M.hout, 0xb8945f, 'boekenkast'],
+  [/^(note_block|jukebox|crafting_table|chest|trapped_chest|barrel|loom|cartography_table|fletching_table|smithing_table|composter)$/, M.hout, 0x8a6440, 'planken'],
+  [/^(furnace|blast_furnace|smoker|dispenser|dropper|observer|piston|sticky_piston|stonecutter)$/, M.steen, 0x8a8a8a, 'cobble'],
+  [/^flower_pot$|^potted_/, M.klei, 0x9c5a3c, 'klei'],
+];
+
+const bit = v => (v === 'true' || v === 'low' || v === 'tall' ? '1' : '0');
+const sides = p => bit(p.north) + bit(p.east) + bit(p.south) + bit(p.west);
+
+// Vorm van een blok uit naam + eigenschappen.
+function shapeOf(name, p) {
+  if (name.endsWith('_slab')) return p.type === 'top' ? 'boven' : p.type === 'double' ? 'vol' : 'onder';
+  if (name.endsWith('_stairs')) return `trap:${(p.facing || 'north')[0]}:${p.half === 'top' ? 'boven' : 'onder'}:${p.shape || 'straight'}`;
+  if (name.endsWith('_carpet')) return 'tapijt';
+  if (name.endsWith('_bed')) return 'bed';
+  if (name === 'ladder') return `ladder:${(p.facing || 'north')[0]}`;
+  if (name.endsWith('trapdoor')) return `luik:${p.half === 'top' ? 'boven' : 'onder'}:${p.open === 'true' ? 'open' : 'dicht'}:${(p.facing || 'north')[0]}`;
+  if (name.endsWith('glass_pane') || name === 'iron_bars') return `ruit:${sides(p)}`;
+  if (name.endsWith('_fence')) return `hek:${sides(p)}`;
+  if (name.endsWith('_wall')) return `muur:${sides(p)}`;
+  if (name === 'flower_pot' || name.startsWith('potted_')) return 'pot';
+  return 'vol';
+}
+
+// Vertaalt een Minecraft-blok naar { material, color, shape, tex } of null (weglaten).
+// Onbekende blokken worden steen en komen in `unknown` terecht.
+function translate(fullName, props = {}, unknown) {
+  const name = fullName.replace(/^minecraft:/, '');
+  if (DROP.test(name)) return null;
+
+  const potted = name.startsWith('potted_');
+  if (!potted && PLANT.test(name)) return { material: M.plant, color: 0x6fa83f, shape: 'plant', tex: 'plant' };
+  if (!potted) for (const [re, tex] of FLOWERS) if (re.test(name)) return { material: M.plant, color: 0xffffff, shape: 'plant', tex };
+
+  const shape = shapeOf(name, props);
+
+  const dye = name.match(DYE_RE);
+  if (dye) {
+    const c = DYES[dye[1]];
+    const rest = name.slice(dye[0].length);
+    if (/^wool|^bed|^carpet/.test(rest)) return { material: M.wol, color: c, shape, tex: 'wol' };
+    if (/^glazed_terracotta/.test(rest)) return { material: M.klei, color: mix(c, 0xffffff, 0.1), shape, tex: 'stenen' };
+    if (/^terracotta/.test(rest)) return { material: M.klei, color: mix(c, 0x8a5a44, 0.45), shape, tex: 'klei' };
+    if (/^concrete_powder/.test(rest)) return { material: M.zand, color: mix(c, 0xffffff, 0.15), shape, tex: 'zand' };
+    if (/^concrete/.test(rest)) return { material: M.steen, color: c, shape, tex: 'beton' };
+    if (/^stained_glass/.test(rest)) return { material: M.glas, color: mix(c, 0xffffff, 0.3), shape, tex: 'glas' };
+    if (/^shulker_box/.test(rest)) return { material: M.steen, color: c, shape, tex: 'glad' };
+  }
+
+  for (const [re, material, color, tex] of SPECIFIC) {
+    if (re.test(name)) return { material, color, shape, tex };
+  }
+
+  const wood = name.match(WOOD_RE);
+  if (wood) {
+    const c = WOODS[wood[1]];
+    if (/(log|_wood|stem|hyphae)$/.test(name)) return { material: M.hout, color: mix(c, 0x000000, 0.2), shape, tex: 'stam' };
+    if (/(planks|stairs|slab|fence|trapdoor)$/.test(name)) return { material: M.hout, color: c, shape, tex: 'planken' };
+  }
+  if (name === 'nether_brick_fence') return { material: M.baksteen, color: 0x3a1d20, shape, tex: 'baksteen' };
+
+  if (unknown) unknown.set(name, (unknown.get(name) || 0) + 1);
+  return { material: M.steen, color: 0x8a8a8a, shape, tex: 'steen' };
+}
+
+module.exports = { MATERIALS, M, translate };
