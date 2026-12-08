@@ -129,6 +129,7 @@ import { disco } from '/disasters/js/rampen/disco.js';
 import { aambeeldregen } from '/disasters/js/rampen/aambeeldregen.js';
 import { halfleven } from '/disasters/js/rampen/halfleven.js';
 import { aandegrond } from '/disasters/js/rampen/aandegrond.js';
+import { blackout } from '/disasters/js/rampen/blackout.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
@@ -530,7 +531,7 @@ applyLevel(currentLevel());
 // regen(kleur): regen aan (zie js/regen.js), null = uit. tint(kleur, mate): lucht, mist en zon kleuren
 // geleidelijk (in ~2 s) naar die kleur; null = terug naar normaal.
 const SKY_BASE = horizon.clone(), SUN_BASE = sun.intensity;
-const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0 };
+const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0, blind: 0, blindDoel: 0 };
 const lucht = {
   // De regen-mesh bestaat al vanaf het laden (onzichtbaar), zodat zijn shader vooraf gecompileerd is.
   regen(kleur) {
@@ -544,16 +545,35 @@ const lucht = {
     weer.tint.setHex(kleur);
     weer.doel = mate;
   },
+  // blind(mate, ver): blindheid zoals Minecraft (Black-out). 0 = uit, 1 = zwarte mist, na `ver` blokken helemaal zwart,
+  // zwarte lucht. Geleidelijk (in ~1 s); werkt ook onder water.
+  blind(mate = 1, ver = 5) { weer.blindDoel = mate || 0; BLIND.far = ver; mist(); },
 };
+// Blindheid: zwarte mist dichtbij, over de lucht- of watermist heen (zie mist()).
+const BLIND = { near: 0.5, far: 5 }, zwart = new THREE.Color(0), achtergrond = horizon.clone();
+function mist() {
+  const f = underwater ? fogWater : fogAir, b = weer.blind;
+  scene.fog.color.copy(f.color).lerp(zwart, b);
+  scene.fog.near = f.near + (BLIND.near - f.near) * b;
+  scene.fog.far = f.far + (BLIND.far - f.far) * b;
+  achtergrond.copy(f.color).lerp(zwart, b);
+  scene.background = achtergrond;
+  window.__dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate).lerp(zwart, b);
+  window.__dome.visible = b < 1;
+}
 const domeWhite = new THREE.Color(1, 1, 1);
 function updateWeer(dt) {
+  if (weer.blind !== weer.blindDoel) {
+    weer.blind = weer.blind < weer.blindDoel ? Math.min(weer.blindDoel, weer.blind + dt) : Math.max(weer.blindDoel, weer.blind - dt);
+    if (clouds) clouds.visible = level.wolken && weer.blind < 0.5;
+    mist();
+  }
   if (weer.mate === weer.doel) return;
   const step = dt / 2;
   weer.mate = weer.mate < weer.doel ? Math.min(weer.doel, weer.mate + step) : Math.max(weer.doel, weer.mate - step);
   horizon.copy(SKY_BASE).lerp(weer.tint, weer.mate);
   fogAir.color.copy(horizon);
-  if (!underwater) scene.fog.color.copy(horizon);
-  window.__dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate);
+  mist();
   sun.intensity = SUN_BASE * (1 - 0.35 * weer.mate);
 }
 
@@ -723,6 +743,7 @@ try {
   rampen.register(aambeeldregen());
   rampen.register(halfleven());
   rampen.register(aandegrond());
+  rampen.register(blackout());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
@@ -795,9 +816,7 @@ let underwater = false;
 function setUnderwater(on) {
   if (on === underwater) return;
   underwater = on;
-  const f = on ? fogWater : fogAir;
-  scene.fog.color.copy(f.color); scene.fog.near = f.near; scene.fog.far = f.far;
-  scene.background = on ? fogWater.color : horizon;
+  mist();
   $('underwater').hidden = !on;
 }
 

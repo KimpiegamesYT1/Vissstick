@@ -79,6 +79,7 @@ export class Player {
     this.acc = 0;
     this.maxHealth = PLAYER.maxHealth;   // rampen kunnen dit verlagen (Half leven: 10)
     this.springenUit = false;            // Aan de grond: niet springen (ladders, zwemmen en opstappen werken wel)
+    this.sprintenUit = false;            // Black-out: niet sprinten (blindheid, zoals Minecraft)
     this.invoerTicks = 0;   // telt de ticks waarin de speler zelf bewoog (toets of sprong); voor rampen als Rood licht, groen licht
     this.events = [];   // { type: 'schade' | 'dood' | 'herstel', ... }, op te halen met takeEvents()
     this.resetHealth();
@@ -320,8 +321,8 @@ export class Player {
     this.sneaking = sneak;
     if (forward || right || jump || sneak) this.invoerTicks++;
     // Sprinten alleen vooruit en niet tijdens sluipen; blijft aan tot je stopt.
-    if (sprint && forward > 0 && !sneak) this.sprinting = true;
-    if (forward <= 0 || sneak) this.sprinting = false;
+    if (sprint && forward > 0 && !sneak && !this.sprintenUit) this.sprinting = true;
+    if (forward <= 0 || sneak || this.sprintenUit) this.sprinting = false;
 
     // Invoer in de kijkrichting, genormaliseerd.
     let mx = -Math.sin(yaw) * forward + Math.cos(yaw) * right;

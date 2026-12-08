@@ -1,0 +1,51 @@
+// Black-out (Blackout), zoals bij Hypixel: "Players are blinded for a short period of time! While BLACKOUT is active,
+// everyone is inflicted with blindness and in turn is not able to sprint. Blackout is a temporary disaster and will only
+// last until the end of the wave."
+// - Blindheid zoals Minecraft: ctx.lucht.blind(mate, ver) maakt de mist zwart van 0,5 tot `ver` blokken, de lucht zwart en
+//   haalt koepel en wolken weg (geleidelijk in ~1 s; werkt ook onder water). Je ziet dus alleen wat vlak om je heen ligt.
+// - Zichtafstand: Minecraft-blindheid geeft ±2-5 blokken zicht. We nemen 5 blokken (de bovenkant): je ziet de blokken om je
+//   heen en onder je voeten, dus het spel blijft speelbaar, maar al het andere is zwart.
+// - Niet sprinten: player.sprintenUit = true (player.js stopt ook een lopende sprint). spawn()/resetHealth() raken dit
+//   veld niet aan, maar voor de zekerheid zetten we het elke tick opnieuw (ook na een respawn).
+// - Tijdelijk: duurt tot het einde van de golf. ⏸ Er zijn nog geen golven: blijft aan tot hij uitgezet wordt.
+// - Bij stop: blind(0) en sprintenUit = false. Black-out doodt zelf niet.
+// - Zuinig: geen eigen tekenwerk; alleen een boolean per tick.
+// - ctx.lucht kan ontbreken (buiten de browser): dan is er alleen het sprintverbod.
+
+export const BLACKOUT = {
+  mate: 1,       // 1 = volledige blindheid
+  ver: 5,        // blokken waarna alles zwart is
+  melding: 3,    // s dat de melding in de actiebalk blijft
+};
+
+export function blackout() {
+  return {
+    id: 'blackout',
+    naam: 'Black-out',
+    soort: 'secundair',   // Hypixel: tijdelijk, tot het einde van de golf
+    kleur: 'grijs',
+    tekst: 'Je bent verblind!',
+
+    start(ctx, s) {
+      ctx.lucht?.blind(BLACKOUT.mate, BLACKOUT.ver);
+      const p = ctx.player();
+      if (p) p.sprintenUit = true;
+      ctx.melding([['BLACK-OUT! ', 'rood'], ['Je bent verblind en kunt niet sprinten!', 'geel']], BLACKOUT.melding);
+    },
+
+    tick(ctx, s) {
+      const p = ctx.player();
+      if (p) p.sprintenUit = true;   // ook na een respawn
+    },
+
+    stop(ctx, s) {
+      ctx.lucht?.blind(0);
+      const p = ctx.player();
+      if (p) p.sprintenUit = false;
+    },
+
+    balk(ctx, s) {
+      return [['BLACK-OUT! ', 'rood'], ['Je bent verblind!', 'grijs']];
+    },
+  };
+}
