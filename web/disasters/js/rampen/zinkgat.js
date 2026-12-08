@@ -3,11 +3,12 @@
 // location. A crumbling sound and block breaking animations happen near the edge of the sinkhole to warn nearby
 // players before blocks are broken. Sinkhole is a persistent disaster and will last until the end of the game."
 // - Middelpunt: een willekeurige kolom op het bebouwde deel (niet te dicht bij de rand), op het oppervlak.
-// - De straal groeit gestaag (0,5 blok/s) tot `max`; alles binnen de bol verdwijnt, behalve onbreekbare blokken
+// - De straal groeit gestaag (0,35 blok/s) tot `max`; alles binnen de bol verdwijnt, behalve onbreekbare blokken
 //   (sterkte Infinity). Water en planten gaan dus wel mee: het gat slikt alles, en een plant op een weggezakt blok
 //   zweeft niet. Daarna blijft de ramp aan (persistent), maar er verdwijnt niets meer.
-// - Waarschuwing: de bovenste blokken net buiten de straal (r..r+2) krijgen barst 1 → 2 → 3 (dezelfde markering
-//   als Brekende grond), plus af en toe wat kruimels. Weggezakte blokken laten een paar stukjes naar beneden vallen.
+// - Waarschuwing: per kolom barst het hoogste blok dat nog staat (eerst het dak, daarna de bodem of wand van de kom)
+//   zodra het binnen 2 blokken van de rand komt: barst 1 → 2 → 3 (dezelfde markering als Brekende grond), met elke
+//   tick een paar kruimelwolkjes. Weggezakte blokken laten een paar stukjes naar beneden vallen.
 // - Geen eigen schade: je valt zelf (valschade of de leegte). oorzaak() maakt daar 'zinkgat' van als je in het gat valt.
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
@@ -20,7 +21,7 @@
 import { MARK } from './voeten.js';
 
 export const ZINKGAT = {
-  snelheid: 0.5,        // blok/s dat de straal groeit (de grootste bol van 35 is na ±70 s bereikt)
+  snelheid: 0.35,       // blok/s dat de straal groeit (de grootste bol van 35 is na ±1¾ min bereikt)
   start: 1.5,           // beginstraal
   max: 35,              // grootste straal
   rand: 14,             // minstens zoveel kolommen van de rand van het bebouwde deel
@@ -30,7 +31,7 @@ export const ZINKGAT = {
   budget: 5,            // ms per tick voor het weghalen (minstens één cel per tick)
   bezinken: 60,         // ms voor de chunks herbouwd worden
   marge: 2.5,           // blok: zo ver buiten de straal telt een val nog als in het gat gevallen
-  kruimelElke: 3,       // ticks tussen twee kruimels aan de rand
+  kruimels: 2,          // kruimelwolkjes per tick bij blokken die bijna wegzakken
   vallenElke: 2,        // ticks tussen twee keer stukjes die vallen
 };
 
@@ -92,21 +93,23 @@ export function zinkgat() {
       s.wacht = new Map();                   // cel -> blokken die nog weg moeten
       s.pos = 0;                             // tot waar s.orde al weg is
 
-      // Kolommen voor de waarschuwing: het bovenste blok van elke kolom in de buurt, op afstand gesorteerd.
-      const kol = [];
+      // Kolommen voor de waarschuwing, op horizontale afstand gesorteerd. Per kolom volgen we het hoogste blok dat er
+      // nog staat (kolTop): eerst het dak, daarna de bodem of wand van de kom. Dat blok barst als het bijna aan de beurt is.
+      const RW = R + Z.waarschuwing, kol = [];
       for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
-        const top = w.roof[z * sx + x] - 1;
-        if (top < 0) continue;
-        const dx = x + 0.5 - s.c.x, dy = top + 0.5 - s.c.y, dz = z + 0.5 - s.c.z, d = Math.hypot(dx, dy, dz);
-        if (d <= R + Z.waarschuwing) kol.push([d, x, top, z]);
+        const h = Math.hypot(x + 0.5 - s.c.x, z + 0.5 - s.c.z);
+        if (h <= RW) kol.push([h, x, z]);
       }
       kol.sort((p, q) => p[0] - q[0]);
-      s.kolD = Float32Array.from(kol, k => k[0]);
+      s.kolH = Float32Array.from(kol, k => k[0]);
       s.kolX = Uint16Array.from(kol, k => k[1]);
-      s.kolY = Uint16Array.from(kol, k => k[2]);
-      s.kolZ = Uint16Array.from(kol, k => k[3]);
-      s.kolFase = new Uint8Array(kol.length);   // 0 = geen barst, anders barststap + 1
-      s.lo = 0; s.hi = 0;
+      s.kolZ = Uint16Array.from(kol, k => k[2]);
+      s.kolTop = Int16Array.from(kol, k => w.roof[k[2] * sx + k[1]] - 1);
+      s.kolY = new Int16Array(kol.length).fill(-1);   // y van de barst die er nu staat (-1 = geen)
+      s.kolFase = new Uint8Array(kol.length);          // 0 = geen barst, anders barststap + 1
+      s.kruim = new Uint32Array(64);                   // kolommen die bijna wegzakken (voor de kruimels)
+      s.nKol = 0;                                      // zoveel kolommen liggen binnen r + waarschuwing
+      s.rustig = false;                                // grootste straal bereikt en alles weg: geen barsten meer
       w.blokMarkering.aan();
       ctx.hud?.message([['Zinkgat: ', 'cyaan'], ['rond (' + cx + ', ' + cz + ') zakt de grond weg!', 'grijs']]);
     },
@@ -116,28 +119,34 @@ export function zinkgat() {
       s.t++;
       s.r = Math.min(Z.max, s.r + Z.snelheid / ctx.tps);
 
-      // Barsten: de kolommen met afstand in (r, r+waarschuwing].
-      const n = s.kolD.length;
-      while (s.lo < n && s.kolD[s.lo] <= s.r) {
-        if (s.kolFase[s.lo]) w.markeerBlok(s.kolX[s.lo], s.kolY[s.lo], s.kolZ[s.lo], -1, MARK.barst);
-        s.kolFase[s.lo++] = 0;
-      }
-      const buiten = s.r + Z.waarschuwing;
-      if (s.r < Z.max) while (s.hi < n && s.kolD[s.hi] <= buiten) s.hi++;
-      else {                                  // op de grootste straal is er niets meer te waarschuwen
-        for (let k = s.lo; k < s.hi; k++) if (s.kolFase[k]) { w.markeerBlok(s.kolX[k], s.kolY[k], s.kolZ[k], -1, MARK.barst); s.kolFase[k] = 0; }
-        s.lo = s.hi = n;
-      }
-      const W = Z.waarschuwing / 3;
-      for (let k = s.lo; k < s.hi; k++) {
-        const fase = (s.kolD[k] - s.r < W ? 3 : s.kolD[k] - s.r < 2 * W ? 2 : 1);
-        if (s.kolFase[k] === fase) continue;
+      // Barsten (de waarschuwing): per kolom binnen r + waarschuwing het hoogste blok dat nog staat. Ligt het op
+      // afstand (r, r + waarschuwing], dan barst het (stap 1 → 2 → 3 naarmate de rand nadert); ligt het al binnen de
+      // straal maar is het nog niet weg (het weghalen loopt achter), dan stap 3.
+      const b0 = w.blocks, n = s.kolH.length, W = Z.waarschuwing, plaat = sx * sz;
+      while (s.nKol < n && s.kolH[s.nKol] <= s.r + W) s.nKol++;
+      if (s.r >= Z.max && !s.wacht.size) s.rustig = true;
+      let nKr = 0;
+      for (let k = 0; k < s.nKol; k++) {
+        const x = s.kolX[k], z = s.kolZ[k];
+        let y = s.kolTop[k];
+        while (y >= 0 && b0[y * plaat + z * sx + x] === 0) y--;
+        s.kolTop[k] = y;
+        let fase = 0;
+        if (y >= 0 && !s.rustig && s.kan[b0[y * plaat + z * sx + x]]) {
+          const dx = x + 0.5 - s.c.x, dy = y + 0.5 - s.c.y, dz = z + 0.5 - s.c.z, e = Math.hypot(dx, dy, dz) - s.r;
+          fase = e < W / 3 ? 3 : e < 2 * W / 3 ? 2 : e < W ? 1 : 0;
+        }
+        if (fase >= 2 && nKr < s.kruim.length) s.kruim[nKr++] = k;
+        if (fase === s.kolFase[k] && (fase === 0 || y === s.kolY[k])) continue;
+        if (s.kolFase[k] && s.kolY[k] !== y) w.markeerBlok(x, s.kolY[k], z, -1, MARK.barst);
         s.kolFase[k] = fase;
-        w.markeerBlok(s.kolX[k], s.kolY[k], s.kolZ[k], fase - 1, MARK.barst);
+        s.kolY[k] = fase ? y : -1;
+        if (fase) w.markeerBlok(x, y, z, fase - 1, MARK.barst);
       }
-      if (s.hi > s.lo && s.t % Z.kruimelElke === 0) {
-        const k = s.lo + Math.floor(Math.random() * Math.min(40, s.hi - s.lo));   // vooral vlak bij de rand
-        if (s.kolFase[k]) ctx.effecten?.kruimels(s.kolX[k], s.kolY[k], s.kolZ[k], 4);
+      // Kruimels: elke tick een paar bij blokken die bijna wegzakken.
+      for (let j = 0; j < Math.min(nKr, Z.kruimels); j++) {
+        const k = s.kruim[Math.floor(Math.random() * nKr)];
+        ctx.effecten?.kruimels(s.kolX[k], s.kolY[k], s.kolZ[k], 3);
       }
 
       // Weghalen: de nieuwe schil (alle emmers tot de straal) wordt in cellen van cel³ blokken verdeeld; per cel één
@@ -181,7 +190,7 @@ export function zinkgat() {
     // De barsten gaan weg; wat al weg is, blijft weg.
     stop(ctx, s) {
       const w = ctx.world;
-      for (let k = s.lo; k < s.hi; k++) if (s.kolFase[k]) w.markeerBlok(s.kolX[k], s.kolY[k], s.kolZ[k], -1, MARK.barst);
+      for (let k = 0; k < s.nKol; k++) if (s.kolFase[k]) w.markeerBlok(s.kolX[k], s.kolY[k], s.kolZ[k], -1, MARK.barst);
       w.blokMarkering.bijwerken();
       w.blokMarkering.uit();
     },
