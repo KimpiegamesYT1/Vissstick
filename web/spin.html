@@ -153,7 +153,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=32"></script>
+<script src="/connection.js?v=33"></script>
 </head>
 <body>
 <div class="app">
@@ -522,7 +522,8 @@
   // RAD
   // =====================================================
   const canvas = $('wheel');
-  const ctx = canvas.getContext('2d');
+  const mainCtx = canvas.getContext('2d');
+  let ctx = mainCtx; // wisselt tijdelijk naar een cache-laag tijdens het opbouwen daarvan
   let size = 0, dpr = 1;
 
   function resize() {
@@ -617,15 +618,161 @@
   }
 
   // ----- Tekenen -----
+  // Alles wat niet per frame verandert (rand, vakken met tekst, pinnetjes, naaf, glans) wordt één keer in
+  // losse lagen getekend en daarna per frame alleen nog (gedraaid) neergezet. Dat scheelt per frame tientallen
+  // verlopen en tekst met schaduwblur, wat op langzame apparaten het rad liet haperen.
+  let wheelCache = null;
+  function makeLayer() {
+    const c = document.createElement('canvas');
+    c.width = canvas.width; c.height = canvas.height;
+    return c;
+  }
+  function onLayer(layer, draw) {
+    const c = layer.getContext('2d');
+    const prev = ctx;
+    ctx = c;
+    try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw(); } finally { ctx = prev; }
+  }
+  function wheelGeom() {
+    const cx = size / 2, cy = size / 2 + size * 0.02;
+    const R = size * 0.44;
+    return { cx, cy, R, Rs: R * 0.88, A: segAngle() };
+  }
+  function bulbSprite(R, lit) {
+    const r = R * 0.022, pad = lit ? R * 0.09 : 1;
+    const half = r + pad, px = Math.max(2, Math.ceil(half * 2 * dpr));
+    const c = document.createElement('canvas');
+    c.width = c.height = px;
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (lit) { g.shadowColor = 'rgba(255,214,120,0.95)'; g.shadowBlur = R * 0.06; }
+    g.fillStyle = lit ? '#fff0c2' : '#5b5240';
+    g.beginPath(); g.arc(half, half, r, 0, TAU); g.fill();
+    return { c, half };
+  }
+  function wheelLayers() {
+    const segs = segments();
+    const key = `${canvas.width}x${canvas.height}|${size}|${dpr}|${segs.map(x => `${x.tier}:${x.label}`).join(',')}`;
+    if (wheelCache && wheelCache.key === key) return wheelCache;
+    const { cx, cy, R, Rs, A } = wheelGeom();
+    const n = segs.length;
+
+    const base = makeLayer();
+    onLayer(base, () => {
+      // Schaduw onder het rad
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = size * 0.05;
+      ctx.shadowOffsetY = size * 0.015;
+      ctx.fillStyle = '#111';
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+      ctx.restore();
+
+      // Buitenrand (metaal)
+      const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+      rim.addColorStop(0, '#5a5d63');
+      rim.addColorStop(0.35, '#2a2c30');
+      rim.addColorStop(0.6, '#45484e');
+      rim.addColorStop(1, '#1a1b1e');
+      ctx.fillStyle = rim;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#c9a24a';
+      ctx.lineWidth = Math.max(1.5, R * 0.012);
+      ctx.beginPath(); ctx.arc(cx, cy, Rs + R * 0.012, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, R - 1, 0, TAU); ctx.stroke();
+    });
+
+    // Vakken (draaien mee): getekend rond (cx, cy) zonder draaiing
+    const wheel = makeLayer();
+    const jackpotText = [];
+    onLayer(wheel, () => {
+      ctx.translate(cx, cy);
+      for (let i = 0; i < n; i++) {
+        const seg = segs[i];
+        const a0 = i * A, a1 = a0 + A;
+        const tier = TIERS[seg.tier];
+        const colors = tier ? tier.fill : (i % 2 === 0 ? ['#7d1a14', '#c22f25'] : ['#141517', '#2f3136']);
+        const g = ctx.createRadialGradient(0, 0, Rs * 0.15, 0, 0, Rs);
+        g.addColorStop(0, colors[0]);
+        g.addColorStop(1, colors[1]);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, Rs, a0, a1); ctx.closePath(); ctx.fill();
+        // De tekst van het jackpot vak komt per frame bovenop de fonkeling
+        if (seg.tier === 'jackpot') jackpotText.push(i);
+        else drawSegText(seg, i, R, Rs, A);
+      }
+      drawSeparators(n, R, Rs, A);
+    });
+
+    const top = makeLayer();
+    onLayer(top, () => {
+      // Naaf in het midden
+      const hub = ctx.createRadialGradient(cx - R * 0.05, cy - R * 0.06, R * 0.01, cx, cy, R * 0.17);
+      hub.addColorStop(0, '#fff3c4'); hub.addColorStop(0.45, '#e2b14a'); hub.addColorStop(1, '#7a5715');
+      ctx.fillStyle = hub;
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.16, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#16181b';
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.115, 0, TAU); ctx.fill();
+      drawStar(cx, cy, R * 0.075, R * 0.032, '#f2c14e');
+
+      // Glanslaag over het rad (draait niet mee)
+      const sheen = ctx.createLinearGradient(cx - R, cy - R, cx + R * 0.3, cy + R * 0.3);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.13)');
+      sheen.addColorStop(0.45, 'rgba(255,255,255,0.03)');
+      sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sheen;
+      ctx.beginPath(); ctx.arc(cx, cy, Rs, 0, TAU); ctx.fill();
+    });
+
+    wheelCache = { key, base, wheel, top, jackpotText, bulbOn: bulbSprite(R, true), bulbOff: bulbSprite(R, false) };
+    return wheelCache;
+  }
+
+  function drawSegText(seg, i, R, Rs, A) {
+    // Tekst langs de straal, leesbaar van midden naar rand
+    const tier = TIERS[seg.tier];
+    ctx.save();
+    ctx.rotate(i * A + A / 2);
+    ctx.fillStyle = tier ? tier.text : '#f4ead5';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const isSpecial = seg.tier !== 'normal';
+    const main = seg.tier === 'spins' ? '+3' : seg.label;
+    ctx.font = `900 ${R * (main.length > 4 ? 0.085 : 0.1)}px system-ui, sans-serif`;
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(main, Rs * 0.9, isSpecial ? -R * 0.025 : 0);
+    if (isSpecial) {
+      ctx.font = `800 ${R * 0.042}px system-ui, sans-serif`;
+      ctx.fillText(seg.tier === 'spins' ? 'SPINS' : seg.tier === 'jackpot' ? 'JACKPOT' : 'MEGA', Rs * 0.9, R * 0.05);
+    }
+    ctx.restore();
+  }
+
+  function drawSeparators(n, R, Rs, A) {
+    // Scheidingslijnen + pinnetjes
+    for (let i = 0; i < n; i++) {
+      const a = i * A;
+      ctx.strokeStyle = 'rgba(201,162,74,0.85)';
+      ctx.lineWidth = Math.max(1, R * 0.008);
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 0.17, Math.sin(a) * R * 0.17); ctx.lineTo(Math.cos(a) * Rs, Math.sin(a) * Rs); ctx.stroke();
+      const px = Math.cos(a) * Rs * 0.965, py = Math.sin(a) * Rs * 0.965;
+      const pg = ctx.createRadialGradient(px - R * 0.006, py - R * 0.006, 0, px, py, R * 0.022);
+      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.4, '#d8d9dd'); pg.addColorStop(1, '#6d7076');
+      ctx.fillStyle = pg;
+      ctx.beginPath(); ctx.arc(px, py, R * 0.02, 0, TAU); ctx.fill();
+    }
+  }
+
   function drawWheel(now) {
     const segs = segments();
-    const n = segs.length;
-    const cx = size / 2, cy = size / 2 + size * 0.02;
-    const R = size * 0.44;          // buitenkant rand
-    const Rs = R * 0.88;            // vakken
-    const A = segAngle();
+    const { cx, cy, R, Rs, A } = wheelGeom();
+    const layers = wheelLayers();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
 
     // Lichtkrans achter het rad bij grote prijzen
     if (celebrate && (celebrate.tier === 'jackpot' || celebrate.tier === 'mega') && now < celebrate.until) {
@@ -644,29 +791,8 @@
       ctx.restore();
     }
 
-    // Schaduw onder het rad
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = size * 0.05;
-    ctx.shadowOffsetY = size * 0.015;
-    ctx.fillStyle = '#111';
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
-    ctx.restore();
-
-    // Buitenrand (metaal)
-    const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-    rim.addColorStop(0, '#5a5d63');
-    rim.addColorStop(0.35, '#2a2c30');
-    rim.addColorStop(0.6, '#45484e');
-    rim.addColorStop(1, '#1a1b1e');
-    ctx.fillStyle = rim;
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#c9a24a';
-    ctx.lineWidth = Math.max(1.5, R * 0.012);
-    ctx.beginPath(); ctx.arc(cx, cy, Rs + R * 0.012, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(cx, cy, R - 1, 0, TAU); ctx.stroke();
+    // Schaduw + metalen rand
+    ctx.drawImage(layers.base, 0, 0, size, size);
 
     // Lampjes in de rand
     const bulbs = 24;
@@ -678,68 +804,25 @@
       if (flashing) lit = Math.floor(now / 110) % 2 === b % 2;
       else if (!idle) lit = mod(b + Math.floor(chase), 4) === 0;
       else lit = Math.floor(now / 650) % 2 === b % 2;
-      ctx.save();
-      if (lit) { ctx.shadowColor = 'rgba(255,214,120,0.95)'; ctx.shadowBlur = R * 0.06; }
-      ctx.fillStyle = lit ? '#fff0c2' : '#5b5240';
-      ctx.beginPath(); ctx.arc(bx, by, R * 0.022, 0, TAU); ctx.fill();
-      ctx.restore();
+      const sp = lit ? layers.bulbOn : layers.bulbOff;
+      ctx.drawImage(sp.c, bx - sp.half, by - sp.half, sp.half * 2, sp.half * 2);
     }
 
-    // Vakken
+    // Vakken (gedraaid)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rot);
-    for (let i = 0; i < n; i++) {
-      const seg = segs[i];
-      const a0 = i * A, a1 = a0 + A;
-      const tier = TIERS[seg.tier];
-      const colors = tier ? tier.fill : (i % 2 === 0 ? ['#7d1a14', '#c22f25'] : ['#141517', '#2f3136']);
-      const g = ctx.createRadialGradient(0, 0, Rs * 0.15, 0, 0, Rs);
-      g.addColorStop(0, colors[0]);
-      g.addColorStop(1, colors[1]);
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, Rs, a0, a1); ctx.closePath(); ctx.fill();
+    ctx.drawImage(layers.wheel, -cx, -cy, size, size);
 
-      // Fonkeling in het jackpot vak
-      if (seg.tier === 'jackpot') {
-        for (let s = 0; s < 4; s++) {
-          const tw = 0.5 + 0.5 * Math.sin(now / 180 + s * 1.7);
-          const sa = a0 + A * (0.25 + 0.17 * s), sr = Rs * (0.45 + 0.12 * ((s * 7) % 4));
-          drawSparkle(Math.cos(sa) * sr, Math.sin(sa) * sr, R * 0.025 * tw, `rgba(255,255,255,${0.9 * tw})`);
-        }
+    // Fonkeling in het jackpot vak, met de tekst erbovenop
+    for (const i of layers.jackpotText) {
+      const a0 = i * A;
+      for (let s = 0; s < 4; s++) {
+        const tw = 0.5 + 0.5 * Math.sin(now / 180 + s * 1.7);
+        const sa = a0 + A * (0.25 + 0.17 * s), sr = Rs * (0.45 + 0.12 * ((s * 7) % 4));
+        drawSparkle(Math.cos(sa) * sr, Math.sin(sa) * sr, R * 0.025 * tw, `rgba(255,255,255,${0.9 * tw})`);
       }
-
-      // Tekst langs de straal, leesbaar van midden naar rand
-      ctx.save();
-      ctx.rotate(a0 + A / 2);
-      const textColor = tier ? tier.text : '#f4ead5';
-      ctx.fillStyle = textColor;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      const isSpecial = seg.tier !== 'normal';
-      const main = seg.tier === 'spins' ? '+3' : seg.label;
-      ctx.font = `900 ${R * (main.length > 4 ? 0.085 : 0.1)}px system-ui, sans-serif`;
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 4;
-      ctx.fillText(main, Rs * 0.9, isSpecial ? -R * 0.025 : 0);
-      if (isSpecial) {
-        ctx.font = `800 ${R * 0.042}px system-ui, sans-serif`;
-        ctx.fillText(seg.tier === 'spins' ? 'SPINS' : seg.tier === 'jackpot' ? 'JACKPOT' : 'MEGA', Rs * 0.9, R * 0.05);
-      }
-      ctx.restore();
-    }
-
-    // Scheidingslijnen + pinnetjes
-    for (let i = 0; i < n; i++) {
-      const a = i * A;
-      ctx.strokeStyle = 'rgba(201,162,74,0.85)';
-      ctx.lineWidth = Math.max(1, R * 0.008);
-      ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 0.17, Math.sin(a) * R * 0.17); ctx.lineTo(Math.cos(a) * Rs, Math.sin(a) * Rs); ctx.stroke();
-      const px = Math.cos(a) * Rs * 0.965, py = Math.sin(a) * Rs * 0.965;
-      const pg = ctx.createRadialGradient(px - R * 0.006, py - R * 0.006, 0, px, py, R * 0.022);
-      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.4, '#d8d9dd'); pg.addColorStop(1, '#6d7076');
-      ctx.fillStyle = pg;
-      ctx.beginPath(); ctx.arc(px, py, R * 0.02, 0, TAU); ctx.fill();
+      drawSegText(segs[i], i, R, Rs, A);
     }
 
     // Winnend vak laten oplichten
@@ -756,22 +839,8 @@
     }
     ctx.restore();
 
-    // Naaf in het midden
-    const hub = ctx.createRadialGradient(cx - R * 0.05, cy - R * 0.06, R * 0.01, cx, cy, R * 0.17);
-    hub.addColorStop(0, '#fff3c4'); hub.addColorStop(0.45, '#e2b14a'); hub.addColorStop(1, '#7a5715');
-    ctx.fillStyle = hub;
-    ctx.beginPath(); ctx.arc(cx, cy, R * 0.16, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#16181b';
-    ctx.beginPath(); ctx.arc(cx, cy, R * 0.115, 0, TAU); ctx.fill();
-    drawStar(cx, cy, R * 0.075, R * 0.032, '#f2c14e');
-
-    // Glanslaag over het rad (draait niet mee)
-    const sheen = ctx.createLinearGradient(cx - R, cy - R, cx + R * 0.3, cy + R * 0.3);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.13)');
-    sheen.addColorStop(0.45, 'rgba(255,255,255,0.03)');
-    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
-    ctx.beginPath(); ctx.arc(cx, cy, Rs, 0, TAU); ctx.fill();
+    // Naaf + glans
+    ctx.drawImage(layers.top, 0, 0, size, size);
 
     drawPointer(cx, cy - R * 0.985, R);
   }
@@ -1029,7 +1098,12 @@
     }
   }
 
+  let fxDirty = false;
   function drawFx(dt) {
+    // Niets te tekenen: het schermvullende fx-canvas niet elk frame leegmaken (dat laat de browser het hele
+    // canvas opnieuw naar de GPU sturen en samenstellen, ook als het leeg blijft)
+    if (!pieces.length && !fxDirty) return;
+    fxDirty = pieces.length > 0;
     fxCtx.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = pieces.length - 1; i >= 0; i--) {
       const p = pieces[i];

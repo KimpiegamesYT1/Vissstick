@@ -453,7 +453,7 @@
   @media (prefers-reduced-motion: reduce) { .intro { display: none; } }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=32"></script>
+<script src="/connection.js?v=33"></script>
 </head>
 <body>
 <div class="intro" id="intro" aria-hidden="true">
@@ -1389,12 +1389,19 @@
     // Kleurverlopen van de vakjes één keer maken (rond het middelpunt, dus draaien mag)
     const colors = { red: ['#d33a2f', '#9e241c'], black: ['#2a2c31', '#141518'], green: ['#26a157', '#17733c'] };
     pocketFills = {};
+    // Het draaiende deel (37 vakjes met cijfers, kegel, draaikruis) één keer tekenen; per frame alleen gedraaid neerzetten
+    const size = Math.ceil((R * TRACK_IN + R * 0.01 + 2) * 2 * dpr);
+    rotor.width = rotor.height = size;
+    const r = rotor.getContext('2d');
     for (const [name, [light, dark]] of Object.entries(colors)) {
-      const g = ctx.createRadialGradient(0, 0, R * POCKET_IN, 0, 0, R * NUM_IN);
+      const g = r.createRadialGradient(0, 0, R * POCKET_IN, 0, 0, R * NUM_IN);
       g.addColorStop(0, dark); g.addColorStop(1, light);
       pocketFills[name] = { light, grad: g };
     }
+    r.setTransform(dpr, 0, 0, dpr, size / 2, size / 2);
+    drawRotor(r);
   }
+  const rotor = document.createElement('canvas');
   new ResizeObserver(() => layout()).observe(area);
   matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => layout());
 
@@ -1564,7 +1571,8 @@
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(wheelAngle);
-    drawRotor(ctx);
+    const rs = rotor.width / dpr;
+    ctx.drawImage(rotor, -rs / 2, -rs / 2, rs, rs);
     const r = table && table.round;
     if (r && r.phase === 'result' && landedRound === r.id && ball.visible && phase() === 'result') {
       const a = pocketAngle(ball.pocket) - Math.PI / 2;

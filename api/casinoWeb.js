@@ -89,6 +89,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
+const zlib = require('zlib');
 const rocketGame = require('../modules/rocketGame');
 const dailySpin = require('../modules/dailySpin');
 const blackjackTable = require('../modules/blackjackTable');
@@ -182,36 +183,73 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function sendStatic(res, body, contentType) {
-  setBaseHeaders(res);
-  res.statusCode = 200;
+// Compressie: tekst (HTML/JS/SVG) gaat gecomprimeerd over de lijn (three.js: 2,1 MB → ~0,4 MB).
+// Elke body wordt één keer gecomprimeerd (op de achtergrond) en daarna uit het geheugen geserveerd.
+const COMPRESSIBLE = /^(text\/|application\/(json|javascript)|image\/svg\+xml)/;
+const compressed = new WeakMap(); // body → { br, gzip } (null zolang hij nog bezig is)
+function compressedBody(body) {
+  if (!Buffer.isBuffer(body) || body.length < 1024) return null;
+  const entry = compressed.get(body);
+  if (entry !== undefined) return entry;
+  compressed.set(body, null);
+  // Async in de threadpool, zodat een grote file (three.js) de server niet even laat haperen
+  zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } }, (brErr, br) => {
+    zlib.gzip(body, { level: 9 }, (gzErr, gzip) => {
+      compressed.set(body, { br: brErr ? null : br, gzip: gzErr ? null : gzip });
+    });
+  });
+  return null;
+}
+function sendBody(res, body, contentType) {
   res.setHeader('Content-Type', contentType);
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  if (!COMPRESSIBLE.test(contentType)) { res.end(body); return; }
+  const accept = String((res.req && res.req.headers['accept-encoding']) || '');
+  const packed = compressedBody(body);
+  if (packed && packed.br && /\bbr\b/.test(accept)) { res.setHeader('Content-Encoding', 'br'); res.end(packed.br); return; }
+  if (packed && packed.gzip && /\bgzip\b/.test(accept)) { res.setHeader('Content-Encoding', 'gzip'); res.end(packed.gzip); return; }
   res.end(body);
 }
+function warmCompression(body) { compressedBody(body); }
 
-// Pagina's met een ETag: wisselen tussen pagina's kost dan alleen een korte controle (304) i.p.v. de hele pagina
-const pageTags = new WeakMap();
-function pageTag(page) {
-  if (!pageTags.has(page)) pageTags.set(page, `"${crypto.createHash('sha1').update(page).digest('base64url').slice(0, 20)}"`);
-  return pageTags.get(page);
+// ETag per body (pagina's en vaste bestanden): wisselen tussen pagina's kost dan alleen een korte controle (304)
+const bodyTags = new WeakMap();
+function bodyTag(body) {
+  if (!bodyTags.has(body)) bodyTags.set(body, `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"`);
+  return bodyTags.get(body);
 }
-
-function sendPage(res, page) {
-  setBaseHeaders(res);
-  const tag = pageTag(page);
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache');
-  res.setHeader('ETag', tag);
-  res.setHeader('Content-Security-Policy', CSP);
+function notModified(res, tag) {
   const match = res.req && res.req.headers['if-none-match'];
   if (match && match.split(',').some(value => value.trim().replace(/^W\//, '') === tag)) {
     res.statusCode = 304;
     res.end();
-    return;
+    return true;
+  }
+  return false;
+}
+
+function sendStatic(res, body, contentType) {
+  setBaseHeaders(res);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  if (COMPRESSIBLE.test(contentType)) res.setHeader('Vary', 'Accept-Encoding');
+  if (Buffer.isBuffer(body)) {
+    const tag = bodyTag(body);
+    res.setHeader('ETag', tag);
+    if (notModified(res, tag)) return;
   }
   res.statusCode = 200;
-  res.end(page);
+  sendBody(res, body, contentType);
+}
+
+function sendPage(res, page) {
+  setBaseHeaders(res);
+  const tag = bodyTag(page);
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('ETag', tag);
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (notModified(res, tag)) return;
+  res.statusCode = 200;
+  sendBody(res, page, 'text/html; charset=utf-8');
 }
 
 function redirect(res, location, cookie) {
@@ -269,6 +307,13 @@ function createCasinoWebHandler() {
     admin: fs.readFileSync(path.join(WEB_DIR, 'admin.html'))
   };
   const staticCache = new Map();
+  // Alvast comprimeren, zodat ook de eerste bezoeker na een herstart kleine bestanden krijgt
+  setImmediate(() => {
+    for (const page of Object.values(pages)) warmCompression(page);
+    for (const file of [path.join(WEB_DIR, 'connection.js'), path.join(WEB_DIR, 'skins.js'), ...Object.values(VENDOR_FILES)]) {
+      try { warmCompression(readStatic(file)); } catch (error) { /* bestand ontbreekt: wordt bij het opvragen gemeld */ }
+    }
+  });
   const actionLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 40 });
   // Plinko: veel snelle ballen achter elkaar (auto-modus), daarom een eigen, ruimere limiet
   const plinkoLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });

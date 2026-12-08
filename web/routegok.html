@@ -234,7 +234,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=32"></script>
+<script src="/connection.js?v=33"></script>
 </head>
 <body>
 <div class="app">
@@ -1080,8 +1080,10 @@
     const maxM = mpp * 110;
     const pow = 10 ** Math.floor(Math.log10(maxM));
     const nice = [5, 2, 1].map(k => k * pow).find(v => v <= maxM) || pow;
-    $('scaleBar').style.width = `${nice / mpp}px`;
-    $('scaleText').textContent = nice >= 1000 ? `${fmt(nice / 1000)} km` : `${fmt(nice)} m`;
+    // Alleen de DOM aanraken als de schaal echt verandert (elk frame schrijven kostte een layout + toLocaleString)
+    const width = Math.round(nice / mpp * 2) / 2;
+    if (drawScale.width !== width) { drawScale.width = width; $('scaleBar').style.width = `${width}px`; }
+    if (drawScale.nice !== nice) { drawScale.nice = nice; $('scaleText').textContent = nice >= 1000 ? `${fmt(nice / 1000)} km` : `${fmt(nice)} m`; }
   }
 
   // =====================================================
@@ -1311,9 +1313,12 @@
       pct = Math.max(0, (r.nextAt - now) / (r.nextAt - r.revealEndAt));
       timer = `Volgende route over ${Math.ceil(Math.max(0, r.nextAt - now) / 1000)} s`;
     }
-    bar.hidden = pct === null;
-    bar.classList.toggle('hot', hot);
-    if (pct !== null) $('phaseFill').style.width = `${pct * 100}%`;
+    if (bar.hidden !== (pct === null)) bar.hidden = pct === null;
+    if (bar.classList.contains('hot') !== hot) bar.classList.toggle('hot', hot);
+    if (pct !== null) {
+      const width = `${Math.round(pct * 1000) / 10}%`;
+      if (renderTicking.width !== width) { renderTicking.width = width; $('phaseFill').style.width = width; }
+    }
     const key = `${ph}|${timer}|${r ? r.players.length : 0}|${r ? r.mode : ''}`;
     if (hud.dataset.key !== key) {
       hud.dataset.key = key;
@@ -1657,7 +1662,11 @@
       confetti.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 250, r: Math.random() * 6, vr: (Math.random() - 0.5) * 20, life: 2 + Math.random(), c: colors[i % colors.length], w: 6 + Math.random() * 6 });
     }
   }
+  let fxDirty = false;
   function fxFrame(dt) {
+    // Geen confetti: het schermvullende canvas niet elk frame opnieuw leegmaken (scheelt een GPU-upload per frame)
+    if (!confetti.length && !fxDirty) return;
+    fxDirty = confetti.length > 0;
     fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     fctx.clearRect(0, 0, W, H);
     for (let i = confetti.length - 1; i >= 0; i--) {

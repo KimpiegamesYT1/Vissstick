@@ -165,7 +165,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=32"></script>
+<script src="/connection.js?v=33"></script>
 </head>
 <body>
 <div class="app">
@@ -640,8 +640,9 @@
     const button = $('startBtn');
     if (!button || !state) return;
     const wait = Math.ceil((state.nextStartAt - serverNow()) / 1000);
-    button.disabled = wait > 0;
-    button.textContent = wait > 0 ? `Nieuwe ronde over ${wait}s` : 'Start ronde & stap in';
+    if (button.disabled !== wait > 0) button.disabled = wait > 0;
+    const text = wait > 0 ? `Nieuwe ronde over ${wait}s` : 'Start ronde & stap in';
+    if (button.textContent !== text) button.textContent = text;
   }
 
   function updateCashoutButton() {
@@ -650,7 +651,8 @@
     const mine = myPlayer();
     if (!button || !game || game.phase !== 'flying' || !mine) return;
     const m = floorMult(multiplierAt(Math.max(0, flightTime(game))));
-    button.textContent = `Cash out · ${Math.floor(mine.bet * m)}`;
+    const text = `Cash out · ${Math.floor(mine.bet * m)}`;
+    if (button.textContent !== text) button.textContent = text; // alleen bij verandering: scheelt elk frame een layout
   }
 
   let cashingOut = false;

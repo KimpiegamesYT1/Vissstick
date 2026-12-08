@@ -780,6 +780,9 @@
       opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.985); transform-origin: top left;
       transition: opacity .16s ease, transform .22s cubic-bezier(.2,1,.3,1), visibility 0s linear .22s; }
     .vn-panel.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+    /* Dicht menu: de geanimeerde spelplaatjes en LIVE-puntjes staan stil. Anders rekent de browser ze
+       elk frame opnieuw uit (stijl + layout), op elke pagina, ook al zie je ze niet. */
+    .vn-panel:not(.open) *, .vn-panel:not(.open) *::before, .vn-panel:not(.open) *::after { animation-play-state: paused !important; }
     .vn-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 12px; }
     .vn-head span { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #8d9299); }
     .vn-head small { font-size: 12px; color: var(--muted, #8d9299); }

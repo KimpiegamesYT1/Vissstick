@@ -449,7 +449,7 @@
 </head>
 <body>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=32"></script>
+<script src="/connection.js?v=33"></script>
 <div class="intro" id="intro" aria-hidden="true">
   <div class="istars"></div><div class="istars s2"></div><div class="istars s3"></div>
   <div class="istage">
@@ -570,6 +570,7 @@ const easeOut = t => 1 - Math.pow(1 - t, 3);
 const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
+const risers = []; // opstijgende deeltjes: per frame bijwerken zonder de hele scène te doorlopen
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -1545,7 +1546,7 @@ const polar = (a, r, y) => V(Math.sin(a) * r, y, Math.cos(a) * r);
     for (let k = 0; k < N; k++) pos.set([x + (Math.random() - 0.5) * 0.9, 0.6 + Math.random() * 8.8, -8.6 + (Math.random() - 0.5) * 0.9], k * 3);
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: x < 0 ? '#7fd6ff' : '#ff9ad9', size: 0.22, map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    pts.userData.rise = true; scene.add(pts);
+    pts.userData.rise = true; risers.push(pts); scene.add(pts);
     const lamp = new THREE.PointLight(x < 0 ? '#7fd6ff' : '#ff9ad9', 30, 9, 2); lamp.position.set(x, 5, -8); scene.add(lamp);
   }
 
@@ -2220,8 +2221,12 @@ function popConfetti(n = 160) {
   for (let i = 0; i < n; i++) confetti.push({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.45, vx: (Math.random() - 0.5) * W * 0.02, vy: -Math.random() * H * 0.03 - H * 0.008,
     r: Math.random() * TAU, vr: (Math.random() - 0.5) * 0.4, s: 6 + Math.random() * 8, c: ['#f2c14e', '#ff7ad9', '#4fd1ff', '#7cf06b', '#fff'][i % 5], life: 1 });
 }
+let fxDirty = false;
 function drawConfetti(dt) {
+  // Niets te tekenen: het (schermvullende) canvas niet elk frame leegmaken, dat kost een upload naar de GPU
+  if (!confetti.length && !fxDirty) return;
   fx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  fxDirty = confetti.length > 0;
   for (let i = confetti.length - 1; i >= 0; i--) {
     const p = confetti[i];
     p.vy += fxCanvas.height * 0.0009; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life -= dt * 0.35;
@@ -3661,12 +3666,32 @@ function updateMarquee(t) {
 // =====================================================
 // HOOFDLUS
 // =====================================================
+// Automatische resolutie: begin op de scherpte van het scherm (max 2×) en zak stapsgewijs als het apparaat
+// het niet bijhoudt; ga pas na een paar goede metingen weer omhoog. Zonder dit draaide de studio op een
+// zwakke laptop-GPU op een paar frames per seconde.
+const GL_DPR = Math.min(2, window.devicePixelRatio || 1);
+const GL_LEVELS = [...new Set([GL_DPR, Math.min(GL_DPR, 1.5), Math.min(GL_DPR, 1), 0.8, 0.67])];
+const glPerf = { frames: 0, time: 0, level: 0, good: 0 };
+function adaptGl(frameMs) {
+  if (document.hidden || frameMs > 1500 || !glLive) return;
+  glPerf.frames++; glPerf.time += frameMs;
+  if (glPerf.frames < 60 && glPerf.time < 1000) return;
+  const avg = glPerf.time / glPerf.frames;
+  glPerf.frames = 0; glPerf.time = 0;
+  let level = glPerf.level;
+  if (avg > 22 && level < GL_LEVELS.length - 1) { glPerf.good = 0; level = Math.min(GL_LEVELS.length - 1, level + (avg > 60 ? 2 : 1)); }
+  else if (avg < 13 && level > 0) { if (++glPerf.good >= 4) { glPerf.good = 0; level--; } }
+  else glPerf.good = 0;
+  if (level !== glPerf.level) { glPerf.level = level; renderer.setPixelRatio(GL_LEVELS[level]); resize(); }
+}
+
 let lastFrame = performance.now(), lastHud = 0, lastSpots = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const p = performance.now(), dt = Math.min(0.05, (p - lastFrame) / 1000);
+  const p = performance.now(), frameMs = p - lastFrame, dt = Math.min(0.05, frameMs / 1000);
   lastFrame = p;
   if (!cfg) return;
+  adaptGl(frameMs);
   glLive = true;
   const t = now();
   updateWheels(t, dt);
@@ -3682,7 +3707,7 @@ function frame() {
   wormWorld.visible = host.world === 'worm';
   updateMarquee(t);
   if (scene.userData.wallMat) scene.userData.wallMat.uniforms.t.value = t / 1000 % 1000;
-  scene.traverse(o => { if (o.userData.rise) { const a = o.geometry.attributes.position; for (let k = 0; k < a.count; k++) { let y = a.getY(k) + dt * (0.6 + (k % 5) * 0.15); if (y > 9.4) y = 0.6; a.setY(k, y); } a.needsUpdate = true; } });
+  risers.forEach(o => { { const a = o.geometry.attributes.position; for (let k = 0; k < a.count; k++) { let y = a.getY(k) + dt * (0.6 + (k % 5) * 0.15); if (y > 9.4) y = 0.6; a.setY(k, y); } a.needsUpdate = true; } });
   planet.clouds.rotation.y += dt * 0.004; planet.body.rotation.y += dt * 0.002;
   dust.rotation.y += dt * 0.01;
   station.position.y = Math.sin(p / 2400) * 0.04;

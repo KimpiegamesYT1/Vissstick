@@ -213,7 +213,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=32"></script>
+<script src="/connection.js?v=33"></script>
 </head>
 <body>
 <div id="scene"></div>
@@ -2124,7 +2124,7 @@ function renderOverlay() {
         } else {
           wrap.append(el('span', { class: `total ${label.cls} ${isActive ? 'active' : ''}`, text: label.text + (h.doubled ? ' ×2' : '') }));
           if (timer) {
-            const bar = el('i');
+            const bar = el('i', { class: 'vs-timer-bar' });
             bar.dataset.ends = timer;
             bar.dataset.total = state.config.decisionMs;
             wrap.append(el('div', { class: 'timer' }, [bar]));
@@ -2153,24 +2153,38 @@ function renderOverlay() {
   }
 }
 
+// Onderkant van het bedieningspaneel: alleen opnieuw meten als het paneel of venster van maat verandert.
+// Elk frame getBoundingClientRect() na het verplaatsen van de labels dwong anders een volledige layout af.
+let controlsTop = Infinity;
+function measureControls() { controlsTop = $('controls').getBoundingClientRect().top; }
+new ResizeObserver(measureControls).observe($('controls'));
+addEventListener('resize', measureControls);
+measureControls();
+
 function projectOverlay() {
   const w = innerWidth, h = innerHeight;
   // Labels blijven binnen beeld en boven het bedieningspaneel
-  const bottom = Math.min(h, $('controls').getBoundingClientRect().top) - 18;
+  const bottom = Math.min(h, controlsTop) - 18;
   for (const item of overlayNodes.values()) {
     const p = item.world.clone().project(camera);
-    const x = THREE.MathUtils.clamp((p.x * 0.5 + 0.5) * w, 70, w - 70);
-    const y = THREE.MathUtils.clamp((-p.y * 0.5 + 0.5) * h, 76, bottom);
-    item.node.style.left = `${x}px`;
-    item.node.style.top = `${y}px`;
-    item.node.style.display = p.z > 1 ? 'none' : '';
+    const x = Math.round(THREE.MathUtils.clamp((p.x * 0.5 + 0.5) * w, 70, w - 70) * 2) / 2;
+    const y = Math.round(THREE.MathUtils.clamp((-p.y * 0.5 + 0.5) * h, 76, bottom) * 2) / 2;
+    const hide = p.z > 1;
+    // Alleen schrijven als er echt iets verandert: elke stijlwijziging kost een nieuwe layout
+    if (item.x !== x) { item.x = x; item.node.style.left = `${x}px`; }
+    if (item.y !== y) { item.y = y; item.node.style.top = `${y}px`; }
+    if (item.hide !== hide) { item.hide = hide; item.node.style.display = hide ? 'none' : ''; }
   }
-  document.querySelectorAll('.timer i, .phasebar i').forEach(bar => {
+  for (const bar of timerBars) {
     const left = Math.max(0, Number(bar.dataset.ends) - serverNow());
-    bar.style.transform = `scaleX(${Math.min(1, left / Number(bar.dataset.total))})`;
-    bar.style.background = left < 4000 ? 'var(--red)' : '';
-  });
+    const scale = Math.round(Math.min(1, left / Number(bar.dataset.total)) * 1000) / 1000;
+    if (bar._scale !== scale) { bar._scale = scale; bar.style.transform = `scaleX(${scale})`; }
+    const red = left < 4000;
+    if (bar._red !== red) { bar._red = red; bar.style.background = red ? 'var(--red)' : ''; }
+  }
 }
+// Live lijst van de afteltimers (geen querySelectorAll per frame)
+const timerBars = document.getElementsByClassName('vs-timer-bar');
 
 // --- Grote uitslag + confetti aan het eind van een ronde ---
 function showBigResult(st) {
@@ -2315,7 +2329,7 @@ function renderControls(force) {
       el('button', { class: 'act ghost', text: '×2', disabled: !seat.bet || seat.bet * 2 > cfg.maxBet, onclick: () => api('bet', { seat: seatIndex, amount: seat.bet * 2 }, true) })
     ]));
     if (state.phase === 'betting') {
-      const bar = el('i');
+      const bar = el('i', { class: 'vs-timer-bar' });
       bar.dataset.ends = state.phaseEndsAt;
       bar.dataset.total = state.config.bettingMs;
       box.append(el('div', { class: 'info', text: seat.bet ? 'Wachten tot de dealer deelt…' : 'Plaats je inzet, de dealer deelt zo.' }), el('div', { class: 'phasebar' }, [bar]));
@@ -2331,7 +2345,7 @@ function renderControls(force) {
   if (state.phase === 'insurance' && insureHand) {
     const cost = Math.floor(insureHand.bet / 2);
     const which = new Set(myHands.map(h => h.seat)).size > 1 ? ` voor stoel ${insureHand.seat + 1}` : '';
-    const bar = el('i');
+    const bar = el('i', { class: 'vs-timer-bar' });
     bar.dataset.ends = state.phaseEndsAt;
     bar.dataset.total = state.config.insuranceMs;
     box.append(
@@ -2473,16 +2487,21 @@ function applyQuality(level) {
   }
 }
 function adaptQuality(frameMs) {
-  if (document.hidden || frameMs > 250) return; // tabwissel of hapering telt niet mee
+  // Tabwissel/terugkomen telt niet mee. Trage frames wél: voorheen werden frames boven 250 ms genegeerd,
+  // waardoor juist een apparaat dat het echt niet trok (1-4 fps) nooit omlaag schakelde.
+  if (document.hidden || frameMs > 1500) return;
   perf.frames++;
   perf.time += frameMs;
-  if (perf.frames < 60) return;
+  // Beoordeel per 60 frames of per seconde (wat eerst komt): op een traag apparaat duurt 60 frames anders een minuut
+  if (perf.frames < 60 && perf.time < 1000) return;
   const avg = perf.time / perf.frames;
   perf.frames = 0;
   perf.time = 0;
   if (avg > 22 && perf.level < QUALITY.length - 1) {
     perf.goodWindows = 0;
-    applyQuality(perf.level + 1);
+    // Heel traag: meteen een paar stappen omlaag in plaats van seconden lang haperen
+    const step = avg > 60 ? 2 : 1;
+    applyQuality(Math.min(QUALITY.length - 1, perf.level + step));
   } else if (avg < 13 && perf.level > 0) {
     // Pas na een paar goede metingen omhoog, anders gaat het heen en weer
     if (++perf.goodWindows >= 4) { perf.goodWindows = 0; applyQuality(perf.level - 1); }
@@ -2516,11 +2535,20 @@ if (params.get('login') === 'invalid') {
 updateDiscardStack();
 loadMe();
 connect();
-requestAnimationFrame(frame);
-setTimeout(() => {
-  $('loading').classList.add('done');
-  introStart = performance.now();
-}, 400);
+// Shaders vooraf (parallel, buiten de hoofdthread waar de browser dat kan) compileren terwijl het laadscherm
+// nog staat: anders bevriest het eerste frame een paar honderd ms op het compileren.
+function startLoop() {
+  last = performance.now();
+  requestAnimationFrame(frame);
+  setTimeout(() => {
+    $('loading').classList.add('done');
+    introStart = performance.now();
+  }, 400);
+}
+Promise.race([
+  renderer.compileAsync ? renderer.compileAsync(scene, camera).catch(() => {}) : null,
+  new Promise(resolve => setTimeout(resolve, 3000)) // vangnet: nooit langer op het laadscherm blijven hangen
+]).then(startLoop);
 </script>
 </body>
 </html>
