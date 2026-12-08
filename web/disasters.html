@@ -128,6 +128,7 @@ import { roodlicht } from '/disasters/js/rampen/roodlicht.js';
 import { disco } from '/disasters/js/rampen/disco.js';
 import { aambeeldregen } from '/disasters/js/rampen/aambeeldregen.js';
 import { halfleven } from '/disasters/js/rampen/halfleven.js';
+import { aandegrond } from '/disasters/js/rampen/aandegrond.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
@@ -721,6 +722,7 @@ try {
   rampen.register(disco());
   rampen.register(aambeeldregen());
   rampen.register(halfleven());
+  rampen.register(aandegrond());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {

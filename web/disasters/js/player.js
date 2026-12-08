@@ -78,6 +78,7 @@ export class Player {
     this.sneaking = false;
     this.acc = 0;
     this.maxHealth = PLAYER.maxHealth;   // rampen kunnen dit verlagen (Half leven: 10)
+    this.springenUit = false;            // Aan de grond: niet springen (ladders, zwemmen en opstappen werken wel)
     this.invoerTicks = 0;   // telt de ticks waarin de speler zelf bewoog (toets of sprong); voor rampen als Rood licht, groen licht
     this.events = [];   // { type: 'schade' | 'dood' | 'herstel', ... }, op te halen met takeEvents()
     this.resetHealth();
@@ -338,7 +339,7 @@ export class Player {
 
     // Op de grond altijd gewoon springen, ook als je kader net water raakt (rand van een vijver of fontein);
     // alleen zwevend in het water zwem je omhoog.
-    if (jump && this.onGround) {
+    if (jump && this.onGround && !this.springenUit) {
       v.y = PLAYER.jump;
       if (this.sprinting) { v.x += -Math.sin(yaw) * PLAYER.sprintJump; v.z += -Math.cos(yaw) * PLAYER.sprintJump; }
     }
