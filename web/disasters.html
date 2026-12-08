@@ -132,6 +132,7 @@ import { aandegrond } from '/disasters/js/rampen/aandegrond.js';
 import { blackout } from '/disasters/js/rampen/blackout.js';
 import { vissstickzegt } from '/disasters/js/rampen/vissstickzegt.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
+import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -317,6 +318,7 @@ addEventListener('beforeunload', e => { if (locked || keys.size) e.preventDefaul
 addEventListener('blur', () => keys.clear());
 // Een klik waar dan ook (ook op het bericht "Klik om te spelen") start het spel, behalve op de knop Instellingen en in het menu zelf.
 document.addEventListener('click', e => {
+  if (mobiel) return;   // mobiel start alleen via de knop Launch (js/mobiel.js)
   if (!$('settings').hidden || rampenMenu?.isOpen || e.target.closest('#settingsBtn, #settings, #rampenmenu')) return;
   if (loading) return;
   renderer.domElement.requestPointerLock();
@@ -334,6 +336,20 @@ document.addEventListener('mousemove', e => {
   yaw -= e.movementX * 0.0022;
   pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
 });
+// Mobiel (aanraakscherm of ?mobiel=1): knoppen zoals Minecraft Bedrock; 'locked' betekent daar 'aan het spelen'.
+const mobiel = isMobiel() ? new MobielBesturing({
+  keys,
+  look(dx, dy) {
+    if (!locked) return;
+    yaw -= dx * 0.0055;
+    pitch = Math.max(-1.55, Math.min(1.55, pitch - dy * 0.0055));
+  },
+  tik() { if (locked && player && !flying) player.kliks++; },
+  sprint(aan) { tapSprint = aan; },
+  start() { locked = true; $('cross').hidden = false; $('msg').parentElement.parentElement.hidden = true; },
+  pauze() { locked = false; keys.clear(); $('cross').hidden = true; $('msg').parentElement.parentElement.hidden = false; $('msg').textContent = 'Gepauzeerd'; },
+  menu() { rampenMenu?.open(); },
+}) : null;
 addEventListener('wheel', e => { speed = Math.max(2, Math.min(80, speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); });
 
 // Vliegen (debug) aan/uit. Bij uitzetten landt de speler waar de camera is.
@@ -635,7 +651,8 @@ function finishLoading() {
       setTimeout(() => { $('loading').hidden = true; }, 600);
     }, 80);
   }, 1600 + 260);
-  $('msg').innerHTML = flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
+  $('msg').innerHTML = mobiel ? 'Tik op Launch om te spelen' : flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
+  mobiel?.toonStart();
   $('settingsBtn').hidden = false;
   if (params.get('ui') === '0') document.querySelector('.center').hidden = true;   // ?ui=0: zonder startbericht (voor screenshots)
 }
@@ -809,6 +826,10 @@ function updateHelp() {
     : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · M rampen · F3 info</span>';
   $('hud').innerHTML = hudStatic + hudHelp;
   // Per toets niet afbreken (vaste spaties), alleen tussen de toetsen.
+  if (mobiel) {
+    $('keysHelp').textContent = 'Sleep om rond te kijken · pijltjes lopen · 2× vooruit sprinten · ◆ rechts springen · ◆ midden sluipen · M rampen';
+    return;
+  }
   $('keysHelp').textContent = (flying
     ? 'WASD vliegen · spatie/ctrl omhoog/omlaag · shift snel · F lopen · M rampen'
     : 'WASD lopen · spatie springen · shift sprinten · ctrl/C sluipen · R respawn · F vliegen · M rampen · F3 debug-info')
@@ -860,6 +881,7 @@ renderer.setAnimationLoop(now => {
     world.waterUniforms.uTime.value = now / 1000;
     setUnderwater(world.info[world.getBlock(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z))].water);
   }
+  mobiel?.zichtbaar(!rampenMenu?.isOpen);
   followShadow();
   composer.render(dt);
   frames++;
