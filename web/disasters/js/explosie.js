@@ -9,7 +9,8 @@
 
 export const EXPLOSIE = {
   straal: 4,        // blokken (zoals TNT in Minecraft); zwak materiaal gaat iets verder, sterk minder ver (zie bereik)
-  schade: 14,       // schade (½ hartjes) vlak bij het midden; loopt lineair af tot 0 op 2 × de straal
+  schade: 14,       // schade (½ hartjes) vlak bij het midden; neemt snel af (kwadratisch) tot 0 op `bereik` × de straal
+  bereik: 1.5,      // schade en wegslingeren tot zoveel × de straal (straal 4: 6 blokken; 3 blokken weg = 1 hartje)
   kracht: 1.1,      // wegslingeren vlak bij het midden, blokken per tick
   rafel: 0.2,       // de rand is rafelig: per blok tot zoveel × de straal minder ver
   bezinken: 40,     // ms: chunks vrijwel meteen herbouwen (de wolk verbergt de eerste frames)
@@ -82,12 +83,12 @@ export function explodeer(ctx, x, y, z, opts = {}) {
   if (p && !p.dead) {
     const mx = p.pos.x, my = p.pos.y + 0.9, mz = p.pos.z;
     const d = Math.hypot(mx - x, my - y, mz - z);
-    const impact = 1 - d / (2 * straal);
+    const impact = 1 - d / (EXPLOSIE.bereik * straal);
     if (impact > 0) {
       const zicht = (vrij(w, x, y, z, mx, p.pos.y + 0.1, mz) + vrij(w, x, y, z, mx, my, mz) + vrij(w, x, y, z, mx, p.pos.y + 1.6, mz)) / 3;
       const k = impact * zicht;
       if (k > 0) {
-        geraakt = p.damage(Math.ceil(schade * k), oorzaak);
+        geraakt = p.damage(Math.round(schade * k * k), oorzaak);
         const n = d > 0.01 ? 1 / d : 0;
         p.knockback((mx - x) * n * kracht * k, (my - y) * n * kracht * k, (mz - z) * n * kracht * k);
       }

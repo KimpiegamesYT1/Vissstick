@@ -2,7 +2,7 @@
 // the TNT will ignite and explode". Blijft tot het einde van het potje.
 // - Willekeurig over de map (alleen boven kolommen waar iets staat). Knippert al tijdens het vallen (primed).
 // - Vallen zoals in Minecraft (zwaartekracht 0,04 per tick, demping 0,98); bij het raken van een vast blok de knal
-//   blijft hij nog `lont` ticks (3 s) liggen en knallen. In water zakt hij langzaam en sloopt de knal niets.
+//   blijft hij nog `lont` ticks (2 s) liggen en knallen. In water zakt hij langzaam en sloopt de knal niets.
 // - Kettingreactie: TNT vlak bij een knal wordt weggeslingerd (zijn lont loopt gewoon door).
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
@@ -15,7 +15,7 @@ import { explodeer } from '../explosie.js';
 
 export const TNTREGEN = {
   elke: 6,              // ticks tussen twee TNT (ergens willekeurig op de map)
-  lont: 60,             // ticks na het raken van een blok (3 s), dan de knal
+  lont: 40,             // ticks na het raken van een blok (2 s), dan de knal
   maxLeven: 240,        // ticks: daarna ontploft hij hoe dan ook (bijv. als hij blijft vallen)
   maxKnallen: 2,        // per tick; de rest wacht een tick
   max: 48,              // zoveel TNT tegelijk, hooguit
