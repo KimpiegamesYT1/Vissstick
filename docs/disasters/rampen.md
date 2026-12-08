@@ -33,7 +33,7 @@ Debugtoets = toets 1–9 in `disasters.html` (de n-de geregistreerde ramp). Elke
 | 15 | Aambeeldregen (Anvil Rain) | ⬜ | | Aambeelden doden je; breken blokken behalve materiaalblokken. |
 | 16 | Vleermuizen (Bat Swarm) | ⬜ | | Pakken je op, ½ hart per seconde; slaan laat ze los. |
 | 17 | Black-out (Blackout) | ⬜ | | Blind, niet sprinten. Duurt één golf. |
-| 18 | Disco! | ⬜ | | Blijf bewegen, anders ½ hart schade. Duurt één golf. |
+| 18 | Disco! | ✅ | `js/rampen/disco.js` | Zoals de wiki: blijf bewegen. Elke tick wordt gekeken hoe ver je horizontaal bent gekomen vergeleken met 1 s eerder; minder dan 1,8 blok (lopen is ±4,3 blok/s) = ½ hart, daarna 1 s rust. Heen en weer op één plek of op en neer springen telt dus niet. 3 s speling na de start en na een respawn. Melding zoals de wiki: "DISCO! Je kreeg schade omdat je stilstond!" (`ctx.melding`). Sfeer: "♪ DISCO! Blijf bewegen! ♪" in de actiebalk wisselt 5× per seconde van kleur (geen schermflits). Doodsberichten zoals de wiki: "voelde het ritme van Disco! niet" / "danste niet mee tijdens Disco!" / "bleef stilstaan tijdens Disco!". Kost ±0 (ramp p95 0,2 ms). Wijkt af van de wiki: hoeveel je moet bewegen staat er niet (gekozen 1,8 blok per seconde); weggeslingerd worden telt als bewegen; ⏸ einde van de golf (nu aan tot je hem uitzet); ⏸ gekleurde vloer of muziek (gedeelde onderdelen). |
 | 19 | Aan de grond (Grounded) | ⬜ | | Springen uit, willekeurige duur. |
 | 20 | Half leven (Half Health) | ⬜ | | Max 5 hartjes. |
 | 21 | Hete aardappel (Hot Potato) | ⏸ | | Doorgeven door te slaan. Pas met multiplayer. |

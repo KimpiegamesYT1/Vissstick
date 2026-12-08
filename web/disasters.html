@@ -125,6 +125,7 @@ import { vloerlava } from '/disasters/js/rampen/vloerlava.js';
 import { brekendegrond } from '/disasters/js/rampen/brekendegrond.js';
 import { zinkgat } from '/disasters/js/rampen/zinkgat.js';
 import { roodlicht } from '/disasters/js/rampen/roodlicht.js';
+import { disco } from '/disasters/js/rampen/disco.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -361,7 +362,8 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   // Lava komt (nog) alleen van De vloer is lava; ook doodgaan aan de brand daarna telt mee.
   lava: ['viel voorover terwijl De vloer is lava', 'zag De vloer is lava aan voor water', 'kende de regels van De vloer is lava niet'],
   zinkgat: ['werd opgeslokt door het Zinkgat', 'keek niet uit waar je liep en struikelde in het Zinkgat'],
-  roodlicht: ['bewoog tijdens Rood licht', "dacht dat Rood licht 'lopen' betekende"] };
+  roodlicht: ['bewoog tijdens Rood licht', "dacht dat Rood licht 'lopen' betekende"],
+  disco: ['voelde het ritme van Disco! niet', 'danste niet mee tijdens Disco!', 'bleef stilstaan tijdens Disco!'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   hud.fire(!player.dead && player.burning > 0);
@@ -711,6 +713,7 @@ try {
   rampen.register(brekendegrond());
   rampen.register(zinkgat());
   rampen.register(roodlicht());
+  rampen.register(disco());
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);
