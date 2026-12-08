@@ -388,6 +388,19 @@ export class Effecten {
     }
   }
 
+  // Een blok dat afbrokkelt (Brekende grond): een paar kleine stukjes in de kleur van het blok die er rustig
+  // uit vallen, geen knal. Aanroepen terwijl het blok er nog staat (de kleur komt van het blok).
+  kruimels(bx, by, bz, n = 7) {
+    const w = this.world, [sx, , sz] = w.size;
+    const info = w.info[w.blocks[(by * sz + bz) * sx + bx]];
+    if (!info || info.air) return;
+    for (let k = 0; k < n; k++) {
+      this.brok.add(bx + 0.15 + Math.random() * 0.7, by + 0.3 + Math.random() * 0.6, bz + 0.15 + Math.random() * 0.7,
+        (Math.random() - 0.5) * 2.5, 1 + Math.random() * 2.5, (Math.random() - 0.5) * 2.5,
+        0.6 + Math.random() * 0.6, 0.12 + Math.random() * 0.12, info.color);
+    }
+  }
+
   // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.
   tnt(lijst) { this.tntBlokken.lijst = lijst; }
 

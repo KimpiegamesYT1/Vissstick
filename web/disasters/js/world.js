@@ -6,6 +6,7 @@ import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
 import { createAtlas } from './atlas.js';
 import { CUTOUT, lightProps, computeLight, lightRegion, relight } from './light.js';
+import { MARK } from './rampen/voeten.js';
 
 export const CHUNK = 16;
 const SETTLE = 150, MAX_WAIT = 1500;   // ms, zie update()
@@ -236,26 +237,34 @@ export class VoxelWorld {
       uMarkKleur: { value: new THREE.Color(0xffd84a) },
       uMarkMate: { value: 0 },                                    // 0..1
     };
-    // Markering per blok (De vloer is lava: elk blok waar je op stond kleurt geel → oranje → rood). Een kleine
-    // textuur met per kolom (x, z) één gemarkeerd blok: r = y + 1 (0 = geen), g = fase (0, 1, 2). Zit ook vanaf het
-    // laden in de shaders (uLavaAan 0 = uit). Aanpassen: markeerBlok() en daarna lavaMarkering.bijwerken().
+    // Markering per blok (De vloer is lava: kleuren geel → oranje → rood; Brekende grond: barsten in 3 stappen).
+    // Een kleine textuur met per kolom (x, z) één gemarkeerd blok: r = y + 1 (0 = geen), g = fase (0, 1, 2),
+    // b = soort (0 kleur, 1 barst). Zit vanaf het laden in de shaders; uBlokAan telt hoeveel rampen hem gebruiken
+    // (0 = uit, dan kost hij niets). Aanpassen: markeerBlok() en daarna blokMarkering.bijwerken().
     const [sx, , sz] = this.size;
     const data = new Uint8Array(sx * sz * 4);
     const tex = new THREE.DataTexture(data, sx, sz, THREE.RGBAFormat, THREE.UnsignedByteType);
     tex.magFilter = tex.minFilter = THREE.NearestFilter;
     tex.needsUpdate = true;
-    this.lavaMarkering = {
+    const barst = new THREE.DataTexture(barstTextuur(), 16, 48, THREE.RedFormat, THREE.UnsignedByteType);
+    barst.magFilter = barst.minFilter = THREE.NearestFilter;
+    barst.needsUpdate = true;
+    this.blokMarkering = {
       data, tex, veranderd: false,
       uniforms: {
-        uLavaTex: { value: tex },
-        uLavaMaat: { value: new THREE.Vector2(sx, sz) },
-        uLavaAan: { value: 0 },
+        uBlokTex: { value: tex },
+        uBlokMaat: { value: new THREE.Vector2(sx, sz) },
+        uBlokAan: { value: 0 },
         uLavaKleuren: { value: [new THREE.Color(0xe8c23a), new THREE.Color(0xe8761e), new THREE.Color(0xa8302a)] },
+        uBarstTex: { value: barst },
       },
+      // Een ramp die markeert zet hem aan bij de start en uit bij het stoppen (twee rampen tegelijk kan).
+      aan() { this.uniforms.uBlokAan.value++; },
+      uit() { this.uniforms.uBlokAan.value = Math.max(0, this.uniforms.uBlokAan.value - 1); },
       // Pas aan het eind van een tick: hooguit één upload (±48 kB) per tick, en alleen als er iets veranderde.
       bijwerken() { if (this.veranderd) { this.veranderd = false; tex.needsUpdate = true; } },
     };
-    for (const m of Object.values(this.materials)) markeerbaar(m, { ...this.markering, ...this.lavaMarkering.uniforms });
+    for (const m of Object.values(this.materials)) markeerbaar(m, { ...this.markering, ...this.blokMarkering.uniforms });
     this.materials.plant = this.materials.cutout;
     this.materials.leaves = this.materials.cutout;
     this.leafDepth = leafDepthMaterial(map);
@@ -268,12 +277,13 @@ export class VoxelWorld {
         for (let cx = 0; cx < this.chunkCount[0]; cx++) this.dirty.set(this.chunkKey(cx, cy, cz), { first: -Infinity, last: -Infinity });
   }
 
-  // Blok (x, y, z) krijgt lavakleur `fase` (0 geel, 1 oranje, 2 rood), of geen kleur meer (fase < 0).
+  // Blok (x, y, z) krijgt markering `fase` (0..2), of geen markering meer (fase < 0). soort: MARK.kleur
+  // (lavakleur 0 geel, 1 oranje, 2 rood) of MARK.barst (barst stap 1, 2, 3).
   // Eén gemarkeerd blok per kolom: een nieuw blok in dezelfde kolom vervangt het oude.
-  markeerBlok(x, y, z, fase) {
-    const L = this.lavaMarkering, i = (z * this.size[0] + x) * 4, d = L.data;
-    if (fase < 0) { if (d[i] !== y + 1) return; d[i] = d[i + 1] = d[i + 3] = 0; }
-    else { d[i] = y + 1; d[i + 1] = fase; d[i + 3] = 255; }
+  markeerBlok(x, y, z, fase, soort = MARK.kleur) {
+    const L = this.blokMarkering, i = (z * this.size[0] + x) * 4, d = L.data;
+    if (fase < 0) { if (d[i] !== y + 1 || d[i + 2] !== soort) return; d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; }
+    else { d[i] = y + 1; d[i + 1] = fase; d[i + 2] = soort; d[i + 3] = 255; }
     L.veranderd = true;
   }
 
@@ -636,11 +646,11 @@ function markeerbaar(mat, uniforms) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-varying vec2 vMarkPos;
+varying vec3 vMarkWp;
 varying vec3 vMarkCel;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vec3 markWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vMarkPos = markWp.xz;
+vMarkWp = markWp;
 // Een klein stukje het blok in (tegen de normaal in): floor() geeft dan het blok waar dit vlak bij hoort.
 // Klein, want tapijt is maar 1/16 dik.
 vMarkCel = markWp - normalize(mat3(modelMatrix) * normal) * 0.01;`);
@@ -649,29 +659,67 @@ vMarkCel = markWp - normalize(mat3(modelMatrix) * normal) * 0.01;`);
 uniform vec4 uMarkBox;
 uniform vec3 uMarkKleur;
 uniform float uMarkMate;
-uniform sampler2D uLavaTex;
-uniform vec2 uLavaMaat;
-uniform float uLavaAan;
+uniform sampler2D uBlokTex;
+uniform vec2 uBlokMaat;
+uniform float uBlokAan;
 uniform vec3 uLavaKleuren[3];
-varying vec2 vMarkPos;
+uniform sampler2D uBarstTex;
+varying vec3 vMarkWp;
 varying vec3 vMarkCel;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-if (uMarkMate > 0.0 && all(greaterThanEqual(vMarkPos, uMarkBox.xy)) && all(lessThanEqual(vMarkPos, uMarkBox.zw))) {
+if (uMarkMate > 0.0 && all(greaterThanEqual(vMarkWp.xz, uMarkBox.xy)) && all(lessThanEqual(vMarkWp.xz, uMarkBox.zw))) {
   float helder = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   diffuseColor.rgb = mix(diffuseColor.rgb, uMarkKleur * (0.45 + 0.75 * helder), uMarkMate);
 }
-if (uLavaAan > 0.5) {
+if (uBlokAan > 0.5) {
   vec3 cel = floor(vMarkCel);
-  vec4 lm = texelFetch(uLavaTex, ivec2(clamp(cel.xz, vec2(0.0), uLavaMaat - 1.0)), 0);
+  vec4 lm = texelFetch(uBlokTex, ivec2(clamp(cel.xz, vec2(0.0), uBlokMaat - 1.0)), 0);
   if (lm.a > 0.0 && abs(lm.r * 255.0 - 1.0 - cel.y) < 0.5) {
     float fase = lm.g * 255.0;
-    vec3 k = fase < 0.5 ? uLavaKleuren[0] : fase < 1.5 ? uLavaKleuren[1] : uLavaKleuren[2];
-    float helder = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-    diffuseColor.rgb = mix(diffuseColor.rgb, k * (0.5 + 0.7 * helder), 0.94);
+    if (lm.b < 0.5 / 255.0) {
+      // Kleur (De vloer is lava).
+      vec3 k = fase < 0.5 ? uLavaKleuren[0] : fase < 1.5 ? uLavaKleuren[1] : uLavaKleuren[2];
+      float helder = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+      diffuseColor.rgb = mix(diffuseColor.rgb, k * (0.5 + 0.7 * helder), 0.94);
+    } else {
+      // Barst (Brekende grond): 16×16 pixels per vlak, zoals de blokken. Welk vlak: de kant waar de normaal heen wijst.
+      vec3 n = abs(vMarkWp - vMarkCel), l = clamp(vMarkWp - cel, 0.0, 0.999);
+      vec2 uv = n.y > n.x && n.y > n.z ? l.xz : n.x > n.z ? l.zy : l.xy;
+      float b = texelFetch(uBarstTex, ivec2(floor(uv * 16.0)) + ivec2(0, 16 * int(fase + 0.5)), 0).r;
+      diffuseColor.rgb *= 1.0 - 0.8 * b;
+    }
   }
 }`);
   };
   mat.customProgramCacheKey = () => sleutel + '+markering';
+}
+
+// Barsten zoals het breken van een blok in Minecraft: 3 stappen van 16×16 pixels onder elkaar (16 × 48), elke stap
+// bouwt verder op de vorige. Dunne donkere lijnen die vanuit het midden uitwaaieren en zich vertakken. 0 = niets,
+// 255 = barst (in de shader: donkerder). Vast patroon (eigen random met vaste start), dus elk blok barst hetzelfde.
+function barstTextuur() {
+  const out = new Uint8Array(16 * 48), grid = new Uint8Array(256);
+  let seed = 11;
+  const rnd = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
+  const zet = (x, y) => { const px = Math.floor(x), py = Math.floor(y); if (px >= 0 && py >= 0 && px < 16 && py < 16) grid[py * 16 + px] = 1; };
+  // Hoofdtakken vanuit het midden, verdeeld over de rondte; per stap groeien ze verder en komen er zijtakken bij.
+  const takken = [];
+  for (let k = 0; k < 4; k++) takken.push({ x: 7.5, y: 7.5, a: k * Math.PI / 2 + rnd() * 1.2, punten: [] });
+  const stappen = [{ groei: 3, zij: 0 }, { groei: 3, zij: 3 }, { groei: 4, zij: 5 }];
+  stappen.forEach(({ groei, zij }, st) => {
+    for (let k = 0; k < zij; k++) {
+      // Zijtak: vanaf een punt op een bestaande tak, schuin weg.
+      const ouder = takken[Math.floor(rnd() * takken.length)], van = ouder.punten[Math.floor(rnd() * ouder.punten.length)];
+      if (van) takken.push({ x: van[0], y: van[1], a: ouder.a + (rnd() < 0.5 ? -1 : 1) * (0.7 + rnd() * 0.6), punten: [] });
+    }
+    for (const t of takken) for (let j = 0; j < groei; j++) {
+      t.a += (rnd() - 0.5) * 0.6;
+      t.x += Math.cos(t.a); t.y += Math.sin(t.a);
+      zet(t.x, t.y); t.punten.push([t.x, t.y]);
+    }
+    for (let i = 0; i < 256; i++) out[st * 256 + i] = grid[i] ? 255 : 0;
+  });
+  return out;
 }
 
 function leafDepthMaterial(map) {

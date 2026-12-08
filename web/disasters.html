@@ -122,6 +122,7 @@ import { explodeer } from '/disasters/js/explosie.js';
 import { tntregen } from '/disasters/js/rampen/tntregen.js';
 import { atoombom } from '/disasters/js/rampen/atoombom.js';
 import { vloerlava } from '/disasters/js/rampen/vloerlava.js';
+import { brekendegrond } from '/disasters/js/rampen/brekendegrond.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -699,6 +700,7 @@ try {
   rampen.register(tntregen());
   rampen.register(atoombom());
   rampen.register(vloerlava());
+  rampen.register(brekendegrond());
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);
