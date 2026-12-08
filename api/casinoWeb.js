@@ -1177,7 +1177,8 @@ function createCasinoWebHandler() {
         res.end(body);
         return true;
       }
-      const disastersJsMatch = pathname.match(/^\/disasters\/js\/([a-z0-9-]+\.js)$/);
+      // Eén submap toegestaan (bijv. js/rampen/), alleen kleine letters: geen '..' mogelijk.
+      const disastersJsMatch = pathname.match(/^\/disasters\/js\/((?:[a-z]+\/)?[a-z0-9-]+\.js)$/);
       if (disastersJsMatch) {
         const file = path.join(WEB_DIR, 'disasters', 'js', disastersJsMatch[1]);
         if (!fs.existsSync(file)) return false;
