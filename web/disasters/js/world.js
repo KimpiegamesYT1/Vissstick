@@ -1,11 +1,11 @@
 // Blokkenwereld voor Three.js: houdt de blokken bij en bouwt per chunk (16³) meshes
 // met alleen de zichtbare vlakken, textures uit de atlas en ambient occlusion in de hoeken.
-// Verandert er een blok (setBlock), dan worden alleen de betrokken chunks opnieuw gebouwd.
+// Veranderen er blokken (applyChanges), dan worden alleen het licht eromheen en de betrokken chunks opnieuw berekend.
 
 import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
 import { createAtlas } from './atlas.js';
-import { CUTOUT, lightProps, computeLight } from './light.js';
+import { CUTOUT, lightProps, computeLight, lightRegion, relight } from './light.js';
 
 export const CHUNK = 16;
 
@@ -113,6 +113,7 @@ export class VoxelWorld {
     this.group = new THREE.Group();
     this.chunks = new Map();
     this.dirty = new Set();
+    this.version = 0;   // telt op bij elke verandering van de wereld
     this.atlas = createAtlas();
 
     const mats = header.materials;
@@ -179,18 +180,47 @@ export class VoxelWorld {
   }
 
   setBlock(x, y, z, value) {
-    if (!this.inside(x, y, z)) return;
-    const i = (y * this.size[2] + z) * this.size[0] + x;
-    if (this.blocks[i] === value) return;
-    this.blocks[i] = value;
-    // De chunk zelf en de buren (vlakken en AO aan de rand) opnieuw bouwen.
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dz = -1; dz <= 1; dz++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const cx = Math.floor((x + dx) / CHUNK), cy = Math.floor((y + dy) / CHUNK), cz = Math.floor((z + dz) / CHUNK);
-          if (cx >= 0 && cy >= 0 && cz >= 0 && cx < this.chunkCount[0] && cy < this.chunkCount[1] && cz < this.chunkCount[2])
-            this.dirty.add(this.chunkKey(cx, cy, cz));
-        }
+    return this.applyChanges([[x, y, z, value]]);
+  }
+
+  // Zet een lijst blokken neer of haalt ze weg: [[x, y, z, blok], ...] (blok 0 = lucht).
+  // Alleen rampen veranderen de wereld (spelers slopen zelf niets).
+  // Daarna wordt het licht rond de veranderingen opnieuw berekend en worden alleen de chunks
+  // waar een blok of het licht veranderde (plus de buren bij een rand) opnieuw gebouwd, verspreid over de frames (update).
+  // Geeft het gebied terug dat veranderde ({x0..z1}), of null als er niets veranderde.
+  applyChanges(changes) {
+    const [sx, , sz] = this.size;
+    const box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -1, y1: -1, z1: -1 };
+    const touched = [];
+    for (const [x, y, z, value] of changes) {
+      if (!this.inside(x, y, z) || !this.info[value]) continue;
+      const i = (y * sz + z) * sx + x;
+      if (this.blocks[i] === value) continue;
+      this.blocks[i] = value;
+      touched.push(i);
+      if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
+      if (y < box.y0) box.y0 = y; if (y > box.y1) box.y1 = y;
+      if (z < box.z0) box.z0 = z; if (z > box.z1) box.z1 = z;
+    }
+    if (!touched.length) return null;
+    const lit = relight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box));
+    for (const i of touched) this.markAround(i);
+    for (const i of lit) this.markAround(i);
+    this.version++;
+    return box;
+  }
+
+  // Markeert de chunk(s) van blok i en van zijn buren (vlakken, AO en licht van een hoek kijken één blok verder).
+  markAround(i) {
+    const [sx, , sz] = this.size;
+    const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
+    const [nx, ny, nz] = this.chunkCount;
+    const cxa = Math.max(0, Math.floor((x - 1) / CHUNK)), cxb = Math.min(nx - 1, Math.floor((x + 1) / CHUNK));
+    const cya = Math.max(0, Math.floor((y - 1) / CHUNK)), cyb = Math.min(ny - 1, Math.floor((y + 1) / CHUNK));
+    const cza = Math.max(0, Math.floor((z - 1) / CHUNK)), czb = Math.min(nz - 1, Math.floor((z + 1) / CHUNK));
+    for (let cy = cya; cy <= cyb; cy++)
+      for (let cz = cza; cz <= czb; cz++)
+        for (let cx = cxa; cx <= cxb; cx++) this.dirty.add(this.chunkKey(cx, cy, cz));
   }
 
   chunkKey(cx, cy, cz) { return `${cx},${cy},${cz}`; }
@@ -214,8 +244,7 @@ export class VoxelWorld {
     return this.info[this.getBlock(x, y, z)].occludes;
   }
 
-  // Licht per blok (0..15), zie light.js.
-  // TODO (fase 3): na slopen alleen het gebied rond de wijziging opnieuw berekenen.
+  // Licht per blok (0..15) voor de hele wereld, zie light.js (na veranderingen: alleen lokaal, zie applyChanges).
   computeLight() {
     const { sky, lamp } = computeLight(this.size, this.blocks, this.info);
     this.sky = sky;

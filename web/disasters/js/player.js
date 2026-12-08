@@ -148,6 +148,27 @@ export class Player {
     return [p.x - h, p.y, p.z - h, p.x + h, p.y + PLAYER.height, p.z + h];
   }
 
+  // Zit de speler in een blok, dan naar de dichtstbijzijnde vrije plek: eerst omhoog (tot 3 blokken),
+  // anders opzij of omlaag. Geeft true als de speler verplaatst is.
+  unstick() {
+    const free = p => !this.boxesIn(...this.aabb(p)).length;
+    const p = this.pos;
+    if (free(p)) return false;
+    const tries = [];
+    for (let d = 0.25; d <= 3; d += 0.25) tries.push([0, d, 0]);
+    for (let d = 1; d <= 3; d++) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) tries.push([dx * d, 0, dz * d], [dx * d, 1, dz * d]);
+    tries.push([0, -1, 0], [0, -2, 0]);
+    for (const [dx, dy, dz] of tries) {
+      const q = { x: p.x + dx, y: dy > 0 && dx === 0 && dz === 0 ? p.y + dy : Math.floor(p.y) + dy, z: p.z + dz };
+      if (free(q)) {
+        this.pos = q; this.prev = { ...q };
+        this.vel.y = Math.max(0, this.vel.y);
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Verplaatst het kader stap voor stap per as (y, x, z) en stopt tegen kaders. Geeft de echte verplaatsing.
   sweep(box, dx, dy, dz) {
     const near = this.boxesIn(
@@ -257,6 +278,8 @@ export class Player {
 
   tick({ forward = 0, right = 0, yaw = 0, jump = false, sprint = false, sneak = false }) {
     const v = this.vel;
+    // Is de wereld veranderd (ramp)? Dan zitten we misschien vast in een nieuw blok.
+    if (this.world.version !== this.worldVersion) { this.worldVersion = this.world.version; this.unstick(); }
     this.inLiquid = this.touches('liquid');
     this.onLadder = this.touches('climb', 0.05);
     this.sneaking = sneak;

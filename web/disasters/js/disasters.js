@@ -1,0 +1,88 @@
+// Rampen-systeem: houdt bij welke rampen er bezig zijn en laat ze 20 keer per seconde tikken.
+// Zonder Three.js, zodat het (met een nep-wereld) ook in Node te testen is.
+//
+// Een ramp is een object:
+//   {
+//     id: 'overstroming', naam: 'Overstroming', kleur: 'blauw',       // kleur: een HUD-kleur
+//     tekst: 'Het water stijgt!',                                      // ondertitel bij de start
+//     start(ctx, state)            // eenmalig; state is een leeg object voor de ramp zelf
+//     tick(ctx, state, t)          // elke tick; t = seconden sinds de start. Geeft 'klaar' om zelf te stoppen
+//     stop(ctx, state)             // opruimen (deeltjes weg, ...); blokken blijven zoals ze zijn
+//   }
+// ctx = { world, player(), hud, change(lijst), tps }. Alleen rampen veranderen de wereld, via ctx.change
+// ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
+
+export const TPS = 20;
+
+export class DisasterManager {
+  constructor({ world, player, hud, onChange = () => {} }) {
+    this.defs = [];            // geregistreerde rampen, in volgorde (debugtoetsen 1..9)
+    this.active = new Map();   // id -> { def, state, ticks }
+    this.acc = 0;
+    this.onChange = onChange;  // na start/stop (bijv. scoreboard bijwerken)
+    this.ctx = {
+      world, hud, tps: TPS,
+      player: typeof player === 'function' ? player : () => player,
+      change: list => world.applyChanges(list),
+    };
+  }
+
+  register(def) {
+    if (!def?.id || this.defs.some(d => d.id === def.id)) throw new Error(`Ramp ${def?.id} ongeldig of dubbel`);
+    this.defs.push(def);
+    return this;
+  }
+
+  isActive(id) { return this.active.has(id); }
+
+  start(id) {
+    const def = this.defs.find(d => d.id === id);
+    if (!def || this.active.has(id)) return false;
+    const entry = { def, state: {}, ticks: 0 };
+    this.active.set(id, entry);
+    const { hud } = this.ctx;
+    if (hud) {
+      hud.title([[def.naam, def.kleur || 'wit']], def.tekst || '', { stay: 2.5 });
+      hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
+    }
+    def.start?.(this.ctx, entry.state);
+    this.onChange();
+    return true;
+  }
+
+  stop(id) {
+    const entry = this.active.get(id);
+    if (!entry) return false;
+    this.active.delete(id);
+    entry.def.stop?.(this.ctx, entry.state);
+    this.ctx.hud?.message([['Ramp voorbij: ', 'grijs'], [entry.def.naam, entry.def.kleur || 'wit']], 5);
+    this.onChange();
+    return true;
+  }
+
+  toggle(id) { return this.isActive(id) ? this.stop(id) : this.start(id); }
+
+  stopAll() { for (const id of [...this.active.keys()]) this.stop(id); }
+
+  // Elke frame aanroepen; tikt in vaste stappen van 1/20 s (net als de speler).
+  update(dt) {
+    if (!this.active.size) { this.acc = 0; return; }
+    this.acc += Math.min(dt, 0.25);
+    while (this.acc >= 1 / TPS) {
+      this.acc -= 1 / TPS;
+      for (const [id, entry] of [...this.active]) {
+        entry.ticks++;
+        if (entry.def.tick?.(this.ctx, entry.state, entry.ticks / TPS) === 'klaar') this.stop(id);
+      }
+    }
+  }
+
+  // Regels voor het scoreboard: de actieve rampen met een gekleurde stip.
+  scoreboardRows() {
+    if (!this.active.size) return [[[['Nog geen rampen', 'grijs']]]];
+    return [
+      [[['Rampen', 'grijs']]],
+      ...[...this.active.values()].map(({ def }) => [[['● ', def.kleur || 'wit'], [def.naam]]]),
+    ];
+  }
+}
