@@ -80,6 +80,11 @@ export class Player {
     this.maxHealth = PLAYER.maxHealth;   // rampen kunnen dit verlagen (Half leven: 10)
     this.springenUit = false;            // Aan de grond: niet springen (ladders, zwemmen en opstappen werken wel)
     this.sprintenUit = false;            // Black-out: niet sprinten (blindheid, zoals Minecraft)
+    // Invoer voor rampen als Vissstick zegt: de invoer van de laatste tick, het aantal muisklikken (alleen optellen,
+    // gezet door de pagina) en de kijkhoek omhoog/omlaag (radialen, + = omhoog, gezet door de pagina).
+    this.invoer = { forward: 0, right: 0, yaw: 0, jump: false, sprint: false, sneak: false };
+    this.kliks = 0;
+    this.pitch = 0;
     this.invoerTicks = 0;   // telt de ticks waarin de speler zelf bewoog (toets of sprong); voor rampen als Rood licht, groen licht
     this.events = [];   // { type: 'schade' | 'dood' | 'herstel', ... }, op te halen met takeEvents()
     this.resetHealth();
@@ -312,6 +317,8 @@ export class Player {
   }
 
   tick({ forward = 0, right = 0, yaw = 0, jump = false, sprint = false, sneak = false }) {
+    const inv = this.invoer;
+    inv.forward = forward; inv.right = right; inv.yaw = yaw; inv.jump = jump; inv.sprint = sprint; inv.sneak = sneak;
     const v = this.vel;
     // Is de wereld veranderd (ramp)? Dan zitten we misschien vast in een nieuw blok.
     if (this.world.version !== this.worldVersion) { this.worldVersion = this.world.version; this.unstick(); }
