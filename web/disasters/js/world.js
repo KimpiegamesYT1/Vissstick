@@ -21,12 +21,21 @@ const FACES = [
   { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
   { n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ];
+// buildChunk werkt op een kopie van de chunk met één blok rand eromheen (P³), zodat elke buur
+// gewoon een vaste afstand in de array is: zonder grenscontroles, zonder tijdelijke objecten.
+const P = CHUNK + 2, DX = 1, DY = P * P, DZ = P;
+const AXIS_D = [DX, DY, DZ];
 for (const f of FACES) {
   const axis = (a, b) => [0, 1, 2].find(i => a[i] !== b[i]);
   f.axis = f.n.findIndex(v => v !== 0);
   f.ra = axis(f.c[0], f.c[1]); f.rs = f.c[1][f.ra] - f.c[0][f.ra];
   f.ua = axis(f.c[0], f.c[3]); f.us = f.c[3][f.ua] - f.c[0][f.ua];
   f.kind = f.n[1] > 0 ? 'top' : f.n[1] < 0 ? 'bottom' : 'side';
+  // Stap naar de buur vóór het vlak, en per hoek de stappen naar de twee zijburen (o1, o2) in de rand-array.
+  f.nd = f.n[0] * DX + f.n[1] * DY + f.n[2] * DZ;
+  const t = [0, 1, 2].filter(i => f.n[i] === 0);
+  f.o1 = f.c.map(c => (c[t[0]] ? 1 : -1) * AXIS_D[t[0]]);
+  f.o2 = f.c.map(c => (c[t[1]] ? 1 : -1) * AXIS_D[t[1]]);
 }
 const AO_LEVELS = [0.3, 0.52, 0.76, 1];
 // Vaste schaduw per kant (zoals in Minecraft): geeft blokranden diepte, ook waar geen zon komt.
@@ -34,17 +43,50 @@ const FACE_SHADE = [0.8, 0.8, 1, 0.6, 0.9, 0.9];
 const LAMP_TINT = new THREE.Color(1.0, 0.82, 0.6);
 
 // Helderheid uit daglicht (0..15) en lamplicht (0..15). Binnen iets donkerder dan buiten, maar altijd goed te zien.
-function lightColor(sky, lamp, glow) {
-  if (glow) return new THREE.Color(1, 1, 1);
-  const s = 0.5 + 0.5 * Math.pow(sky / 15, 1.4);
-  const l = Math.pow(lamp / 15, 1.8) * 1.5;
-  return new THREE.Color(
-    Math.max(s, l * LAMP_TINT.r),
-    Math.max(s, l * LAMP_TINT.g),
-    Math.max(s, l * LAMP_TINT.b),
-  );
-}
+// Een hoek is het gemiddelde van 1..4 blokken: vooraf uitgerekend voor elke som (0..60) en elk aantal (1..4).
+const LIGHT_S = new Float64Array(5 * 61), LIGHT_L = new Float64Array(5 * 61);
+for (let cnt = 1; cnt <= 4; cnt++)
+  for (let sum = 0; sum <= 60; sum++) {
+    LIGHT_S[cnt * 61 + sum] = 0.5 + 0.5 * Math.pow(sum / cnt / 15, 1.4);
+    LIGHT_L[cnt * 61 + sum] = Math.pow(sum / cnt / 15, 1.8) * 1.5;
+  }
 const WHITE = new THREE.Color(1, 1, 1);
+const WATER_TOP = [[0, 0, 0, 1, 0.875, 1]];
+const TMP_AO = new Float64Array(4), TMP_R = new Float64Array(4), TMP_G = new Float64Array(4), TMP_B = new Float64Array(4);
+const TMP_SKY = new Float64Array(4), TMP_P = new Float64Array(3);
+const PLANT_QUADS = [[[0.15, 0.15], [0.85, 0.85]], [[0.15, 0.85], [0.85, 0.15]]]
+  .map(([[ax, az], [bx, bz]]) => [[ax, 0, az], [bx, 0, bz], [bx, 0.9, bz], [ax, 0.9, az]]);
+const PLANT_UV = [[0, 0], [1, 0], [1, 0.9], [0, 0.9]];
+
+// Herbruikbare vertexbuffers voor één soort mesh (groeien als het nodig is).
+class MeshBuf {
+  constructor() { this.n = 0; this.ni = 0; this.cap = 0; this.grow(4096); }
+  grow(cap) {
+    const copy = (a, k, T) => { const b = new T(cap * k); if (a) b.set(a.subarray(0, this.n * k)); return b; };
+    this.pos = copy(this.pos, 3, Float32Array);
+    this.nrm = copy(this.nrm, 3, Float32Array);
+    this.col = copy(this.col, 3, Float32Array);
+    this.uv = copy(this.uv, 2, Float32Array);
+    this.wd = copy(this.wd, 2, Float32Array);
+    const idx = new Uint32Array(cap * 1.5);
+    if (this.idx) idx.set(this.idx.subarray(0, this.ni));
+    this.idx = idx;
+    this.cap = cap;
+  }
+  // Ruimte voor nog één vlak (4 hoeken); geeft het nummer van de eerste hoek.
+  quad() {
+    if (this.n + 4 > this.cap) this.grow(this.cap * 2);
+    return this.n;
+  }
+  vert(x, y, z, nx, ny, nz, u, v, r, g, b) {
+    const n = this.n++;
+    this.pos[n * 3] = x; this.pos[n * 3 + 1] = y; this.pos[n * 3 + 2] = z;
+    this.nrm[n * 3] = nx; this.nrm[n * 3 + 1] = ny; this.nrm[n * 3 + 2] = nz;
+    this.uv[n * 2] = u; this.uv[n * 2 + 1] = v;
+    this.col[n * 3] = r; this.col[n * 3 + 1] = g; this.col[n * 3 + 2] = b;
+  }
+  tri(a, b, c) { const i = this.ni; this.idx[i] = a; this.idx[i + 1] = b; this.idx[i + 2] = c; this.ni = i + 3; }
+}
 
 // Water: Lambert (dus zon, schaduw en mist zoals de rest) met daarbovenop
 // - kleine bewegende rimpels, berekend uit de wereldpositie (geen texture, dus geen naden in de atlas),
@@ -147,8 +189,26 @@ export class VoxelWorld {
         ...lightProps(mats, header.palette[i], i),
         water: kind === 'water',
         solidFull: i !== 0 && full && !!m.vast,
+        // Houdt regen tegen (zuurregen, later ook bliksem/zon): alles behalve lucht en planten. Water ook.
+        stopsRain: i !== 0 && shape !== 'plant',
       };
     });
+    this.computeRoof();
+
+    // Tabellen per bloksoort voor buildChunk (typed arrays zijn veel sneller op te zoeken dan objecten).
+    this.occ = Uint8Array.from(this.info, b => b.occludes ? 1 : 0);
+    this.isWater = Uint8Array.from(this.info, b => b.water ? 1 : 0);
+    this.isSolidFull = Uint8Array.from(this.info, b => b.solidFull ? 1 : 0);
+    // Per bloksoort en per kant: plek in de atlas en grondkleur.
+    for (const b of this.info) {
+      b.faceData = FACES.map(F => {
+        const ft = b.faces[F.kind], r = ft.rect;
+        const c = ft.color !== undefined ? new THREE.Color().setHex(ft.color) : ft.tint ? b.color : WHITE;
+        return { u0: r.u0, du: r.u1 - r.u0, v0: r.v0, dv: r.v1 - r.v0, r: c.r, g: c.g, b: c.b };
+      });
+    }
+    this.pad = { blocks: new Uint16Array(P * P * P), sky: new Uint8Array(P * P * P), lamp: new Uint8Array(P * P * P) };
+    this.bufs = {};   // soort -> MeshBuf (hergebruikt bij elke chunk)
 
     const map = this.atlas.texture;
     // Tijd, zonrichting en luchtkleur voor het water (de pagina zet ze elke frame).
@@ -203,10 +263,13 @@ export class VoxelWorld {
     const [sx, , sz] = this.size;
     const box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -1, y1: -1, z1: -1 };
     const touched = [];
+    let lightMoves = false;   // verandert er iets aan het licht? (glas weghalen bijv. niet)
     for (const [x, y, z, value] of changes) {
       if (!this.inside(x, y, z) || !this.info[value]) continue;
       const i = (y * sz + z) * sx + x;
       if (this.blocks[i] === value) continue;
+      const a = this.info[this.blocks[i]], b = this.info[value];
+      if (a.blocksLight !== b.blocksLight || a.lightCost !== b.lightCost || a.emits !== b.emits) lightMoves = true;
       this.blocks[i] = value;
       touched.push(i);
       if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
@@ -214,25 +277,35 @@ export class VoxelWorld {
       if (z < box.z0) box.z0 = z; if (z > box.z1) box.z1 = z;
     }
     if (!touched.length) return null;
-    const lit = relight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box));
-    for (const i of touched) this.markAround(i, settle);
-    for (const i of lit) this.markAround(i, settle);
+    const cols = new Set();
+    for (const i of touched) cols.add(i % (sx * sz));
+    for (const c of cols) this.roofColumn(c);
+    const lit = lightMoves ? relight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box)) : [];
+    const marked = new Set();   // chunks die al gemarkeerd zijn (veel blokken zitten in dezelfde chunk)
+    const now = performance.now();
+    for (const i of touched) this.markAround(i, settle, marked, now);
+    for (const i of lit) this.markAround(i, settle, marked, now);
     this.version++;
     return box;
   }
 
   // Markeert de chunk(s) van blok i en van zijn buren (vlakken, AO en licht van een hoek kijken één blok verder).
-  markAround(i, settle = SETTLE) {
+  // marked: set met chunknummers die deze ronde al gemarkeerd zijn (dan overslaan).
+  markAround(i, settle = SETTLE, marked = null, now = performance.now()) {
     const [sx, , sz] = this.size;
     const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
     const [nx, ny, nz] = this.chunkCount;
-    const now = performance.now();
     const cxa = Math.max(0, Math.floor((x - 1) / CHUNK)), cxb = Math.min(nx - 1, Math.floor((x + 1) / CHUNK));
     const cya = Math.max(0, Math.floor((y - 1) / CHUNK)), cyb = Math.min(ny - 1, Math.floor((y + 1) / CHUNK));
     const cza = Math.max(0, Math.floor((z - 1) / CHUNK)), czb = Math.min(nz - 1, Math.floor((z + 1) / CHUNK));
     for (let cy = cya; cy <= cyb; cy++)
       for (let cz = cza; cz <= czb; cz++)
         for (let cx = cxa; cx <= cxb; cx++) {
+          if (marked) {
+            const c = (cy * nz + cz) * nx + cx;
+            if (marked.has(c)) continue;
+            marked.add(c);
+          }
           const key = this.chunkKey(cx, cy, cz);
           const d = this.dirty.get(key);
           if (d) { d.last = now; d.settle = Math.max(d.settle, settle); } else this.dirty.set(key, { first: now, last: now, settle });
@@ -269,6 +342,27 @@ export class VoxelWorld {
     return d;
   }
 
+  // Dakhoogte per kolom: roof[z * sx + x] = y + 1 van het hoogste blok dat regen tegenhoudt (0 = niets).
+  // Wie hoger staat dan de dakhoogte van zijn kolom, staat onder de open hemel. roofVersion telt op bij elke verandering.
+  computeRoof() {
+    const [sx, , sz] = this.size;
+    this.roof = new Uint16Array(sx * sz);
+    this.roofVersion = 0;
+    for (let c = 0; c < sx * sz; c++) this.roofColumn(c);
+  }
+
+  roofColumn(c) {
+    const [sx, sy, sz] = this.size;
+    let y = sy - 1;
+    while (y >= 0 && !this.info[this.blocks[y * sx * sz + c]].stopsRain) y--;
+    if (this.roof[c] !== y + 1) { this.roof[c] = y + 1; this.roofVersion++; }
+  }
+
+  roofAt(x, z) {
+    if (x < 0 || z < 0 || x >= this.size[0] || z >= this.size[2]) return 0;
+    return this.roof[z * this.size[0] + x];
+  }
+
   occludesAt(x, y, z) {
     return this.info[this.getBlock(x, y, z)].occludes;
   }
@@ -286,6 +380,25 @@ export class VoxelWorld {
     return [this.sky[i], this.lamp[i]];
   }
 
+  // Kopieert de chunk plus één blok rand eromheen (blokken en licht) naar this.pad.
+  // Buiten de map: lucht met vol daglicht (net als getBlock en lightAt).
+  fillPad(x0, y0, z0) {
+    const { blocks, sky, lamp } = this.pad;
+    const [sx, sy, sz] = this.size;
+    let k = 0;
+    for (let y = y0 - 1; y <= y0 + CHUNK; y++)
+      for (let z = z0 - 1; z <= z0 + CHUNK; z++) {
+        const rowIn = y >= 0 && y < sy && z >= 0 && z < sz;
+        const row = (y * sz + z) * sx;
+        for (let x = x0 - 1; x <= x0 + CHUNK; x++, k++) {
+          if (rowIn && x >= 0 && x < sx) {
+            const i = row + x;
+            blocks[k] = this.blocks[i]; sky[k] = this.sky[i]; lamp[k] = this.lamp[i];
+          } else { blocks[k] = 0; sky[k] = 15; lamp[k] = 0; }
+        }
+      }
+  }
+
   buildChunk(key, cx, cy, cz) {
     const old = this.chunks.get(key);
     if (old) {
@@ -293,29 +406,36 @@ export class VoxelWorld {
       this.chunks.delete(key);
     }
 
-    const buffers = {};
-    const buf = kind => buffers[kind] || (buffers[kind] = { pos: [], nrm: [], col: [], uv: [], idx: [], wd: [] });
     const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
     const x1 = Math.min(x0 + CHUNK, this.size[0]), y1 = Math.min(y0 + CHUNK, this.size[1]), z1 = Math.min(z0 + CHUNK, this.size[2]);
-    const color = new THREE.Color();
-    const p = [0, 0, 0];
+    this.fillPad(x0, y0, z0);
+    const { blocks: pb, sky: ps, lamp: pl } = this.pad;
+    const { occ, isWater, isSolidFull, info } = this;
+    const used = [];
+    const buf = kind => {
+      let b = this.bufs[kind] || (this.bufs[kind] = new MeshBuf());
+      if (!b.used) { b.used = true; b.n = b.ni = 0; used.push(kind); }
+      return b;
+    };
+    const ao = TMP_AO, lr = TMP_R, lg = TMP_G, lb = TMP_B, skyAt = TMP_SKY, p = TMP_P;
 
     for (let y = y0; y < y1; y++)
       for (let z = z0; z < z1; z++)
         for (let x = x0; x < x1; x++) {
-          const id = this.getBlock(x, y, z);
+          const pi = ((y - y0 + 1) * P + (z - z0 + 1)) * P + (x - x0 + 1);
+          const id = pb[pi];
           if (!id) continue;
-          const b = this.info[id];
+          const b = info[id];
           const target = buf(b.kind);
           // Kleine variatie per blok, zodat grote vlakken niet egaal ogen.
           const noise = 0.94 + 0.06 * hash3(x, y, z);
 
-          if (b.plant) { this.emitPlant(target, b, x, y, z, noise); continue; }
-
+          if (b.plant) { this.emitPlant(target, b, x, y, z, noise, ps[pi], pl[pi]); continue; }
 
           // Water: bovenkant iets lager als er geen water boven zit.
           let boxes = b.boxes;
-          if (b.water && !this.info[this.getBlock(x, y + 1, z)].water) boxes = [[0, 0, 0, 1, 0.875, 1]];
+          if (b.water && !isWater[pb[pi + DY]]) boxes = WATER_TOP;
+          const aoOn = b.full && b.kind === 'opaque', glow = b.kind === 'glow';
 
           for (const box of boxes) {
             for (let f = 0; f < 6; f++) {
@@ -323,37 +443,31 @@ export class VoxelWorld {
               const a = F.axis, n = F.n;
               const onBoundary = n[a] > 0 ? box[a + 3] === 1 : box[a] === 0;
               if (onBoundary) {
-                const nb = this.getBlock(x + n[0], y + n[1], z + n[2]);
-                const nbInfo = this.info[nb];
-                if (nbInfo.occludes) continue;
+                const nb = pb[pi + F.nd];
+                if (occ[nb]) continue;
                 if (b.full && nb === id && (b.kind === 'glass' || b.water)) continue; // glas tegen glas, water tegen water
-                if (b.water && (nbInfo.water || nbInfo.solidFull)) continue;
+                if (b.water && (isWater[nb] || isSolidFull[nb])) continue;
               }
 
               // Per hoek: ambient occlusion (alleen volle blokken) en zacht licht uit de laag vóór het vlak.
-              const ao = [1, 1, 1, 1];
-              const lit = [], skyAt = [];
-              const t = [0, 1, 2].filter(i => n[i] === 0);
               // Vlak binnen het blok (bijv. trede van een trap): licht van het blok zelf, tenzij dat zelf licht tegenhoudt.
               const frontOwn = b.water || (!onBoundary && !b.blocksLight);
-              const bx = frontOwn ? x : x + n[0], by = frontOwn ? y : y + n[1], bz = frontOwn ? z : z + n[2];
+              const bi = frontOwn ? pi : pi + F.nd;
+              const s0 = ps[bi], l0 = pl[bi];
               for (let v = 0; v < 4; v++) {
-                const corner = F.c[v];
-                const s1 = corner[t[0]] ? 1 : -1, s2 = corner[t[1]] ? 1 : -1;
-                const o1 = [0, 0, 0], o2 = [0, 0, 0];
-                o1[t[0]] = s1; o2[t[1]] = s2;
-                const side1 = this.occludesAt(bx + o1[0], by + o1[1], bz + o1[2]);
-                const side2 = this.occludesAt(bx + o2[0], by + o2[1], bz + o2[2]);
-                const cor = this.occludesAt(bx + o1[0] + o2[0], by + o1[1] + o2[1], bz + o1[2] + o2[2]);
-                if (b.full && b.kind === 'opaque') ao[v] = AO_LEVELS[side1 && side2 ? 0 : 3 - (side1 + side2 + cor)];
+                const d1 = F.o1[v], d2 = F.o2[v];
+                const side1 = occ[pb[bi + d1]], side2 = occ[pb[bi + d2]], cor = occ[pb[bi + d1 + d2]];
+                ao[v] = aoOn ? AO_LEVELS[side1 && side2 ? 0 : 3 - (side1 + side2 + cor)] : 1;
                 // Gemiddelde van de (niet-dichte) blokken rond deze hoek.
-                const [s0, l0] = this.lightAt(bx, by, bz);
                 let sSum = s0, lSum = l0, cnt = 1;
-                if (!side1) { const [a, c] = this.lightAt(bx + o1[0], by + o1[1], bz + o1[2]); sSum += a; lSum += c; cnt++; }
-                if (!side2) { const [a, c] = this.lightAt(bx + o2[0], by + o2[1], bz + o2[2]); sSum += a; lSum += c; cnt++; }
-                if (!cor && !(side1 && side2)) { const [a, c] = this.lightAt(bx + o1[0] + o2[0], by + o1[1] + o2[1], bz + o1[2] + o2[2]); sSum += a; lSum += c; cnt++; }
-                lit.push(lightColor(sSum / cnt, lSum / cnt, b.kind === 'glow'));
-                skyAt.push(sSum / cnt / 15);
+                if (!side1) { sSum += ps[bi + d1]; lSum += pl[bi + d1]; cnt++; }
+                if (!side2) { sSum += ps[bi + d2]; lSum += pl[bi + d2]; cnt++; }
+                if (!cor && !(side1 && side2)) { sSum += ps[bi + d1 + d2]; lSum += pl[bi + d1 + d2]; cnt++; }
+                if (glow) { lr[v] = lg[v] = lb[v] = 1; } else {
+                  const s = LIGHT_S[cnt * 61 + sSum], l = LIGHT_L[cnt * 61 + lSum];
+                  lr[v] = Math.max(s, l * LAMP_TINT.r); lg[v] = Math.max(s, l * LAMP_TINT.g); lb[v] = Math.max(s, l * LAMP_TINT.b);
+                }
+                skyAt[v] = sSum / cnt / 15;
               }
 
               // Water: bovenvlak doorzichtiger naarmate het ondieper is, zijkanten en onderkant licht (geen blauwe muren).
@@ -361,35 +475,34 @@ export class VoxelWorld {
               if (b.water) {
                 if (n[1] > 0) {
                   let d = 1;
-                  while (d < 6 && this.info[this.getBlock(x, y - d, z)].water) d++;
+                  while (d < 6 && isWater[this.getBlock(x, y - d, z)]) d++;
                   wAlpha = Math.min(0.82, 0.42 + 0.08 * d);
                   wDark = 1.08 - 0.06 * d;
                 } else wAlpha = n[1] < 0 ? 0.3 : 0.24;
               }
 
-              const ft = b.faces[F.kind];
-              const r = ft.rect;
-              const baseColor = ft.color !== undefined ? color.setHex(ft.color).clone() : ft.tint ? b.color : WHITE;
-              const base = target.pos.length / 3;
+              const fd = b.faceData[f];
+              const fs = FACE_SHADE[f];
+              const base = target.quad();
               for (let v = 0; v < 4; v++) {
                 const corner = F.c[v];
                 for (let i = 0; i < 3; i++) p[i] = corner[i] ? box[i + 3] : box[i];
-                target.pos.push(x + p[0], y + p[1], z + p[2]);
-                target.nrm.push(n[0], n[1], n[2]);
                 const u = F.rs > 0 ? p[F.ra] : 1 - p[F.ra];
                 const vv = F.us > 0 ? p[F.ua] : 1 - p[F.ua];
-                target.uv.push(r.u0 + u * (r.u1 - r.u0), r.v0 + vv * (r.v1 - r.v0));
-                color.copy(baseColor).multiplyScalar(noise * ao[v] * FACE_SHADE[f]).multiply(lit[v]);
                 if (b.water) {
                   // Water: vlakke kleur (zonder vaste schaduw per kant), daglicht apart voor de glans.
-                  color.copy(baseColor).multiplyScalar(wDark).multiply(lit[v]);
-                  target.wd.push(wAlpha, skyAt[v]);
+                  target.wd[target.n * 2] = wAlpha; target.wd[target.n * 2 + 1] = skyAt[v];
+                  target.vert(x + p[0], y + p[1], z + p[2], n[0], n[1], n[2], fd.u0 + u * fd.du, fd.v0 + vv * fd.dv,
+                    fd.r * wDark * lr[v], fd.g * wDark * lg[v], fd.b * wDark * lb[v]);
+                } else {
+                  const m = noise * ao[v] * fs;
+                  target.vert(x + p[0], y + p[1], z + p[2], n[0], n[1], n[2], fd.u0 + u * fd.du, fd.v0 + vv * fd.dv,
+                    fd.r * m * lr[v], fd.g * m * lg[v], fd.b * m * lb[v]);
                 }
-                target.col.push(color.r, color.g, color.b);
               }
               // Diagonaal zo kiezen dat de AO niet scheef oogt.
-              if (ao[0] + ao[2] < ao[1] + ao[3]) target.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
-              else target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+              if (ao[0] + ao[2] < ao[1] + ao[3]) { target.tri(base + 1, base + 2, base + 3); target.tri(base + 1, base + 3, base); }
+              else { target.tri(base, base + 1, base + 2); target.tri(base, base + 2, base + 3); }
             }
           }
         }
@@ -397,23 +510,28 @@ export class VoxelWorld {
     // Handtekening van de vormen die schaduw werpen: gelijk = schaduwkaart hoeft niet opnieuw.
     let sig = 0;
     for (const kind of SHADOW_KINDS) {
-      const pos = buffers[kind]?.pos;
-      if (!pos) continue;
-      sig += pos.length * 7919;
-      for (let i = 0; i < pos.length; i++) sig = (sig + pos[i] * ((i % 13) + 1)) % 1e9;
+      const data = this.bufs[kind];
+      if (!data?.used) continue;
+      const pos = data.pos, len = data.n * 3;
+      sig += len * 7919;
+      for (let i = 0; i < len; i++) sig = (sig + pos[i] * ((i % 13) + 1)) % 1e9;
     }
     if (this.shadowSig.get(key) !== sig) { this.shadowSig.set(key, sig); this.shadowDirty = true; }
 
     const meshes = [];
-    for (const [kind, data] of Object.entries(buffers)) {
-      if (!data.idx.length) continue;
+    for (const kind of used) {
+      const data = this.bufs[kind];
+      data.used = false;
+      if (!data.ni) continue;
+      const nv = data.n;
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(data.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.nrm, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(data.col, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
-      if (kind === 'water') geo.setAttribute('wdata', new THREE.Float32BufferAttribute(data.wd, 2));
-      geo.setIndex(data.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(data.idx, 1) : new THREE.Uint16BufferAttribute(data.idx, 1));
+      geo.setAttribute('position', new THREE.BufferAttribute(data.pos.slice(0, nv * 3), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(data.nrm.slice(0, nv * 3), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(data.col.slice(0, nv * 3), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(data.uv.slice(0, nv * 2), 2));
+      if (kind === 'water') geo.setAttribute('wdata', new THREE.BufferAttribute(data.wd.slice(0, nv * 2), 2));
+      const idx = data.idx.subarray(0, data.ni);
+      geo.setIndex(nv > 65535 ? new THREE.BufferAttribute(idx.slice(), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, this.materials[kind]);
       mesh.castShadow = SHADOW_KINDS.includes(kind);
@@ -432,22 +550,20 @@ export class VoxelWorld {
   }
 
   // Plant: twee diagonale vlakken in een kruis.
-  emitPlant(target, b, x, y, z, noise) {
+  emitPlant(target, b, x, y, z, noise, sky, lamp) {
     const r = b.faces.side.rect;
-    const [sk, lp] = this.lightAt(x, y, z);
-    const c = (b.faces.side.tint ? b.color : WHITE).clone().multiplyScalar(noise).multiply(lightColor(sk, lp, false));
-    const quads = [[[0.15, 0.15], [0.85, 0.85]], [[0.15, 0.85], [0.85, 0.15]]];
-    for (const [[ax, az], [bx, bz]] of quads) {
-      const base = target.pos.length / 3;
-      const pts = [[ax, 0, az], [bx, 0, bz], [bx, 0.9, bz], [ax, 0.9, az]];
-      const uvs = [[0, 0], [1, 0], [1, 0.9], [0, 0.9]];
+    const c = b.faces.side.tint ? b.color : WHITE;
+    const s = LIGHT_S[61 + sky], l = LIGHT_L[61 + lamp];
+    const cr = c.r * noise * Math.max(s, l * LAMP_TINT.r);
+    const cg = c.g * noise * Math.max(s, l * LAMP_TINT.g);
+    const cb = c.b * noise * Math.max(s, l * LAMP_TINT.b);
+    for (const pts of PLANT_QUADS) {
+      const base = target.quad();
       for (let v = 0; v < 4; v++) {
-        target.pos.push(x + pts[v][0], y + pts[v][1], z + pts[v][2]);
-        target.nrm.push(0, 1, 0);
-        target.uv.push(r.u0 + uvs[v][0] * (r.u1 - r.u0), r.v0 + uvs[v][1] * (r.v1 - r.v0));
-        target.col.push(c.r, c.g, c.b);
+        const q = pts[v], t = PLANT_UV[v];
+        target.vert(x + q[0], y + q[1], z + q[2], 0, 1, 0, r.u0 + t[0] * (r.u1 - r.u0), r.v0 + t[1] * (r.v1 - r.v0), cr, cg, cb);
       }
-      target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      target.tri(base, base + 1, base + 2); target.tri(base, base + 2, base + 3);
     }
   }
 
