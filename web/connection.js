@@ -753,6 +753,15 @@
       background: none; border: 0; cursor: pointer; box-sizing: border-box; transition: color .15s ease, background-color .15s ease; touch-action: manipulation; }
     .nav > a:hover, .vn-trigger:hover { color: var(--text, #eceae6); }
     .nav > a.active, .vn-trigger.active, .vn-trigger[aria-expanded="true"] { background: var(--raise, #262a2f); color: var(--text, #eceae6); }
+    /* Glijdende markering onder de huidige pagina: schuift bij het wisselen van de vorige naar de nieuwe knop */
+    .nav { position: relative; isolation: isolate; }
+    .nav.vn-has-ind > a.active, .nav.vn-has-ind > .vn-trigger.active:not([aria-expanded="true"]) { background: transparent; }
+    .vn-ind { position: absolute; top: 0; left: 0; z-index: -1; border-radius: 999px; background: var(--raise, #262a2f); pointer-events: none;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 2px 10px rgba(0,0,0,.25); opacity: 0; }
+    .vn-ind.on { opacity: 1; }
+    .vn-ind.go { transition: transform .42s cubic-bezier(.3,1.25,.45,1), width .42s cubic-bezier(.3,1.25,.45,1), height .3s ease; }
+    .nav > a:active, .vn-trigger:active { transform: scale(.95); }
+    .nav > a, .vn-trigger { transition: color .15s ease, background-color .15s ease, transform .12s ease; }
     .nav > a:focus-visible, .vn-trigger:focus-visible { outline: 2px solid var(--gold, #f2c14e); outline-offset: 1px; }
     .nav .vn-ic { display: none; width: 18px; height: 18px; flex: none; }
     .nav .vn-s { display: none; }
@@ -842,7 +851,20 @@
     html { scrollbar-gutter: stable; }
     /* Wisselen tussen pagina's: de kopregel blijft staan, de rest vervaagt kort (Chrome/Edge/Safari) */
     @view-transition { navigation: auto; }
-    ::view-transition-group(*) { animation-duration: .16s; }
+    ::view-transition-group(*) { animation-duration: .3s; }
+    /* Pagina schuift in de richting van het menu: knop rechts = van rechts erin */
+    ::view-transition-old(root) { animation: vs-vt-out .2s ease-in both; }
+    ::view-transition-new(root) { animation: vs-vt-in .34s cubic-bezier(.2,.85,.25,1) both; }
+    html[data-vt-dir="back"]::view-transition-old(root) { animation-name: vs-vt-out-back; }
+    html[data-vt-dir="back"]::view-transition-new(root) { animation-name: vs-vt-in-back; }
+    @keyframes vs-vt-out { to { opacity: 0; transform: translateX(-28px); } }
+    @keyframes vs-vt-in { from { opacity: 0; transform: translateX(36px); } }
+    @keyframes vs-vt-out-back { to { opacity: 0; transform: translateX(28px); } }
+    @keyframes vs-vt-in-back { from { opacity: 0; transform: translateX(-36px); } }
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+      .vn-ind.go { transition: none; }
+    }
     ::view-transition-old(vs-nav), ::view-transition-new(vs-nav),
     ::view-transition-old(vs-user), ::view-transition-new(vs-user),
     ::view-transition-old(vs-online), ::view-transition-new(vs-online) { animation: none; mix-blend-mode: normal; }
@@ -932,6 +954,70 @@
   // Pagina's met een live spel tonen winst pas na hun eigen animatie: daar wachten we iets langer met bijwerken
   const LIVE_PAGE = GAMES.some(game => game.key === CURRENT && game.live);
 
+  // Waar kwam je vandaan? (voor de glijdende markering en de richting van de pagina-overgang)
+  const NAV_ORDER = [...GAMES.map(game => game.key), 'spin', 'keys', 'shop', 'stats', 'afwas', 'admin'];
+  let cameFrom = null;
+  try {
+    const from = JSON.parse(sessionStorage.getItem('vn-from') || 'null');
+    if (from && from.key !== CURRENT && Date.now() - from.t < 15000) cameFrom = from.key;
+  } catch (error) { /* geen opslag */ }
+  if (cameFrom && NAV_ORDER.indexOf(cameFrom) > NAV_ORDER.indexOf(CURRENT) && NAV_ORDER.includes(CURRENT)) {
+    document.documentElement.dataset.vtDir = 'back';
+  }
+  window.addEventListener('pagehide', () => {
+    try { sessionStorage.setItem('vn-from', JSON.stringify({ key: CURRENT, t: Date.now() })); } catch (error) { /* geen opslag */ }
+  });
+
+  const isGame = key => GAMES.some(game => game.key === key);
+  function navItemFor(key) {
+    if (!navEl || !key) return null;
+    if (isGame(key)) return trigger;
+    const link = navEl.querySelector(`:scope > a[href="/${key}"]`);
+    return link && link.offsetWidth ? link : null;
+  }
+  let indicator = null;
+  function moveIndicator(el, animate) {
+    if (!indicator) return;
+    if (!el || !el.offsetWidth) { indicator.classList.remove('on'); navEl.classList.remove('vn-has-ind'); return; }
+    if (!animate) indicator.classList.remove('go');
+    indicator.style.width = `${el.offsetWidth}px`;
+    indicator.style.height = `${el.offsetHeight}px`;
+    indicator.style.borderRadius = getComputedStyle(el).borderRadius;
+    indicator.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
+    indicator.classList.add('on');
+    navEl.classList.add('vn-has-ind');
+  }
+  function setupIndicator() {
+    indicator = document.createElement('span');
+    indicator.className = 'vn-ind';
+    indicator.setAttribute('aria-hidden', 'true');
+    navEl.append(indicator);
+    const target = () => navItemFor(CURRENT);
+    const start = navItemFor(cameFrom);
+    const run = () => {
+      if (start && target() && start !== target()) {
+        moveIndicator(start, false);
+        void indicator.offsetWidth;
+        requestAnimationFrame(() => { indicator.classList.add('go'); moveIndicator(target(), true); });
+      } else {
+        moveIndicator(target(), false);
+      }
+    };
+    // Pas meten als de pagina-stijl en lettertypes er zijn
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true }); else run();
+    // Menu verandert van maat (scherm draaien, Afwassen/Beheer erbij): markering direct mee, zonder animatie
+    let lastSize = '';
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => {
+        const size = `${navEl.offsetWidth}x${navEl.offsetHeight}`;
+        if (size === lastSize) return;
+        const first = !lastSize;
+        lastSize = size;
+        if (!first) moveIndicator(target(), false);
+      }).observe(navEl);
+    }
+  }
+
   // =====================================================
   // MENU OPBOUWEN (zodra <nav> geparsed is, nog vóór het eerste beeld)
   // =====================================================
@@ -968,6 +1054,7 @@
       + navLinksHtml();
     trigger = nav.firstElementChild;
     applyNavState();
+    setupIndicator();
 
     trigger.addEventListener('click', () => setOpen(!isOpen()));
     // Paneel alvast klaarzetten zodra iemand richting de knop gaat: openen is dan meteen
