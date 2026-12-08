@@ -16,6 +16,9 @@ const DEFAULT_MODELS = [
   'qwen/qwen3.8-27b',
   'meta-models/muse-spark-open'
 ];
+// Een aanval is alleen tekst, dus daar is geen beeldherkenning nodig. Het chatbot-model heeft op het gratis tier
+// ruimere limieten: de vision-modellen mogen maar 1000 output-tokens per minuut, te weinig voor een animatie.
+const ATTACK_MODELS = ['openai/gpt-oss-120b'];
 const REQUEST_TIMEOUT_MS = 45000;
 
 let config = {};
@@ -29,9 +32,9 @@ function getApiKey() {
   return config.GROQ_API_KEY || process.env.GROQ_API_KEY || '';
 }
 
-function getModels() {
+function getModels(first = []) {
   const own = config.WAPEN_MODEL ? [config.WAPEN_MODEL] : [];
-  return [...new Set([...own, ...DEFAULT_MODELS])];
+  return [...new Set([...first, ...own, ...DEFAULT_MODELS])];
 }
 
 function isAvailable() {
@@ -52,13 +55,13 @@ function extractJson(text) {
   }
 }
 
-async function ask(messages, maxTokens) {
+async function ask(messages, maxTokens, firstModels = []) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Geen GROQ_API_KEY ingesteld');
   const client = new OpenAI({ apiKey, baseURL: 'https://api.groq.com/openai/v1', timeout: REQUEST_TIMEOUT_MS, maxRetries: 1 });
   // Alle fouten bewaren: alleen de laatste loggen verbergt waarom het eerste model faalde
   const errors = [];
-  for (const model of getModels()) {
+  for (const model of getModels(firstModels)) {
     for (const jsonMode of [true, false]) {
       const label = `${model}${jsonMode ? ' (json)' : ''}`;
       try {
@@ -67,6 +70,8 @@ async function ask(messages, maxTokens) {
           messages,
           temperature: 0.7,
           max_tokens: maxTokens,
+          // gpt-oss denkt anders lang na en gebruikt dan zijn tokens op voordat de animatie af is
+          ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
           ...(jsonMode ? { response_format: { type: 'json_object' } } : {})
         });
         const choice = response.choices?.[0];
@@ -77,7 +82,8 @@ async function ask(messages, maxTokens) {
       } catch (error) {
         errors.push(`${label}: ${error && error.message ? error.message : error}`);
         // Model bestaat niet (meer) of kan dit verzoek niet aan: meteen het volgende proberen
-        if (error && (error.status === 404 || (error.status === 400 && !jsonMode))) break;
+        // 429 (limiet van dit model op) geldt ook zonder JSON-modus: dan ook meteen door
+        if (error && (error.status === 404 || error.status === 429 || (error.status === 400 && !jsonMode))) break;
       }
     }
   }
@@ -183,7 +189,7 @@ async function judgeAttack(context) {
     { role: 'system', content: ATTACK_PROMPT },
     { role: 'user', content: `${JSON.stringify(context, null, 1)}\n\nAnimeer nu de aanval van de aanvaller: ${JSON.stringify(context.getypt)}. Geef alleen het JSON-object.` }
   ];
-  return ask(messages, 6000);
+  return ask(messages, 6000, ATTACK_MODELS);
 }
 
 module.exports = {
