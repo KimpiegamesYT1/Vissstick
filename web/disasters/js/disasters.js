@@ -8,7 +8,11 @@
 //     start(ctx, state)            // eenmalig; state is een leeg object voor de ramp zelf
 //     tick(ctx, state, t)          // elke tick; t = seconden sinds de start. Geeft 'klaar' om zelf te stoppen
 //     stop(ctx, state)             // opruimen (deeltjes weg, ...); blokken blijven zoals ze zijn
+//     balk(ctx, state)             // optioneel: tekst voor de actiebalk onderin zolang de ramp loopt (of null)
+//     oorzaak(ctx, state, cause, pos) // optioneel: maakt van een dood door 'val'/'void' een dood door deze ramp
 //   }
+// De actiebalk is gedeeld: de manager zet de balk()-teksten van alle actieve rampen naast elkaar. Een korte melding
+// (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden) en gaat dan even voor.
 // ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps }. lucht (alleen in de browser, kan ontbreken):
 // { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. effecten (ook alleen in de browser):
 // { explosie(x, y, z, straal), brokken(...) } voor vuurbal, vonken, rook, brokstukken, flits en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
@@ -26,7 +30,10 @@ export class DisasterManager {
       world, hud, lucht, effecten, tps: TPS,
       player: typeof player === 'function' ? player : () => player,
       change: (list, opts) => world.applyChanges(list, opts),
+      melding: (tekst, stay = 2) => { this.meldingTicks = Math.round(stay * TPS); this.balkSleutel = null; hud?.actionBar(tekst, stay); },
     };
+    this.meldingTicks = 0;
+    this.balkSleutel = '';   // wat er nu in de actiebalk staat (om niet elke tick dezelfde tekst te schrijven)
   }
 
   register(def) {
@@ -57,6 +64,7 @@ export class DisasterManager {
     if (!entry) return false;
     this.active.delete(id);
     entry.def.stop?.(this.ctx, entry.state);
+    this.balk();
     this.ctx.hud?.message([['Ramp voorbij: ', 'grijs'], [entry.def.naam, entry.def.kleur || 'wit']], 5);
     this.onChange();
     return true;
@@ -76,7 +84,24 @@ export class DisasterManager {
         entry.ticks++;
         if (entry.def.tick?.(this.ctx, entry.state, entry.ticks / TPS) === 'klaar') this.stop(id);
       }
+      this.balk();
     }
+  }
+
+  // De actiebalk: de balk()-teksten van alle actieve rampen naast elkaar (alleen schrijven als er iets veranderde).
+  balk() {
+    if (this.meldingTicks > 0) { this.meldingTicks--; return; }
+    const delen = [];
+    for (const { def, state } of this.active.values()) {
+      const b = def.balk?.(this.ctx, state);
+      if (b?.length) delen.push(...(delen.length ? [['   ']] : []), ...b);
+    }
+    const sleutel = JSON.stringify(delen);
+    if (sleutel === this.balkSleutel) return;
+    // Was er een rampbalk en nu niet meer: weghalen. Anders niets doen (laat andere meldingen staan).
+    if (delen.length) this.ctx.hud?.actionBar(delen, Infinity);
+    else if (this.balkSleutel !== '[]' && this.balkSleutel !== '') this.ctx.hud?.actionBar('', 0.01);
+    this.balkSleutel = sleutel;
   }
 
   // Regels voor het scoreboard: de actieve rampen met een gekleurde stip.
