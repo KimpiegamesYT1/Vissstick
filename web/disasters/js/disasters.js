@@ -11,7 +11,7 @@
 //   }
 // ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps }. lucht (alleen in de browser, kan ontbreken):
 // { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. effecten (ook alleen in de browser):
-// { explosie(x, y, z, straal) } voor vuurbal, rook en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
+// { explosie(x, y, z, straal), brokken(...) } voor vuurbal, vonken, rook, brokstukken, flits en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
 // ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
 
 export const TPS = 20;

@@ -131,7 +131,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.2;
+const EXPOSURE = 1.2;
+renderer.toneMappingExposure = EXPOSURE;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // De schaduwkaart wordt niet elke frame opnieuw getekend (dat kostte per frame ~330 draw calls, met GTAO zelfs twee keer),
@@ -679,14 +680,14 @@ try {
     rows: [['Map', [[map.header.naam, 'cyaan']]], ['Modus', 'Oefenen'], null, ...rampen.scoreboardRows()],
     footer: 'vissstick',
   });
-  effecten = new Effecten(camera);
+  effecten = new Effecten(camera, world);
   scene.add(effecten.group);
   rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard });
   // Volgorde = debugtoets. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
-  // ?test=explosies: knallen rond de speler (explosies en wegslingeren testen).
-  if (params.get('test') === 'explosies') rampen.register(explosietest());
+  // Test (toets 3): knallen rond de speler, om explosies en wegslingeren te testen. Weg zodra er echte explosie-rampen zijn.
+  rampen.register(explosietest());
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
     const r = new Regen(world);
@@ -742,7 +743,7 @@ try {
 function updateHelp() {
   hudHelp = flying
     ? '<b>Vliegen</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid · F lopen · P spawns · O schaduw in hoeken</span>'
-    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · 1–9 ramp (test) · F3 info</span>';
+    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · 1 overstroming · 2 zuurregen · 3 explosies (test) · F3 info</span>';
   $('hud').innerHTML = hudStatic + hudHelp;
   // Per toets niet afbreken (vaste spaties), alleen tussen de toetsen.
   $('keysHelp').textContent = (flying
@@ -781,10 +782,20 @@ renderer.setAnimationLoop(now => {
   else if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
   else walk(dt);
   // Veranderde chunks bouwen; de schaduwkaart alleen opnieuw als er iets veranderde dat schaduw werpt.
+  // Deed een ramp deze frame al zwaar werk (explosie, licht), dan wachten de chunks één frame: anders stapelt het op.
+  const tRamp = performance.now();
   if (rampen) rampen.update(dt);
+  const rampBusy = performance.now() - tRamp > 3;
   updateWeer(dt);
-  if (effecten) effecten.update(dt);
-  if (world) { world.update(8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
+  if (effecten) {
+    effecten.update(dt);
+    // Flits van een explosie dichtbij: het beeld licht heel even op (geen echte lamp: die zou alle shaders laten hercompileren).
+    if (effecten.flits > 0 || renderer.toneMappingExposure !== EXPOSURE) {
+      effecten.flits = Math.max(0, effecten.flits - dt * 5);
+      renderer.toneMappingExposure = EXPOSURE * (1 + 0.9 * effecten.flits * effecten.flits);
+    }
+  }
+  if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {
     c.position.x += dt * 1.5;
     if (c.position.x > clouds.userData.center.x + 250) c.position.x -= 500;

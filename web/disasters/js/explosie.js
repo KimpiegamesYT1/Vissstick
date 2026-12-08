@@ -8,17 +8,18 @@
 // - Schade: drie korte zichtlijnen (voeten, midden, hoofd) door de blokken; geen natuurkunde per blok.
 
 export const EXPLOSIE = {
-  straal: 3.5,      // blokken; zwak materiaal gaat iets verder, sterk minder ver (zie bereik)
+  straal: 4,        // blokken (zoals TNT in Minecraft); zwak materiaal gaat iets verder, sterk minder ver (zie bereik)
   schade: 14,       // schade (½ hartjes) vlak bij het midden; loopt lineair af tot 0 op 2 × de straal
   kracht: 1.1,      // wegslingeren vlak bij het midden, blokken per tick
-  rafel: 0.25,      // de rand is rafelig: per blok tot zoveel × de straal minder ver
+  rafel: 0.2,       // de rand is rafelig: per blok tot zoveel × de straal minder ver
   bezinken: 40,     // ms: chunks vrijwel meteen herbouwen (de wolk verbergt de eerste frames)
 };
 
-// Hoe ver (× de straal) een blok met deze sterkte nog kapot gaat: wol/glas 1,14 · hout/aarde 1 · steen 0,67 · metaal 0,44.
+// Hoe ver (× de straal) een blok met deze sterkte nog kapot gaat:
+// wol/glas 1,05 · hout/aarde 1 · steen/baksteen 0,83 · klei 0,77 · kwarts 0,71 · metaal 0,67.
 // Onbreekbaar, water en lava nooit (sterkte ≤ 0 of Infinity).
 export function bereik(sterkte) {
-  return sterkte > 0 && sterkte !== Infinity ? 1 / (0.75 + 0.25 * sterkte) : 0;
+  return sterkte > 0 && sterkte !== Infinity ? 1 / (0.9 + 0.1 * sterkte) : 0;
 }
 
 const BOLLEN = new Map();   // hele straal -> Int16Array [dx, dy, dz, ...] en Float32Array afstanden, van binnen naar buiten
@@ -106,6 +107,8 @@ export function explodeer(ctx, x, y, z, opts = {}) {
     if (dist[i] <= straal * r * (1 - EXPLOSIE.rafel * Math.random())) lijst.push([bx, by, bz, 0]);
   }
   const blokken = lijst.length - voor;
+  // Brokstukken: welke blokken er weg gaan (vóór het weghalen, dan weten we nog wat ze waren).
+  if (ctx.effecten && blokken) ctx.effecten.brokken(x, y, z, straal, lijst, voor);
   if (!verzamel && blokken) ctx.change(lijst, { settle: EXPLOSIE.bezinken });
   ctx.effecten?.explosie(x, y, z, straal);
   return { blokken, schade: geraakt };

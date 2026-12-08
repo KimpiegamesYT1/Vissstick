@@ -162,6 +162,7 @@ export class VoxelWorld {
     this.shadowSig = new Map();   // key -> handtekening van de vormen die schaduw werpen
     this.shadowDirty = false;     // is er iets veranderd dat schaduw werpt? (zie takeShadowDirty)
     this.version = 0;   // telt op bij elke verandering van de wereld
+    this.buildAvg = 2;  // ms: gemiddelde tijd om een chunk te bouwen (zie update)
     this.atlas = createAtlas();
 
     const mats = header.materials;
@@ -324,12 +325,15 @@ export class VoxelWorld {
     const now = performance.now();
     let n = 0;
     for (const [key, d] of this.dirty) {
-      if (n >= budget || (n > 0 && performance.now() - now >= ms)) break;
+      // Stoppen als de volgende chunk (geschat op het gemiddelde) niet meer binnen `ms` past; de eerste altijd.
+      if (n >= budget || (n > 0 && performance.now() - now + this.buildAvg >= ms)) break;
       if (now - d.last < (d.settle ?? SETTLE) && now - d.first < MAX_WAIT) continue;
       n++;
       this.dirty.delete(key);
       const [cx, cy, cz] = key.split(',').map(Number);
+      const t0 = performance.now();
       this.buildChunk(key, cx, cy, cz);
+      this.buildAvg += (performance.now() - t0 - this.buildAvg) * 0.2;
     }
     return n;
   }

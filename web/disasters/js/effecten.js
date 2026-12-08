@@ -8,13 +8,18 @@
 import * as THREE from '/vendor/three/three.module.js';
 
 export const EFFECT = {
-  maxVuur: 24,
-  maxRook: 160,
-  vuurDuur: 0.55,   // s
-  rookDuur: [2, 3.2],
-  rookPerKnal: 12,
-  schudAfstand: 7,  // × de straal: verder weg schudt het niet meer
+  maxVuur: 160,     // vuurwolken + vonken samen
+  maxRook: 320,
+  maxBrok: 240,
+  vuurPerKnal: 8,
+  vonkenPerKnal: 14,
+  rookPerKnal: 18,
+  brokkenPerKnal: 36,   // hooguit zoveel brokstukken per knal (uit de blokken die weg gaan)
+  rookDuur: [2.6, 4.5],
+  brokDuur: [2.2, 3.6],
+  schudAfstand: 7,  // × de straal: verder weg schudt en flitst het niet meer
 };
+
 
 const VERTEX = `
 attribute float aLife;
@@ -26,8 +31,9 @@ varying float vFace;   // 1 = naar de camera gericht, 0 = rand
 void main() {
   vec3 p = position;
   // Bobbelig in plaats van een gladde bol.
-  float n = sin(p.x * 5.0 + aSeed * 6.3) * sin(p.y * 4.0 + aSeed * 3.1) * sin(p.z * 5.0 + aSeed * 1.7);
-  p *= 1.0 + 0.22 * n;
+  float n = sin(p.x * 5.0 + aSeed * 6.3) * sin(p.y * 4.0 + aSeed * 3.1) * sin(p.z * 5.0 + aSeed * 1.7)
+          + 0.5 * sin(p.x * 11.0 + aSeed * 2.3) * sin(p.y * 9.0 + aSeed * 5.1) * sin(p.z * 10.0 + aSeed * 4.2);
+  p *= 1.0 + 0.2 * n;
   vLife = aLife;
   vUp = normal.y * 0.5 + 0.5;
   vFace = abs(normalize(normalMatrix * normal).z);
@@ -41,13 +47,13 @@ varying float vLife;
 varying float vUp;
 varying float vFace;
 void main() {
-  // Fel (boven 1, zodat het na de tone mapping nog gloeit): wit-geel, dan oranje, dan donkerrood en weg.
-  // Het midden is het heetst, de rand roder en doorzichtiger.
-  vec3 hot = vec3(2.6, 2.2, 1.2), mid = vec3(2.2, 0.7, 0.08), end = vec3(0.5, 0.08, 0.02);
-  float t = clamp(vLife + (1.0 - vFace) * 0.45, 0.0, 1.0);
-  vec3 c = t < 0.3 ? mix(hot, mid, t / 0.3) : mix(mid, end, (t - 0.3) / 0.7);
-  float a = clamp(1.3 * (1.0 - vLife * vLife), 0.0, 1.0) * smoothstep(0.0, 0.45, vFace);
-  gl_FragColor = vec4(c * (0.8 + 0.35 * vUp), a);
+  // Geel-wit, dan diep oranje, dan roetig donkerrood. Niet boven 1: dan bleekt de tone mapping het uit tot perzik.
+  // Het midden is het heetst, de rand roder (dat geeft diepte); alleen het uiterste randje is doorzichtig.
+  vec3 hot = vec3(1.0, 0.9, 0.5), mid = vec3(1.0, 0.42, 0.04), end = vec3(0.22, 0.06, 0.02);
+  float t = clamp(vLife + (1.0 - vFace) * 0.5, 0.0, 1.0);
+  vec3 c = t < 0.25 ? mix(hot, mid, t / 0.25) : mix(mid, end, (t - 0.25) / 0.75);
+  float a = clamp(1.6 * (1.0 - vLife * vLife), 0.0, 1.0) * smoothstep(0.0, 0.3, vFace);
+  gl_FragColor = vec4(min(c * (0.85 + 0.25 * vUp), vec3(1.0)), a);
 }`;
 
 const ROOK_FRAG = `
@@ -57,7 +63,7 @@ varying float vFace;
 #include <fog_pars_fragment>
 void main() {
   // Eerst donker en roetig, daarna lichter grijs; boven lichter dan onder.
-  vec3 c = mix(vec3(0.11, 0.10, 0.09), vec3(0.36, 0.35, 0.34), smoothstep(0.05, 0.6, vLife)) * (0.65 + 0.5 * vUp);
+  vec3 c = mix(vec3(0.08, 0.07, 0.06), vec3(0.3, 0.29, 0.28), smoothstep(0.05, 0.7, vLife)) * (0.65 + 0.5 * vUp);
   float a = 0.9 * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
   gl_FragColor = vec4(c, a);
   #include <fog_fragment>
@@ -124,8 +130,96 @@ class Bollen {
   }
 }
 
+// Brokstukken: kleine blokjes in de kleur van de blokken die weg gingen. Vallen, stuiteren op de blokken en krimpen weg.
+// Eén InstancedMesh met een gewoon Lambert-materiaal (kleur per stuk), dus belicht zoals de rest.
+class Brokken {
+  constructor(max, world) {
+    this.max = max;
+    this.world = world;
+    this.n = 0;
+    const f = () => new Float32Array(max);
+    this.d = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), age: f(), dur: f(), s: f(), rx: f(), ry: f(), wx: f(), wy: f(), r: f(), g: f(), b: f() };
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noAO = true;
+    this.mesh.count = 1;
+    this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.m = new THREE.Matrix4();
+    this.p = new THREE.Vector3(); this.sc = new THREE.Vector3();
+  }
+
+  add(x, y, z, vx, vy, vz, dur, size, color) {
+    if (this.n >= this.max) return;
+    const i = this.n++, d = this.d;
+    d.x[i] = x; d.y[i] = y; d.z[i] = z; d.vx[i] = vx; d.vy[i] = vy; d.vz[i] = vz;
+    d.age[i] = 0; d.dur[i] = dur; d.s[i] = size;
+    d.rx[i] = Math.random() * 6; d.ry[i] = Math.random() * 6; d.wx[i] = (Math.random() - 0.5) * 16; d.wy[i] = (Math.random() - 0.5) * 16;
+    // Iets donkerder en met wat variatie, zodat het niet één egale kleur is.
+    const k = 0.7 + Math.random() * 0.25;
+    d.r[i] = color.r * k; d.g[i] = color.g * k; d.b[i] = color.b * k;
+  }
+
+  // Zit er een vast blok op (x, y, z)?
+  vast(x, y, z) {
+    const w = this.world, [sx, sy, sz] = w.size;
+    const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+    if (bx < 0 || by < 0 || bz < 0 || bx >= sx || by >= sy || bz >= sz) return false;
+    return w.isSolidFull[w.blocks[(by * sz + bz) * sx + bx]] === 1;
+  }
+
+  update(dt) {
+    const d = this.d, arr = this.mesh.instanceMatrix.array, col = this.mesh.instanceColor.array;
+    const { q, e, m, p, sc } = this;
+    let n = 0;
+    for (let i = 0; i < this.n; i++) {
+      const age = d.age[i] + dt;
+      if (age >= d.dur[i]) continue;
+      let x = d.x[i], y = d.y[i], z = d.z[i], vx = d.vx[i], vy = d.vy[i] - 28 * dt, vz = d.vz[i];
+      let wx = d.wx[i], wy = d.wy[i];
+      const h = d.s[i] * 0.5;
+      // Per as bewegen en terugkaatsen tegen vaste blokken.
+      if (this.vast(x + vx * dt + Math.sign(vx) * h, y, z)) vx *= -0.3; else x += vx * dt;
+      if (this.vast(x, y, z + vz * dt + Math.sign(vz) * h)) vz *= -0.3; else z += vz * dt;
+      if (this.vast(x, y + vy * dt - h, z) && vy < 0) {
+        y = Math.floor(y + vy * dt - h) + 1 + h;
+        vy = vy < -3 ? -vy * 0.3 : 0;
+        vx *= 0.55; vz *= 0.55; wx *= 0.5; wy *= 0.5;
+      } else if (this.vast(x, y + vy * dt + h, z) && vy > 0) vy = 0;
+      else y += vy * dt;
+      d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = vx; d.vy[n] = vy; d.vz[n] = vz;
+      d.age[n] = age; d.dur[n] = d.dur[i]; d.s[n] = d.s[i];
+      d.rx[n] = d.rx[i] + wx * dt; d.ry[n] = d.ry[i] + wy * dt; d.wx[n] = wx; d.wy[n] = wy;
+      d.r[n] = d.r[i]; d.g[n] = d.g[i]; d.b[n] = d.b[i];
+      const t = age / d.dur[n];
+      const s = d.s[n] * (t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1);   // het laatste kwart wegkrimpen
+      q.setFromEuler(e.set(d.rx[n], d.ry[n], 0));
+      m.compose(p.set(x, y, z), q, sc.set(s, s, s));
+      m.toArray(arr, n * 16);
+      col[n * 3] = d.r[n]; col[n * 3 + 1] = d.g[n]; col[n * 3 + 2] = d.b[n];
+      n++;
+    }
+    this.n = n;
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.mesh.instanceColor.clearUpdateRanges(); this.mesh.instanceColor.addUpdateRange(0, n * 3); this.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+}
+
+// Willekeurige richting, met een voorkeur voor omhoog (up: 0 = rondom, 1 = alleen bovenste helft).
+function richting(up) {
+  const a = Math.random() * Math.PI * 2;
+  const e = 2 * up - 1 + Math.random() * (2 - 2 * up);   // hoogte van de richting, tussen 2·up − 1 en 1
+  const h = Math.sqrt(Math.max(0, 1 - e * e));
+  return [Math.cos(a) * h, e, Math.sin(a) * h];
+}
+
 export class Effecten {
-  constructor(camera) {
+  constructor(camera, world) {
     this.camera = camera;
     this.group = new THREE.Group();
     const geo = new THREE.IcosahedronGeometry(1, 2);
@@ -140,39 +234,71 @@ export class Effecten {
     });
     this.vuur = new Bollen(EFFECT.maxVuur, vuur, geo);
     this.rook = new Bollen(EFFECT.maxRook, rook, geo);
+    this.brok = new Brokken(EFFECT.maxBrok, world);
     this.vuur.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.vuur.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(this.rook.mesh, this.vuur.mesh);
+    this.group.add(this.brok.mesh, this.rook.mesh, this.vuur.mesh);
     geo.dispose();
+    this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
+    this.flits = 0;   // 0..1, de pagina laat het beeld er even van oplichten en dooft het zelf uit
     this.klaar = false;   // de pagina zet dit op true als de shaders gecompileerd zijn; tot dan niets verbergen
   }
 
-  // Vuurbal + rookwolk in (x, y, z), en schudden naar de afstand tot de camera.
-  explosie(x, y, z, straal = 3) {
+  // Flits, vuurwolken, vonken en rook in (x, y, z); schudden en flitsen naar de afstand tot de camera.
+  explosie(x, y, z, straal = 4) {
     const r = straal;
-    this.vuur.add(x, y, z, 0, 0, 0, EFFECT.vuurDuur, r * 0.35, r * 1.05);
-    for (let k = 0; k < 2; k++) {
-      const a = Math.random() * Math.PI * 2;
-      this.vuur.add(x + Math.cos(a) * r * 0.35, y + r * 0.15, z + Math.sin(a) * r * 0.35, 0, 0, 0, EFFECT.vuurDuur * 0.8, r * 0.2, r * 0.6);
+    // Flits: een korte, felle bol (heel kort leven = wit-geel).
+    this.vuur.add(x, y, z, 0, 0, 0, 0.12, r * 0.35, r * 0.8);
+    // Vuurwolken die naar buiten schieten en opbollen.
+    for (let k = 0; k < EFFECT.vuurPerKnal; k++) {
+      const [dx, dy, dz] = richting(0.35), sp = r * (2.2 + Math.random() * 2.2);
+      this.vuur.add(x + dx * r * 0.2, y + dy * r * 0.2, z + dz * r * 0.2, dx * sp, dy * sp, dz * sp,
+        0.45 + Math.random() * 0.35, r * 0.2, r * (0.4 + Math.random() * 0.3));
     }
+    // Vonken: klein, snel en krimpend.
+    for (let k = 0; k < EFFECT.vonkenPerKnal; k++) {
+      const [dx, dy, dz] = richting(0.2), sp = 12 + Math.random() * 14;
+      this.vuur.add(x, y, z, dx * sp, dy * sp, dz * sp, 0.35 + Math.random() * 0.35, 0.16, 0.04);
+    }
+    // Rook: eerst naar buiten, dan langzaam omhoog en uitdijen.
     for (let k = 0; k < EFFECT.rookPerKnal; k++) {
-      const a = Math.random() * Math.PI * 2, e = Math.random() * 0.9 + 0.1;
-      const ux = Math.cos(a) * Math.sqrt(1 - e * e), uz = Math.sin(a) * Math.sqrt(1 - e * e);
-      const sp = r * (1.4 + Math.random() * 1.6);
+      const [dx, dy, dz] = richting(0.45), sp = r * (0.9 + Math.random() * 1.6);
       const dur = EFFECT.rookDuur[0] + Math.random() * (EFFECT.rookDuur[1] - EFFECT.rookDuur[0]);
-      this.rook.add(x + ux * r * 0.3, y + e * r * 0.3, z + uz * r * 0.3, ux * sp, e * sp * 0.6, uz * sp, dur, r * 0.3, r * (0.55 + Math.random() * 0.35));
+      this.rook.add(x + dx * r * 0.35, y + dy * r * 0.3, z + dz * r * 0.35, dx * sp, dy * sp * 0.7, dz * sp,
+        dur, r * 0.25, r * (0.5 + Math.random() * 0.45));
     }
     const c = this.camera.position;
     const d = Math.hypot(c.x - x, c.y - y, c.z - z);
-    this.schud = Math.max(this.schud, Math.min(1, 1.15 - d / (r * EFFECT.schudAfstand)) * Math.min(1, r / 3));
+    const dichtbij = Math.min(1, 1.15 - d / (r * EFFECT.schudAfstand));
+    this.schud = Math.max(this.schud, dichtbij * Math.min(1, r / 3));
+    this.flits = Math.max(this.flits, Math.min(1, 1.3 - d / (r * EFFECT.schudAfstand)));
+  }
+
+  // Brokstukken uit de blokken die weg gaan: lijst[van..] = [[x, y, z, ...], ...] (nog vóór het weghalen).
+  brokken(x, y, z, straal, lijst, van = 0) {
+    const w = this.world, [sx, , sz] = w.size;
+    const n = lijst.length - van, neem = Math.min(n, EFFECT.brokkenPerKnal);
+    for (let k = 0; k < neem; k++) {
+      const [bx, by, bz] = lijst[van + Math.floor(Math.random() * n)];
+      const info = w.info[w.blocks[(by * sz + bz) * sx + bx]];
+      if (!info || info.air) continue;
+      const px = bx + 0.5, py = by + 0.5, pz = bz + 0.5;
+      let dx = px - x, dy = py - y, dz = pz - z;
+      const l = Math.hypot(dx, dy, dz) || 1;
+      dx /= l; dy /= l; dz /= l;
+      const sp = 5 + Math.random() * 7 * (1.2 - l / (straal * 1.2));
+      this.brok.add(px, py, pz, dx * sp + (Math.random() - 0.5) * 3, Math.abs(dy) * sp + 5 + Math.random() * 6, dz * sp + (Math.random() - 0.5) * 3,
+        EFFECT.brokDuur[0] + Math.random() * (EFFECT.brokDuur[1] - EFFECT.brokDuur[0]), 0.28 + Math.random() * 0.3, info.color);
+    }
   }
 
   update(dt) {
     if (!this.klaar) return;
     if (this.vuur.n || this.vuur.mesh.visible) this.vuur.update(dt, 0);
-    if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.6);
+    if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.8);
+    if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);
   }
 }
