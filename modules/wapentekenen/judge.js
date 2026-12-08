@@ -56,9 +56,11 @@ async function ask(messages, maxTokens) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Geen GROQ_API_KEY ingesteld');
   const client = new OpenAI({ apiKey, baseURL: 'https://api.groq.com/openai/v1', timeout: REQUEST_TIMEOUT_MS, maxRetries: 1 });
-  let lastError = null;
+  // Alle fouten bewaren: alleen de laatste loggen verbergt waarom het eerste model faalde
+  const errors = [];
   for (const model of getModels()) {
     for (const jsonMode of [true, false]) {
+      const label = `${model}${jsonMode ? ' (json)' : ''}`;
       try {
         const response = await client.chat.completions.create({
           model,
@@ -67,17 +69,19 @@ async function ask(messages, maxTokens) {
           max_tokens: maxTokens,
           ...(jsonMode ? { response_format: { type: 'json_object' } } : {})
         });
-        const parsed = extractJson(response.choices?.[0]?.message?.content);
+        const choice = response.choices?.[0];
+        const parsed = extractJson(choice?.message?.content);
         if (parsed) return parsed;
-        lastError = new Error(`Geen bruikbare JSON van ${model}`);
+        const why = choice?.finish_reason === 'length' ? `afgekapt na ${maxTokens} tokens` : 'geen bruikbare JSON';
+        errors.push(`${label}: ${why}`);
       } catch (error) {
-        lastError = error;
+        errors.push(`${label}: ${error && error.message ? error.message : error}`);
         // Model bestaat niet (meer) of kan dit verzoek niet aan: meteen het volgende proberen
         if (error && (error.status === 404 || (error.status === 400 && !jsonMode))) break;
       }
     }
   }
-  throw lastError || new Error('De scheidsrechter gaf geen antwoord');
+  throw new Error(errors.length ? errors.join(' | ') : 'De scheidsrechter gaf geen antwoord');
 }
 
 // =====================================================
