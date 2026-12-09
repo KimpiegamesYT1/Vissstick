@@ -23,7 +23,7 @@ const CSS = `
 .sch-stem { width: min(46em, 96%); max-height: calc(100% - .4em); display: flex; }
 .sch-stem.ds-paneel { flex-direction: column; }
 .sch-stem .sch-scroll { overflow-y: auto; overflow-x: hidden; padding: .5em .4em .6em; margin: -.5em -.4em -.6em; min-height: 0; scrollbar-width: thin; }
-.sch-stem .ds-paneel-kop { justify-content: center; }
+.sch-stem .ds-paneel-kop, .sch-uitslag .ds-paneel-kop { justify-content: center; }
 .sch-stem > div:nth-child(2) { min-height: 0; display: flex; flex-direction: column; }
 .sch-tip { font-size: .8em; opacity: .6; font-weight: 500; text-align: center; }
 .sch-aftel .ds-aftel-vul { animation: none; transition: transform .25s linear; transform-origin: left center; }
