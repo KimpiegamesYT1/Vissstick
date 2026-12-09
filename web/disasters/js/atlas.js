@@ -99,6 +99,17 @@ const TILES = {
   gras(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 200 + r() * 50);
   },
+  // Slijm zoals Minecraft: lichte buitenlaag met een donkere rand en een kleinere, donkerdere kubus erin.
+  slijm(px, r) {
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const rand = x === 0 || y === 0 || x === 15 || y === 15;
+      const kern = x >= 3 && x <= 12 && y >= 3 && y <= 12;
+      const kernRand = kern && (x === 3 || y === 3 || x === 12 || y === 12);
+      let v = rand ? 200 : kernRand ? 185 : kern ? 212 + r() * 8 : 246 + r() * 9;
+      if ((x === 2 && y === 2) || (x === 4 && (y === 4 || y === 5)) || (x === 5 && y === 4)) v = 255;
+      px(x, y, v);
+    }
+  },
   zand(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 228 + r() * 27 - (r() < 0.05 ? 25 : 0));
   },

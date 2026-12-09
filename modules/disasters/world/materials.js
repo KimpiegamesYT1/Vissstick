@@ -160,7 +160,7 @@ const SPECIFIC = [
   [/^hay_block$/, M.zacht, 0xbf9d30, 'hooi'],
   [/^melon$/, M.zacht, 0x6f9022, 'pilaar'],
   [/pumpkin/, M.zacht, 0xc07a1e, 'pilaar'],
-  [/^slime_block$|honey_block/, M.slijm, 0x78b568, 'glad'],
+  [/^slime_block$|honey_block/, M.slijm, 0x78b568, 'slijm'],
   [/bookshelf/, M.hout, 0xb8945f, 'boekenkast'],
   [/^(note_block|jukebox|crafting_table|chest|trapped_chest|barrel|loom|cartography_table|fletching_table|smithing_table|composter)$/, M.hout, 0x8a6440, 'planken'],
   [/^(furnace|blast_furnace|smoker|dispenser|dropper|observer|piston|sticky_piston|stonecutter)$/, M.steen, 0x8a8a8a, 'cobble'],
