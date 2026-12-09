@@ -29,8 +29,8 @@ export const EFFECT = {
   stralDikte: 0.5,
   maxMeteoor: 8,        // meteoren tegelijk (Meteorenregen)
   meteoorGrootte: 1.6,  // blokken
-  spoorVonken: 26,      // vonken per seconde per meteoor
-  spoorRook: 9,         // rookpluimen per seconde per meteoor
+  spoorVonken: 45,      // vonken per seconde per meteoor
+  spoorRook: 12,         // rookpluimen per seconde per meteoor
   sintelMax: 0.7,       // sintels (Meteorenregen) nemen hooguit dit deel van de vonken-pool in
   schudMeteoor: 0.4,    // sterkte van het schudden bij een meteorinslag vlakbij (0..1)
 };
@@ -334,10 +334,10 @@ function meteoorTexture() {
   const g = cv.getContext('2d');
   let seed = 7;
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const stoom = ['#2a2523', '#332d2a', '#221e1c', '#3b3330', '#2e2825'];
+  const stoom = ['#3a2a24', '#443229', '#2e221d', '#4c3a30', '#38291f'];
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = stoom[(rnd() * stoom.length) | 0]; g.fillRect(x, y, 1, 1); }
   // Barsten: een paar dwalende lijntjes oranje met een gele kern.
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 9; k++) {
     let x = (rnd() * 16) | 0, y = (rnd() * 16) | 0, dx = rnd() < 0.5 ? 1 : -1, dy = rnd() < 0.5 ? 1 : -1;
     for (let i = 0; i < 9; i++) {
       g.fillStyle = i % 3 === 1 ? '#ffc23a' : '#ff6a14';
@@ -418,7 +418,7 @@ class MeteoorBlokken {
           const b = Math.random() * 1.2 * (alpha || 1) + 0.3;
           fx.vonk.add(x - vx * b * 0.9 + (Math.random() - 0.5) * 1.2, y - vy * b * 0.9 + (Math.random() - 0.5) * 1.2, z - vz * b * 0.9 + (Math.random() - 0.5) * 1.2,
             -vx * 2 + (Math.random() - 0.5) * 1.5, -vy * 2 + (Math.random() - 0.5) * 1.5, -vz * 2 + (Math.random() - 0.5) * 1.5,
-            0.5 + Math.random() * 0.6, 0.25 + Math.random() * 0.3, Math.random() < 0.4 ? 0xffc23a : 0xff6a14);
+            0.5 + Math.random() * 0.6, 0.3 + Math.random() * 0.4, Math.random() < 0.4 ? 0xffc23a : 0xff6a14);
         }
         k = dt * EFFECT.spoorRook; k = Math.floor(k) + (Math.random() < k % 1 ? 1 : 0);
         while (k-- > 0) {

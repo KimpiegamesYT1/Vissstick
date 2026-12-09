@@ -185,7 +185,15 @@ scene.add(sun, sun.target);
     cols.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  const dome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  const domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+  // Weer van rampen (lucht.tint): de koepel mengt naar de tintkleur (vermenigvuldigen hield de lucht blauw).
+  domeMat.userData.tint = { uLuchtTint: { value: new THREE.Color() }, uLuchtMate: { value: 0 } };
+  domeMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, domeMat.userData.tint);
+    sh.fragmentShader = 'uniform vec3 uLuchtTint;\nuniform float uLuchtMate;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uLuchtTint * (0.55 + 0.7 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), uLuchtMate);');
+  };
+  const dome = new THREE.Mesh(geo, domeMat);
   dome.renderOrder = -1;
   scene.add(dome);
   const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false }));
@@ -564,7 +572,7 @@ applyLevel(currentLevel());
 // regen(kleur): regen aan (zie js/regen.js), null = uit. tint(kleur, mate): lucht, mist en zon kleuren
 // geleidelijk (in ~2 s) naar die kleur; null = terug naar normaal.
 const SKY_BASE = horizon.clone(), SUN_BASE = sun.intensity;
-const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0, blind: 0, blindDoel: 0, zon: 0, zonDoel: 0, t: 0 };
+const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0, blind: 0, blindDoel: 0, koepel: 0, zon: 0, zonDoel: 0, t: 0 };
 const lucht = {
   // De regen-mesh bestaat al vanaf het laden (onzichtbaar), zodat zijn shader vooraf gecompileerd is.
   regen(kleur) {
@@ -573,10 +581,13 @@ const lucht = {
     weer.regen.mesh.visible = kleur != null;
     if (kleur != null) weer.regen.setColor(kleur);
   },
-  tint(kleur, mate = 0.4) {
+  // koepel: 0 = de lucht-koepel wordt met de tint vermenigvuldigd (blijft blauwig), 1 = hij mengt er echt naartoe
+  // (nodig voor een rode lucht, Meteorenregen).
+  tint(kleur, mate = 0.4, koepel = 0) {
     if (kleur == null) { weer.doel = 0; return; }
     weer.tint.setHex(kleur);
     weer.doel = mate;
+    weer.koepel = koepel;
   },
   // blind(mate, ver): blindheid zoals Minecraft (Black-out). 0 = uit, 1 = zwarte mist, na `ver` blokken helemaal zwart,
   // zwarte lucht. Geleidelijk (in ~1 s); werkt ook onder water.
@@ -594,7 +605,10 @@ function mist() {
   scene.fog.far = f.far + (BLIND.far - f.far) * b;
   achtergrond.copy(f.color).lerp(zwart, b);
   scene.background = achtergrond;
-  window.__dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate).lerp(zwart, b);
+  window.__dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate * (1 - weer.koepel)).lerp(zwart, b);
+  const dt = window.__dome.material.userData.tint;
+  dt.uLuchtTint.value.copy(weer.tint);
+  dt.uLuchtMate.value = weer.mate * weer.koepel;
   window.__dome.visible = b < 1;
 }
 const domeWhite = new THREE.Color(1, 1, 1);
