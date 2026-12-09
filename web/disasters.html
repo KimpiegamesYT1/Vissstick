@@ -154,14 +154,8 @@ import { Geluid } from '/disasters/js/geluid.js';
 const $ = id => document.getElementById(id);
 $('loadLogo').src = LOGO_URL;
 const params = new URLSearchParams(location.search);
-// ?online: verbinden met de Disasters-server (stap 1 van plan-multiplayer.md: alleen een testpaneel, het spel zelf is nog singleplayer).
-if (params.has('online')) {
-  import('/disasters/js/net.js').then(({ Verbinding, Testpaneel }) => {
-    const net = new Verbinding();
-    new Testpaneel(net);
-    window.__net = net;
-  });
-}
+// ?online: het rondeverloop van de Disasters-server volgen (zie het blok "Online" verderop; plan-multiplayer.md).
+const online = params.has('online');
 const mapId = /^[a-z0-9-]+$/.test(params.get('map') || '') ? params.get('map') : 'complex';
 
 // ---------- Scene ----------
@@ -337,8 +331,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyW' && !e.repeat) { const t = performance.now(); if (t - lastW < 300) tapSprint = true; lastW = t; }
   if (e.code === 'Escape' && !$('settings').hidden) showSettings(false);
   if (e.code === 'KeyP') toggleSpawns();
-  if (e.code === 'KeyF' && player) setFlying(!flying);
-  if (e.code === 'KeyR' && player) respawn();
+  if (e.code === 'KeyF' && player && !online) setFlying(!flying);
+  if (e.code === 'KeyR' && player && !online) respawn();
   if (e.code === 'F3') { e.preventDefault(); $('hud').hidden = !$('hud').hidden; }   // debug-info aan/uit
   if (e.code === 'KeyK' && player && !flying) player.damage(4, 'test');           // debug: schade testen
   // M: rampenmenu (kiezen welke rampen aan staan; spelers slopen zelf nooit iets, alleen rampen veranderen de wereld).
@@ -355,6 +349,7 @@ document.addEventListener('click', e => {
   if (mobiel) return;   // mobiel start alleen via de knop Launch (js/mobiel.js)
   if (!$('settings').hidden || rampenMenu?.isOpen || e.target.closest('#settingsBtn, #settings, #rampenmenu')) return;
   if (loading) return;
+  if (online && (!sch?.gestart || sch.blokkeertInvoer || e.target.closest('#net-paneel'))) return;
   renderer.domElement.requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {
@@ -463,7 +458,8 @@ function handlePlayerEvents() {
       const d = DOOD[oorzaak], tekst = (Array.isArray(d) ? d[Math.floor(Math.random() * d.length)] : d) || 'bent omgekomen';
       hud.title('Je bent dood', `Je ${tekst}`, { stay: 2.2, accent: 'rood' });
       hud.message([['Jij', 'geel'], [' ' + tekst, 'grijs']]);
-      respawnTimer = setTimeout(respawn, 3000);
+      if (online) onlineDood(oorzaak);
+      else respawnTimer = setTimeout(respawn, 3000);
     }
   }
 }
@@ -935,7 +931,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
 }
 
 // Oefenmodus (zonder ?online): meteen de map uit ?map= laden, zoals voorheen.
-if (!params.has('online')) try {
+if (!online) try {
   const map = await bouwWereld(mapId);
   const [sx, sy, sz] = map.header.size;
   const center = new THREE.Vector3(sx / 2, sy / 3, sz / 2);
@@ -982,6 +978,143 @@ if (!params.has('online')) try {
   $('hud').textContent = 'Laden mislukt';
 }
 
+// ---------- Online (?online): het rondeverloop van de server volgen (plan-multiplayer.md, stap 2) ----------
+// De server bepaalt de fase (stemmen, laden, verspreiden, spel, uitslag); de pagina laadt per ronde de gekozen map
+// (bouwWereld), meldt 'geladen', zet je bij het verspreiden op het midden van de kaart, en maakt je toeschouwer als je
+// doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
+let net = null, sch = null, Testpaneel = null, testpaneel = null, laatsteToestand = null;
+let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = false, orbit = false, scoreTekst = '';
+
+function jijVan(t) { return t?.spelers.find(s => s.id === t.jij); }
+
+function onlineToestand(t) {
+  laatsteToestand = t;
+  sch.toestand(t, net.resterend());
+  if (t.admin && Testpaneel && !testpaneel) testpaneel = new Testpaneel(net);
+  const jij = jijVan(t);
+  if (t.fase === 'wachten' || t.fase === 'stemmen') { orbit = true; toeschouwer = false; if (player) player.dead = true; }
+  if (t.map && (t.fase === 'laden' || t.fase === 'verspreiden' || t.fase === 'spel') && geladenRonde !== t.ronde) laadRonde(t);
+  if (geladenRonde !== t.ronde || !world || wereldId !== t.map?.id) return;
+  if (t.fase === 'verspreiden' && jij?.levend && gespawndRonde !== t.ronde) { gespawndRonde = t.ronde; spawnOpMidden(t.map.midden); }
+  if (jij && !jij.levend && (t.fase === 'spel' || t.fase === 'uitslag') && !toeschouwer) wordToeschouwer(t.map.midden);
+  onlineScoreboard(t);
+}
+
+async function laadRonde(t) {
+  if (ladenBezig) return;
+  ladenBezig = true;
+  const ronde = t.ronde, id = t.map.id;
+  try {
+    orbit = true; toeschouwer = false; flying = false;
+    if (locked) document.exitPointerLock();
+    sch.laden(0, 'Map downloaden…');
+    await bouwWereld(id, (v, tekst) => sch.laden(Math.min(1, v / 0.75), tekst || ''));
+    player.dead = true;   // nog niet in het spel: geen schade tot het spawnen
+    effecten.klaar = wezens.klaar = true;
+    geladenRonde = ronde; gespawndRonde = -1;
+    sch.laden(1, 'Klaar');
+    net.stuur({ t: 'geladen', map: id });
+  } catch (e) {
+    console.error(e);
+    sch.laden(0, `Laden mislukt: ${e.message}`);
+  }
+  ladenBezig = false;
+  if (laatsteToestand) onlineToestand(laatsteToestand);   // intussen veranderd? (of een nieuwe ronde)
+}
+
+// Iedereen begint op hetzelfde punt: het midden van de kaart (markers.midden of het spawnpunt het dichtst bij het midden).
+function spawnOpMidden(midden) {
+  clearTimeout(respawnTimer);
+  player.dead = false;
+  player.spawn(midden);
+  player.takeEvents();
+  hud.health(player.health, player.maxHealth);
+  hud.clearTitle();
+  flying = false; orbit = false; toeschouwer = false;
+  const c = mapCenter;
+  yaw = Math.random() * Math.PI * 2; pitch = 0;
+  if (c) yaw = Math.atan2(-(c.x - player.pos.x), -(c.z - player.pos.z)) + Math.PI;   // naar buiten kijken: verspreiden
+  updateHelp();
+}
+
+// Toeschouwer: vrij vliegen (ook door blokken), kan niet doodgaan; begint boven het midden van de kaart.
+function wordToeschouwer(midden) {
+  toeschouwer = true; orbit = false; flying = true;
+  if (player) player.dead = true;
+  const [x, , z] = midden;
+  camera.position.set(x, world.roofAt(Math.floor(x), Math.floor(z)) + 8, z);
+  pitch = -0.5;
+  hud.health(0, player?.maxHealth || 20);
+  updateHelp();
+}
+
+function onlineDood(oorzaak) {
+  const t = laatsteToestand;
+  if (t?.fase === 'spel') net.stuur({ t: 'dood', oorzaak });   // de server maakt je toeschouwer
+  else if (t?.map) respawnTimer = setTimeout(() => spawnOpMidden(t.map.midden), 2000);   // verspreiden: gewoon opnieuw
+}
+
+function teleporteerNaar(id) {
+  // Posities van andere spelers komen in stap 3; tot die tijd kan dit nog niets.
+  console.info('teleporteren naar', id, '(nog niet beschikbaar: stap 3)');
+}
+
+function onlineScoreboard(t) {
+  if (!rampen) return;
+  const sec = Math.ceil(net.resterend());
+  const tijd = t.fase === 'spel' ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : '--:--';
+  const levend = t.spelers.filter(s => s.levend).length;
+  const tekst = `${tijd}|${levend}|${rampen.active.size}`;
+  if (tekst === scoreTekst) return;
+  scoreTekst = tekst;
+  hud.scoreboard({
+    title: 'DISASTERS', logo: LOGO_URL,
+    rows: [null, ['Tijd over:', [[tijd, 'groen']]], ['Spelers levend:', [[String(levend), 'groen']]], null, ...rampen.scoreboardRows()],
+  });
+}
+
+if (online) {
+  // Geen laadscherm en geen "Klik om te spelen": dat doen de schermen.
+  clearInterval(tipTimer);
+  document.body.classList.remove('is-loading');
+  $('loading').classList.add('out');
+  $('loading').hidden = true;
+  document.querySelector('.center').hidden = true;
+  loading = false; orbit = true;
+  try {
+    const [netMod, { Schermen }] = await Promise.all([import('/disasters/js/net.js'), import('/disasters/js/schermen.js')]);
+    Testpaneel = netMod.Testpaneel;
+    net = new netMod.Verbinding();
+    sch = new Schermen({
+      mobiel: !!mobiel,
+      opStart() { if (mobiel) mobiel.starten(); else renderer.domElement.requestPointerLock(); },
+      opStem(map) { net.stuur({ t: 'stem', map }); },
+      opTeleport(id) { teleporteerNaar(id); },
+    });
+    net.on('status', st => sch.verbinding(st));
+    net.on('toestand', onlineToestand);
+    net.on('uitslag', m => sch.uitslag(m));
+    net.on('dood', m => {
+      if (m.id === laatsteToestand?.jij) return;
+      const d = DOOD[m.oorzaak], tekst = (Array.isArray(d) ? d[0] : d) || m.oorzaak;
+      hud.message([[m.naam, 'geel'], [' ' + tekst, 'grijs']]);
+    });
+    sch.verbinding(net.status);
+    // Aftellen en het scoreboard bijwerken; menu open = muis los.
+    setInterval(() => {
+      if (!laatsteToestand) return;
+      sch.toestand(laatsteToestand, net.resterend());
+      onlineScoreboard(laatsteToestand);
+      if (sch.blokkeertInvoer && locked) document.exitPointerLock();
+    }, 250);
+    window.__net = net; window.__sch = sch;
+  } catch (e) {
+    console.error(e);
+    $('msg').textContent = `Online starten mislukt: ${e.message}`;
+    document.querySelector('.center').hidden = false;
+  }
+}
+
 function updateHelp() {
   hudHelp = flying
     ? '<b>Vliegen</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid · F lopen · P spawns · O schaduw in hoeken</span>'
@@ -1022,7 +1155,7 @@ renderer.setAnimationLoop(now => {
   const dt = Math.min(0.1, (now - last) / 1000);
   if (settings.kwaliteit === 'auto') auto.frame(now - last, settings.maxFps);
   last = now;
-  if (loading && mapCenter && !params.has('cam')) orbitCamera(now);
+  if ((loading || orbit) && mapCenter && !params.has('cam')) orbitCamera(now);
   else if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
   else walk(dt);
   // Veranderde chunks bouwen; de schaduwkaart alleen opnieuw als er iets veranderde dat schaduw werpt.
