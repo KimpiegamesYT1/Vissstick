@@ -170,7 +170,8 @@ export class Schermen {
     window.addEventListener('keydown', e => this.toets(e), true);
   }
 
-  get blokkeertInvoer() { return !this.gestart || this.stemVis || this.terminaal; }
+  // Ook bij de uitslag: dan sta je stil (geen lopen meer) en is de muis vrij om de uitslag te lezen.
+  get blokkeertInvoer() { return !this.gestart || this.stemVis || this.uitVis || this.terminaal; }
 
   start() {
     if (this.gestart) return;
@@ -244,6 +245,7 @@ export class Schermen {
     this.zet(this.sUit, uit);
     this.zet(this.sTop, versp || spel);
     this.stemVis = stem;
+    this.uitVis = fase === 'uitslag';
 
     if (laadScherm) this.werkLaad(t, me);
     if (stem) this.werkStem(t, me, resterend);

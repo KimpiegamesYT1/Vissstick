@@ -46,7 +46,8 @@ const CSS = `
 .ds-kleur { color: var(--k); }
 
 /* ===== titel + ondertitel ===== */
-.ds-titelblok { position: absolute; left: 50%; top: max(16%, 7.4em); transform: translateX(-50%); width: 92%; text-align: center; animation: ds-fade .4s both; }
+/* Midden van het scherm, net als de titels van de HUD (.dh-title in js/hud.js). */
+.ds-titelblok { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 92%; text-align: center; animation: ds-fade .4s both; }
 .ds-titelblok .ds-pix { margin: 0 auto; filter: drop-shadow(0 .25em 0 rgba(0,0,0,.35)); }
 /* Titels zoals /title in Minecraft (dezelfde look als hud.title): grote tekst in één kleur met een harde schaduw in een
    donkere versie van de tekstkleur, daaronder een witte ondertitel. */

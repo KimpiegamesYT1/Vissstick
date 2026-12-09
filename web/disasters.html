@@ -356,9 +356,18 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
   if (!locked) zachteMuis.uit();   // lock kwijt (Esc) met het menu open: dan gewoon de echte muis
   $('cross').hidden = !locked;
-  $('msg').parentElement.parentElement.hidden = locked;
+  zetKlikBox();
   if (!locked) $('msg').innerHTML = 'Klik om te spelen';
 });
+// "Klik om te spelen": online alleen als je echt kunt spelen (verspreiden/spel en geen scherm van js/schermen.js open);
+// bij het stemmen, laden en de uitslag tonen de schermen zelf wat er moet gebeuren.
+function zetKlikBox() {
+  // online eerst: laatsteToestand en sch bestaan pas verderop (let), en de oefenmodus komt daar tijdens het laden nog niet.
+  const kan = !online || (sch?.gestart && !sch.blokkeertInvoer && ['verspreiden', 'spel'].includes(laatsteToestand?.fase));
+  const verberg = locked || !kan;
+  const el = $('msg').parentElement.parentElement;
+  if (el.hidden !== verberg) el.hidden = verberg;
+}
 // Muisklikken tellen (spelers slopen niets; alleen voor rampen als Vissstick zegt).
 document.addEventListener('mousedown', e => { if (locked && !zachteMuis.actief && e.button === 0 && player && !flying) player.kliks++; });
 document.addEventListener('mousemove', e => {
@@ -1129,6 +1138,7 @@ if (online) {
       sch.toestand(laatsteToestand, net.resterend());
       onlineScoreboard(laatsteToestand);
       if (sch.blokkeertInvoer && locked) document.exitPointerLock();
+      zetKlikBox();
     }, 250);
     window.__net = net; window.__sch = sch;
   } catch (e) {
