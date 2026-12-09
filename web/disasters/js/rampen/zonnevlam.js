@@ -4,7 +4,8 @@
 //   water blust) en krijgt elke seconde een half hartje extra.
 // - Blokken: alleen het bovenste blok van een kolom. Alles wat breekbaar is, gaat uiteindelijk kapot, naar sterkte
 //   (zwak eerst, steen en metaal heel traag, onbreekbaar en vloeistof nooit); brandbare blokken (material.brandbaar:
-//   hout, wol, bladeren, planten) gaan `brandbaarSneller` keer zo snel.
+//   hout, wol, bladeren, planten) zijn `brandbaarSneller` keer zo snel aan de beurt en vliegen dan in brand (ctx.vuur):
+//   ze branden op, het vuur spreidt uit, en wie in de vlammen staat brandt mee.
 //
 // Zuinig met rekenwerk (Hypixel zette deze ramp uit om de FPS, zie docs/disasters/rampen.md):
 // - Per tick maar `kolommen` willekeurige kolommen, alleen getallen optellen: geen zichtlijnen, geen allocaties.
@@ -17,6 +18,7 @@ export const ZONNEVLAM = {
   seconden: 60,         // zo lang houdt sterkte 1 het gemiddeld vol; brandbaar gaat `brandbaarSneller` keer zo snel
                         // (hout ±20 s, bladeren/wol ±10 s), steen ±3 min, metaal ±6 min
   brandbaarSneller: 3,
+  vuurMax: 240,         // brandbaar vliegt in brand via ctx.vuur (max 320), maar de Zonnevlam neemt er hooguit zoveel
   tegel: 16,
   flushElke: 4,         // ticks tussen het weghalen van twee tegels
   bezinken: 1200,       // ms: chunks pas herbouwen als er even niets meer in verandert
@@ -80,8 +82,17 @@ export function zonnevlam() {
         if (st === Infinity || s.queued.has(i)) continue;
         s.dose[c] += s.perHit * s.snel[b] * (0.5 + Math.random());
         if (s.dose[c] < st) continue;
-        s.dose[c] = 0;
         const x = c % sx, z = (c / sx) | 0;
+        // Brandbaar (hout, wol, bladeren, planten): het blok vliegt echt in brand (ctx.vuur, met vlammen en uitspreiden) en is
+        // weg als het opgebrand is. Lukt dat niet (brandt al, water ernaast), dan blijft het staan en probeert de zon het later
+        // opnieuw. Hooguit `vuurMax` brandende blokken: de rest van het vuur blijft over voor andere rampen (meteoren).
+        if (s.snel[b] > 1 && ctx.vuur) {
+          if (ctx.vuur.aantal >= ZONNEVLAM.vuurMax) continue;   // dosis blijft staan: straks opnieuw
+          s.dose[c] = 0;
+          ctx.vuur.ontsteek(x, top - 1, z, 'zonnevlam');
+          continue;
+        }
+        s.dose[c] = 0;
         const tile = ((z / ZONNEVLAM.tegel) | 0) * s.tilesX + ((x / ZONNEVLAM.tegel) | 0);
         let list = s.pending.get(tile);
         if (!list) s.pending.set(tile, list = []);
