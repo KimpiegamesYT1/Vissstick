@@ -7,7 +7,8 @@
 // - Richting: +x, -x, +z of -z; de rij beslaat de volle breedte. Hoogte y0: 50% de voeten van de speler, anders een plek waar je kunt staan.
 // - Slopen: elke lijn die de voorkant passeert (y0 en y0 + 1, plus een plant erboven) wordt bij een strook van `strook` kolommen
 //   gezet; per tick gaat hooguit één strook in één ctx.change (een wijziging kost vast ±3,5 ms, plus het licht).
-// - Speler: weggeslingerd in de looprichting als de voorkant hem passeert (knockback + 2 hartjes), 1 s immuun.
+// - Speler: weggeslingerd in de looprichting als de voorkant hem passeert (knockback, 1 s immuun); 2 hartjes alleen bij de
+//   eerste treffer van een kudde (wie vooruit vliegt en weer wordt ingehaald, wordt alleen nog weggeslingerd).
 // - Overal te merken: waarschuwingsstof en bordjes rond de speler, gedreun in stappen naar afstand, stofwolken achter de voorkant.
 // - Het beeld: ctx.wezens.zet('stormloop', k) met k = het kudde-object (vooraf gemaakt, hergebruikt), null bij het einde.
 // - Geen allocaties in het gewone pad: typed arrays en vooraf gemaakte lijsten.
@@ -257,6 +258,7 @@ function beginLoop(ctx, s) {
   const L = d.as === 0 ? sx : sz, W = d.as === 0 ? sz : sx;
   s.L = L; s.W = W;
   s.a = -S.startVoor; s.aVorig = s.a; s.lijnen = 0;
+  s.golfSchade = false;   // schade alleen bij de eerste treffer van een kudde, daarna alleen wegslingeren
   s.nStroken = Math.ceil(W / S.strook);
   s.sN.fill(0);
   let n = 0;
@@ -340,7 +342,7 @@ function raak(ctx, s, p) {
   if (y + 1.8 < s.y0 + S.laag[0] || y > s.y0 + S.laag[1]) return;
   const d = s.dir;
   p.knockback(d.dx * S.duw, S.duwOmhoog, d.dz * S.duw);
-  p.damage(S.schade, 'stormloop');
+  if (!s.golfSchade) { p.damage(S.schade, 'stormloop'); s.golfSchade = true; }
   s.laatsteTreffer = s.tikken;
   s.immuunTot = s.tikken + S.immuun * ctx.tps;
 }
