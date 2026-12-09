@@ -30,7 +30,8 @@ export class DisasterManager {
     this.ctx = {
       world, hud, lucht, effecten, tps: TPS,
       player: typeof player === 'function' ? player : () => player,
-      change: (list, opts) => world.applyChanges(list, opts),
+      // Via this.ctx.world: online wordt elke ronde een nieuwe wereld gebouwd (koppelSysteem zet ctx.world opnieuw).
+      change: (list, opts) => this.ctx.world.applyChanges(list, opts),
       melding: (tekst, stay = 2) => { this.meldingTicks = Math.round(stay * TPS); this.balkSleutel = null; hud?.actionBar(tekst, stay); },
     };
     this.meldingTicks = 0;
