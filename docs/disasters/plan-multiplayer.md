@@ -144,4 +144,9 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
 
 - Chat: de casino-chat, met T te openen zoals Minecraft; toeschouwers en spelers praten met elkaar.
 - Levende spelers zien toeschouwers helemaal niet; toeschouwers vliegen overal.
+- Spelermodel: een blokkig poppetje zoals Minecraft, met de Discord-profielfoto als gezicht en eventuele casino-skins
+  (`skins.js`) in 3D erboven (stap 3).
+- PvP: alleen tijdens rampen die het aanzetten (Zuivering, Hete aardappel); verder kun je elkaar niet raken of duwen.
+- Hosting: de bot draait in een LXC-container achter een Cloudflare-tunnel (cloudflared). Die laat WebSockets standaard door;
+  in stap 1 testen we het via de echte URL.
 - Speltijd: zoals Hypixel, een aantal minuten met golven (komt met de rampvolgorde, stap 6). Tot die tijd een vaste testduur.
