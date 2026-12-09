@@ -3,4 +3,4 @@ import { pixelSvg, svgUrl } from '/disasters/js/pixeltekst.js';
 
 const VUUR = [[0, '#fff2a8'], [0.3, '#ffd84a'], [0.65, '#ff8a2a'], [1, '#e0401c']];
 
-export const LOGO_URL = svgUrl(pixelSvg('Disasters', { stops: VUUR, schade: 10 }));
+export const LOGO_URL = svgUrl(pixelSvg('Disasters', { stops: VUUR }));

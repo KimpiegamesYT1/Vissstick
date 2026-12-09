@@ -42,7 +42,7 @@ const CSS = `
 .ds-vlak { background: var(--vlak-bg); border: var(--vlak-bd); border-radius: var(--r); box-shadow: var(--vlak-sh); }
 .ds-mid { position: absolute; left: 50%; transform: translateX(-50%); }
 .ds-in { animation: ds-in .35s var(--ease) both; }
-.ds-pix { display: block; height: auto; image-rendering: pixelated; user-select: none; -webkit-user-drag: none; }
+.ds-pix { display: block; height: auto; user-select: none; -webkit-user-drag: none; }
 .ds-kleur { color: var(--k); }
 
 /* ===== titel + ondertitel ===== */
