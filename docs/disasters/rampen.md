@@ -1,7 +1,7 @@
 # Disasters: rampen-overzicht
 
 We bouwen de rampen één voor één, zodat elke ramp apart getest kan worden.
-Bron: Hypixel Wiki, pagina Disasters (zie ook `onderzoek.md` hoofdstuk 3 en 4).
+Bron: Hypixel Wiki, pagina Disasters (zie ook `onderzoek.md` hoofdstuk 3 en 4). Getallen die de wiki niet geeft (schade per tik, aantal draken, golftijden, gewicht per ramp): `onderzoek.md` hoofdstuk 4b (spelersgids, prototypeversie).
 
 Status: ⬜ nog niet · 🔨 bezig · ✅ klaar (getest) · ⏸ wacht op iets anders (staat erbij waarop)
 
