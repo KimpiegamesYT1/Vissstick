@@ -95,8 +95,8 @@ WACHTEN ──(1e speler)──▶ STEMMEN 10 s ──▶ LADEN ──▶ VERSPR
 Alle menu's komen uit **één menusysteem** (`js/menu.js`): dezelfde stijl, toetsenbord, muis en touch, in- en uitschuiven. De
 schermen:
 
-1. **Startscherm:** "Klik om te spelen", op mobiel "Start mobiele weergave" (volledig scherm + liggend, bestaat al in
-   `js/mobiel.js`). Hier maakt de browser ook de verbinding.
+1. **Startscherm:** op pc eerst klikken op "Klik om te spelen" (dat neemt de muis over, pointer lock); op mobiel
+   "Start mobiele weergave" (volledig scherm + liggend, bestaat al in `js/mobiel.js`). Hier maakt de browser ook de verbinding.
 2. **Mapstemmen:** navigator-stijl zoals de voorbeeldafbeelding: titel in pixelletters met een sluitknop (de titel kan
    `pixeltekst.js` gebruiken), tegels met een dikke gekleurde rand, een preview-afbeelding en de mapnaam in pixelletters, het
    aantal stemmen op de tegel en een balk met de resterende seconden. Je eigen stem is duidelijk te zien.
