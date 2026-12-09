@@ -1002,11 +1002,26 @@ function onlineToestand(t) {
   if (t.admin && Testpaneel && !testpaneel) testpaneel = new Testpaneel(net);
   const jij = jijVan(t);
   if (t.fase === 'wachten' || t.fase === 'stemmen') { orbit = true; toeschouwer = false; if (player) player.dead = true; }
+  // Nog geen wereld (eerste bezoek): een map als achtergrond laden, zodat er achter het stemmenu iets ronddraait.
+  if ((t.fase === 'wachten' || t.fase === 'stemmen') && !world && !ladenBezig && t.maps?.length) laadAchtergrond(t.maps[0].id);
   if (t.map && (t.fase === 'laden' || t.fase === 'verspreiden' || t.fase === 'spel') && geladenRonde !== t.ronde) laadRonde(t);
   if (geladenRonde !== t.ronde || !world || wereldId !== t.map?.id) return;
   if (t.fase === 'verspreiden' && jij?.levend && gespawndRonde !== t.ronde) { gespawndRonde = t.ronde; spawnOpMidden(t.map.midden); }
   if (jij && !jij.levend && (t.fase === 'spel' || t.fase === 'uitslag') && !toeschouwer) wordToeschouwer(t.map.midden);
   onlineScoreboard(t);
+}
+
+// Achtergrond voor het stemmenu: de wereld bouwen zonder laadscherm en zonder 'geladen' te melden. Dezelfde vlag als
+// laadRonde, zodat die wacht tot dit klaar is (en daarna de gekozen map gewoon opnieuw bouwt).
+async function laadAchtergrond(id) {
+  ladenBezig = true;
+  try {
+    await bouwWereld(id, () => {});
+    player.dead = true;
+    effecten.klaar = wezens.klaar = true;
+  } catch (e) { console.error('achtergrond laden mislukt', e); }
+  ladenBezig = false;
+  if (laatsteToestand) onlineToestand(laatsteToestand);
 }
 
 async function laadRonde(t) {
