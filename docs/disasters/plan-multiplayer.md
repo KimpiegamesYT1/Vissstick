@@ -77,8 +77,9 @@ WACHTEN ──(1e speler)──▶ STEMMEN 10 s ──▶ LADEN ──▶ VERSPR
 - **Andere spelers:** een blokkig spelermodel via `wezens.js` (nieuwe soort `speler`, met loop- en armanimatie), met een
   naamkaartje erboven (één canvas-textuur per speler, alleen bij joinen gemaakt). Elke browser tekent de anderen ±100 ms in het
   verleden en laat ze vloeiend tussen twee updates bewegen.
-- **Toeschouwer:** de bestaande vliegmodus (F), doorzichtig, voor anderen onzichtbaar en kan niet doodgaan. Start in het midden
-  van de kaart, boven het hoogste dak. Met de muis kun je eventueel achter een levende speler aan (later).
+- **Toeschouwer:** vliegt vrij overal (binnen de onzichtbare muur, ook door blokken), kan niet doodgaan en is voor levende
+  spelers **helemaal onzichtbaar** (de server stuurt hun posities niet eens naar levende spelers). Toeschouwers zien elkaar wel,
+  doorzichtig. Start in het midden van de kaart, boven het hoogste dak.
 - **Centraal spawnpunt / midden van de kaart:** een markeerblok in de converter (`markers.midden`, bijvoorbeeld `jigsaw`, zelfde
   aanpak als de andere markeerblokken). Zonder markeerblok: het spawnpunt dat het dichtst bij het midden van de map ligt.
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
@@ -100,7 +101,9 @@ schermen:
    verspreiden in de titel.
 5. **Toeschouwer:** een balk "Je kijkt toe tot de volgende ronde".
 6. **Uitslag:** de bestaande `hud.demoResults()` met echte data.
-7. **Testmenu** (alleen de super admin, op een toets, bijvoorbeeld T): fase overslaan/forceren, timers aanpassen (stemmen,
+7. **Chat:** de bestaande casino-chat, in het spel te openen met **T** zoals in Minecraft (Enter verstuurt, Escape sluit).
+   Spelers en toeschouwers praten gewoon met elkaar.
+8. **Testmenu** (alleen de super admin, als extra tabblad in het rampenmenu op M): fase overslaan/forceren, timers aanpassen (stemmen,
    verspreiden, speltijd), punten aan/uit voor tests, een ramp starten/stoppen voor iedereen, jezelf doden, iemand naar
    toeschouwer zetten, en **nep-spelers** toevoegen (bots op de server die rondlopen), zodat je met 1 persoon toch met "20
    spelers" kunt testen.
@@ -137,8 +140,8 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
    (Overstroming, Zuurregen, De vloer is lava). Daarna de rampvolgorde, golven en de multiplayer-rampen (Hete aardappel,
    Zuivering, Wisselen, Weerwolf, en bij Zombies "wie doodgaat wordt zombie").
 
-## 9. Open vragen
+## 9. Beslist (9 dec 2026)
 
-- Mag een toeschouwer met de andere toeschouwers of spelers praten (de casino-chat zit al rechtsonder)?
-- Ziet een levende speler de toeschouwers (doorzichtig) of helemaal niet? Voorstel: helemaal niet.
-- Wordt de speltijd een vaste duur (Hypixel: ±5 min met golven), of komt dat met de rampvolgorde? Voorstel: met de rampvolgorde.
+- Chat: de casino-chat, met T te openen zoals Minecraft; toeschouwers en spelers praten met elkaar.
+- Levende spelers zien toeschouwers helemaal niet; toeschouwers vliegen overal.
+- Speltijd: zoals Hypixel, een aantal minuten met golven (komt met de rampvolgorde, stap 6). Tot die tijd een vaste testduur.
