@@ -421,7 +421,9 @@ export function startscherm({ soort = 'pc', onStart }) {
   const mob = soort === 'mobiel';
   const k = knop({ tekst: mob ? 'Start mobiele weergave' : 'Klik om te spelen', groot: true, puls: true, onKlik: onStart });
   e.appendChild(k);
-  e.appendChild(el('div', 'ds-start-hint', mob ? 'Volledig scherm en liggend' : 'Je muis wordt vastgezet in het spel'));
-  e.appendChild(el('div', 'ds-start-sub', mob ? 'Draai je telefoon als hij niet vanzelf kantelt' : 'Druk op Esc om je muis weer vrij te maken'));
+  if (mob) {
+    e.appendChild(el('div', 'ds-start-hint', 'Volledig scherm en liggend'));
+    e.appendChild(el('div', 'ds-start-sub', 'Draai je telefoon als hij niet vanzelf kantelt'));
+  }
   return e;
 }
