@@ -4,11 +4,11 @@
 // with fall damage. Persistent." Zie docs/disasters/plan-tornado.md.
 // - Pad: begint aan de rand van de map, trekt van doel naar doel (30% een kolom bij de speler), draait hooguit 3 graden per tick
 //   met een lichte slinger. De voet (`bodem`) volgt de grond onder het midden, de top (topX/topZ) loopt achter het midden aan.
-// - Opzuigen: per tick 3 pogingen in een cilinder rond de trechter; elke 2 ticks één ctx.change met hooguit 6 blokken.
-//   Elk weggehaald blok vliegt mee (vaste pool van 100 hergebruikte objecten), spiraalt omhoog en wordt dan weggeslingerd.
+// - Opzuigen: per tick 60 willekeurige cellen in een cilinder rond de trechter (grond tot dak, dus dwars door gebouwen);
+//   elke 4 ticks één ctx.change met hooguit 40 blokken. Elk weggehaald blok vliegt mee (vaste pool van 160 hergebruikte objecten), spiraalt omhoog en wordt dan weggeslingerd.
 // - Speler: meegetrokken binnen 10 blokken, gevangen binnen 2,5 (de ramp zet elke tick p.vel zelf), omhoog gedraaid en dan
 //   weggeslingerd. Geen directe schade: de val doet het werk. oorzaak() maakt van val/void kort daarna 'tornado'.
-// - Overal te merken: lucht-tint, wind (ctx.effecten.wind), schudden binnen 30 blokken, melding binnen 20 blokken.
+// - Overal te merken: lucht-tint, wind in stappen naar afstand (ctx.effecten.wind, waait naar de tornado toe), schudden binnen 30 blokken, melding binnen 20 blokken.
 // - Het beeld: ctx.effecten.tornado(t) wordt één keer bij de start aangeroepen met het object `t` (en null bij stop). De ramp
 //   werkt t elke tick bij (x, z, px, pz, bodem, topX, topZ, draai, blokken, nBlokken), het beeld leest het elk frame.
 // - Geen allocaties in het gewone pad: pool, tabel "mag weg" en wijzigingslijst worden vooraf gemaakt.
@@ -24,14 +24,13 @@ export const TORNADO = {
   bodemVolg: 0.1,           // aandeel per tick dat de voet naar de grond onder het midden gaat
   topAchter: 6,             // blokken dat de top achter het midden aanloopt
   topVolg: 0.05,
-  zuigOnder: 3.5, zuigBoven: 5, zuigHoogte: 30,   // straal van de cilinder: onderaan, op `zuigHoogte` boven de voet
-  pogingen: 3,
-  omlaag: 6,                // hooguit zoveel blokken omlaag tot een blok dat weg mag
+  zuigOnder: 4, zuigBoven: 5.5, zuigHoogte: 30,   // straal van de cilinder: onderaan, op `zuigHoogte` boven de voet
+  pogingen: 60,             // willekeurige cellen per tick in de cilinder (alleen een opzoeking per cel)
   maaiveldMarge: 2,
   grondRond: 6,             // kolommen: de ondergrens is het laagste dak binnen dit vierkant, min maaiveldMarge
-  elkeTicks: 8, maxPerWijziging: 12, bezinken: 60,
-  maxBlokken: 100,
-  spiraalTicks: [40, 100],  // 2-5 s omhoog draaien
+  elkeTicks: 4, maxPerWijziging: 40, bezinken: 60,   // tot 200 blokken per seconde; een wijziging kost vast ±3,5 ms
+  maxBlokken: 160,
+  spiraalTicks: [30, 70],   // 1,5-3,5 s omhoog draaien
   spiraalHoek: [0.25, 0.4], spiraalOmhoog: [0.2, 0.35],
   weg: [0.6, 1],            // wegslingersnelheid
   zwaarte: 0.04,
@@ -44,7 +43,8 @@ export const TORNADO = {
   tint: 0x5d635a,
   schudBereik: 30, schudMax: 1.3,
   meldBereik: 20, meldReset: 28, melding: 3,
-  windBereik: 30,
+  // Wind rond de speler in een paar stappen (afstand tot het midden -> sterkte), daartussen geleidelijk; ver weg niets.
+  wind: [[6, 1], [18, 0.7], [35, 0.35], [55, 0.12], [70, 0]],
 };
 
 const DEG = Math.PI / 180;
@@ -95,6 +95,7 @@ export function tornado() {
       s.lijst = Array.from({ length: TORNADO.maxPerWijziging }, () => [0, 0, 0, 0]);
       s.uit = [];
       s.wachtB = new Uint16Array(TORNADO.maxPerWijziging);
+      s.wachtI = new Uint32Array(TORNADO.maxPerWijziging);
       s.nWacht = 0;
       s.vang = false; s.vangTicks = 0; s.vangHoek = 0; s.vangDoel = 0;
       s.laatsteWeg = -1e9; s.immuunTot = -1;
@@ -148,7 +149,7 @@ export function tornado() {
       const p = ctx.player();
       if (!p || p.dead) {
         s.vang = false;
-        fx?.wind?.(0, 0, 0);
+        fx?.wind?.(0, 0, 1, 0);
         return;
       }
       speler(ctx, s, t, p, fx);
@@ -163,7 +164,7 @@ export function tornado() {
 
     stop(ctx, s) {
       ctx.effecten?.tornado?.(null);
-      ctx.effecten?.wind?.(0, 0, 0);
+      ctx.effecten?.wind?.(0, 0, 1, 0);
       ctx.lucht?.tint(null);
       if (s.t) s.t.nBlokken = 0;
       s.vang = false;
@@ -188,37 +189,36 @@ function kiesDoel(ctx, s) {
   s.doelX = Math.random() * sx; s.doelZ = Math.random() * sz;
 }
 
-// Per tick 3 pogingen om een blok te vinden in de cilinder rond de trechter.
+// Per tick `pogingen` willekeurige cellen in de cilinder rond de trechter (van de grond tot het dak): elk blok dat weg mag,
+// gaat mee. Omdat de kans per blok gelijk is, sloopt hij muren, vloeren en daken even hard en slaat hij dwars door een
+// gebouw heen (eerst zocht hij vanaf een willekeurige hoogte omlaag naar het eerste blok, dan bleef er veel staan).
 function zuig(ctx, s, t, w, sx, sy, sz, fx) {
-  const blocks = w.blocks, mag = s.mag, lijst = s.lijst;
+  const blocks = w.blocks, mag = s.mag, lijst = s.lijst, area = sx * sz;
   for (let k = 0; k < TORNADO.pogingen && s.nWacht < TORNADO.maxPerWijziging; k++) {
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * TORNADO.zuigBoven;
-    // Kolom: de cilinder rond het midden onderaan; de hoogte volgt hieronder.
     const bx = Math.floor(t.x + Math.cos(a) * r), bz = Math.floor(t.z + Math.sin(a) * r);
     if (bx < 0 || bz < 0 || bx >= sx || bz >= sz) continue;
-    const dak = w.roof[bz * sx + bx];
-    const lo = Math.max(0, s.grond[bz * sx + bx] - TORNADO.maaiveldMarge);
-    if (dak <= lo) continue;
-    let y = lo + Math.floor(Math.random() * (dak - lo));
-    // Straal en middelpunt op die hoogte.
+    const c = bz * sx + bx;
+    const lo = Math.max(0, s.grond[c] - TORNADO.maaiveldMarge);
+    const hi = Math.min(w.roof[c], sy, Math.floor(t.bodem + t.hoogte));
+    if (hi <= lo) continue;
+    const y = lo + Math.floor(Math.random() * (hi - lo));
+    const i = y * area + c, b = blocks[i];
+    if (!mag[b]) continue;
+    // Straal en middelpunt op die hoogte (de trechter buigt en wordt naar boven breder).
     const h = y - t.bodem, f = clamp01(h / t.hoogte);
     const lim = TORNADO.zuigOnder + (TORNADO.zuigBoven - TORNADO.zuigOnder) * clamp01(h / TORNADO.zuigHoogte);
     const cx = t.x + (t.topX - t.x) * f, cz = t.z + (t.topZ - t.z) * f;
     const ddx = bx + 0.5 - cx, ddz = bz + 0.5 - cz;
     if (ddx * ddx + ddz * ddz > lim * lim) continue;
-    for (let i = 0; i < TORNADO.omlaag && y >= lo; i++, y--) {
-      if (y >= sy) continue;
-      const b = blocks[(y * sz + bz) * sx + bx];
-      if (!mag[b]) continue;
-      let dubbel = false;
-      for (let j = 0; j < s.nWacht; j++) if (lijst[j][0] === bx && lijst[j][1] === y && lijst[j][2] === bz) { dubbel = true; break; }
-      if (dubbel) break;
-      s.wachtB[s.nWacht] = b;
-      const e = lijst[s.nWacht++];
-      e[0] = bx; e[1] = y; e[2] = bz; e[3] = 0;
-      s.verwijderd++;
-      break;
-    }
+    let dubbel = false;
+    for (let j = 0; j < s.nWacht; j++) if (s.wachtI[j] === i) { dubbel = true; break; }
+    if (dubbel) continue;
+    s.wachtI[s.nWacht] = i;
+    s.wachtB[s.nWacht] = b;
+    const e = lijst[s.nWacht++];
+    e[0] = bx; e[1] = y; e[2] = bz; e[3] = 0;
+    s.verwijderd++;
   }
 }
 
@@ -291,7 +291,7 @@ function speler(ctx, s, t, p, fx) {
   // Wind, schudden en waarschuwing: overal te merken, ook buiten de trechter (afstand tot het midden op deze hoogte).
   const inv = d > 1e-3 ? 1 / d : 0;
   const tx = -rz * inv * t.draai, tz = rx * inv * t.draai;
-  fx?.wind?.(tx, tz, 0.3 + 0.7 * clamp01(1 - d / TORNADO.windBereik));
+  fx?.wind?.(cx, cz, t.draai, windSterkte(d));
   if (fx && d < TORNADO.schudBereik) {
     const q = 1 - d / TORNADO.schudBereik;
     fx.schud = Math.max(fx.schud, TORNADO.schudMax * q * q);
@@ -356,4 +356,15 @@ function grondKaart(roof, sx, sz, r, standaard) {
       uit[z * sx + x] = m === GEEN ? standaard : m;
     }
   return uit;
+}
+
+// Sterkte van de wind op afstand d van het midden: lineair tussen de stappen in TORNADO.wind.
+function windSterkte(d) {
+  const st = TORNADO.wind;
+  if (d <= st[0][0]) return st[0][1];
+  for (let k = 1; k < st.length; k++) {
+    const [d1, w1] = st[k];
+    if (d <= d1) { const [d0, w0] = st[k - 1]; return w0 + (w1 - w0) * (d - d0) / (d1 - d0); }
+  }
+  return 0;
 }

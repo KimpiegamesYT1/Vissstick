@@ -34,7 +34,7 @@ export const EFFECT = {
   sintelMax: 0.7,       // sintels (Meteorenregen) nemen hooguit dit deel van de vonken-pool in
   schudMeteoor: 1,      // sterkte van het schudden bij een meteorinslag vlakbij (0..1)
   schudDichtbij: 1,     // extra schok als je er vlak bij staat (zie schudden)
-  maxTornadoBlok: 100,  // rondvliegende blokken in de Tornado
+  maxTornadoBlok: 160,  // rondvliegende blokken in de Tornado
   stofDeeltjes: 300,    // stofdeeltjes in de trechter (baan in de shader)
   trechterSegmenten: [40, 24],   // rond, omhoog (genoeg om te buigen)
   voetStofPerSec: 16,   // rookpluimen per seconde rond de voet van de tornado (uit de rook-pool)
@@ -765,37 +765,47 @@ class Tornado {
   }
 }
 
-// Wind rond de camera: lichte, uitgerekte stofstreepjes en donkergroene blaadjes die in een kubus rond de camera
-// voorbij waaien. Het zaadje per instantie (positie in de kubus, snelheid, soort) en uTime zijn genoeg: de shader
-// rekent de baan uit en wikkelt hem rond de camera (mod), dus 0 CPU per instantie. Streepjes liggen langs de wind,
-// breed naar de camera toe; de aantallen volgen de sterkte (instanties boven de sterkte krimpen weg).
+// Wind rond de camera (Tornado): stofstreepjes en donkergroene blaadjes die in een kubus rond de camera opduiken, kort
+// meewaaien en weer vervagen. Elk streepje leeft ±0,6-1,4 s; per leven kiest de shader een nieuwe plek (hash van het zaadje
+// en het levensnummer) en de richting op die plek: een spiraal naar de tornado toe en eromheen (naar binnen plus langs de
+// draairichting, dichtbij ook omhoog), zoals lucht die een wervelwind in stroomt. Dus waar je ook staat, de strepen wijzen
+// naar de tornado. 0 CPU per instantie; het aantal en de felheid volgen de sterkte (instanties boven de sterkte doen niet mee).
 const WIND_VERTEX = `
-attribute vec4 aZaad;    // x, y, z in de kubus (0..1), w = soort/snelheid
+attribute vec4 aZaad;    // x, y, z: zaadje, w = soort/snelheid
 attribute vec2 aZaad2;   // sterkte-drempel, fase
 uniform float uTime;
 uniform vec3 uCam;
 uniform vec3 uBox;
-uniform vec2 uRicht;     // genormaliseerde windrichting (x, z)
+uniform vec2 uMidden;    // midden van de tornado (x, z)
+uniform float uDraai;    // draairichting (1 of -1)
 uniform float uSterkte;  // 0..1 (vloeiend)
 varying float vA;
 varying float vBlad;
 varying float vT;
+vec3 hash3(vec3 p) { return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }
 void main() {
   float blad = step(aZaad.w, 0.22);
-  float snel = mix(10.0, 25.0, uSterkte) * (0.75 + 0.5 * fract(aZaad.w * 7.0));
-  vec3 rich = vec3(uRicht.x, 0.0, uRicht.y);
-  vec3 p = aZaad.xyz * uBox + rich * snel * uTime;
-  p.y += blad * sin(uTime * 3.0 + aZaad2.y * 6.28) * 0.6;
-  vec3 rel = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5;
-  vec3 w = uCam + rel;
+  float leven = mix(0.6, 1.4, fract(aZaad.w * 13.0));
+  float c = uTime / leven + aZaad2.y;
+  float nr = floor(c), t = fract(c);
+  vec3 start = uCam + (hash3(aZaad.xyz * 17.0 + nr) - 0.5) * uBox;
+  // Richting op de startplek: naar binnen en rond, dichtbij steiler rond en omhoog.
+  vec2 r = start.xz - uMidden;
+  float d = max(length(r), 0.5);
+  vec2 in2 = -r / d, rond = vec2(-in2.y, in2.x) * -uDraai;
+  float dicht = 1.0 - smoothstep(6.0, 40.0, d);
+  vec3 rich = normalize(vec3(in2 * mix(0.7, 0.45, dicht) + rond * mix(0.7, 0.95, dicht), 0.05 + 0.35 * dicht));
+  float snel = mix(6.0, 22.0, uSterkte) * (0.75 + 0.5 * fract(aZaad.w * 7.0));
+  vec3 w = start + rich * snel * t * leven;
+  w.y += blad * sin(uTime * 3.0 + aZaad2.y * 6.28) * 0.6;
   vec3 naarCam = normalize(cameraPosition - w);
   vec3 breed = normalize(cross(rich, naarCam) + 1e-5);
-  // Streepje: lang (1,5-3), dun; blaadje: klein en bijna vierkant.
-  float lang = mix(1.6 + 1.6 * aZaad.w, 0.45, blad), dun = mix(0.08, 0.4, blad);
+  // Streepje: lang (sterker = langer), heel dun; blaadje: klein en bijna vierkant.
+  float lang = mix(mix(0.8, 2.6, uSterkte) * (0.6 + 0.8 * aZaad.w), 0.4, blad), dun = mix(0.045, 0.35, blad);
   vec3 pos = w + rich * position.x * lang + breed * position.y * dun;
-  vec3 e = abs(rel) / (uBox * 0.5);
+  vec3 e = abs(w - uCam) / (uBox * 0.5);
   float rand = 1.0 - smoothstep(0.6, 1.0, max(e.x, max(e.y, e.z)));
-  vA = rand * step(1.0 - uSterkte, aZaad2.x) * (0.35 + 0.65 * uSterkte);
+  vA = rand * sin(3.14159 * t) * step(1.0 - uSterkte, aZaad2.x) * (0.3 + 0.7 * uSterkte);
   vBlad = blad; vT = aZaad.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(pos, 1.0);
 }`;
@@ -804,15 +814,15 @@ varying float vA;
 varying float vBlad;
 varying float vT;
 void main() {
-  vec3 c = vBlad > 0.5 ? vec3(0.08, 0.17, 0.06) * (0.8 + 0.6 * vT) : vec3(0.82, 0.78, 0.7);
-  gl_FragColor = vec4(c, vBlad > 0.5 ? min(1.0, vA * 1.4) : vA * 0.6);
+  vec3 c = vBlad > 0.5 ? vec3(0.08, 0.17, 0.06) * (0.8 + 0.6 * vT) : vec3(0.66, 0.62, 0.54);
+  gl_FragColor = vec4(c, vBlad > 0.5 ? min(1.0, vA * 1.4) : vA * 0.5);
 }`;
 
 class Wind {
   constructor(max, box) {
     this.max = max;
     this.sterkte = 0; this.doel = 0; this.tijd = 0;
-    this.richt = new THREE.Vector2(1, 0);
+    this.midden = new THREE.Vector2(); this.draai = { value: 1 };
     const q = new THREE.PlaneGeometry(1, 1);
     const z4 = new Float32Array(max * 4), z2 = new Float32Array(max * 2);
     for (let i = 0; i < max; i++) {
@@ -824,7 +834,7 @@ class Wind {
     q.setAttribute('aZaad2', new THREE.InstancedBufferAttribute(z2, 2));
     this.uni = {
       uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(...box) },
-      uRicht: { value: this.richt }, uSterkte: { value: 0 },
+      uMidden: { value: this.midden }, uDraai: this.draai, uSterkte: { value: 0 },
     };
     this.mesh = new THREE.InstancedMesh(q, new THREE.ShaderMaterial({
       uniforms: this.uni, vertexShader: WIND_VERTEX, fragmentShader: WIND_FRAG,
@@ -980,11 +990,11 @@ export class Effecten {
   // Het beeld leest het elk frame (x/z en px/pz vloeiend met alpha), dus de ramp hoeft het niet opnieuw aan te roepen.
   tornado(t) { this.tornadoBeeld.t = t || null; }
 
-  // Wind rond de camera: richting (dx, dz) (wordt genormaliseerd) en sterkte 0..1 (0 = uit). Wordt onthouden tot de
-  // volgende aanroep, dus de ramp roept het per tick aan maar hoeft het niet elk frame te doen.
-  wind(dx, dz, sterkte) {
-    const w = this.windBeeld, l = Math.hypot(dx, dz);
-    if (l > 1e-6) w.richt.set(dx / l, dz / l);
+  // Wind rond de camera (Tornado): (x, z) = midden van de tornado, draai = draairichting, sterkte 0..1 (0 = uit). De
+  // strepen waaien op hun eigen plek in een spiraal naar dat midden toe. Wordt onthouden tot de volgende aanroep (per tick).
+  wind(x, z, draai, sterkte) {
+    const w = this.windBeeld;
+    w.midden.set(x, z); w.draai.value = draai < 0 ? -1 : 1;
     w.doel = Math.max(0, Math.min(1, sterkte || 0));
   }
 
