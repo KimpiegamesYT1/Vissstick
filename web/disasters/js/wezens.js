@@ -267,6 +267,8 @@ attribute vec3 aDraaipunt;
 attribute vec2 aZwaai;
 attribute float aAs;
 attribute vec2 aLoop;   // x: fase van het wezen, y: tempo (0 = stil)
+attribute float aRood;  // 0..1: kleur naar rood mengen (klap, doodsanimatie); 0 voor kuddes zonder kudde.rood
+varying float vRood;
 float wezenHoek() {
   return aLoop.y > 0.0 ? aZwaai.x * sin(uTijd * aLoop.y + aLoop.x + aZwaai.y) : 0.0;
 }
@@ -287,7 +289,11 @@ function maakMateriaal(map, tijd) {
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
   objectNormal = wezenDraai(objectNormal, vec3(0.0), wezenHoek(), aAs);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-  transformed = wezenDraai(transformed, aDraaipunt, wezenHoek(), aAs);`);
+  transformed = wezenDraai(transformed, aDraaipunt, wezenHoek(), aAs);
+  vRood = aRood;`);
+    shader.fragmentShader = 'varying float vRood;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.1, 0.08), vRood * 0.65);`);
   };
   mat.customProgramCacheKey = () => 'vissstick-wezens';
   return mat;
@@ -307,12 +313,18 @@ export class Wezens {
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion();
     this.pos = new THREE.Vector3(); this.schaal = new THREE.Vector3();
     this.loopArr = [];
+    this.roodArr = [];
+    this.roodVuil = false;   // stond er vorig frame rood in de buffers (dan nog één keer nullen)
     this.meshes = SOORT_NAMEN.map(naam => {
       const { geo, map } = bouwSoort(SOORTEN[naam].delen);
       const loop = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2);
       loop.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aLoop', loop);
       this.loopArr.push(loop.array);
+      const rood = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+      rood.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aRood', rood);
+      this.roodArr.push(rood.array);
       const mesh = new THREE.InstancedMesh(geo, maakMateriaal(map, this.uTijd), max);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
@@ -332,6 +344,9 @@ export class Wezens {
   // kudde = { n, soort: Uint8Array (index in SOORT_NAMEN), x, y, z, px, py, pz, hoek, schaal, fase, tempo: Float32Array }
   //   y = onderkant van de poten; hoek = looprichting (0 = +x, tegen de klok in van boven gezien: atan2(dz, dx)).
   //   Optioneel kantel: Float32Array, de neus omhoog (+) of omlaag (-) in radialen, om de zijas (voor vliegende wezens).
+  //   Optioneel rood: Float32Array 0..1, per wezen de kleur naar rood mengen (klap, dood). Kost niets zonder kudde.rood.
+  //   Optioneel rol: Float32Array in radialen, het wezen kantelt om zijn lengteas (x) naar opzij (omvallen); wordt niet met
+  //   kantel gecombineerd. De draaiing is om de voeten: leg zelf een stukje op y bij zodat het wezen niet in de grond zakt.
   zet(id, kudde) {
     if (kudde) this.kuddes.set(id, kudde); else this.kuddes.delete(id);
   }
@@ -342,7 +357,10 @@ export class Wezens {
     if (!this.klaar) return;
     const { tel, m, q, pos, schaal, meshes, max } = this;
     tel.fill(0);
-    const loopArr = this.loopArr;
+    const loopArr = this.loopArr, roodArr = this.roodArr;
+    let heeftRood = false;
+    for (const k of this.kuddes.values()) if (k.rood) { heeftRood = true; break; }
+    const roodSchrijf = heeftRood || this.roodVuil;
     for (const k of this.kuddes.values()) {
       for (let i = 0; i < k.n; i++) {
         const s = k.soort[i], idx = tel[s];
@@ -351,7 +369,11 @@ export class Wezens {
         pos.set(k.px[i] + (k.x[i] - k.px[i]) * alpha, k.py[i] + (k.y[i] - k.py[i]) * alpha, k.pz[i] + (k.z[i] - k.pz[i]) * alpha);
         // Draaien om y over -hoek (zie de uitleg bovenaan): quaternion (0, sin(t/2), 0, cos(t/2)) met t = -hoek.
         const h = -k.hoek[i] * 0.5;
-        if (k.kantel && k.kantel[i] !== 0) {
+        if (k.rol && k.rol[i] !== 0) {
+          // Omvallen: eerst rollen om de lengteas (x), dan draaien om y: q = qy * qx.
+          const t = k.rol[i] * 0.5, sy = Math.sin(h), cy = Math.cos(h), sx = Math.sin(t), cx = Math.cos(t);
+          q.set(cy * sx, sy * cx, -sy * sx, cy * cx);
+        } else if (k.kantel && k.kantel[i] !== 0) {
           // Eerst kantelen om de lokale z-as (neus = +x omhoog), dan draaien om y: q = qy * qz.
           const t = k.kantel[i] * 0.5, sy = Math.sin(h), cy = Math.cos(h), sz = Math.sin(t), cz = Math.cos(t);
           q.set(sy * sz, sy * cz, cy * sz, cy * cz);
@@ -361,6 +383,7 @@ export class Wezens {
         meshes[s].setMatrixAt(idx, m.compose(pos, q, schaal));
         loopArr[s][idx * 2] = k.fase[i];
         loopArr[s][idx * 2 + 1] = k.tempo[i];
+        if (roodSchrijf) roodArr[s][idx] = k.rood ? k.rood[i] : 0;
       }
     }
     for (let s = 0; s < meshes.length; s++) {
@@ -371,8 +394,13 @@ export class Wezens {
         me.instanceMatrix.clearUpdateRanges(); me.instanceMatrix.addUpdateRange(0, n * 16); me.instanceMatrix.needsUpdate = true;
         const l = me.geometry.attributes.aLoop;
         l.clearUpdateRanges(); l.addUpdateRange(0, n * 2); l.needsUpdate = true;
+        if (roodSchrijf) {
+          const r = me.geometry.attributes.aRood;
+          r.clearUpdateRanges(); r.addUpdateRange(0, n); r.needsUpdate = true;
+        }
       }
     }
+    this.roodVuil = heeftRood;
   }
 
   // Meshes uit de scene en geheugen vrij.
