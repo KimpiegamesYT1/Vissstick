@@ -1,5 +1,8 @@
 // Instellingen van Disasters: max fps, kwaliteit, volume en de automatische kwaliteitsregeling.
 // De instellingen staan in localStorage; disasters.html past ze toe op de renderer.
+// Het uiterlijk van het instellingenvenster (#settings in disasters.html) en het startbericht (.msg) komt uit stijl B
+// (js/stijl.js): zie stijlInstellingen() onderaan, die bij het laden van deze module de pagina omzet.
+import * as ds from './stijl.js';
 
 const KEY = 'disasters.settings';
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
@@ -111,3 +114,41 @@ export class AutoKwaliteit {
     this.onChange(AUTO_TRAPPEN[trap]);
   }
 }
+
+// ---- Uiterlijk: stijl B op het instellingenvenster en het startbericht van disasters.html (de opbouw/knoppen daar blijven) ----
+const SETTINGS_CSS = `
+#settings { background: rgba(5, 8, 12, .55); z-index: 30; }
+#settings .panel { width: min(34em, calc(100vw - 1.5em)); max-height: calc(100vh - 1.5em); overflow-y: auto; box-sizing: border-box; padding: var(--paneel-pad);
+  background: var(--vlak-bg); border: var(--vlak-bd); border-radius: var(--r); box-shadow: var(--vlak-sh); color: var(--txt); font-size: 1em; line-height: 1.25;
+  animation: ds-in .3s var(--ease) both; scrollbar-width: thin; }
+#settings .panel h2 { margin: 0 0 .8em; font-size: 1em; }
+#settings .panel h2 .ds-pix { filter: drop-shadow(0 .2em 0 rgba(0,0,0,.35)); }
+#settings .panel .row { flex-wrap: wrap; margin: .35em 0; min-height: 3em; padding: .35em .8em; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); border-radius: var(--knop-r); }
+#settings .panel .seg { flex-wrap: wrap; gap: .3em; }
+#settings .panel button, #settingsBtn { font: inherit; font-weight: 600; color: #fff; text-shadow: var(--sh); cursor: pointer; min-height: 2.4em; padding: .3em .9em; touch-action: manipulation;
+  background: rgba(93,102,114,.55); border: 1px solid rgba(255,255,255,.22); border-radius: var(--knop-r); box-shadow: 0 .2em .7em rgba(0,0,0,.25); transition: filter var(--t), transform var(--t) var(--ease); }
+#settings .panel button:hover, #settingsBtn:hover { background: rgba(93,102,114,.55); filter: brightness(1.2); }
+#settings .panel button:active, #settingsBtn:active { transform: scale(.97); }
+#settings .panel button:focus-visible, #settingsBtn:focus-visible { outline: .2em solid #fff; outline-offset: .15em; }
+#settings .panel .seg button { padding: .3em .8em; font-size: 1em; }
+#settings .panel .seg button.on { background: color-mix(in srgb, var(--accent) 85%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, #fff); }
+#settings .panel .info { margin: .6em 0 0; padding: .6em .8em; background: rgba(255,255,255,.07); border-radius: var(--knop-r); font-size: .93em; }
+#settings .panel .dim { color: var(--txt); opacity: .6; font-size: .8em; margin: .7em 0 0; font-weight: 500; }
+#settings .panel .foot { margin-top: .9em; text-align: right; }
+.center .msg { background: var(--vlak-bg); border: var(--vlak-bd); border-radius: var(--r); box-shadow: var(--vlak-sh); padding: 1em 1.3em; font-size: 1em; color: var(--txt); }
+.center .msg .keys { color: var(--txt); opacity: .65; font-size: .86em; font-weight: 500; }
+.center .msg #settingsBtn { font-size: 1em; }
+`;
+export function stijlInstellingen() {
+  if (typeof document === 'undefined' || document.getElementById('ds-instellingen')) return;
+  ds.zorgCss();
+  const st = document.createElement('style'); st.id = 'ds-instellingen'; st.textContent = SETTINGS_CSS; document.head.appendChild(st);
+  const venster = document.getElementById('settings'), msg = document.querySelector('.center');
+  if (venster) {
+    venster.dataset.thema = 'b';
+    const h = venster.querySelector('h2');
+    if (h) { h.textContent = ''; h.setAttribute('aria-label', 'Instellingen'); h.appendChild(ds.pixel('Instellingen', { kleur: 'blauw', hoogte: 2.4 })); }
+  }
+  if (msg) msg.dataset.thema = 'b';
+}
+stijlInstellingen();

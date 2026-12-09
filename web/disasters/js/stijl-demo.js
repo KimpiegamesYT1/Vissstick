@@ -1,4 +1,4 @@
-// Voorbeeldpagina voor de stijlbasis: toont per richting (A/B/C) alle onderdelen. Alleen voor het kiezen van de stijl.
+// Voorbeeldpagina voor de stijlbasis: toont alle onderdelen in stijl B (strak).
 import * as ds from './stijl.js';
 
 const DEMO_CSS = `
@@ -38,23 +38,18 @@ const SPELERS = ['Noa', 'Sem', 'Lisa', 'Daan', 'Fleur', 'Bram', 'Eva', null, nul
 
 export function start(wortel, { achtergrond } = {}) {
   const st = document.createElement('style'); st.textContent = DEMO_CSS; document.head.appendChild(st);
-  ds.init(new URLSearchParams(location.search).get('thema') || 'a');
+  ds.init();
   const bg = document.createElement('div'); bg.className = 'demo-bg';
   if (achtergrond) bg.style.cssText = `background: center / cover url("${achtergrond}")`;
   document.body.prepend(bg);
   const root = document.createElement('div'); wortel.appendChild(root);
   const bouw = () => { root.textContent = ''; root.appendChild(pagina()); };
-  const wissel = t => { ds.zetThema(t); bouw(); };
-  window.__wissel = wissel;
   bouw();
 
   function pagina() {
     const p = document.createElement('div');
     const bar = document.createElement('div'); bar.className = 'demo-bar';
-    const l = document.createElement('span'); l.textContent = 'Stijlrichting:'; bar.appendChild(l);
-    for (const [k, v] of Object.entries(ds.THEMAS)) {
-      const b = ds.knop({ tekst: v.naam, soort: ds.thema() === k ? 'primair' : 'secundair', onKlik: () => wissel(k) }); b.dataset.t = k; bar.appendChild(b);
-    }
+    const l = document.createElement('span'); l.textContent = 'Stijl B (strak):'; bar.appendChild(l);
     for (const [id, naam] of [['spel', 'Spel'], ['kaart', 'Mapstem'], ['menu', 'Menu'], ['knoppen', 'Knoppen'], ['start', 'Start'], ['laden', 'Laden']]) {
       const b = ds.knop({ tekst: naam, soort: 'secundair', onKlik: () => document.getElementById(id).scrollIntoView() }); b.style.minHeight = '2.4em'; bar.appendChild(b);
     }

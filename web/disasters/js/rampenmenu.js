@@ -9,44 +9,33 @@
 // - Het menu hangt zich zelf aan rampen.onChange (de bestaande callback blijft werken) en ververst zichzelf.
 // - De M-toets zelf wordt NIET hier afgehandeld (anders dubbel met de hoofdsessie); Escape en pijltjes wel (alleen
 //   zolang het menu open is). Klik op de donkere achtergrond of op Sluiten sluit ook.
-// - Kleuren: dezelfde namen als de HUD (js/hud.js, COLORS).
+// - Uiterlijk: stijl B uit js/stijl.js (paneel, lijstregels met schakelaar, knoppen).
 
-const KLEUREN = {
-  wit: '#f4f6f8', grijs: '#9aa7b4', rood: '#ff5a4e', oranje: '#ffa53a', geel: '#ffd84a',
-  groen: '#6fe08a', blauw: '#5ab4ff', paars: '#c48bff', cyaan: '#4fe3e0',
-};
+import * as ds from './stijl.js';
 
+// Stijl B (js/stijl.js): paneel, lijstregels met schakelaar en knoppen. Hier alleen de indeling van het menu zelf.
 const CSS = `
-.rm-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(5, 8, 12, .55);
-  font-family: system-ui, 'Segoe UI', sans-serif; }
+.rm-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(5, 8, 12, .55); }
 .rm-overlay[hidden] { display: none; }
-.rm-panel { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column;
-  padding: 16px 18px; border-radius: 10px; background: rgba(10, 16, 24, .92); color: #e8eef4; font-size: 14px; line-height: 1.4;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
-.rm-panel h2 { margin: 0 0 2px; font-size: 17px; color: #fff; }
-.rm-panel .rm-sub { margin: 0 0 8px; font-size: 12px; color: #9fb0c0; }
-.rm-body { overflow-y: auto; min-height: 0; padding-right: 2px; }
-.rm-panel h3 { margin: 12px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #9fb0c0; }
-.rm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
-.rm-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
-  padding: 7px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); }
-.rm-item:hover { background: rgba(255,255,255,.13); }
-.rm-item:focus-visible { outline: 2px solid #6aa5ee; outline-offset: 1px; }
-.rm-item.aan { background: rgba(61,127,209,.22); border-color: #6aa5ee; }
-.rm-item .rm-t { flex: 1; min-width: 0; }
-.rm-item .rm-n { display: block; font-weight: 800; }
-.rm-item .rm-x { display: block; font-size: 12px; color: #9fb0c0; }
-.rm-switch { flex: none; position: relative; width: 34px; height: 18px; border-radius: 9px; background: rgba(255,255,255,.18);
-  box-shadow: inset 0 1px 2px rgba(0,0,0,.5); transition: background .12s; }
-.rm-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 7px; background: #cfd8e1; transition: transform .12s; }
-.rm-item.aan .rm-switch { background: #3d7fd1; }
-.rm-item.aan .rm-switch::after { transform: translateX(16px); background: #fff; }
-.rm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
-.rm-foot .rm-count { font-size: 12px; color: #9fb0c0; }
-.rm-foot button { font: inherit; color: inherit; cursor: pointer; border: 1px solid rgba(255,255,255,.22); border-radius: 7px;
-  background: rgba(255,255,255,.08); padding: 5px 12px; margin-left: 6px; }
-.rm-foot button:hover { background: rgba(255,255,255,.16); }
-.rm-foot button:focus-visible { outline: 2px solid #6aa5ee; outline-offset: 1px; }
+.rm-overlay .ds-paneel { width: min(46em, calc(100vw - 1.5em)); max-height: calc(100vh - 1.5em); display: flex; flex-direction: column; }
+.rm-sub { margin: 0 0 .5em; font-size: .86em; opacity: .65; font-weight: 500; }
+.rm-body { flex: 1; overflow-y: auto; min-height: 0; padding-right: .2em; scrollbar-width: thin; }
+.rm-groep { margin: .8em 0 .4em; font-size: .78em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .65; }
+.rm-groep:first-child { margin-top: 0; }
+.rm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: .4em; }
+.rm-item { width: 100%; text-align: left; font: inherit; color: inherit; text-shadow: inherit; cursor: pointer; border: 1px solid rgba(255,255,255,.08);
+  min-height: 3.2em; transition: background var(--t), border-color var(--t); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rm-item:hover { background: rgba(255,255,255,.12); }
+.rm-item:focus-visible { outline: .2em solid #fff; outline-offset: .1em; }
+.rm-item.aan { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: color-mix(in srgb, var(--accent) 65%, transparent); }
+.rm-t { flex: 1; min-width: 0; }
+.rm-n { display: block; font-weight: 700; }
+.rm-item .rm-x { display: block; font-size: .8em; opacity: .65; font-weight: 500; }
+.rm-item .ds-schakelaar { pointer-events: none; }
+.rm-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%; }
+.rm-foot .rm-count { font-size: .86em; opacity: .7; }
+.rm-foot .rm-knoppen { display: flex; gap: .5em; }
+.rm-foot .ds-knop { min-height: 2.4em; padding: .3em 1em; }
 `;
 
 const GROEPEN = [['primair', 'Primaire rampen'], ['secundair', 'Secundaire rampen']];
@@ -58,6 +47,7 @@ export class RampenMenu {
     this.onClose = onClose;
     this._open = false;
 
+    ds.zorgCss();
     if (!document.getElementById('rampenmenu-css')) {
       const st = document.createElement('style');
       st.id = 'rampenmenu-css';
@@ -66,19 +56,21 @@ export class RampenMenu {
     }
     this.el = document.createElement('div');
     this.el.className = 'rm-overlay';
+    this.el.dataset.thema = 'b';
     this.el.id = 'rampenmenu';
     this.el.hidden = true;
-    this.el.innerHTML = `<div class="rm-panel" role="dialog" aria-label="Rampen">
-      <h2>Rampen</h2><p class="rm-sub">Klik op een ramp om hem aan of uit te zetten. M of Esc sluit het menu.</p>
-      <div class="rm-body"></div>
-      <div class="rm-foot"><span class="rm-count"></span><span><button type="button" data-alles-uit>Alles uit</button><button type="button" data-sluit>Sluiten</button></span></div>
-    </div>`;
+    this.count = document.createElement('span'); this.count.className = 'rm-count';
+    const sub = this.sub = document.createElement('p'); sub.className = 'rm-sub'; sub.textContent = 'Klik op een ramp om hem aan of uit te zetten. M of Esc sluit het menu.';
+    this.alleenUit = ds.knop({ tekst: 'Alles uit', soort: 'secundair', onKlik: () => { this.rampen.stopAll(); this.verversen(); } });
+    this.sluitKnop = ds.knop({ tekst: 'Sluiten', soort: 'secundair', onKlik: () => this.close() });
+    const voet = document.createElement('div'); voet.className = 'rm-foot';
+    const kn = document.createElement('span'); kn.className = 'rm-knoppen'; kn.append(this.alleenUit, this.sluitKnop);
+    voet.append(this.count, kn);
+    this.paneel = ds.paneel({ titel: 'Rampen', kleur: 'cyaan', onSluit: () => this.close(), inhoud: [sub], voet: [voet] });
+    this.body = this.paneel.body; this.body.classList.add('rm-body');
+    this.el.appendChild(this.paneel.el);
     parent.appendChild(this.el);
-    this.body = this.el.querySelector('.rm-body');
-    this.count = this.el.querySelector('.rm-count');
     this.el.addEventListener('click', e => { if (e.target === this.el) this.close(); });
-    this.el.querySelector('[data-sluit]').onclick = () => this.close();
-    this.el.querySelector('[data-alles-uit]').onclick = () => { this.rampen.stopAll(); this.verversen(); };
     this._key = e => this._toets(e);
 
     // Bestaande onChange-callback behouden, en daarna het menu verversen.
@@ -117,32 +109,37 @@ export class RampenMenu {
     if (sleutel !== this._sleutel) this._bouw();
     for (const b of this.body.querySelectorAll('.rm-item')) {
       const aan = this.rampen.isActive(b.dataset.id);
+      if (b.classList.contains('aan') === aan) continue;
       b.classList.toggle('aan', aan);
       b.setAttribute('aria-pressed', aan);
+      b.lastChild.setAttribute('aria-checked', aan);
     }
-    this.count.textContent = this.rampen.active.size + ' van ' + defs.length + ' actief';
+    const tekst = this.rampen.active.size + ' van ' + defs.length + ' actief';
+    if (this.count.textContent !== tekst) this.count.textContent = tekst;
   }
 
   _bouw() {
     const defs = this.rampen.defs;
     this._sleutel = defs.map(d => d.id).join(',');
     this.body.textContent = '';
+    this.body.appendChild(this.sub);
     const bekend = GROEPEN.map(g => g[0]);
     for (const [soort, titel] of GROEPEN) {
       // Rampen zonder (bekende) soort horen bij primair.
       const lijst = defs.filter(d => (bekend.includes(d.soort) ? d.soort : 'primair') === soort);
       if (!lijst.length) continue;
-      const h = document.createElement('h3'); h.textContent = titel;
+      const h = document.createElement('div'); h.className = 'rm-groep'; h.textContent = titel;
       const grid = document.createElement('div'); grid.className = 'rm-grid';
       for (const d of lijst) {
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'rm-item'; b.dataset.id = d.id;
+        b.type = 'button'; b.className = 'ds-lijstregel rm-item'; b.dataset.id = d.id;
+        b.setAttribute('aria-pressed', 'false');
         const t = document.createElement('span'); t.className = 'rm-t';
         const n = document.createElement('span'); n.className = 'rm-n'; n.textContent = d.naam;
-        n.style.color = KLEUREN[d.kleur] || d.kleur || KLEUREN.geel;
+        n.style.color = ds.KLEUREN[d.kleur] || d.kleur || ds.KLEUREN.geel;
         const x = document.createElement('span'); x.className = 'rm-x'; x.textContent = d.tekst || '';
         t.append(n, x);
-        const sw = document.createElement('span'); sw.className = 'rm-switch';
+        const sw = document.createElement('span'); sw.className = 'ds-schakelaar'; sw.setAttribute('aria-checked', 'false');
         b.append(t, sw);
         b.onclick = () => { this.rampen.toggle(d.id); this.verversen(); };
         grid.appendChild(b);

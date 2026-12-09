@@ -1,6 +1,5 @@
 // Gedeelde UI-stijl van Disasters ("de basis"): design tokens als CSS-variabelen, gedeelde klassen (ds-...) en
-// kleine bouwfuncties voor alle onderdelen. Drie richtingen via data-thema="a|b|c" op <html> (of een container).
-//  A = blokkig Minecraft, B = strak modern met pixelaccenten, C = kleurrijk gameshow/navigator.
+// kleine bouwfuncties voor alle onderdelen. Stijl B (strak) via data-thema="b" op <html> of een container.
 // Alle tekst gaat via textContent (nooit HTML uit spelersnamen). Alleen CSS/DOM; animaties met transform/opacity.
 // Alle maten staan in em: de schaal wordt bepaald door font-size op [data-thema] (kleiner op een liggende telefoon).
 
@@ -12,13 +11,9 @@ export const KLEUREN = {
 };
 const kl = k => KLEUREN[k] || (/^#[0-9a-f]{6}$/i.test(k || '') ? k : KLEUREN.wit);
 
-export const THEMAS = {
-  a: { naam: 'A · Blokkig', accent: 'geel' },
-  b: { naam: 'B · Strak', accent: 'blauw' },
-  c: { naam: 'C · Gameshow', accent: 'geel' },
-};
-let huidig = 'a';
-export const thema = () => huidig;
+// Er is nog maar één stijl: B (strak). THEMAS/thema()/zetThema() blijven bestaan zodat bestaande aanroepen werken.
+export const THEMAS = { b: { naam: 'B · Strak', accent: 'blauw' } };
+export const thema = () => 'b';
 
 const CSS = `
 @keyframes ds-in { from { opacity: 0; transform: translateY(.6em) } to { opacity: 1; transform: none } }
@@ -32,27 +27,13 @@ const CSS = `
 @media (max-height: 520px) { [data-thema] { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { [data-thema] * { animation: none !important; transition: none !important; } }
 
-/* ===== Thema A: blokkig ===== */
-[data-thema="a"] { --font: 'DejaVu Sans Mono','Consolas','Courier New',monospace; --fw: 700; --txt: #fff;
-  --sh: .12em .12em 0 #232323; --r: 0; --tr: 0; --accent: #ffd84a;
-  --vlak-bg: rgba(28,24,20,.82); --vlak-bd: .22em solid #0a0a0a;
-  --vlak-sh: inset .16em .16em 0 rgba(255,255,255,.2), inset -.16em -.16em 0 rgba(0,0,0,.5);
-  --bw: .5em; --bar-h: 1.15em; --bar-bg: #1a1a1a; --bar-bd: .16em solid #000; --bar-r: 0;
-  --knop-r: 0; --tegel-ratio: 1.25; --slot-r: 0; --paneel-pad: .9em; }
-/* ===== Thema B: strak ===== */
-[data-thema="b"] { --font: system-ui,'Segoe UI',Roboto,sans-serif; --fw: 600; --txt: #eef2f7;
+/* ===== Tokens (stijl B, strak) ===== */
+[data-thema] { --font: system-ui,'Segoe UI',Roboto,sans-serif; --fw: 600; --txt: #eef2f7;
   --sh: 0 1px 2px rgba(0,0,0,.7); --r: .7em; --tr: .6em; --accent: #5ab4ff;
   --vlak-bg: rgba(11,15,23,.84); --vlak-bd: 1px solid rgba(255,255,255,.13);
   --vlak-sh: 0 .5em 1.6em rgba(0,0,0,.4), inset 0 .15em 0 rgba(255,255,255,.05);
   --bw: .2em; --bar-h: .5em; --bar-bg: rgba(255,255,255,.14); --bar-bd: 0 solid transparent; --bar-r: 1em;
   --knop-r: .55em; --tegel-ratio: 1.25; --slot-r: .45em; --paneel-pad: 1em; }
-/* ===== Thema C: gameshow ===== */
-[data-thema="c"] { --font: 'Trebuchet MS','Segoe UI',system-ui,sans-serif; --fw: 800; --txt: #fff;
-  --sh: 0 .13em 0 rgba(0,0,0,.6); --r: 1em; --tr: .9em; --accent: #ffd84a;
-  --vlak-bg: linear-gradient(180deg, rgba(40,62,170,.9), rgba(20,28,98,.92)); --vlak-bd: .24em solid #3d8bff;
-  --vlak-sh: 0 .3em 0 rgba(0,0,0,.45), inset 0 .2em 0 rgba(255,255,255,.18);
-  --bw: .38em; --bar-h: 1.5em; --bar-bg: rgba(8,12,50,.8); --bar-bd: .2em solid #fff; --bar-r: 1em;
-  --knop-r: 1em; --tegel-ratio: 1.05; --slot-r: .7em; --paneel-pad: 1em; }
 
 /* ===== lagen en vlakken ===== */
 .ds-laag { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -68,8 +49,7 @@ const CSS = `
 .ds-titelblok { position: absolute; left: 50%; top: max(16%, 7.4em); transform: translateX(-50%); width: 92%; text-align: center; animation: ds-fade .4s both; }
 .ds-titelblok .ds-pix { margin: 0 auto; filter: drop-shadow(0 .25em 0 rgba(0,0,0,.35)); }
 .ds-ondertitel { margin-top: .3em; font-size: 1.5em; color: var(--k, #fff); }
-[data-thema="b"] .ds-ondertitel { font-weight: 500; letter-spacing: .12em; text-transform: uppercase; font-size: 1.05em; color: #dfe7f1; }
-[data-thema="c"] .ds-ondertitel { font-style: italic; font-size: 1.7em; }
+.ds-ondertitel { font-weight: 500; letter-spacing: .12em; text-transform: uppercase; font-size: 1.05em; color: #dfe7f1; }
 
 /* ===== bossbars ===== */
 .ds-bossen { position: absolute; left: 50%; top: .6em; transform: translateX(-50%); width: min(30em, 66%); display: flex; flex-direction: column; gap: .5em; }
@@ -79,9 +59,7 @@ const CSS = `
 .ds-boss-vul { position: absolute; inset: 0; transform-origin: left center; transition: transform .35s var(--ease);
   background: linear-gradient(180deg, color-mix(in srgb, var(--k) 70%, #fff) 0, var(--k) 45%, color-mix(in srgb, var(--k) 70%, #000) 100%); }
 .ds-boss-seg { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(100% / var(--n) - .16em), rgba(0,0,0,.75) calc(100% / var(--n) - .16em), rgba(0,0,0,.75) calc(100% / var(--n))); }
-[data-thema="c"] .ds-boss-spoor::after { content: ''; position: absolute; left: .4em; right: .4em; top: .15em; height: .35em; border-radius: 1em; background: rgba(255,255,255,.45); }
-[data-thema="c"] .ds-boss-tekst { font-size: 1.15em; }
-[data-thema="b"] .ds-boss-tekst { font-size: .95em; opacity: .95; }
+.ds-boss-tekst { font-size: .95em; opacity: .95; }
 
 /* ===== scoreboard ===== */
 .ds-score { animation: ds-fade .4s both; position: absolute; right: .7em; top: 50%; transform: translateY(-50%); width: 15.5em; padding: .55em .75em .65em; }
@@ -91,15 +69,13 @@ const CSS = `
 .ds-rij b { color: var(--k, var(--accent)); font-weight: inherit; }
 .ds-rij.leeg { height: .6em; }
 .ds-score-voet { margin-top: .5em; font-size: .78em; opacity: .65; text-align: center; }
-[data-thema="b"] .ds-score { border-top: .18em solid var(--accent); }
-[data-thema="c"] .ds-score-kop { border-bottom: .18em dashed rgba(255,255,255,.35); }
+.ds-score { border-top: .18em solid var(--accent); }
 
 /* ===== actiebalk, chat, levens ===== */
 .ds-actie { position: absolute; left: 50%; bottom: 6.2em; transform: translateX(-50%); font-size: 1.1em; white-space: nowrap; max-width: 96%; overflow: hidden; text-overflow: ellipsis; animation: ds-fade .3s both; }
 .ds-chat { position: absolute; left: .6em; bottom: 6.4em; width: min(26em, 44%); display: flex; flex-direction: column; gap: .12em; }
 .ds-chatregel { padding: .15em .55em; background: rgba(0,0,0,.42); font-size: .88em; animation: ds-in .25s var(--ease) both; }
-[data-thema="b"] .ds-chatregel { border-radius: .35em; background: rgba(8,12,20,.6); }
-[data-thema="c"] .ds-chatregel { border-radius: .6em; background: rgba(15,22,80,.65); }
+.ds-chatregel { border-radius: .35em; background: rgba(8,12,20,.6); }
 .ds-levens { position: absolute; left: 50%; bottom: 4.15em; transform: translateX(-50%); display: flex; gap: .15em; font-size: 1.1em; line-height: 1; }
 .ds-hart { color: #ff4d4d; text-shadow: .08em .08em 0 #3a0000; }
 .ds-hart.leeg { color: #3a3a3a; }
@@ -114,19 +90,11 @@ const CSS = `
 .ds-knop:focus-visible, .ds-tegel:focus-visible, .ds-schakelaar:focus-visible, .ds-slot:focus-visible { outline: .2em solid #fff; outline-offset: .15em; }
 .ds-knop[disabled] { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
 .ds-knop.groot { font-size: 1.6em; min-height: 2.6em; padding: .4em 1.6em; }
-[data-thema="a"] .ds-knop { background: var(--kn); border: .2em solid #0a0a0a;
-  box-shadow: inset .18em .18em 0 rgba(255,255,255,.4), inset -.18em -.18em 0 rgba(0,0,0,.4); }
-[data-thema="a"] .ds-knop:hover { box-shadow: inset .18em .18em 0 rgba(255,255,255,.55), inset -.18em -.18em 0 rgba(0,0,0,.35); }
-[data-thema="b"] .ds-knop { background: color-mix(in srgb, var(--kn) 85%, transparent); border: 1px solid color-mix(in srgb, var(--kn) 60%, #fff); font-weight: 600; box-shadow: 0 .2em .7em rgba(0,0,0,.3); }
-[data-thema="c"] .ds-knop { background: linear-gradient(180deg, color-mix(in srgb, var(--kn) 70%, #fff), var(--kn) 55%); border: .2em solid #fff;
-  box-shadow: 0 .3em 0 color-mix(in srgb, var(--kn) 50%, #000), 0 .5em .6em rgba(0,0,0,.3); text-transform: uppercase; letter-spacing: .04em; }
-[data-thema="c"] .ds-knop:active { box-shadow: 0 .1em 0 color-mix(in srgb, var(--kn) 50%, #000); transform: translateY(.2em); }
+.ds-knop { background: color-mix(in srgb, var(--kn) 85%, transparent); border: 1px solid color-mix(in srgb, var(--kn) 60%, #fff); font-weight: 600; box-shadow: 0 .2em .7em rgba(0,0,0,.3); }
 .ds-knop.puls { animation: ds-puls 1.6s ease-in-out infinite; }
 .ds-knop.puls::after { content: ''; position: absolute; top: 0; bottom: 0; width: 30%; left: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: ds-glans 2.4s linear infinite; }
 .ds-sluit { --kn: #2f7be5; width: 2.6em; height: 2.6em; min-width: 0; min-height: 0; padding: 0; flex: none; border-radius: 50%; font-size: 1.1em; }
-[data-thema="a"] .ds-sluit { --kn: #b83a32; border-radius: 0; }
-[data-thema="b"] .ds-sluit { --kn: #3a4458; }
-[data-thema="c"] .ds-sluit { --kn: #2f7be5; }
+.ds-knop.ds-sluit { --kn: #3a4458; }
 
 /* ===== menupaneel + tegels ===== */
 .ds-paneel { width: min(46em, 96%); padding: var(--paneel-pad); animation: ds-in .3s var(--ease) both; box-sizing: border-box; }
@@ -149,10 +117,8 @@ const CSS = `
 .ds-tegel-naam .ds-pix { max-width: 100%; filter: drop-shadow(0 .15em 0 rgba(0,0,0,.45)); }
 .ds-tegel::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, transparent 45%, rgba(0,0,0,.6)); }
 .ds-badge { position: absolute; right: .35em; top: .35em; z-index: 3; padding: .15em .6em; font-size: .78em; background: rgba(10,10,14,.82); border: .12em solid var(--k); border-radius: var(--knop-r); white-space: nowrap; }
-[data-thema="b"] .ds-tegel { box-shadow: 0 .4em 1em rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.2); }
-[data-thema="b"] .ds-badge { border: 0; background: rgba(8,12,20,.85); font-weight: 600; }
-[data-thema="c"] .ds-tegel:hover, [data-thema="c"] .ds-tegel:focus-visible { transform: translateY(-.25em) rotate(-1.5deg) scale(1.05); }
-[data-thema="c"] .ds-badge { background: var(--k); color: #1a1a1a; text-shadow: none; border-color: #fff; }
+.ds-tegel { box-shadow: 0 .4em 1em rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.2); }
+.ds-badge { border: 0; background: rgba(8,12,20,.85); font-weight: 600; }
 
 /* ===== lijstregels / schakelaars ===== */
 .ds-lijst { display: flex; flex-direction: column; gap: .35em; }
@@ -162,10 +128,8 @@ const CSS = `
 .ds-schakelaar::before { content: ''; position: absolute; left: .1em; top: .1em; width: 1.3em; height: 1.3em; background: #fff; border-radius: calc(var(--knop-r) * .6); transition: transform var(--t) var(--ease); }
 .ds-schakelaar[aria-checked="true"] { background: #3fae56; }
 .ds-schakelaar[aria-checked="true"]::before { transform: translateX(1.6em); }
-[data-thema="b"] .ds-schakelaar { border: 1px solid rgba(255,255,255,.3); border-radius: 2em; } [data-thema="b"] .ds-schakelaar::before { border-radius: 50%; }
-[data-thema="c"] .ds-schakelaar { border-color: #fff; border-radius: 2em; } [data-thema="c"] .ds-schakelaar::before { border-radius: 50%; }
-[data-thema="b"] .ds-lijstregel { border: 1px solid rgba(255,255,255,.08); }
-[data-thema="c"] .ds-lijstregel { background: rgba(0,0,60,.35); border: .14em solid rgba(255,255,255,.25); }
+.ds-schakelaar { border: 1px solid rgba(255,255,255,.3); border-radius: 2em; } .ds-schakelaar::before { border-radius: 50%; }
+.ds-lijstregel { border: 1px solid rgba(255,255,255,.08); }
 
 /* ===== aftelbalk + laadbalk ===== */
 .ds-aftel { display: flex; flex-direction: column; gap: .3em; }
@@ -178,8 +142,7 @@ const CSS = `
 .ds-laad { width: min(26em, 86%); display: flex; flex-direction: column; gap: .5em; text-align: center; }
 .ds-laad-vul { transition: transform .3s linear; }
 .ds-laad-spoor { height: var(--bar-h); }
-[data-thema="b"] .ds-laad-spoor, [data-thema="b"] .ds-aftel-spoor { height: .5em; }
-[data-thema="c"] .ds-aftel-spoor::after, [data-thema="c"] .ds-laad-spoor::after { content: ''; position: absolute; left: .4em; right: .4em; top: .15em; height: .3em; border-radius: 1em; background: rgba(255,255,255,.4); }
+.ds-laad-spoor, .ds-aftel-spoor { height: .5em; }
 
 /* ===== hotbar (toeschouwer) ===== */
 .ds-hotbar { position: absolute; left: 50%; bottom: .5em; transform: translateX(-50%); display: flex; gap: .3em; padding: .3em; }
@@ -193,15 +156,13 @@ const CSS = `
   background-image: linear-gradient(var(--haar,#3b2a1c), var(--haar,#3b2a1c)), linear-gradient(#1c2230,#1c2230), linear-gradient(#1c2230,#1c2230), linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3));
   background-size: 100% 30%, 20% 14%, 20% 14%, 28% 8%; background-position: 0 0, 18% 52%, 82% 52%, 50% 88%; background-repeat: no-repeat; }
 .ds-hotbar-naam { position: absolute; left: 50%; bottom: calc(100% + .15em); transform: translateX(-50%); white-space: nowrap; font-size: .85em; padding: .1em .6em; background: rgba(0,0,0,.6); border-radius: var(--knop-r); }
-[data-thema="b"] .ds-slot { border: 1px solid rgba(255,255,255,.25); } [data-thema="b"] .ds-slot.gekozen { border-color: var(--accent); box-shadow: 0 0 0 .14em var(--accent); }
-[data-thema="c"] .ds-slot { border: .18em solid #fff; background: rgba(20,30,110,.7); } [data-thema="c"] .ds-slot.gekozen { background: #2f7be5; box-shadow: 0 .3em 0 rgba(0,0,0,.4), 0 0 0 .16em var(--accent); }
+.ds-slot { border: 1px solid rgba(255,255,255,.25); } .ds-slot.gekozen { border-color: var(--accent); box-shadow: 0 0 0 .14em var(--accent); }
 
 /* ===== naamkaartje ===== */
 .ds-kaartje { display: inline-flex; flex-direction: column; align-items: center; gap: .2em; }
 .ds-kaartje-naam { color: var(--k); padding: .15em .75em; background: rgba(0,0,0,.55); border-radius: var(--knop-r); font-size: .95em; white-space: nowrap; }
 .ds-kaartje-hp { width: 7em; height: .5em; background: var(--bar-bg); border: .1em solid #000; border-radius: var(--bar-r); overflow: hidden; }
 .ds-kaartje-hp i { display: block; height: 100%; transform-origin: left; background: linear-gradient(#ff8a80, #e0332a); }
-[data-thema="a"] .ds-kaartje-naam { border: .12em solid #000; } [data-thema="c"] .ds-kaartje-naam { background: var(--k); color: #151515; text-shadow: none; border: .15em solid #fff; }
 
 /* ===== startscherm ===== */
 .ds-start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; text-align: center; padding: 1em; box-sizing: border-box;
@@ -209,7 +170,6 @@ const CSS = `
 .ds-start .ds-pix { filter: drop-shadow(0 .3em 0 rgba(0,0,0,.4)); }
 .ds-start-hint { font-size: .95em; opacity: .75; font-weight: 500; }
 .ds-start-sub { font-size: .8em; opacity: .55; font-weight: 500; }
-[data-thema="c"] .ds-start { background: radial-gradient(ellipse at center, rgba(30,50,160,.5), rgba(6,8,40,.92)); }
 `;
 
 // ===== kleine helpers =====
@@ -233,24 +193,22 @@ export function zetTekst(e, tekst) {
   return e;
 }
 
-export function init(t = 'a') {
+// Zet alleen de CSS in de pagina (idempotent), zonder data-thema op <html>: voor HUD en menu's in een bestaande pagina.
+export function zorgCss() {
   if (!document.getElementById('ds-stijl')) {
     const s = document.createElement('style'); s.id = 'ds-stijl'; s.textContent = CSS; document.head.appendChild(s);
   }
-  zetThema(t);
 }
-export function zetThema(t, wortel = document.documentElement) {
-  if (!THEMAS[t]) t = 'a';
-  huidig = t; wortel.dataset.thema = t;
-}
+export function init(t = 'b') { zorgCss(); zetThema(t); }
+export function zetThema(t, wortel = document.documentElement) { wortel.dataset.thema = 'b'; }
 
 const cache = new Map();
 // Titel in pixelletters als <img>. hoogte in em; breedte volgt de verhouding maar past zich aan (max 100%).
 export function pixel(tekst, { kleur = 'geel', hoogte = 3, stops, schade } = {}) {
-  const sleutel = [tekst, kleur, hoogte, JSON.stringify(stops), huidig].join('|');
+  const sleutel = [tekst, kleur, hoogte, JSON.stringify(stops)].join('|');
   let c = cache.get(sleutel);
   if (!c) {
-    const stopsT = stops || (huidig === 'c' ? [[0, '#fffbe0'], [0.4, mixHex(kl(kleur), '#ffffff', .25)], [1, kl(kleur)]] : undefined);
+    const stopsT = stops;
     const svg = pixelSvg(tekst, { color: kl(kleur), stops: stopsT, schade });
     const m = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
     c = { url: svgUrl(svg), r: m[1] / m[2] }; cache.set(sleutel, c);
