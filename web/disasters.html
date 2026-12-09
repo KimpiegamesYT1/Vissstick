@@ -147,6 +147,7 @@ import { Slaan } from '/disasters/js/slaan.js';
 import { Wezens } from '/disasters/js/wezens.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
+import { ZachteMuis } from '/disasters/js/muis.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
@@ -352,16 +353,18 @@ document.addEventListener('click', e => {
   if (online && (!sch?.gestart || sch.blokkeertInvoer || e.target.closest('#net-paneel'))) return;
   renderer.domElement.requestPointerLock()?.catch?.(() => {});   // geweigerd (bijv. te snel na Esc): gewoon opnieuw klikken
 });
+const zachteMuis = new ZachteMuis();
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
+  if (!locked) zachteMuis.uit();   // lock kwijt (Esc) met het menu open: dan gewoon de echte muis
   $('cross').hidden = !locked;
   $('msg').parentElement.parentElement.hidden = locked;
   if (!locked) $('msg').innerHTML = flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
 });
 // Muisklikken tellen (spelers slopen niets; alleen voor rampen als Vissstick zegt).
-document.addEventListener('mousedown', e => { if (locked && e.button === 0 && player && !flying) player.kliks++; });
+document.addEventListener('mousedown', e => { if (locked && !zachteMuis.actief && e.button === 0 && player && !flying) player.kliks++; });
 document.addEventListener('mousemove', e => {
-  if (!locked) return;
+  if (!locked || zachteMuis.actief) return;
   yaw -= e.movementX * 0.0022;
   pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
 });
@@ -803,7 +806,13 @@ function maakSysteem() {
   rampen.register(withers());
   rampen.register(zombies());
   rampen.register(vleermuizen());
-  rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
+  // Tijdens het spelen houdt het menu de muis vast en tekent het zelf een cursor (js/muis.js): na het sluiten speel je
+  // meteen verder, zonder het scherm "Klik om te spelen".
+  rampenMenu = new RampenMenu({
+    rampen,
+    onOpen: () => { keys.clear(); if (!locked || mobiel) return false; zachteMuis.aan(); return true; },
+    onClose: () => { keys.clear(); zachteMuis.uit(); },
+  });
   maakRegen();
 }
 

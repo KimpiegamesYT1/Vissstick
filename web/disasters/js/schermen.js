@@ -195,7 +195,7 @@ export class Schermen {
         this.meldSig = sig;
         const m = {
           weg: ['Verbinding weg', 'Opnieuw verbinden...', 'Je plek blijft even bewaard. Het spel gaat vanzelf verder.', '#ffa53a'],
-          login: ['Inloggen nodig', 'Je bent niet ingelogd. Disasters werkt met je casino-account.', 'Log in via de casino-site, of open de link uit Discord, en kom dan terug.', '#ff5a4e'],
+          login: ['Inloggen nodig', 'Je bent niet ingelogd. Disasters werkt met je casino-account.', 'Log in via de casino-site, of open de link uit Discord, en kom dan terug. Testen zonder account: zet &gast achter de link.', '#ff5a4e'],
           elders: ['Al geopend', 'Disasters is al open in een ander tabblad of venster.', 'Sluit dat tabblad en laad deze pagina opnieuw.', '#ff5a4e'],
           vol: ['Lobby vol', 'Er zitten al 20 spelers in de lobby.', 'Probeer het zo meteen opnieuw: laad deze pagina opnieuw.', '#ff5a4e'],
         }[status];

@@ -30,8 +30,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   lobby.bericht('p2', { t: 'stem', map: 'bestaat-niet' });
   lobby.tick(t);
   check('stemmen geteld', laatst('p1').maps.find(m => m.id === 'b').stemmen === 2);
-  tik(10);
-  check('na 10 s laden, map b gekozen', lobby.fase === 'laden' && lobby.map.id === 'b');
+  tik(20);
+  check('na 20 s laden, map b gekozen', lobby.fase === 'laden' && lobby.map.id === 'b');
   lobby.bericht('p1', { t: 'geladen', map: 'b' });
   check('wacht op p2', lobby.fase === 'laden');
   lobby.bericht('p2', { t: 'geladen', map: 'b' });
@@ -69,7 +69,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
 
   // Eén deelnemer: geen punten. Alle deelnemers dood: meteen uitslag.
   lobby.leave('p2', t); lobby.leave('p4', t);
-  tik(10); lobby.bericht('p1', { t: 'geladen', map: lobby.map.id }); tik(10);
+  tik(20); lobby.bericht('p1', { t: 'geladen', map: lobby.map.id }); tik(10);
   check('spel met 1 deelnemer zonder punten', lobby.fase === 'spel' && lobby.deelnemers === 1 && !lobby.puntenRonde);
   lobby.bericht('p1', { t: 'dood', oorzaak: 'x' });
   check('iedereen dood → uitslag', lobby.fase === 'uitslag');
@@ -80,7 +80,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   // Admin: bots, timers, volgende fase, vol.
   lobby.join({ id: 'admin', username: 'Beheer' }, send('admin'), t);
   lobby.bericht('admin', { t: 'admin', actie: 'timers', spel: 30, stemmen: 0 });
-  check('timers (ongeldige genegeerd)', lobby.cfg.spel === 30 && lobby.cfg.stemmen === 10);
+  check('timers (ongeldige genegeerd)', lobby.cfg.spel === 30 && lobby.cfg.stemmen === 20);
   lobby.bericht('admin', { t: 'admin', actie: 'bot+', aantal: 25 });
   check('bots tot het maximum van 20', lobby.spelers.size === 20);
   lobby.join({ id: 'mens', username: 'Mens' }, send('mens'), t);
@@ -94,6 +94,28 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   lobby.bericht('admin', { t: 'geladen', map: lobby.map.id }); lobby.bericht('mens', { t: 'geladen', map: lobby.map.id });
   lobby.bericht('admin', { t: 'admin', actie: 'volgende' });
   check('punten uit: geen punten ondanks 20 deelnemers', lobby.fase === 'spel' && lobby.deelnemers === 20 && !lobby.puntenRonde);
+}
+
+// ---------- Deel 1b: gasten ----------
+{
+  const punten = [];
+  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], geefPunten: (id, naam, p) => punten.push([id, p]), random: () => 0 });
+  let t = 1000;
+  const niets = () => {};
+  lobby.join({ id: 'p1', username: 'Een' }, niets, t);
+  lobby.join({ id: 'gast-1', username: 'Gast 1', gast: true }, niets, t);
+  lobby.tick(t); t += 21000; lobby.tick(t);
+  lobby.bericht('p1', { t: 'geladen', map: 'a' }); lobby.bericht('gast-1', { t: 'geladen', map: 'a' });
+  t += 11000; lobby.tick(t);
+  check('speler + gast: 2 deelnemers maar geen punten', lobby.fase === 'spel' && lobby.deelnemers === 2 && !lobby.puntenRonde);
+  lobby.join({ id: 'p2', username: 'Twee' }, niets, t);
+  t += 300000; lobby.tick(t); t += 30000; lobby.tick(t);   // uitslag, nieuwe ronde stemmen
+  t += 21000; lobby.tick(t);
+  for (const id of ['p1', 'p2', 'gast-1']) lobby.bericht(id, { t: 'geladen', map: 'a' });
+  t += 11000; lobby.tick(t);
+  check('twee spelers + gast: punten aan', lobby.fase === 'spel' && lobby.deelnemers === 3 && lobby.puntenRonde);
+  t += 300000; lobby.tick(t);
+  check('gast krijgt geen punten', punten.length === 2 && punten.every(([id]) => !id.startsWith('gast')));
 }
 
 // ---------- Deel 2: echte WebSocket ----------
@@ -114,8 +136,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   const poort = server.address().port;
   const host = `127.0.0.1:${poort}`;
 
-  const verbind = (id, origin = `http://${host}`) => new Promise((resolve) => {
-    const ws = new WebSocket(`ws://${host}/disasters/ws`, { headers: { cookie: id ? `test=${id}` : '', origin } });
+  const verbind = (id, origin = `http://${host}`, query = '') => new Promise((resolve) => {
+    const ws = new WebSocket(`ws://${host}/disasters/ws${query}`, { headers: { cookie: id ? `test=${id}` : '', origin } });
     ws.post = [];
     ws.on('message', d => ws.post.push(JSON.parse(d)));
     ws.on('open', () => resolve(ws));
@@ -152,6 +174,15 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   for (let i = 0; i < 80; i++) b.send('{}');
   await wacht(150);
   check('te veel berichten: gesloten (4002)', b.sluitcode === 4002);
+  // Gast: zonder cookie binnen, veilige naam, geen punten en telt niet mee voor het minimum.
+  const g = await verbind(null, undefined, '?gast=Fl<b>oris');
+  await wacht(100);
+  const gs = [...dis.lobby.spelers.values()].find(s => s.gast);
+  check('gast zonder login binnen', g.readyState === WebSocket.OPEN && gs && gs.id.startsWith('gast-') && gs.naam === 'Flboris (gast)');
+  const gc = await verbind('a', undefined, '?gast');
+  await wacht(100);
+  check('?gast met cookie blijft gast (eigen speler naast a)', gc.readyState === WebSocket.OPEN && a2.readyState === WebSocket.OPEN);
+  g.close(); gc.close();
   a2.close();
   await wacht(100);
   check('leeg → wachten', dis.lobby.fase === 'wachten');

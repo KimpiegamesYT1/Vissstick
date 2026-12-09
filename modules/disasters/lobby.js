@@ -25,7 +25,7 @@ const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
 
 const STANDAARD = {
   max: 20,              // spelers tegelijk
-  stemmen: 10,          // s
+  stemmen: 20,          // s
   laden: 20,            // s, langer wachten we niet op trage browsers
   verspreiden: 10,      // s
   spel: 180,            // s, voorlopige testduur (later: golven zoals Hypixel)
@@ -87,7 +87,7 @@ class Lobby {
       this.spelers.delete(bot.id);
     }
     const s = {
-      id: user.id, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot,
+      id: user.id, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot, gast: !!user.gast,
       send, sluit, verbonden: true, wegSinds: 0,
       // Bots hoeven niets te laden; tijdens het verspreiden staan ze meteen op het spawnpunt.
       rol: 'speler', levend: !!user.bot && this.fase === 'verspreiden', deelnemer: false, geladen: !!user.bot, stem: null,
@@ -247,14 +247,15 @@ class Lobby {
 
   naarSpel() {
     this.fase = 'spel'; this.zetTimer(this.cfg.spel);
-    let n = 0;
+    let n = 0, telt = 0;
     for (const s of this.spelers.values()) {
       // Alleen wie de map heeft en speler is doet mee; de rest kijkt toe.
-      if (s.rol === 'speler' && s.geladen && s.verbonden) { s.deelnemer = true; s.levend = true; n++; }
+      if (s.rol === 'speler' && s.geladen && s.verbonden) { s.deelnemer = true; s.levend = true; n++; if (!s.gast) telt++; }
       else { s.rol = 'toeschouwer'; s.levend = false; s.deelnemer = false; }
     }
     this.deelnemers = n;
-    this.puntenRonde = this.puntenAan && n >= this.cfg.minDeelnemers;
+    // Gasten tellen niet mee voor het minimum (zie server.js).
+    this.puntenRonde = this.puntenAan && telt >= this.cfg.minDeelnemers;
     this.log(`spel gestart met ${n} deelnemers (punten ${this.puntenRonde ? 'aan' : 'uit'})`);
     this.vuil = true;
     if (!n) this.naarUitslag();
@@ -265,7 +266,7 @@ class Lobby {
     const overlevers = [];
     for (const s of this.spelers.values()) {
       if (!s.deelnemer || !s.levend) continue;
-      const punten = this.puntenRonde && !s.bot ? this.cfg.punten : 0;
+      const punten = this.puntenRonde && !s.bot && !s.gast ? this.cfg.punten : 0;
       if (punten) {
         try { this.geefPunten(s.id, s.naam, punten); } catch (e) { this.log(`punten voor ${s.naam} mislukt: ${e.message}`); }
       }
@@ -307,7 +308,7 @@ class Lobby {
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
       instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.cfg.spel, uitslag: this.cfg.uitslag },
       spelers: [...this.spelers.values()].map(s => ({
-        id: s.id, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, rol: s.rol, levend: s.levend,
+        id: s.id, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, gast: s.gast, rol: s.rol, levend: s.levend,
         deelnemer: s.deelnemer, geladen: s.geladen, stem: s.stem, verbonden: s.verbonden,
       })),
     };

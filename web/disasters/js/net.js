@@ -4,10 +4,11 @@
 // - Verbindt opnieuw na wegvallen (1, 2, 4 … tot 10 s), behalve bij 'elders' (4000: tweede tabblad) of 'vol' (4001).
 // - Klok: net.servertijd() ≈ de tijd op de server (ms), voor aftellen tot toestand.eindigt.
 // - Geen login (401): status 'login'; de pagina laat dan zien hoe je inlogt.
+// - ?gast of ?gast=Naam in de pagina-URL: verbinden als gast (zonder inloggen, geen punten), om multiplayer te testen.
 // Stap 1 heeft alleen een klein testpaneel (Testpaneel hieronder); de echte menu's komen in stap 2.
 
 export class Verbinding {
-  constructor(url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/disasters/ws`) {
+  constructor(url = Verbinding.standaardUrl()) {
     this.url = url;
     this.status = 'verbinden';   // verbinden | open | weg | login | elders | vol
     this.toestand = null;
@@ -15,6 +16,12 @@ export class Verbinding {
     this.luisteraars = new Map();
     this.wachttijd = 1000;
     this.verbind();
+  }
+
+  static standaardUrl() {
+    const p = new URLSearchParams(location.search);
+    const gast = p.has('gast') ? `?gast=${encodeURIComponent(p.get('gast') || '')}` : '';
+    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/disasters/ws${gast}`;
   }
 
   on(type, fn) { (this.luisteraars.get(type) || this.luisteraars.set(type, []).get(type)).push(fn); return this; }

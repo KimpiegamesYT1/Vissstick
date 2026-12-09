@@ -4,8 +4,9 @@
 //   const menu = new RampenMenu({ rampen, onOpen, onClose });   // parent = document.body
 //   menu.toggle() / open() / close() / verversen() / menu.isOpen
 //
-// - open() laat de pointer lock los (document.exitPointerLock), zodat je kunt klikken. onOpen/onClose zijn voor
-//   de hoofdsessie (speler bevriezen, input blokkeren).
+// - open() roept eerst onOpen aan. Geeft onOpen true terug, dan neemt de pagina de muis over (eigen cursor, js/muis.js)
+//   en blijft de pointer lock aan; anders laat open() de pointer lock los zodat je met de gewone muis kunt klikken.
+//   onOpen/onClose zijn voor de hoofdsessie (speler bevriezen, input blokkeren).
 // - Het menu hangt zich zelf aan rampen.onChange (de bestaande callback blijft werken) en ververst zichzelf.
 // - De M-toets zelf wordt NIET hier afgehandeld (anders dubbel met de hoofdsessie); Escape en pijltjes wel (alleen
 //   zolang het menu open is). Klik op de donkere achtergrond of op Sluiten sluit ook.
@@ -86,9 +87,8 @@ export class RampenMenu {
     this._open = true;
     this.verversen();
     this.el.hidden = false;
-    if (document.pointerLockElement) document.exitPointerLock();
     addEventListener('keydown', this._key, true);
-    this.onOpen();
+    if (!this.onOpen() && document.pointerLockElement) document.exitPointerLock();
   }
 
   close() {

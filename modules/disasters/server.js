@@ -5,6 +5,10 @@
  * zonder geldige sessie geen verbinding. Een tweede verbinding van dezelfde speler sluit de oude (code 4000).
  * De lobby (lobby.js) tikt 20 keer per seconde; dat kost niets zolang er niemand is.
  *
+ * Gasten (testen zonder inloggen): /disasters/ws?gast=Naam geeft een tijdelijke speler (id gast-…), ook als je wel
+ * ingelogd bent; zo kun je met twee tabbladen in één browser spelen. Gasten krijgen nooit punten en tellen niet mee
+ * voor het minimum aantal deelnemers voor punten (anders kun je met een gasttabblad zelf punten verdienen).
+ *
  * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten
  */
 
@@ -18,6 +22,13 @@ const PAD = '/disasters/ws';
 const TPS = 20;
 const MAX_BERICHTEN_PER_S = 60;   // posities komen later binair (20/s); dit is ruim voor JSON
 const PING_MS = 15000;
+
+/** Tijdelijke gastspeler; de naam uit de URL alleen met veilige tekens, anders "Gast 1234". */
+function maakGast(param) {
+  const nr = String(Math.floor(1000 + Math.random() * 9000));
+  const naam = String(param || '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 16);
+  return { id: `gast-${nr}-${Date.now().toString(36)}`, username: naam ? `${naam} (gast)` : `Gast ${nr}`, gast: true };
+}
 
 /** Midden van de kaart: het markeerblok (markers.midden) of het spawnpunt dat het dichtst bij het midden ligt. */
 function middenVan(header) {
@@ -67,7 +78,8 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
       if (host !== req.headers.host) return weiger(403, 'Forbidden');
     }
     let user = null;
-    try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
+    if (url.searchParams.has('gast')) user = maakGast(url.searchParams.get('gast'));
+    else try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
     if (!user) return weiger(401, 'Unauthorized');
     wss.handleUpgrade(req, socket, head, ws => verbonden(ws, user));
   }
@@ -116,4 +128,4 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
   };
 }
 
-module.exports = { attachDisasters, middenVan, laadMaps, PAD };
+module.exports = { attachDisasters, middenVan, laadMaps, maakGast, PAD };

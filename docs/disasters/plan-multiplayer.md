@@ -10,7 +10,7 @@ fases met een **testmenu**.
 - **Punten** alleen als er bij de start van het spel **minstens 2 deelnemers** waren: **200 punten** voor wie tot het einde overleeft.
 - **Dood** = je wordt **toeschouwer** in het midden van de kaart, tot de volgende ronde begint.
 - **Onzichtbare muur** rond de map, ook voor toeschouwers: niemand komt ver uit de wereld.
-- **Verloop:** site openen → (mobiel: "Start mobiele weergave" = volledig scherm + liggend) → **map stemmen (10 s)**, tegels met
+- **Verloop:** site openen → (mobiel: "Start mobiele weergave" = volledig scherm + liggend) → **map stemmen (20 s)**, tegels met
   een preview in de stijl van een server-navigator (zie hieronder) → iedereen op **één centrale plek** in de map → **10 s
   verspreiden** (joinen mag nog) → **spel** (wie dan joint wordt toeschouwer en wacht op de volgende ronde).
 - **Taakverdeling:** de **server bepaalt de wereld en de rampen**. De browser mag zelf dingen uitrekenen waar dat goed kan.
@@ -52,13 +52,13 @@ en de server let op onmogelijke posities. Later kan de server zelf ook de schade
 ## 4. Rondeverloop (toestanden op de server)
 
 ```
-WACHTEN ──(1e speler)──▶ STEMMEN 10 s ──▶ LADEN ──▶ VERSPREIDEN 10 s ──▶ SPEL ──▶ UITSLAG 8 s ──▶ STEMMEN …
+WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPREIDEN 10 s ──▶ SPEL ──▶ UITSLAG 8 s ──▶ STEMMEN …
    ▲                                                                                     │
    └──────────────────────────────(niemand meer verbonden)──────────────────────────────┘
 ```
 
 - **WACHTEN:** geen spelers, de server doet niets.
-- **STEMMEN (10 s):** iedereen ziet het mapmenu en kiest een map. Gelijke stand: willekeurig. Niemand gestemd: willekeurig.
+- **STEMMEN (20 s):** iedereen ziet het mapmenu en kiest een map. Gelijke stand: willekeurig. Niemand gestemd: willekeurig.
   Met één map staat die ene tegel er gewoon.
 - **LADEN:** iedereen laadt de gekozen map (downloaden, chunks bouwen, shaders). De server wacht tot iedereen "geladen" meldt,
   of hooguit 20 s. Wie dan nog laadt, komt erbij zodra hij klaar is (in VERSPREIDEN als speler, daarna als toeschouwer).
@@ -86,6 +86,10 @@ WACHTEN ──(1e speler)──▶ STEMMEN 10 s ──▶ LADEN ──▶ VERSPR
   op; het nummer staat klein in de hoek van elk vakje en de naam verschijnt boven de balk als je erop wijst of hem kiest.
 - **Centraal spawnpunt / midden van de kaart:** een markeerblok in de converter (`markers.midden`, bijvoorbeeld `jigsaw`, zelfde
   aanpak als de andere markeerblokken). Zonder markeerblok: het spawnpunt dat het dichtst bij het midden van de map ligt.
+  Het Complex: `markers.midden = [32.5, 13, 52.5]` (midden van de lobby, voor de plantenbak tussen de twee trappen), met de
+  hand in `complex.vdm` gezet. Let op: opnieuw converteren haalt hem weg zolang de converter geen midden-markeerblok kent.
+- **Gasten (testen):** `?online&gast` of `?online&gast=Naam` verbindt zonder inloggen (ook naast je eigen account in een
+  tweede tabblad). Gasten krijgen geen punten en tellen niet mee voor het minimum van 2 deelnemers voor punten.
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
   speler-natuurkunde is het een botsing zoals tegen een blok (ook bij vliegen). De server zet spelers die er toch buiten komen
   terug. Onder de map blijft de leegte (void) zoals nu.
