@@ -137,6 +137,8 @@ import { bliksem } from '/disasters/js/rampen/bliksem.js';
 import { zonnevlam } from '/disasters/js/rampen/zonnevlam.js';
 import { meteoren } from '/disasters/js/rampen/meteoren.js';
 import { tornado } from '/disasters/js/rampen/tornado.js';
+import { stormloop } from '/disasters/js/rampen/stormloop.js';
+import { Wezens } from '/disasters/js/wezens.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
@@ -412,6 +414,7 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   zonnevlam: ['vloog in brand terwijl je in de Zonnevlam stond', 'vergat zonnebrand tijdens de Zonnevlam', 'ontdekte dat de Zonnevlam een dodelijke laser is!'],
   meteoren: ['ontplofte door een meteoorinslag', 'werd geraakt door een meteoor tijdens de Meteorenregen'],
   tornado: ['werd gevangen in het oog van een Tornado', 'werd rondgeslingerd door een Tornado'],
+  stormloop: ['kon de Stormloop niet ontlopen', 'werd midden in een Stormloop gevangen', 'werd vertrapt tijdens de Stormloop'],
   vuur: ['ging in vlammen op', 'verbrandde'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
@@ -510,6 +513,7 @@ function moveCamera(dt) {
 let spawnGroup = null;
 function toggleSpawns() { if (spawnGroup) spawnGroup.visible = !spawnGroup.visible; }
 
+let wezens = null;    // blokkige dieren en later andere wezens (js/wezens.js), ctx.wezens
 let effecten = null;   // vuurbal, rook en schudden voor explosies (js/effecten.js)
 let world, clouds, rampen, rampenMenu, hudStatic = '', hudHelp = '';
 
@@ -795,10 +799,13 @@ try {
   });
   effecten = new Effecten(camera, world);
   scene.add(effecten.group);
+  wezens = new Wezens({ max: 128 });
+  scene.add(wezens.group);
   rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard });
   // Vuur dat zich verspreidt (js/vuur.js): gedeeld door rampen (Meteorenregen, later Zonnevlam). Tikt mee met de rampen,
   // ook als er geen ramp meer aan is, zodat brand uitbrandt.
   rampen.ctx.vuur = new Vuur(world, effecten);
+  rampen.ctx.wezens = wezens;
   // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
@@ -818,6 +825,7 @@ try {
   rampen.register(zonnevlam());
   rampen.register(meteoren());
   rampen.register(tornado());
+  rampen.register(stormloop());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
@@ -832,9 +840,20 @@ try {
   showScoreboard();
   if (params.get('hud') === 'demo') hud.demo();
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
+  // ?test=wezens: een rijtje van elke soort dat op de plek loopt, vóór de speler (voor screenshots van js/wezens.js).
+  if (params.get('test') === 'wezens') {
+    const n = 9, f = () => new Float32Array(n), k = { n, soort: new Uint8Array(n), x: f(), y: f(), z: f(), px: f(), py: f(), pz: f(), hoek: f(), schaal: f(), fase: f(), tempo: f() };
+    const [px, py, pz] = player.pos ? [player.pos.x, player.pos.y, player.pos.z] : [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      k.soort[i] = i % 3; k.x[i] = k.px[i] = px + 4 + Math.floor(i / 3) * 2.2; k.y[i] = k.py[i] = Math.floor(py);
+      k.z[i] = k.pz[i] = pz - 2.5 + (i % 3) * 2.5; k.hoek[i] = i < 3 ? Math.PI / 2 : i < 6 ? 0 : -Math.PI / 4;
+      k.schaal[i] = 1; k.fase[i] = i; k.tempo[i] = i < 6 ? 14 : 0;
+    }
+    wezens.zet('test', k);
+  }
 
   const s = world.stats();
-  window.__disasters = { world, player, hud, rampen, rampenMenu, effecten, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  window.__disasters = { world, player, hud, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
@@ -844,6 +863,7 @@ try {
   await yieldFrame();
   await renderer.compileAsync(scene, camera);
   effecten.klaar = true;
+  wezens.klaar = true;
   world.warmLight();
   // Alle chunks één keer tekenen zonder weglaten buiten beeld: zo staat alles al op de videokaart
   // en hapert het niet de eerste keer dat je je omdraait.
@@ -924,6 +944,7 @@ renderer.setAnimationLoop(now => {
     effecten.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
     rampen?.ctx.vuur?.update(dt);
   }
+  if (wezens) wezens.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {
     c.position.x += dt * 1.5;
