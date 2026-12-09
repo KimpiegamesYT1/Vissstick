@@ -99,6 +99,7 @@ export class Player {
     this.eyeInLiquid = false;
     this.drownTicks = 0;
     this.burning = 0;          // ticks nog in brand
+    this.brandOorzaak = 'lava'; // wat de brand aanstak: de oorzaak die de brandschade meekrijgt
     this.sinceDamage = 1e9;    // ticks sinds de laatste schade
   }
 
@@ -431,12 +432,20 @@ export class Player {
 
   // Lava: schade zolang je erin staat, en daarna nog een tijd in brand (elke seconde een half hartje). Water blust.
   updateBurn() {
-    if (this.dead) { this.burning = 0; return; }
+    if (this.dead) { this.burning = 0; this.brandOorzaak = 'lava'; return; }
     if (this.inLava) {
       this.burning = PLAYER.burn;
+      this.brandOorzaak = 'lava';
       this.damage(PLAYER.lava, 'lava');
     } else if (this.inLiquid) this.burning = 0;
-    else if (this.burning > 0 && --this.burning % PLAYER.tps === 0) this.damage(PLAYER.burnDamage, 'lava');
+    else if (this.burning > 0 && --this.burning % PLAYER.tps === 0) this.damage(PLAYER.burnDamage, this.brandOorzaak);
+  }
+
+  // In brand steken door iets anders dan lava (bijv. de Zonnevlam): minstens `ticks` ticks in brand, met die oorzaak.
+  ontsteek(ticks, oorzaak) {
+    if (this.dead) return;
+    this.burning = Math.max(this.burning, ticks);
+    this.brandOorzaak = oorzaak;
   }
 
   // Adem: met je hoofd onder water loopt de luchtbalk leeg, daarna elke seconde schade ('verdronken').

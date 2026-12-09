@@ -133,6 +133,8 @@ import { halfleven } from '/disasters/js/rampen/halfleven.js';
 import { aandegrond } from '/disasters/js/rampen/aandegrond.js';
 import { blackout } from '/disasters/js/rampen/blackout.js';
 import { vissstickzegt } from '/disasters/js/rampen/vissstickzegt.js';
+import { bliksem } from '/disasters/js/rampen/bliksem.js';
+import { zonnevlam } from '/disasters/js/rampen/zonnevlam.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
@@ -393,7 +395,9 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   roodlicht: ['bewoog tijdens Rood licht', "dacht dat Rood licht 'lopen' betekende"],
   aambeeld: ['vergat een paraplu voor de Aambeeldregen', 'dacht dat de Aambeeldregen echte regen was', 'werd platgedrukt door de Aambeeldregen'],
   disco: ['voelde het ritme van Disco! niet', 'danste niet mee tijdens Disco!', 'bleef stilstaan tijdens Disco!'],
-  vissstickzegt: ['luisterde niet naar Vissstick zegt', 'dacht dat je het beter wist dan Vissstick zegt', 'lette niet op bij Vissstick zegt'] };
+  vissstickzegt: ['luisterde niet naar Vissstick zegt', 'dacht dat je het beter wist dan Vissstick zegt', 'lette niet op bij Vissstick zegt'],
+  bliksem: ['ontdekte elektriciteit tijdens het Bliksemonweer', 'speelde te lang in de Bliksem', 'werd geraakt door de Bliksem'],
+  zonnevlam: ['vloog in brand terwijl je in de Zonnevlam stond', 'vergat zonnebrand tijdens de Zonnevlam', 'ontdekte dat de Zonnevlam een dodelijke laser is!'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   hud.fire(!player.dead && player.burning > 0);
@@ -614,6 +618,8 @@ function loadProgress(frac, step) {
 const TIPS = [
   '<b>Overstroming:</b> zoek hoge grond, onder water loopt je lucht leeg.',
   '<b>Zuurregen:</b> blijf onder een dak, hout en glas lossen als eerste op.',
+  '<b>Bliksem:</b> blijf laag, onder een dak en in beweging.',
+  '<b>Zonnevlam:</b> zorg voor een dak boven je hoofd, anders vlieg je in brand.',
   'Tegen een muur aan? Houd <b>spatie</b> ingedrukt om te klimmen.',
   'Sprinten met <b>shift</b> of door twee keer snel op <b>W</b> te drukken.',
   'Vast komen te zitten? Met <b>R</b> ga je terug naar een spawnpunt.',
@@ -771,6 +777,8 @@ try {
   rampen.register(aandegrond());
   rampen.register(blackout());
   rampen.register(vissstickzegt());
+  rampen.register(bliksem());
+  rampen.register(zonnevlam());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {

@@ -1,8 +1,8 @@
 // Effecten voor rampen (ctx.effecten): de knal (wolkjes zoals Minecraft), rook en brokstukken van een explosie,
 // vallende TNT, en het schudden van de camera.
 //
-// Zuinig: alle knalwolkjes samen zijn één InstancedMesh, net als de rook, de brokstukken en de TNT: hooguit 4 draw calls, hoeveel
-// explosies er ook tegelijk zijn, en 0 als er niets is (dan staan ze onzichtbaar). Geen lampen, geen schaduw,
+// Zuinig: alle knalwolkjes samen zijn één InstancedMesh, net als de rook, de brokstukken, de TNT, de vonken en de bliksemstralen:
+// hooguit 6 draw calls, hoeveel explosies er ook tegelijk zijn, en 0 als er niets is (dan staan ze onzichtbaar). Geen lampen, geen schaduw,
 // niet in de diepte voor GTAO. De CPU schrijft per frame alleen een positie, grootte en leeftijd per bol.
 // De shaders worden bij het laden al gecompileerd (zie de pagina), zodat de eerste knal niet hapert.
 
@@ -20,6 +20,13 @@ export const EFFECT = {
   brokkenPerKnal: 18,   // hooguit zoveel brokstukken per knal (uit de blokken die weg gaan)
   brokDuur: [1, 1.8],
   schudAfstand: 2.5,    // × de straal: alleen vlakbij schudt het beeld
+  maxVonk: 300,         // vonken (waarschuwing van de Bliksem)
+  vonkDuur: [0.5, 1],
+  maxStralen: 4,        // bliksemstralen tegelijk
+  stukken: 24,          // stukjes per straal (kartelig)
+  stralHoogte: 60,      // blokken boven het inslagpunt waar de straal begint
+  stralDuur: 0.25,      // s zichtbaar; flikkert 2×
+  stralDikte: 0.5,
 };
 
 
@@ -310,6 +317,142 @@ class TntBlokken {
   }
 }
 
+// Vonken: kleine gloeiende blokjes die opstijgen en wegkrimpen (waarschuwing van de Bliksem). Eén InstancedMesh met een
+// MeshBasicMaterial (onbelicht = gloeit), kleur per vonk. Geen lampen.
+class Vonken {
+  constructor(max) {
+    this.max = max;
+    this.n = 0;
+    const f = () => new Float32Array(max);
+    this.d = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), age: f(), dur: f(), s: f(), r: f(), g: f(), b: f() };
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noAO = true;
+    this.mesh.count = 1;
+    this.c = new THREE.Color();
+  }
+
+  add(x, y, z, vx, vy, vz, dur, size, kleur) {
+    if (this.n >= this.max) return;
+    const i = this.n++, d = this.d, c = this.c.setHex(kleur);
+    d.x[i] = x; d.y[i] = y; d.z[i] = z; d.vx[i] = vx; d.vy[i] = vy; d.vz[i] = vz;
+    d.age[i] = 0; d.dur[i] = dur; d.s[i] = size;
+    d.r[i] = c.r; d.g[i] = c.g; d.b[i] = c.b;
+  }
+
+  update(dt) {
+    const d = this.d, m = this.mesh.instanceMatrix.array, col = this.mesh.instanceColor.array;
+    let n = 0;
+    for (let i = 0; i < this.n; i++) {
+      const age = d.age[i] + dt;
+      if (age >= d.dur[i]) continue;
+      const x = d.x[i] + d.vx[i] * dt, y = d.y[i] + d.vy[i] * dt, z = d.z[i] + d.vz[i] * dt;
+      d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = d.vx[i]; d.vy[n] = d.vy[i]; d.vz[n] = d.vz[i];
+      d.age[n] = age; d.dur[n] = d.dur[i]; d.s[n] = d.s[i]; d.r[n] = d.r[i]; d.g[n] = d.g[i]; d.b[n] = d.b[i];
+      const t = age / d.dur[n];
+      const s = d.s[n] * (1 - t * t);   // krimpt langzaam, dan snel weg
+      const o = n * 16;
+      m[o] = s; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
+      m[o + 4] = 0; m[o + 5] = s; m[o + 6] = 0; m[o + 7] = 0;
+      m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = s; m[o + 11] = 0;
+      m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
+      col[n * 3] = d.r[n]; col[n * 3 + 1] = d.g[n]; col[n * 3 + 2] = d.b[n];
+      n++;
+    }
+    this.n = n;
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.mesh.instanceColor.clearUpdateRanges(); this.mesh.instanceColor.addUpdateRange(0, n * 3); this.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+}
+
+// Bliksemstralen: een kartelige straal van hoog in de lucht naar het inslagpunt, van dunne blokjes (stukken) in één
+// InstancedMesh met een MeshBasicMaterial (fel wit-blauw, onbelicht; zonder tonemapping en mist, zodat hij ook tegen
+// een lichte lucht en hoog in de lucht fel blijft). Het kartelpad wordt één keer bij het aanmaken van
+// de straal in vaste arrays gezet; daarna schrijft update alleen matrices (en alleen zolang er een straal is).
+class Stralen {
+  constructor(max, stukken) {
+    this.max = max;
+    this.stukken = stukken;
+    this.n = 0;   // stralen
+    // Per straal: leeftijd en per stuk begin- en eindpunt (6 getallen).
+    this.age = new Float32Array(max);
+    this.pad = new Float32Array(max * stukken * 6);
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }), max * stukken);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noAO = true;
+    this.mesh.count = 1;
+    this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4();
+    this.p = new THREE.Vector3(); this.sc = new THREE.Vector3(); this.dir = new THREE.Vector3();
+    this.omhoog = new THREE.Vector3(0, 1, 0);
+  }
+
+  add(x, y, z) {
+    if (this.n >= this.max) {   // vol: de oudste straal weg (schuif op)
+      this.pad.copyWithin(0, this.stukken * 6, this.max * this.stukken * 6);
+      this.age.copyWithin(0, 1, this.max);
+      this.n--;
+    }
+    const k = this.stukken, pad = this.pad, o = this.n * k * 6;
+    let ox = 0, oz = 0, px = x, py = y + EFFECT.stralHoogte, pz = z;
+    for (let i = 0; i < k; i++) {
+      const f = (i + 1) / k;   // 0 boven .. 1 op het inslagpunt
+      // Willekeurig zijwaarts kronkelen; naar de grond toe weer terug naar het inslagpunt.
+      ox += (Math.random() - 0.5) * 3.2; oz += (Math.random() - 0.5) * 3.2;
+      const taper = i === k - 1 ? 0 : Math.min(1, (k - 1 - i) / 5);
+      const nx = x + ox * taper, ny = y + EFFECT.stralHoogte * (1 - f), nz = z + oz * taper;
+      const j = o + i * 6;
+      pad[j] = px; pad[j + 1] = py; pad[j + 2] = pz; pad[j + 3] = nx; pad[j + 4] = ny; pad[j + 5] = nz;
+      px = nx; py = ny; pz = nz;
+    }
+    this.age[this.n++] = 0;
+  }
+
+  update(dt) {
+    const m = this.mesh.instanceMatrix.array, k = this.stukken, pad = this.pad;
+    const { q, p, sc, dir, omhoog } = this;
+    const duur = EFFECT.stralDuur;
+    let n = 0, stukken = 0;
+    for (let b = 0; b < this.n; b++) {
+      const age = this.age[b] + dt;
+      if (age >= duur) continue;   // op (de rest schuift op)
+      if (n !== b) { pad.copyWithin(n * k * 6, b * k * 6, (b + 1) * k * 6); }
+      this.age[n] = age;
+      const t = age / duur;
+      // Flikkeren: aan, uit, aan, uit, aan (2× onderbroken); aan het eind dunner.
+      const aan = t < 0.2 || (t >= 0.34 && t < 0.58) || t >= 0.7;
+      if (aan) {
+        const dik = EFFECT.stralDikte * (t > 0.7 ? 1 - (t - 0.7) / 0.3 * 0.6 : 1);
+        const o = n * k * 6;
+        for (let i = 0; i < k; i++) {
+          const j = o + i * 6;
+          dir.set(pad[j + 3] - pad[j], pad[j + 4] - pad[j + 1], pad[j + 5] - pad[j + 2]);
+          const len = dir.length() || 1;
+          dir.multiplyScalar(1 / len);
+          q.setFromUnitVectors(omhoog, dir);
+          p.set((pad[j] + pad[j + 3]) * 0.5, (pad[j + 1] + pad[j + 4]) * 0.5, (pad[j + 2] + pad[j + 5]) * 0.5);
+          sc.set(dik, len + dik, dik);   // een tikje langer, zodat de stukken op elkaar aansluiten
+          this.m.compose(p, q, sc).toArray(m, stukken * 16);
+          stukken++;
+        }
+      }
+      n++;
+    }
+    this.n = n;
+    this.mesh.count = stukken;
+    this.mesh.visible = stukken > 0;
+    if (stukken) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, stukken * 16); this.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
 // Willekeurige richting, met een voorkeur voor omhoog (up: 0 = rondom, 1 = alleen bovenste helft).
 function richting(up) {
   const a = Math.random() * Math.PI * 2;
@@ -337,11 +480,13 @@ export class Effecten {
     this.rook = new Bollen(EFFECT.maxRook, rook, geo);
     this.brok = new Brokken(EFFECT.maxBrok, world);
     this.tntBlokken = new TntBlokken(64);
+    this.vonk = new Vonken(EFFECT.maxVonk);
+    this.straal = new Stralen(EFFECT.maxStralen, EFFECT.stukken);
     this.knal.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.knal.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(this.tntBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
+    this.group.add(this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -415,6 +560,18 @@ export class Effecten {
     }
   }
 
+  // Vonken (waarschuwing van de Bliksem): n kleine gloeiende blokjes die vanaf (x, y, z) opstijgen en wegkrimpen. kleur: hex.
+  vonken(x, y, z, n = 4, kleur = 0xffe14a) {
+    for (let k = 0; k < n; k++) {
+      this.vonk.add(x + (Math.random() - 0.5) * 1.2, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 1.2,
+        (Math.random() - 0.5) * 0.8, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 0.8,
+        EFFECT.vonkDuur[0] + Math.random() * (EFFECT.vonkDuur[1] - EFFECT.vonkDuur[0]), 0.08 + Math.random() * 0.08, kleur);
+    }
+  }
+
+  // Bliksem: een kartelige straal van hoog in de lucht naar (x, y, z), 0,25 s zichtbaar en flikkert 2×.
+  bliksem(x, y, z) { this.straal.add(x, y, z); }
+
   // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.
   tnt(lijst) { this.tntBlokken.lijst = lijst; }
 
@@ -425,5 +582,7 @@ export class Effecten {
     if (this.knal.n || this.knal.mesh.visible) this.knal.update(dt, 0);
     if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.2);
     if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);
+    if (this.vonk.n || this.vonk.mesh.visible) this.vonk.update(dt);
+    if (this.straal.n || this.straal.mesh.visible) this.straal.update(dt);
   }
 }
