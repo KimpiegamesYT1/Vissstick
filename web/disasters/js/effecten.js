@@ -569,6 +569,13 @@ export class Effecten {
     }
   }
 
+  // Een klein rookpluimpje dat recht omhoog drijft (Zonnevlam: een blok dat in de zon brandt).
+  rookje(x, y, z) {
+    this.rook.add(x + (Math.random() - 0.5) * 0.6, y + 0.1, z + (Math.random() - 0.5) * 0.6,
+      (Math.random() - 0.5) * 0.3, 1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3,
+      1 + Math.random() * 0.6, 0.2, 0.75 + Math.random() * 0.3, 0);
+  }
+
   // Bliksem: een kartelige straal van hoog in de lucht naar (x, y, z), 0,25 s zichtbaar en flikkert 2×.
   bliksem(x, y, z) { this.straal.add(x, y, z); }
 

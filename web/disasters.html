@@ -191,6 +191,7 @@ scene.add(sun, sun.target);
   sunDisk.lookAt(0, 0, 0);
   dome.add(sunDisk);
   window.__dome = dome;
+  window.__sunDisk = sunDisk;
 }
 
 const [AO_RADIUS, AO_THICKNESS, AO_SCALE, AO_DEPTHPHI] = (params.get('aot') || '1,0.7,1.2,0.4').split(',').map(Number), PD_RADIUS = 6, AO_REF_FOV = 95;
@@ -559,7 +560,7 @@ applyLevel(currentLevel());
 // regen(kleur): regen aan (zie js/regen.js), null = uit. tint(kleur, mate): lucht, mist en zon kleuren
 // geleidelijk (in ~2 s) naar die kleur; null = terug naar normaal.
 const SKY_BASE = horizon.clone(), SUN_BASE = sun.intensity;
-const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0, blind: 0, blindDoel: 0 };
+const weer = { regen: null, regenAan: null, tint: new THREE.Color(), mate: 0, doel: 0, blind: 0, blindDoel: 0, zon: 0, zonDoel: 0, t: 0 };
 const lucht = {
   // De regen-mesh bestaat al vanaf het laden (onzichtbaar), zodat zijn shader vooraf gecompileerd is.
   regen(kleur) {
@@ -576,7 +577,10 @@ const lucht = {
   // blind(mate, ver): blindheid zoals Minecraft (Black-out). 0 = uit, 1 = zwarte mist, na `ver` blokken helemaal zwart,
   // zwarte lucht. Geleidelijk (in ~1 s); werkt ook onder water.
   blind(mate = 1, ver = 5) { weer.blindDoel = mate || 0; BLIND.far = ver; mist(); },
+  // zonnevlam(mate): de zon wordt een felle, pulserende oranje bol en het zonlicht feller en warmer (Zonnevlam). 0 = uit.
+  zonnevlam(mate = 1) { weer.zonDoel = mate || 0; },
 };
+const SUN_KLEUR = sun.color.clone(), VLAM_KLEUR = new THREE.Color(0xffb060), SCHIJF_KLEUR = new THREE.Color(0xfff6d0), SCHIJF_VLAM = new THREE.Color(0xffa040);
 // Blindheid: zwarte mist dichtbij, over de lucht- of watermist heen (zie mist()).
 const BLIND = { near: 0.5, far: 5 }, zwart = new THREE.Color(0), achtergrond = horizon.clone();
 function mist() {
@@ -596,13 +600,23 @@ function updateWeer(dt) {
     if (clouds) clouds.visible = level.wolken && weer.blind < 0.5;
     mist();
   }
-  if (weer.mate === weer.doel) return;
-  const step = dt / 2;
-  weer.mate = weer.mate < weer.doel ? Math.min(weer.doel, weer.mate + step) : Math.max(weer.doel, weer.mate - step);
-  horizon.copy(SKY_BASE).lerp(weer.tint, weer.mate);
-  fogAir.color.copy(horizon);
-  mist();
-  sun.intensity = SUN_BASE * (1 - 0.35 * weer.mate);
+  // Zonnevlam: grote pulserende zon, feller en warmer licht (ook zichtbaar als je niet naar de zon kijkt).
+  if (weer.zon !== weer.zonDoel || weer.zon > 0) {
+    weer.zon = weer.zon < weer.zonDoel ? Math.min(weer.zonDoel, weer.zon + dt / 2) : Math.max(weer.zonDoel, weer.zon - dt / 2);
+    weer.t += dt;
+    const z = weer.zon, puls = 1 + 0.12 * Math.sin(weer.t * 5) * z;
+    window.__sunDisk.scale.setScalar((1 + 2.2 * z) * puls);
+    window.__sunDisk.material.color.copy(SCHIJF_KLEUR).lerp(SCHIJF_VLAM, z);
+    sun.color.copy(SUN_KLEUR).lerp(VLAM_KLEUR, z);
+  }
+  if (weer.mate !== weer.doel) {
+    const step = dt / 2;
+    weer.mate = weer.mate < weer.doel ? Math.min(weer.doel, weer.mate + step) : Math.max(weer.doel, weer.mate - step);
+    horizon.copy(SKY_BASE).lerp(weer.tint, weer.mate);
+    fogAir.color.copy(horizon);
+    mist();
+  }
+  sun.intensity = SUN_BASE * (1 - 0.35 * weer.mate) * (1 + 0.7 * weer.zon);
 }
 
 // ---------- Laden ----------

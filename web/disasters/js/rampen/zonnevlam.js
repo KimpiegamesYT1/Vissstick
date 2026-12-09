@@ -28,6 +28,9 @@ export const ZONNEVLAM = {
                         // opnieuw aangestoken, dus zijn teller haalt de hele seconde niet); pas in de schaduw neemt hij
                         // het over: nog ½ hartje per seconde, `brand` seconden lang.
   tint: 0xffc46b,       // fel oranjegeel
+  rookRond: 22,         // blokken rond de speler waar brandende blokken roken (zodat je het overal ziet)
+  rookPerTick: 3,       // kolommen rond de speler per tick: een brandbaar blok bovenaan rookt (plus een paar vlammetjes)
+  vlamKleur: 0xff7a1a,
   tintMate: 0.55,
 };
 
@@ -57,6 +60,7 @@ export function zonnevlam() {
       s.warn = 0;
       s.perHit = 1 / (ZONNEVLAM.seconden * ctx.tps * Math.min(1, ZONNEVLAM.kolommen / (sx * sz)));
       ctx.lucht?.tint(ZONNEVLAM.tint, ZONNEVLAM.tintMate);
+      ctx.lucht?.zonnevlam?.(1);
     },
 
     tick(ctx, s) {
@@ -102,8 +106,26 @@ export function zonnevlam() {
       // Speler: hoofd of midden in de zon = in brand plus extra schade.
       const p = ctx.player();
       if (s.hurt > 0) s.hurt--;
-      if (!p || p.dead) return;
-      if (w.roofAt(Math.floor(p.pos.x), Math.floor(p.pos.z)) <= p.pos.y + 1.62) {
+      if (!p || p.dead) { ctx.hud?.zon?.(false); return; }
+
+      // Rond de speler: brandbare blokken in de zon roken en vlammen een beetje (alleen beeld), zodat je de
+      // Zonnevlam ziet waar je ook loopt of kijkt. Rook die verder weg is zou je toch niet zien.
+      const fx = ctx.effecten;
+      if (fx) {
+        const R = ZONNEVLAM.rookRond;
+        for (let k = 0; k < ZONNEVLAM.rookPerTick; k++) {
+          const x = Math.floor(p.pos.x + (Math.random() * 2 - 1) * R), z = Math.floor(p.pos.z + (Math.random() * 2 - 1) * R);
+          if (x < 0 || z < 0 || x >= sx || z >= sz) continue;
+          const c = z * sx + x, top = roof[c];
+          if (!top || s.snel[blocks[(top - 1) * area + c]] === 1) continue;   // alleen brandbaar
+          fx.rookje(x + 0.5, top, z + 0.5);
+          fx.vonken?.(x + 0.5, top, z + 0.5, 2, ZONNEVLAM.vlamKleur);
+        }
+      }
+
+      const inZon = w.roofAt(Math.floor(p.pos.x), Math.floor(p.pos.z)) <= p.pos.y + 1.62;
+      ctx.hud?.zon?.(inZon);
+      if (inZon) {
         p.ontsteek(ZONNEVLAM.brand * ctx.tps, 'zonnevlam');
         if (s.hurt <= 0) { s.hurt = ZONNEVLAM.schadeElke; p.damage(ZONNEVLAM.schade, 'zonnevlam'); }
         if (--s.warn <= 0) { s.warn = 30; ctx.hud?.actionBar([['ZONNEVLAM! Zoek schaduw!', 'oranje']], 1.6); }
@@ -112,6 +134,8 @@ export function zonnevlam() {
 
     stop(ctx) {
       ctx.lucht?.tint(null);
+      ctx.lucht?.zonnevlam?.(0);
+      ctx.hud?.zon?.(false);
     },
   };
 }

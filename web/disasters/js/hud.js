@@ -91,6 +91,13 @@ const CSS = `
                        linear-gradient(0deg, rgba(255,90,10,.55), transparent 80%);
            mix-blend-mode: screen; transform-origin: 50% 100%; }
 .dh-fire.on { opacity: 1; animation: dh-flame .35s infinite alternate ease-in-out; }
+/* In de zon tijdens de Zonnevlam: hogere vlammen en een warme gloed vanaf de randen. */
+.dh-fire.zon { height: 62%; }
+.dh-zon { position: absolute; inset: 0; opacity: 0; transition: opacity .4s; pointer-events: none; mix-blend-mode: screen;
+          background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 40%, rgba(255,120,20,.45) 100%), rgba(255,150,40,.12);
+          animation: dh-zon 1.2s infinite alternate ease-in-out; }
+.dh-zon.on { opacity: 1; }
+@keyframes dh-zon { from { filter: brightness(.85); } to { filter: brightness(1.15); } }
 @keyframes dh-flame { from { transform: scaleY(.88) scaleX(1.02); filter: hue-rotate(0deg); } to { transform: scaleY(1.06) scaleX(.98); filter: hue-rotate(-12deg); } }
 `;
 
@@ -135,6 +142,7 @@ export class Hud {
     }
     this.root = el('div', 'dh', parent);
     this.lowEl = el('div', 'dh-low', this.root);
+    this.zonEl = el('div', 'dh-zon', this.root);
     this.fireEl = el('div', 'dh-fire', this.root);
     this.vignette = el('div', 'dh-vignette', this.root);
     this.titleBox = el('div', 'dh-title', this.root);
@@ -212,6 +220,14 @@ export class Hud {
   }
 
   // Vlammen onderin het beeld zolang je in brand staat.
+  // Zonnevlam: in de zon een warme gloed en hogere vlammen (zie .dh-zon).
+  zon(on) {
+    if (on === this.lastZon) return;
+    this.lastZon = on;
+    this.zonEl.classList.toggle('on', on);
+    this.fireEl.classList.toggle('zon', on);
+  }
+
   fire(on) {
     if (on === this.lastFire) return;
     this.lastFire = on;
