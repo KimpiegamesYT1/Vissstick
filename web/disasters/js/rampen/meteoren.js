@@ -23,7 +23,7 @@ export const METEOREN = {
   rand: 6,                // blokken buiten de map waar hij begint
   maxKnallen: 2,          // per tick; de rest wacht een tick
   straal: 4,             // zoals TNT
-  schade: 20,             // halve hartjes vlak bij het midden (een voltreffer is dodelijk); 2 blokken weg ±4,5 hartjes
+  schade: 20,             // halve hartjes vlak bij het midden (voltreffer ±8 hartjes); 2 blokken weg ±4,5 hartjes
   raakStraal: 0.9,        // blokken: zo dicht langs het midden van de speler = voltreffer (ontploft op de speler)
   kracht: 1.1,
   vuurStraal: 4.5,
