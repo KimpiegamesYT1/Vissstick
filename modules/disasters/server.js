@@ -1,0 +1,119 @@
+/**
+ * Disasters: de WebSocket op /disasters/ws (plan: docs/disasters/plan-multiplayer.md, stap 1).
+ *
+ * Hangt aan de bestaande http-server van de bot (bot.js). Inloggen gaat met de casino-cookie (getUser van casinoWeb):
+ * zonder geldige sessie geen verbinding. Een tweede verbinding van dezelfde speler sluit de oude (code 4000).
+ * De lobby (lobby.js) tikt 20 keer per seconde; dat kost niets zolang er niemand is.
+ *
+ * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer, WebSocket } = require('ws');
+const { decodeMap } = require('./world/mapFormat');
+const { Lobby } = require('./lobby');
+
+const PAD = '/disasters/ws';
+const TPS = 20;
+const MAX_BERICHTEN_PER_S = 60;   // posities komen later binair (20/s); dit is ruim voor JSON
+const PING_MS = 15000;
+
+/** Midden van de kaart: het markeerblok (markers.midden) of het spawnpunt dat het dichtst bij het midden ligt. */
+function middenVan(header) {
+  if (Array.isArray(header.markers?.midden)) return header.markers.midden;
+  const [sx, , sz] = header.size;
+  let beste = null, af = Infinity;
+  for (const p of header.spawns || []) {
+    const d = (p[0] - sx / 2) ** 2 + (p[2] - sz / 2) ** 2;
+    if (d < af) { af = d; beste = p; }
+  }
+  return beste || [sx / 2, header.size[1], sz / 2];
+}
+
+function laadMaps(dir) {
+  const maps = [];
+  for (const f of fs.readdirSync(dir).filter(n => /^[a-z0-9-]+\.vdm$/.test(n)).sort()) {
+    const { header } = decodeMap(fs.readFileSync(path.join(dir, f)));
+    maps.push({ id: f.slice(0, -4), naam: header.naam || f.slice(0, -4), size: header.size, midden: middenVan(header) });
+  }
+  return maps;
+}
+
+/**
+ * @param {import('http').Server} httpServer
+ * @param {object} o
+ * @param {(req) => ({ id, username, avatar?, skin? } | null)} o.getUser
+ * @param {(id: string) => boolean} o.isAdmin
+ * @param {(id, naam, punten) => void} o.geefPunten
+ * @param {string} [o.mapsDir]
+ * @param {object} [o.instellingen]  overschrijft de timers van de lobby (tests)
+ */
+function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, log = (...a) => console.log('[DISASTERS]', ...a) }) {
+  const maps = laadMaps(mapsDir || path.join(__dirname, '../../web/disasters/maps'));
+  const lobby = new Lobby({ maps, isAdmin, geefPunten, instellingen, log });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+
+  function onUpgrade(req, socket, head) {
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { return; }
+    if (url.pathname !== PAD) return;   // niet van ons
+    const weiger = (code, tekst) => { socket.write(`HTTP/1.1 ${code} ${tekst}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
+    // Alleen vanaf onze eigen pagina (tegen verbindingen vanaf andere sites met de cookie van de speler).
+    const origin = req.headers.origin;
+    if (origin) {
+      let host = null;
+      try { host = new URL(origin).host; } catch { /* ongeldig */ }
+      if (host !== req.headers.host) return weiger(403, 'Forbidden');
+    }
+    let user = null;
+    try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
+    if (!user) return weiger(401, 'Unauthorized');
+    wss.handleUpgrade(req, socket, head, ws => verbonden(ws, user));
+  }
+
+  function verbonden(ws, user) {
+    const send = obj => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); };
+    const sluit = reden => ws.close(4000, reden);
+    const s = lobby.join(user, send, Date.now(), sluit);
+    if (!s) { ws.close(4001, 'vol'); return; }
+    ws.levend = true;
+    ws.on('pong', () => { ws.levend = true; });
+    let venster = Date.now(), aantal = 0;
+    ws.on('message', (data, binair) => {
+      const nu = Date.now();
+      if (nu - venster >= 1000) { venster = nu; aantal = 0; }
+      if (++aantal > MAX_BERICHTEN_PER_S) { ws.close(4002, 'te veel berichten'); return; }
+      if (binair) return;   // posities: stap 3
+      let m;
+      try { m = JSON.parse(data.toString('utf8')); } catch { return; }
+      lobby.bericht(user.id, m, nu);
+    });
+    ws.on('close', () => lobby.leave(user.id, Date.now(), send));
+    ws.on('error', () => {});
+    lobby.tick(Date.now());   // meteen de toestand naar de nieuwe speler
+  }
+
+  httpServer.on('upgrade', onUpgrade);
+  const klok = setInterval(() => lobby.tick(Date.now()), 1000 / TPS);
+  const ping = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.levend) { ws.terminate(); continue; }
+      ws.levend = false; ws.ping();
+    }
+  }, PING_MS);
+  klok.unref?.(); ping.unref?.();
+  log(`WebSocket actief op ${PAD} (${maps.length} map${maps.length === 1 ? '' : 's'}: ${maps.map(m => m.id).join(', ')})`);
+
+  return {
+    lobby,
+    close() {
+      clearInterval(klok); clearInterval(ping);
+      httpServer.off('upgrade', onUpgrade);
+      for (const ws of wss.clients) ws.close(1001, 'herstart');
+      wss.close();
+    },
+  };
+}
+
+module.exports = { attachDisasters, middenVan, laadMaps, PAD };

@@ -1,0 +1,324 @@
+/**
+ * Disasters: de ene openbare lobby en het rondeverloop (plan: docs/disasters/plan-multiplayer.md).
+ *
+ * Los van de WebSocket: de verbindingslaag (server.js) roept join/leave/bericht aan en geeft per speler een `send(obj)`
+ * mee. De klok komt van buiten (`tick(nu)`), zodat de test (scripts/disasters/test-lobby.js) de tijd kan versnellen.
+ *
+ * Fases:  wachten → stemmen → laden → verspreiden → spel → uitslag → stemmen …   (niemand meer verbonden → wachten)
+ *
+ * Rollen: 'speler' (doet mee aan de volgende/huidige ronde) of 'toeschouwer' (dood, of binnengekomen tijdens het spel).
+ *   deelnemer = was er bij de start van het spel; alleen deelnemers kunnen punten krijgen.
+ *
+ * Berichten van de browser ({ t, ... }):
+ *   stem { map }          tijdens stemmen
+ *   geladen { map }       de map staat klaar in de browser
+ *   dood { oorzaak }      eigen speler gestorven (de browser rekent de eigen schade uit)
+ *   admin { actie, ... }  alleen de super admin: volgende, timers, punten, toeschouwer, bot+, bot-
+ * Berichten naar de browser:
+ *   toestand { ... }      na elke verandering (zie snapshot()), met servertijd voor de klok
+ *   dood { id, naam, oorzaak }
+ *   uitslag { overlevers: [{ id, naam, punten }], deelnemers, puntenAan }
+ *   fout { tekst }
+ */
+
+const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
+
+const STANDAARD = {
+  max: 20,              // spelers tegelijk
+  stemmen: 10,          // s
+  laden: 20,            // s, langer wachten we niet op trage browsers
+  verspreiden: 10,      // s
+  spel: 180,            // s, voorlopige testduur (later: golven zoals Hypixel)
+  uitslag: 8,           // s
+  terugkomen: 10,       // s dat een weggevallen deelnemer zijn plek houdt
+  punten: 200,          // per overlever
+  minDeelnemers: 2,     // pas vanaf zoveel deelnemers worden punten verdiend
+};
+
+const OORZAAK_MAX = 40;
+
+class Lobby {
+  /**
+   * @param {object} o
+   * @param {{ id, naam, midden: [x,y,z] }[]} o.maps   beschikbare maps
+   * @param {(id, naam, punten) => void} [o.geefPunten]
+   * @param {(id) => boolean} [o.isAdmin]
+   * @param {() => number} [o.random]
+   * @param {object} [o.instellingen]  overschrijft STANDAARD
+   */
+  constructor({ maps, geefPunten = () => {}, isAdmin = () => false, random = Math.random, instellingen = {}, log = () => {} }) {
+    if (!maps?.length) throw new Error('Disasters: geen maps');
+    this.maps = maps;
+    this.geefPunten = geefPunten;
+    this.isAdmin = isAdmin;
+    this.random = random;
+    this.log = log;
+    this.cfg = { ...STANDAARD, ...instellingen };
+    this.puntenAan = true;           // testmenu: punten uitzetten tijdens tests
+    this.spelers = new Map();        // id -> speler
+    this.fase = 'wachten';
+    this.eindigt = 0;                // ms (servertijd) waarop de fase afloopt, 0 = geen timer
+    this.nu = 0;
+    this.map = null;                 // gekozen map (object uit maps)
+    this.ronde = 0;
+    this.botTeller = 0;
+    this.vuil = false;               // toestand veranderd → na de tick naar iedereen sturen
+  }
+
+  // ---------- Verbindingen ----------
+
+  /** Een (ingelogde) speler verbindt. Geeft false als de lobby vol is. */
+  // sluit(reden): sluit deze verbinding (als dezelfde speler elders opnieuw verbindt).
+  join(user, send, nu = this.nu, sluit = null) {
+    this.nu = nu;
+    const oud = this.spelers.get(user.id);
+    if (oud) {
+      // Terugkomen (of een tweede tabblad): de nieuwe verbinding neemt het over, de toestand blijft.
+      if (oud.send && oud.sluit) oud.sluit('elders');
+      oud.send = send; oud.sluit = sluit; oud.verbonden = true; oud.wegSinds = 0;
+      Object.assign(oud, { naam: user.username, avatar: user.avatar || null, skin: user.skin || null });
+      this.vuil = true;
+      return oud;
+    }
+    if (this.spelers.size >= this.cfg.max) {
+      // Vol: een bot maakt plaats voor een echte speler.
+      const bot = user.bot ? null : [...this.spelers.values()].find(b => b.bot);
+      if (!bot) return null;
+      this.spelers.delete(bot.id);
+    }
+    const s = {
+      id: user.id, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot,
+      send, sluit, verbonden: true, wegSinds: 0,
+      // Bots hoeven niets te laden; tijdens het verspreiden staan ze meteen op het spawnpunt.
+      rol: 'speler', levend: !!user.bot && this.fase === 'verspreiden', deelnemer: false, geladen: !!user.bot, stem: null,
+    };
+    // Tijdens het spel binnenkomen = toeschouwer tot de volgende ronde.
+    if (this.fase === 'spel') s.rol = 'toeschouwer';
+    this.spelers.set(s.id, s);
+    this.log(`${s.naam} kwam binnen (${this.fase})`);
+    if (this.fase === 'wachten') this.naarStemmen();
+    this.vuil = true;
+    return s;
+  }
+
+  /** Verbinding weg. Deelnemers die nog leven houden hun plek even vast (terugkomen).
+   *  send: de send van die verbinding; is de speler intussen opnieuw verbonden, dan gebeurt er niets. */
+  leave(id, nu = this.nu, send = undefined) {
+    this.nu = nu;
+    const s = this.spelers.get(id);
+    if (!s || (send !== undefined && s.send !== send)) return;
+    s.verbonden = false; s.send = null;
+    if (this.fase === 'spel' && s.deelnemer && s.levend) s.wegSinds = nu;
+    else this.spelers.delete(id);
+    this.log(`${s.naam} ging weg`);
+    this.vuil = true;
+    this.controleerLeeg();
+  }
+
+  controleerLeeg() {
+    for (const s of this.spelers.values()) if (s.verbonden && !s.bot) return;
+    // Niemand (behalve bots) meer verbonden: alles stil.
+    this.spelers.clear();
+    this.fase = 'wachten'; this.eindigt = 0; this.map = null;
+    this.vuil = true;
+  }
+
+  // ---------- Berichten ----------
+
+  bericht(id, m, nu = this.nu) {
+    this.nu = nu;
+    const s = this.spelers.get(id);
+    if (!s || !m || typeof m.t !== 'string') return;
+    switch (m.t) {
+      case 'stem':
+        if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; }
+        break;
+      case 'geladen':
+        if (this.map && m.map === this.map.id && !s.geladen) {
+          s.geladen = true; this.vuil = true;
+          // Laat klaar met laden tijdens het verspreiden: alsnog op het spawnpunt.
+          if (this.fase === 'verspreiden' && s.rol === 'speler') s.levend = true;
+          if (this.fase === 'laden') this.controleerGeladen();
+        }
+        break;
+      case 'dood':
+        this.dood(s, typeof m.oorzaak === 'string' ? m.oorzaak.slice(0, OORZAAK_MAX) : 'onbekend');
+        break;
+      case 'admin':
+        if (this.isAdmin(id)) this.admin(s, m);
+        else s.send?.({ t: 'fout', tekst: 'Alleen voor de beheerder.' });
+        break;
+    }
+  }
+
+  dood(s, oorzaak) {
+    if (this.fase !== 'spel' || !s.levend) return;   // buiten het spel (verspreiden) respawnt de browser zelf
+    s.levend = false; s.rol = 'toeschouwer';
+    this.stuurAlle({ t: 'dood', id: s.id, naam: s.naam, oorzaak });
+    this.vuil = true;
+    if (!this.levenden()) this.naarUitslag();
+  }
+
+  levenden() { let n = 0; for (const s of this.spelers.values()) if (s.levend) n++; return n; }
+
+  // ---------- Testmenu ----------
+
+  admin(s, m) {
+    const c = this.cfg;
+    switch (m.actie) {
+      case 'volgende': this.volgendeFase(); break;
+      case 'timers':
+        for (const k of ['stemmen', 'laden', 'verspreiden', 'spel', 'uitslag']) {
+          const v = Number(m[k]);
+          if (Number.isFinite(v) && v >= 1 && v <= 3600) c[k] = v;
+        }
+        break;
+      case 'punten': this.puntenAan = !!m.aan; break;
+      case 'toeschouwer': {
+        const d = this.spelers.get(String(m.id));
+        if (d) { if (this.fase === 'spel') this.dood(d, 'beheerder'); else d.rol = 'toeschouwer'; }
+        break;
+      }
+      case 'bot+': {
+        const n = Math.max(1, Math.min(19, Number(m.aantal) || 1));
+        for (let i = 0; i < n && this.spelers.size < c.max; i++) {
+          const nr = ++this.botTeller;
+          this.join({ id: `bot-${nr}`, username: `Bot ${nr}`, bot: true }, null);
+        }
+        break;
+      }
+      case 'bot-':
+        for (const b of [...this.spelers.values()]) if (b.bot) this.spelers.delete(b.id);
+        if (this.fase === 'spel' && !this.levenden()) this.naarUitslag();
+        break;
+      default: return;
+    }
+    this.vuil = true;
+  }
+
+  volgendeFase() {
+    switch (this.fase) {
+      case 'stemmen': this.naarLaden(); break;
+      case 'laden': this.naarVerspreiden(); break;
+      case 'verspreiden': this.naarSpel(); break;
+      case 'spel': this.naarUitslag(); break;
+      case 'uitslag': this.naarStemmen(); break;
+    }
+  }
+
+  // ---------- Fases ----------
+
+  zetTimer(s) { this.eindigt = s ? this.nu + s * 1000 : 0; }
+
+  naarStemmen() {
+    this.fase = 'stemmen'; this.zetTimer(this.cfg.stemmen); this.map = null;
+    for (const s of this.spelers.values()) {
+      s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null;
+    }
+    this.vuil = true;
+  }
+
+  naarLaden() {
+    // Meeste stemmen wint; gelijk of niemand gestemd: willekeurig uit de besten.
+    const tel = new Map(this.maps.map(k => [k.id, 0]));
+    for (const s of this.spelers.values()) if (s.stem && tel.has(s.stem)) tel.set(s.stem, tel.get(s.stem) + 1);
+    const hoogst = Math.max(...tel.values());
+    const besten = this.maps.filter(k => tel.get(k.id) === hoogst);
+    this.map = besten[Math.floor(this.random() * besten.length)];
+    this.ronde++;
+    this.fase = 'laden'; this.zetTimer(this.cfg.laden);
+    for (const s of this.spelers.values()) s.geladen = !!s.bot;   // bots "laden" meteen
+    this.log(`ronde ${this.ronde}: map ${this.map.id}`);
+    this.vuil = true;
+    this.controleerGeladen();
+  }
+
+  controleerGeladen() {
+    for (const s of this.spelers.values()) if (s.rol === 'speler' && s.verbonden && !s.geladen) return;
+    this.naarVerspreiden();
+  }
+
+  naarVerspreiden() {
+    // Wie geladen is staat op het centrale spawnpunt; wie nog laadt komt erbij zodra hij klaar is.
+    this.fase = 'verspreiden'; this.zetTimer(this.cfg.verspreiden);
+    for (const s of this.spelers.values()) s.levend = s.rol === 'speler' && s.geladen;
+    this.vuil = true;
+  }
+
+  naarSpel() {
+    this.fase = 'spel'; this.zetTimer(this.cfg.spel);
+    let n = 0;
+    for (const s of this.spelers.values()) {
+      // Alleen wie de map heeft en speler is doet mee; de rest kijkt toe.
+      if (s.rol === 'speler' && s.geladen && s.verbonden) { s.deelnemer = true; s.levend = true; n++; }
+      else { s.rol = 'toeschouwer'; s.levend = false; s.deelnemer = false; }
+    }
+    this.deelnemers = n;
+    this.puntenRonde = this.puntenAan && n >= this.cfg.minDeelnemers;
+    this.log(`spel gestart met ${n} deelnemers (punten ${this.puntenRonde ? 'aan' : 'uit'})`);
+    this.vuil = true;
+    if (!n) this.naarUitslag();
+  }
+
+  naarUitslag() {
+    if (this.fase === 'uitslag') return;
+    const overlevers = [];
+    for (const s of this.spelers.values()) {
+      if (!s.deelnemer || !s.levend) continue;
+      const punten = this.puntenRonde && !s.bot ? this.cfg.punten : 0;
+      if (punten) {
+        try { this.geefPunten(s.id, s.naam, punten); } catch (e) { this.log(`punten voor ${s.naam} mislukt: ${e.message}`); }
+      }
+      overlevers.push({ id: s.id, naam: s.naam, punten });
+    }
+    this.fase = 'uitslag'; this.zetTimer(this.cfg.uitslag);
+    this.stuurAlle({ t: 'uitslag', overlevers, deelnemers: this.deelnemers || 0, puntenAan: !!this.puntenRonde });
+    this.vuil = true;
+  }
+
+  // ---------- Klok ----------
+
+  tick(nu) {
+    this.nu = nu;
+    // Weggevallen deelnemers die niet op tijd terugkomen tellen als dood.
+    for (const s of [...this.spelers.values()]) {
+      if (s.verbonden || s.bot) continue;
+      if (this.fase === 'spel' && s.wegSinds && nu - s.wegSinds >= this.cfg.terugkomen * 1000) {
+        this.dood(s, 'verliet het spel');
+        this.spelers.delete(s.id);
+        this.vuil = true;
+      } else if (this.fase !== 'spel') { this.spelers.delete(s.id); this.vuil = true; }
+    }
+    if (this.fase !== 'wachten') this.controleerLeeg();
+    if (this.eindigt && nu >= this.eindigt) this.volgendeFase();
+    if (this.vuil) { this.vuil = false; this.stuurToestand(); }
+  }
+
+  // ---------- Versturen ----------
+
+  snapshot() {
+    const stemmen = new Map();
+    for (const s of this.spelers.values()) if (s.stem) stemmen.set(s.stem, (stemmen.get(s.stem) || 0) + 1);
+    return {
+      t: 'toestand',
+      fase: this.fase, eindigt: this.eindigt, servertijd: this.nu, ronde: this.ronde,
+      map: this.map ? { id: this.map.id, naam: this.map.naam, midden: this.map.midden } : null,
+      maps: this.maps.map(k => ({ id: k.id, naam: k.naam, stemmen: stemmen.get(k.id) || 0 })),
+      puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
+      instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.cfg.spel, uitslag: this.cfg.uitslag },
+      spelers: [...this.spelers.values()].map(s => ({
+        id: s.id, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, rol: s.rol, levend: s.levend,
+        deelnemer: s.deelnemer, geladen: s.geladen, stem: s.stem, verbonden: s.verbonden,
+      })),
+    };
+  }
+
+  stuurToestand() {
+    const snap = this.snapshot();
+    for (const s of this.spelers.values()) s.send?.({ ...snap, jij: s.id, admin: this.isAdmin(s.id) });
+  }
+
+  stuurAlle(obj) { for (const s of this.spelers.values()) s.send?.(obj); }
+}
+
+module.exports = { Lobby, FASES, STANDAARD };

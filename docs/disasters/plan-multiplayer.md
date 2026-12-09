@@ -80,6 +80,10 @@ WACHTEN ──(1e speler)──▶ STEMMEN 10 s ──▶ LADEN ──▶ VERSPR
 - **Toeschouwer:** vliegt vrij overal (binnen de onzichtbare muur, ook door blokken), kan niet doodgaan en is voor levende
   spelers **helemaal onzichtbaar** (de server stuurt hun posities niet eens naar levende spelers). Toeschouwers zien elkaar wel,
   doorzichtig. Start in het midden van de kaart, boven het hoogste dak.
+- **Toeschouwer-balk:** zijn er nog **minder dan 10** levende spelers, dan staat onder de hartjes een balk zoals de hotbar van
+  Minecraft met hun gezichten (Discord-profielfoto) op de toetsen **1–9 en 0** (op mobiel: tikken). Een toets of tik teleporteert
+  je naar die speler (achter en iets boven hem, kijkend in zijn richting). Wie doodgaat, verdwijnt uit de balk en de rest schuift
+  op; het nummer staat klein in de hoek van elk vakje en de naam verschijnt boven de balk als je erop wijst of hem kiest.
 - **Centraal spawnpunt / midden van de kaart:** een markeerblok in de converter (`markers.midden`, bijvoorbeeld `jigsaw`, zelfde
   aanpak als de andere markeerblokken). Zonder markeerblok: het spawnpunt dat het dichtst bij het midden van de map ligt.
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
@@ -125,7 +129,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
 
 ## 8. Stappen (één voor één, elk met een test)
 
-1. **Server-skelet:** de WebSocket op `/disasters/ws` met login, de lobby met fases en timers, en het verzenden van de toestand.
+1. ✅ (9 dec 2026) **Server-skelet:** de WebSocket op `/disasters/ws` met login, de lobby met fases en timers, en het verzenden van de toestand.
    Getest met een Node-script dat meerdere nep-browsers laat verbinden.
 2. **Menusysteem en wereld laden:** startscherm, mapstemmen (navigator-stijl, preview-script), laadscherm, map laden, wisselen en
    terugzetten. De pagina volgt de fases van de server.
@@ -150,3 +154,12 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
 - Hosting: de bot draait in een LXC-container achter een Cloudflare-tunnel (cloudflared). Die laat WebSockets standaard door;
   in stap 1 testen we het via de echte URL.
 - Speltijd: zoals Hypixel, een aantal minuten met golven (komt met de rampvolgorde, stap 6). Tot die tijd een vaste testduur.
+
+## 10. Stand
+
+- **Stap 1 klaar:** `modules/disasters/lobby.js` (fases, stemmen, laden, verspreiden, spel, uitslag, terugkomen, punten,
+  bots, beheer) en `modules/disasters/server.js` (WebSocket `/disasters/ws` op de server van `bot.js`, login met de
+  casino-cookie, Origin-controle, tweede tabblad sluit het eerste, limiet op berichten, ping). Test:
+  `node scripts/disasters/test-lobby.js` (43 controles). In de browser: `/disasters?online` toont een testpaneel
+  (`js/net.js`: verbinding, opnieuw verbinden, servertijd; voor de beheerder knoppen voor volgende fase, bots en punten).
+  Nog te doen bij de eerste echte start: controleren dat de WebSocket door de Cloudflare-tunnel komt.

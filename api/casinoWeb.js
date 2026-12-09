@@ -147,7 +147,7 @@ const ONLINE_GAMES = {
   shop: 'Shop',
   stats: 'Stats'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/admin'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/admin'];
 const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
 const VENDOR_FILES = {
   'three.module.js': path.join(THREE_DIR, 'build', 'three.module.js'),
@@ -798,6 +798,7 @@ function createCasinoWebHandler() {
 
   handleCasinoWeb.getMonitoringStats = getMonitoringStats;
   handleCasinoWeb.announceRestart = announceRestart;
+  handleCasinoWeb.getUser = getUser;   // ook voor de Disasters-WebSocket (modules/disasters/server.js)
   return handleCasinoWeb;
 
   function handleCasinoWeb(req, res, url) {

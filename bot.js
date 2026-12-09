@@ -22,6 +22,7 @@ const { handleHangmanButton } = require('./commands/hangmanCommands.js');
 const rocketGame = require('./modules/rocketGame.js');
 const dailySpin = require('./modules/dailySpin.js');
 const { createCasinoWebHandler } = require('./api/casinoWeb');
+const { attachDisasters } = require('./modules/disasters/server');
 const metrics = require('./modules/metrics.js');
 
 // Config wordt nu geïmporteerd uit config.json
@@ -195,6 +196,7 @@ let hokState = null; // State voor hok monitoring
 const chatbotChannelQueues = new Map(); // Voorkom overlappende chatbot requests per kanaal
 let publicApiServer = null;
 let casinoWebHandler = null;
+let disastersServer = null;   // WebSocket van Disasters op /disasters/ws
 
 // Aankopen in de web shop ook in het Discord logkanaal melden
 casino.shopEvents.on('skin', ({ userId, username, name, price }) => {
@@ -262,6 +264,16 @@ function startPublicApiServer() {
     console.log(`[PUBLIC_API] Endpoint actief op poort ${PUBLIC_API_PORT}: /api/public/hok/status`);
   });
 
+  try {
+    disastersServer = attachDisasters(publicApiServer, {
+      getUser: req => casinoWebHandler.getUser(req),
+      isAdmin: id => id === casino.SHOP_ADMIN_ID,
+      geefPunten: (id, naam, punten) => casino.addBalance(id, naam, punten, 'Disasters overleefd'),
+    });
+  } catch (error) {
+    console.error('[DISASTERS] Kon de WebSocket niet starten:', error);
+  }
+
   publicApiServer.on('error', (error) => {
     metrics.setPublicServerListening(publicApiServer?.listening);
     console.error('[PUBLIC_API] Serverfout:', error);
@@ -270,6 +282,7 @@ function startPublicApiServer() {
 
 function closePublicApiServer() {
   if (casinoWebHandler) casinoWebHandler.announceRestart();
+  if (disastersServer) { disastersServer.close(); disastersServer = null; }
   metrics.closeMetricsServer();
   if (!publicApiServer) return;
   metrics.setPublicServerListening(false);

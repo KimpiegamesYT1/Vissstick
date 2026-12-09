@@ -154,6 +154,14 @@ import { Geluid } from '/disasters/js/geluid.js';
 const $ = id => document.getElementById(id);
 $('loadLogo').src = LOGO_URL;
 const params = new URLSearchParams(location.search);
+// ?online: verbinden met de Disasters-server (stap 1 van plan-multiplayer.md: alleen een testpaneel, het spel zelf is nog singleplayer).
+if (params.has('online')) {
+  import('/disasters/js/net.js').then(({ Verbinding, Testpaneel }) => {
+    const net = new Verbinding();
+    new Testpaneel(net);
+    window.__net = net;
+  });
+}
 const mapId = /^[a-z0-9-]+$/.test(params.get('map') || '') ? params.get('map') : 'complex';
 
 // ---------- Scene ----------
