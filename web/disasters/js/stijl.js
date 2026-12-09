@@ -48,8 +48,12 @@ const CSS = `
 /* ===== titel + ondertitel ===== */
 .ds-titelblok { position: absolute; left: 50%; top: max(16%, 7.4em); transform: translateX(-50%); width: 92%; text-align: center; animation: ds-fade .4s both; }
 .ds-titelblok .ds-pix { margin: 0 auto; filter: drop-shadow(0 .25em 0 rgba(0,0,0,.35)); }
-.ds-ondertitel { margin-top: .3em; font-size: 1.5em; color: var(--k, #fff); }
-.ds-ondertitel { font-weight: 500; letter-spacing: .12em; text-transform: uppercase; font-size: 1.05em; color: #dfe7f1; }
+/* Titels zoals /title in Minecraft (dezelfde look als hud.title): grote tekst in één kleur met een harde schaduw in een
+   donkere versie van de tekstkleur, daaronder een witte ondertitel. */
+.ds-tt, .ds-ondertitel { --sh: color-mix(in srgb, currentColor 25%, #000); font-family: system-ui, 'Segoe UI', sans-serif; }
+.ds-tt { font-size: clamp(44px, 7vw, 96px); font-weight: 900; line-height: 1.05; color: var(--k, #ffd84a); letter-spacing: .01em;
+         text-shadow: .07em .07em 0 var(--sh), 0 0 30px rgba(0,0,0,.25); }
+.ds-ondertitel { margin-top: 10px; font-size: clamp(18px, 2.2vw, 28px); font-weight: 700; color: #f4f6f8; text-shadow: .09em .09em 0 var(--sh); }
 
 /* ===== bossbars ===== */
 .ds-bossen { position: absolute; left: 50%; top: .6em; transform: translateX(-50%); width: min(30em, 66%); display: flex; flex-direction: column; gap: .5em; }
@@ -228,8 +232,11 @@ export const laag = () => el('div', 'ds-laag');
 // ===== titel + ondertitel =====
 export function titel({ tekst, onder, kleur = 'geel', hoogte = 4.6 }) {
   const e = el('div', 'ds-titelblok');
-  e.appendChild(pixel(tekst, { kleur, hoogte }));
-  if (onder) { const o = el('div', 'ds-ondertitel'); o.style.setProperty('--k', kl(kleur === 'geel' ? 'wit' : kleur)); zetTekst(o, onder); e.appendChild(o); }
+  const t = el('div', 'ds-tt');
+  t.style.setProperty('--k', kl(kleur));
+  zetTekst(t, tekst);
+  e.appendChild(t);
+  if (onder) { const o = el('div', 'ds-ondertitel'); zetTekst(o, onder); e.appendChild(o); }
   return e;
 }
 
