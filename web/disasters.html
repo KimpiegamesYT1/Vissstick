@@ -136,6 +136,7 @@ import { vissstickzegt } from '/disasters/js/rampen/vissstickzegt.js';
 import { bliksem } from '/disasters/js/rampen/bliksem.js';
 import { zonnevlam } from '/disasters/js/rampen/zonnevlam.js';
 import { meteoren } from '/disasters/js/rampen/meteoren.js';
+import { tornado } from '/disasters/js/rampen/tornado.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
@@ -410,6 +411,7 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   bliksem: ['ontdekte elektriciteit tijdens het Bliksemonweer', 'speelde te lang in de Bliksem', 'werd geraakt door de Bliksem'],
   zonnevlam: ['vloog in brand terwijl je in de Zonnevlam stond', 'vergat zonnebrand tijdens de Zonnevlam', 'ontdekte dat de Zonnevlam een dodelijke laser is!'],
   meteoren: ['ontplofte door een meteoorinslag', 'werd geraakt door een meteoor tijdens de Meteorenregen'],
+  tornado: ['werd gevangen in het oog van een Tornado', 'werd rondgeslingerd door een Tornado'],
   vuur: ['ging in vlammen op', 'verbrandde'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
@@ -815,6 +817,7 @@ try {
   rampen.register(bliksem());
   rampen.register(zonnevlam());
   rampen.register(meteoren());
+  rampen.register(tornado());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
