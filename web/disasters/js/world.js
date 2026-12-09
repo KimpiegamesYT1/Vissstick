@@ -277,6 +277,21 @@ export class VoxelWorld {
         for (let cx = 0; cx < this.chunkCount[0]; cx++) this.dirty.set(this.chunkKey(cx, cy, cz), { first: -Infinity, last: -Infinity });
   }
 
+  // Alles van deze wereld van de videokaart halen (bij wisselen van map of een nieuwe ronde). Daarna niet meer gebruiken.
+  dispose() {
+    this.group.removeFromParent();
+    for (const meshes of this.chunks.values()) for (const m of meshes) m.geometry.dispose();
+    this.chunks.clear();
+    this.dirty.clear();
+    this.group.clear();
+    const mats = new Set(Object.values(this.materials));
+    for (const m of mats) m.dispose();
+    this.leafDepth.dispose();
+    this.atlas.texture.dispose();
+    this.blokMarkering.uniforms.uBlokTex.value.dispose();
+    this.blokMarkering.uniforms.uBarstTex.value.dispose();
+  }
+
   // Blok (x, y, z) krijgt markering `fase` (0..2), of geen markering meer (fase < 0). soort: MARK.kleur
   // (lavakleur 0 geel, 1 oranje, 2 rood) of MARK.barst (barst stap 1, 2, 3).
   // Eén gemarkeerd blok per kolom: een nieuw blok in dezelfde kolom vervangt het oude.

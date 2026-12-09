@@ -1033,6 +1033,14 @@ class Barrieres {
 }
 
 export class Effecten {
+  // Andere wereld (nieuwe ronde of andere map): alle lopende effecten weg, verder alles hergebruiken (geen nieuwe shaders).
+  zetWereld(world) {
+    this.world = this.brok.world = this.spetter.world = world;
+    // Losse deeltjes weg (TNT, meteoren, tornado en wind horen bij rampen: die stoppen vóór het wisselen).
+    for (const d of [this.knal, this.rook, this.brok, this.vonk, this.spetter, this.straal, this.barriereBeeld]) d.n = 0;
+    this.schud = 0;
+  }
+
   constructor(camera, world) {
     this.camera = camera;
     this.group = new THREE.Group();

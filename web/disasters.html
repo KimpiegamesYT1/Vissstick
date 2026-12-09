@@ -741,98 +741,38 @@ function finishLoading() {
 }
 $('msg').textContent = '';
 
-try {
-  const t0 = performance.now();
-  const map = await loadMap(`/disasters/maps/${mapId}.vdm`);
-  const t1 = performance.now();
-  $('loadMap').textContent = map.header.naam;
-  loadProgress(0.1, 'Wereld bouwen…');
-  await yieldFrame();
-  world = new VoxelWorld(map);
-  world.waterUniforms.uSunDir.value.copy(SUN_DIR);
-  scene.add(world.group);   // nu al, zodat je de map achter het laadscherm ziet opbouwen
+// ---------- Wereld laden (bij het openen, of per ronde in multiplayer) ----------
+// De gedecodeerde maps blijven bewaard: een nieuwe ronde op dezelfde map downloadt niets en bouwt de wereld opnieuw
+// uit een kopie van de originele blokken. bouwWereld ruimt de oude wereld eerst helemaal op (world.dispose).
+const kaartCache = new Map();   // map-id -> Promise<{ header, blocks }> (het origineel, wordt nooit veranderd)
+function haalKaart(id) {
+  if (!kaartCache.has(id)) kaartCache.set(id, loadMap(`/disasters/maps/${id}.vdm`).catch(e => { kaartCache.delete(id); throw e; }));
+  return kaartCache.get(id);
+}
+let wereldId = null;   // id van de map die nu staat
 
-  const [sx, sy, sz] = map.header.size;
-  const center = new THREE.Vector3(sx / 2, sy / 3, sz / 2);
-
-  // Zon en schaduw: zie followShadow.
-  mapBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sx, sy, sz));
-  mapCenter = center;
-  mapReach = Math.hypot(sx, sy, sz) / 2 + 4;
-  window.__dome.position.set(center.x, 0, center.z);
-
-  const chunkTotal = world.dirty.size;
-  let shadowAt = -1e9;
-  while (world.dirty.size) {
-    const until = performance.now() + 40;   // ~40 ms bouwen, dan de voortgang laten zien
-    while (world.dirty.size && performance.now() < until) world.update(4);
-    loadProgress(0.1 + 0.5 * (1 - world.dirty.size / chunkTotal));
-    // De render-lus draait nog niet: zelf een beeld tekenen, zodat de map achter het laadscherm groeit.
-    // Schaduw hooguit 3× per seconde bijwerken (de hele map in de schaduwkaart is duur).
-    const now = performance.now();
-    if (world.takeShadowDirty() && now - shadowAt > 330) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
-    orbitCamera(now);
-    followShadow();
-    composer.render(0);
-    await yieldFrame();
-  }
-  const t2 = performance.now();
-
-  // Wolken: platte blokken die langzaam overdrijven.
-  clouds = new THREE.Group();
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, emissive: 0x9aa4b0 });
-  const rand = (() => { let v = 7; return () => (v = (v * 16807) % 2147483647) / 2147483647; })();
-  for (let i = 0; i < 26; i++) {
-    const cloud = new THREE.Group();
-    const parts = 2 + Math.floor(rand() * 4);
-    for (let j = 0; j < parts; j++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(8 + rand() * 16, 3, 6 + rand() * 12), cloudMat);
-      m.position.set(rand() * 14, 0, rand() * 10);
-      cloud.add(m);
-    }
-    cloud.position.set(center.x + (rand() - 0.5) * 500, sy + 35 + rand() * 20, center.z + (rand() - 0.5) * 500);
-    clouds.add(cloud);
-  }
-  clouds.userData.center = center;
-  clouds.visible = level.wolken;
-  scene.add(clouds);
-
-  spawnGroup = new THREE.Group();
-  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2, 0.4), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
-  for (const [x, y, z] of map.header.spawns) {
-    const m = pillar.clone();
-    m.position.set(x, y + 1, z);
-    spawnGroup.add(m);
-  }
-  spawnGroup.visible = false;
-  scene.add(spawnGroup);
-
-  // Speler op een willekeurig spawnpunt (?spawn=n voor een vaste), kijkend naar het midden.
-  player = new Player(world, collisionTable(map.header));
-  const want = Number(params.get('spawn'));
-  spawnIndex = Number.isInteger(want) ? want : Math.floor(Math.random() * map.header.spawns.length);
-  respawn();
-  yaw = Math.atan2(-(center.x - player.pos.x), -(center.z - player.pos.z));
-  pitch = 0;
-  if (params.has('yaw')) yaw = Number(params.get('yaw')) || 0;
-  // ?cam=x,y,z,yaw,pitch: vliegen vanaf een vaste camerastand (handig om iets te laten zien of te testen)
-  const cam = (params.get('cam') || '').split(',').map(Number);
-  if (cam.length === 5 && cam.every(Number.isFinite)) {
-    camera.position.set(cam[0], cam[1], cam[2]);
-    yaw = cam[3]; pitch = cam[4];
-    flying = true;
-  }
-
-  // HUD: levens, scoreboard en een welkomsttitel (?hud=demo / ?hud=uitslag om het ontwerp te bekijken).
-  hud.health(player.health, player.maxHealth);
-  // Rampen: elk in een eigen bestand onder js/rampen/ (overzicht: docs/disasters/rampen.md).
-  // Aan/uit zetten: het rampenmenu (toets M).
-  const showScoreboard = () => hud.scoreboard({
+function showScoreboard() {
+  hud.scoreboard({
     title: 'DISASTERS',
     logo: LOGO_URL,
     // Nog geen rondes in oefenmodus: tijd en spelers zijn voorlopig vaste waarden.
     rows: [null, ['Tijd over:', [['--:--', 'groen']]], ['Spelers levend:', [['1', 'groen']]], null, ...rampen.scoreboardRows()],
   });
+}
+
+// Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
+function maakRegen() {
+    const r = new Regen(world);
+    renderer.compileAsync(r.mesh, camera, scene).then(() => {
+      r.mesh.visible = weer.regenAan != null;
+      if (weer.regenAan != null) r.setColor(weer.regenAan);
+      scene.add(r.mesh);
+      weer.regen = r;
+    });
+  }
+
+// Effecten, wezens en rampen: één keer, bij de eerste wereld (ze blijven bij een volgende wereld bestaan).
+function maakSysteem() {
   effecten = new Effecten(camera, world);
   scene.add(effecten.group);
   wezens = new Wezens({ max: 128 });
@@ -868,16 +808,153 @@ try {
   rampen.register(zombies());
   rampen.register(vleermuizen());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
-  // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
-  {
-    const r = new Regen(world);
-    renderer.compileAsync(r.mesh, camera, scene).then(() => {
-      r.mesh.visible = weer.regenAan != null;
-      if (weer.regenAan != null) r.setColor(weer.regenAan);
-      scene.add(r.mesh);
-      weer.regen = r;
-    });
+  maakRegen();
+}
+
+// Volgende wereld: alles wat aan de wereld vastzit opnieuw koppelen.
+function koppelSysteem() {
+  effecten.zetWereld(world);
+  rampen.ctx.world = world;
+  rampen.ctx.vuur = new Vuur(world, effecten);
+  maakRegen();
+}
+
+// De huidige wereld helemaal weg: rampen stoppen, regen, spawnpunten en chunks van de videokaart.
+function ruimWereldOp() {
+  if (!world) return;
+  rampen?.stopAll();
+  wezens?.kuddes.clear();
+  if (weer.regen) { weer.regen.mesh.removeFromParent(); weer.regen.dispose(); weer.regen = null; }
+  if (spawnGroup) { spawnGroup.removeFromParent(); spawnGroup.children[0]?.geometry.dispose(); spawnGroup = null; }
+  world.dispose();
+  world = null; player = null; wereldId = null;
+}
+
+// Bouwt de wereld van map `id`. voortgang(fractie 0..0.75, tekst) voor een laadbalk.
+async function bouwWereld(id, voortgang = loadProgress) {
+  const t0 = performance.now();
+  const kaart = await haalKaart(id);
+  const map = { header: kaart.header, blocks: kaart.blocks.slice() };   // kopie: het origineel blijft voor de volgende ronde
+  const t1 = performance.now();
+  ruimWereldOp();
+  $('loadMap').textContent = map.header.naam;
+  voortgang(0.1, 'Wereld bouwen…');
+  await yieldFrame();
+  world = new VoxelWorld(map);
+  world.waterUniforms.uSunDir.value.copy(SUN_DIR);
+  scene.add(world.group);   // nu al, zodat je de map achter het laadscherm ziet opbouwen
+
+  const [sx, sy, sz] = map.header.size;
+  const center = new THREE.Vector3(sx / 2, sy / 3, sz / 2);
+
+  // Zon en schaduw: zie followShadow.
+  mapBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sx, sy, sz));
+  mapCenter = center;
+  mapReach = Math.hypot(sx, sy, sz) / 2 + 4;
+  window.__dome.position.set(center.x, 0, center.z);
+
+  const chunkTotal = world.dirty.size;
+  let shadowAt = -1e9;
+  while (world.dirty.size) {
+    const until = performance.now() + 40;   // ~40 ms bouwen, dan de voortgang laten zien
+    while (world.dirty.size && performance.now() < until) world.update(4);
+    voortgang(0.1 + 0.5 * (1 - world.dirty.size / chunkTotal));
+    // De render-lus draait nog niet: zelf een beeld tekenen, zodat de map achter het laadscherm groeit.
+    // Schaduw hooguit 3× per seconde bijwerken (de hele map in de schaduwkaart is duur).
+    const now = performance.now();
+    if (world.takeShadowDirty() && now - shadowAt > 330) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
+    orbitCamera(now);
+    followShadow();
+    composer.render(0);
+    await yieldFrame();
   }
+  const t2 = performance.now();
+
+  // Wolken: platte blokken die langzaam overdrijven.
+  if (clouds) { clouds.removeFromParent(); clouds.traverse(o => o.geometry?.dispose()); }
+  clouds = new THREE.Group();
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, emissive: 0x9aa4b0 });
+  const rand = (() => { let v = 7; return () => (v = (v * 16807) % 2147483647) / 2147483647; })();
+  for (let i = 0; i < 26; i++) {
+    const cloud = new THREE.Group();
+    const parts = 2 + Math.floor(rand() * 4);
+    for (let j = 0; j < parts; j++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(8 + rand() * 16, 3, 6 + rand() * 12), cloudMat);
+      m.position.set(rand() * 14, 0, rand() * 10);
+      cloud.add(m);
+    }
+    cloud.position.set(center.x + (rand() - 0.5) * 500, sy + 35 + rand() * 20, center.z + (rand() - 0.5) * 500);
+    clouds.add(cloud);
+  }
+  clouds.userData.center = center;
+  clouds.visible = level.wolken;
+  scene.add(clouds);
+
+  spawnGroup = new THREE.Group();
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2, 0.4), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+  for (const [x, y, z] of map.header.spawns) {
+    const m = pillar.clone();
+    m.position.set(x, y + 1, z);
+    spawnGroup.add(m);
+  }
+  spawnGroup.visible = false;
+  scene.add(spawnGroup);
+
+  player = new Player(world, collisionTable(map.header));
+  if (!rampen) maakSysteem(); else koppelSysteem();
+  const s = world.stats();
+  window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
+  window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
+    `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
+    `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
+  updateHelp();
+  wereldId = id;
+  // Alle shaders (scène, schaduw, GTAO) nu al compileren, niet pas bij het eerste beeld: voorkomt haperen na het laden.
+  voortgang(0.6, 'Shaders voorbereiden…');
+  await yieldFrame();
+  await renderer.compileAsync(scene, camera);
+  effecten.klaar = true;
+  wezens.klaar = true;
+  world.warmLight();
+  // Alle chunks één keer tekenen zonder weglaten buiten beeld: zo staat alles al op de videokaart
+  // en hapert het niet de eerste keer dat je je omdraait.
+  voortgang(0.7, 'Wereld naar de videokaart…');
+  await yieldFrame();
+  const culled = [];
+  scene.traverse(o => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+  const aoWas = gtao.enabled;
+  gtao.enabled = true;
+  renderer.shadowMap.needsUpdate = true;
+  followShadow();
+  composer.render(0);
+  for (const o of culled) o.frustumCulled = true;
+  gtao.enabled = aoWas;
+  renderer.shadowMap.needsUpdate = true;
+  return map;
+}
+
+// Oefenmodus (zonder ?online): meteen de map uit ?map= laden, zoals voorheen.
+if (!params.has('online')) try {
+  const map = await bouwWereld(mapId);
+  const [sx, sy, sz] = map.header.size;
+  const center = new THREE.Vector3(sx / 2, sy / 3, sz / 2);
+  // Speler op een willekeurig spawnpunt (?spawn=n voor een vaste), kijkend naar het midden.
+  const want = Number(params.get('spawn'));
+  spawnIndex = Number.isInteger(want) ? want : Math.floor(Math.random() * map.header.spawns.length);
+  respawn();
+  yaw = Math.atan2(-(center.x - player.pos.x), -(center.z - player.pos.z));
+  pitch = 0;
+  if (params.has('yaw')) yaw = Number(params.get('yaw')) || 0;
+  // ?cam=x,y,z,yaw,pitch: vliegen vanaf een vaste camerastand (handig om iets te laten zien of te testen)
+  const cam = (params.get('cam') || '').split(',').map(Number);
+  if (cam.length === 5 && cam.every(Number.isFinite)) {
+    camera.position.set(cam[0], cam[1], cam[2]);
+    yaw = cam[3]; pitch = cam[4];
+    flying = true;
+  }
+
+  hud.health(player.health, player.maxHealth);
   showScoreboard();
   if (params.get('hud') === 'demo') hud.demo();
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
@@ -893,33 +970,6 @@ try {
     wezens.zet('test', k);
   }
 
-  const s = world.stats();
-  window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
-  hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
-    `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
-    `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
-  updateHelp();
-  // Alle shaders (scène, schaduw, GTAO) nu al compileren, niet pas bij het eerste beeld: voorkomt haperen na het laden.
-  loadProgress(0.6, 'Shaders voorbereiden…');
-  await yieldFrame();
-  await renderer.compileAsync(scene, camera);
-  effecten.klaar = true;
-  wezens.klaar = true;
-  world.warmLight();
-  // Alle chunks één keer tekenen zonder weglaten buiten beeld: zo staat alles al op de videokaart
-  // en hapert het niet de eerste keer dat je je omdraait.
-  loadProgress(0.7, 'Wereld naar de videokaart…');
-  await yieldFrame();
-  const culled = [];
-  scene.traverse(o => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
-  const aoWas = gtao.enabled;
-  gtao.enabled = true;
-  renderer.shadowMap.needsUpdate = true;
-  followShadow();
-  composer.render(0);
-  for (const o of culled) o.frustumCulled = true;
-  gtao.enabled = aoWas;
-  renderer.shadowMap.needsUpdate = true;
   // Opwarmen: de lus draait al onder het laadscherm; dat verdwijnt als de fps stabiel is (zie de lus).
   loadProgress(0.75, 'Opwarmen…');
   warmup = { frames: 0, start: performance.now(), times: [] };
