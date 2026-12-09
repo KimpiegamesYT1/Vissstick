@@ -5,7 +5,7 @@ const KEY = 'disasters.settings';
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
 export const KWALITEITEN = ['laag', 'middel', 'hoog', 'auto'];
 export const VOLUMES = [0, 0.25, 0.5, 0.75, 1];              // geluid: 0 = uit
-export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.75 };
+export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25 };
 
 // Wat elk niveau verandert:
 //  schaal  = beeldpunten ten opzichte van het scherm (1 = één pixel per schermpixel, max. 2×)

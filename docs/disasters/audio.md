@@ -3,7 +3,7 @@
 Bron: Kenney-packs (CC0, vermelding niet verplicht), uitgepakt in `audio/kenney_*/` (niet in git, zie `.gitignore`).
 Wat het spel gebruikt, wordt gekopieerd naar `web/disasters/audio/` en geserveerd op `/disasters/audio/<naam>.ogg`
 (`api/casinoWeb.js`). Code: `web/disasters/js/geluid.js` (Web Audio, varianten willekeurig, ±8% toonhoogte,
-volume per groep gelijkgetrokken), volume in Instellingen (Uit / 25 / 50 / 75 / 100%).
+volume per groep gelijkgetrokken), volume in Instellingen (Uit / 25 / 50 / 75 / 100%, standaard 25%).
 
 ## Inventaris van de packs
 
@@ -29,7 +29,7 @@ met materiaal, sluipen/sprinten), `land` (valhoogte, materiaal), `stuiter` (slij
 | stap op gras, aarde, bladeren, plant, zacht | `footstep_grass` (×2,2: zachter opgenomen) |
 | stap op wol/tapijt | `footstep_carpet` |
 | stap op zand, ijs | `footstep_snow` (zand-noodoplossing) |
-| stap op metaal / glas | `impactMetal_light` / `impactGlass_light` (zacht) |
+| stap op metaal / glas | `footstep_concrete` (metaal iets hogere toon; de metaalklap klonk raar) |
 | stap op slijm, stuiteren | `impactSoft_medium` (stuiteren hoger van toon) |
 | landen (val ≥ 0,4 blok) | voetstap van de ondergrond, harder bij een diepere val; vanaf 3,5 blok plus `impactSoft_heavy` |
 | hoofd stoten | `impactGeneric_light` |

@@ -9,7 +9,7 @@ const MAP = '/disasters/audio/';
 const GROEPEN = {
   footstep_concrete: 1, footstep_wood: 1, footstep_grass: 2.2, footstep_snow: 1, footstep_carpet: 1.1,
   impactSoft_medium: 0.55, impactSoft_heavy: 0.75, impactPunch_medium: 0.8, impactPunch_heavy: 0.8,
-  impactGeneric_light: 1, impactMetal_light: 0.55, impactGlass_light: 0.5,
+  impactGeneric_light: 1,
 };
 const VARIANTEN = 5;
 
@@ -21,12 +21,13 @@ export const STAP_GELUID = {
   gras: 'footstep_grass', aarde: 'footstep_grass', bladeren: 'footstep_grass', plant: 'footstep_grass', zacht: 'footstep_grass',
   wol: 'footstep_carpet',
   zand: 'footstep_snow', ijs: 'footstep_snow',
-  metaal: 'impactMetal_light', glas: 'impactGlass_light',
+  // Metaal en glas klinken in Minecraft ook als steen; metaal iets helderder. (De metaalklap klonk als stappen raar.)
+  metaal: ['footstep_concrete', 1.15], glas: 'footstep_concrete',
   slijm: 'impactSoft_medium',
 };
 
 export class Geluid {
-  constructor(volume = 0.75) {
+  constructor(volume = 0.25) {
     this.ctx = null;
     this.volume = volume;
     this.buffers = new Map();   // groep → [AudioBuffer]
@@ -84,8 +85,10 @@ export class Geluid {
   }
 
   stap(mat, volume, toon = 1) {
-    const groep = STAP_GELUID[mat];
-    if (groep) this.speel(groep, { volume, toon });
+    const g = STAP_GELUID[mat];
+    if (!g) return;
+    const [groep, eigen = 1] = Array.isArray(g) ? g : [g];
+    this.speel(groep, { volume, toon: toon * eigen });
   }
 
   // Gebeurtenissen van de speler (player.takeEvents()) omzetten in geluid.
