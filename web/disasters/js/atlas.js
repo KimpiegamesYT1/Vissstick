@@ -14,6 +14,27 @@ function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
+// Sprieten van lang gras: vaste plekken, zodat onder- en bovenhelft op elkaar aansluiten.
+// h = totale lengte over beide helften (in pixels, 32 = twee blokken).
+const HOOG_GRAS = [[1, 22, 0.1], [2, 29, -0.05], [4, 25, 0.12], [5, 31, 0.02], [7, 27, -0.1], [8, 30, 0.06],
+  [10, 24, -0.08], [11, 28, 0.1], [13, 26, -0.04], [14, 30, -0.12], [3, 18, -0.15], [9, 20, 0.15], [12, 17, 0.08]];
+function hoogGras(px, r, boven) {
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 0, 0);
+  for (const [x0, h, lean] of HOOG_GRAS) {
+    let x = x0;
+    for (let k = 0; k < h; k++) {
+      const t = k / h;
+      // Pas na 16 pixels in de bovenhelft; buigen pas in het bovenste deel.
+      if (k > 12) x += lean * (0.4 + t);
+      const y = boven ? 31 - k : 15 - k;
+      if (y < 0 || y > 15) continue;
+      const v = 130 + t * 115 + r() * 12;
+      px(Math.round(x), y, v, 255);
+      if (t < 0.25) px(Math.round(x) + 1, y, v - 20, 255);
+    }
+  }
+}
+
 // Elke tekenfunctie krijgt een setter px(x, y, grijs 0..255 | [r,g,b], alpha?) en een random-functie.
 const TILES = {
   // Glad: zachte afschuining zoals gladde steen in Minecraft (licht boven/links, donkerder onder/rechts).
@@ -189,7 +210,19 @@ const TILES = {
       }
     }
   },
+  // Lang gras (twee blokken hoog): dezelfde sprieten lopen van de onderste helft door in de bovenste.
+  hoog_gras_onder(px, r) { hoogGras(px, r, false); },
+  hoog_gras_boven(px, r) { hoogGras(px, r, true); },
   // Niet getint:
+  // Onderkant van hoge bloemen (rozenstruik, pioen, sering, zonnebloem): bladerige stelen, niet getint.
+  bloemstruik(px, r) {
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 0, 0);
+    for (const sx of [4, 7, 11]) for (let y = 0; y < 16; y++) px(sx + (y % 5 === 0 ? 1 : 0), y, [62 * (0.9 + r() * 0.15), 128, 44], 255);
+    for (let i = 0; i < 26; i++) {
+      const x = 1 + r() * 13 | 0, y = r() * 15 | 0, c = r() < 0.4 ? [52, 104, 36] : [78, 150, 52];
+      px(x, y, c, 255); px(x + 1, y, c.map(v => v * 0.9), 255); if (r() < 0.5) px(x, y + 1, c.map(v => v * 0.85), 255);
+    }
+  },
   // Zijkant grasblok: aarde met steentjes, en een rafelige graslaag die per kolom 2-5 pixels overhangt.
   gras_zijkant(px, r) {
     const over = [3, 4, 3, 2, 3, 6, 4, 3, 3, 2, 4, 5, 3, 2, 3, 4];   // vaste rafelrand, met een paar langere druppels
@@ -302,7 +335,7 @@ const BLOEMEN = {
 };
 for (const [kleur, [top, blad]] of Object.entries(BLOEMEN)) TILES['bloem_' + kleur] = (px, r) => bloem(px, r, top, blad);
 
-const UNTINTED = new Set(['gras_zijkant', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit']);
+const UNTINTED = new Set(['gras_zijkant', 'bloemstruik', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit']);
 
 // Andere texture voor boven/onder/zijkant: { top, side, bottom } met optionele vaste kleur.
 const FACE_TEX = {

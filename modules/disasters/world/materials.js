@@ -101,6 +101,7 @@ const FLOWERS = [
   [/dandelion|sunflower/, 'bloem_geel'], [/blue_orchid|cornflower/, 'bloem_blauw'],
   [/azure_bluet|oxeye_daisy|white_tulip|lily_of_the_valley/, 'bloem_wit'], [/orange_tulip/, 'bloem_geel'],
 ];
+const TALL_FLOWER = /^(rose_bush|peony|lilac|sunflower)$/;
 const PLANT = /^(short_grass|tall_grass|fern|large_fern|dead_bush|.*_sapling|bush|brown_mushroom|red_mushroom)$/;
 
 // Vaste blokken: [patroon, materiaal, kleur, texture]
@@ -192,7 +193,13 @@ function translate(fullName, props = {}, unknown) {
   if (DROP.test(name)) return null;
 
   const potted = name.startsWith('potted_');
-  if (!potted && PLANT.test(name)) return { material: M.plant, color: 0x72a24a, shape: 'plant', tex: 'plant' };
+  // Hoge planten (twee blokken): eigen texture per helft.
+  const boven = props.half === 'upper';
+  if (!potted && PLANT.test(name)) {
+    const tex = /^(tall_grass|large_fern)$/.test(name) ? (boven ? 'hoog_gras_boven' : 'hoog_gras_onder') : 'plant';
+    return { material: M.plant, color: 0x72a24a, shape: 'plant', tex };
+  }
+  if (!potted && !boven && TALL_FLOWER.test(name)) return { material: M.plant, color: 0xffffff, shape: 'plant', tex: 'bloemstruik' };
   if (!potted) for (const [re, tex] of FLOWERS) if (re.test(name)) return { material: M.plant, color: 0xffffff, shape: 'plant', tex };
 
   const shape = shapeOf(name, props);
