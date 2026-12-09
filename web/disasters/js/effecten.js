@@ -38,6 +38,9 @@ export const EFFECT = {
   stofDeeltjes: 300,    // stofdeeltjes in de trechter (baan in de shader)
   trechterSegmenten: [40, 24],   // rond, omhoog (genoeg om te buigen)
   voetStofPerSec: 16,   // rookpluimen per seconde rond de voet van de tornado (uit de rook-pool)
+  maxBarriere: 160,     // barrièredeeltjes (waarschuwing van de Stormloop)
+  barriereGrootte: 0.8, // blokken
+  stofRoodMax: 0.6,     // rood stof neemt hooguit dit deel van de vonken-pool in
   maxWind: 160,         // stofstreepjes en blaadjes rond de camera
   windBox: [36, 12, 36], // blokken: de kubus rond de camera waarin ze voorbij waaien (±18, ±6)
 };
@@ -46,7 +49,9 @@ export const EFFECT = {
 const VERTEX = `
 attribute float aLife;
 attribute float aSeed;
+attribute float aKleur;   // 0 = standaard (grijs), 1 = bruin stof (alleen de rook-pool schrijft dit)
 varying float vLife;
+varying float vKleur;
 varying float vUp;
 varying float vFace;   // 1 = naar de camera gericht, 0 = rand
 #include <fog_pars_vertex>
@@ -57,6 +62,7 @@ void main() {
           + 0.5 * sin(p.x * 11.0 + aSeed * 2.3) * sin(p.y * 9.0 + aSeed * 5.1) * sin(p.z * 10.0 + aSeed * 4.2);
   p *= 1.0 + 0.2 * n;
   vLife = aLife;
+  vKleur = aKleur;
   vUp = normal.y * 0.5 + 0.5;
   vFace = abs(normalize(normalMatrix * normal).z);
   vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.0);
@@ -79,31 +85,42 @@ void main() {
 
 const ROOK_FRAG = `
 varying float vLife;
+varying float vKleur;
 varying float vUp;
 varying float vFace;
 #include <fog_pars_fragment>
 void main() {
   // Eerst donker en roetig, daarna lichter grijs; boven lichter dan onder.
   vec3 c = mix(vec3(0.25, 0.24, 0.23), vec3(0.45, 0.44, 0.43), smoothstep(0.0, 0.7, vLife)) * (0.65 + 0.5 * vUp);
-  float a = 0.75 * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
+  // Bruin stof (aKleur = 1, ±0x8a7356): lichter, warmer en iets doorzichtiger dan rook.
+  vec3 bruin = mix(vec3(0.36, 0.29, 0.21), vec3(0.54, 0.45, 0.34), smoothstep(0.0, 0.5, vLife)) * (0.75 + 0.4 * vUp);
+  c = mix(c, bruin, vKleur);
+  float a = mix(0.75, 0.55, vKleur) * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
   gl_FragColor = vec4(c, a);
   #include <fog_fragment>
 }`;
 
 // Een groep bollen in één InstancedMesh, met per bol een eigen leeftijd.
 class Bollen {
-  constructor(max, material, geo) {
+  // metKleur: een kleurvlag per bol (aKleur, 0..1) voor de rook-pool; de knal heeft hem niet nodig.
+  constructor(max, material, geo, metKleur = false) {
     this.max = max;
     this.n = 0;
     // Per bol: positie, snelheid, leeftijd, duur, grootte begin/eind.
     this.d = { x: new Float32Array(max), y: new Float32Array(max), z: new Float32Array(max),
       vx: new Float32Array(max), vy: new Float32Array(max), vz: new Float32Array(max),
-      age: new Float32Array(max), dur: new Float32Array(max), s0: new Float32Array(max), s1: new Float32Array(max), seed: new Float32Array(max) };
+      age: new Float32Array(max), dur: new Float32Array(max), s0: new Float32Array(max), s1: new Float32Array(max), seed: new Float32Array(max),
+      k: metKleur ? new Float32Array(max) : null };
     const g = geo.clone();
     this.life = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
     this.seed = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aLife', this.life);
     g.setAttribute('aSeed', this.seed);
+    this.kleur = null;
+    if (metKleur) {
+      this.kleur = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aKleur', this.kleur);
+    }
     this.mesh = new THREE.InstancedMesh(g, material, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -112,15 +129,18 @@ class Bollen {
   }
 
   // wacht: zoveel seconden later pas zichtbaar worden.
-  add(x, y, z, vx, vy, vz, dur, s0, s1, wacht = 0) {
+  // kleur: 0 = standaard, 1 = bruin stof (alleen met metKleur).
+  add(x, y, z, vx, vy, vz, dur, s0, s1, wacht = 0, kleur = 0) {
     if (this.n >= this.max) return;   // vol: deze bol overslaan
     const i = this.n++, d = this.d;
     d.x[i] = x; d.y[i] = y; d.z[i] = z; d.vx[i] = vx; d.vy[i] = vy; d.vz[i] = vz;
     d.age[i] = -wacht; d.dur[i] = dur; d.s0[i] = s0; d.s1[i] = s1; d.seed[i] = Math.random();
+    if (d.k) d.k[i] = kleur;
   }
 
   update(dt, rise) {
     const d = this.d, m = this.mesh.instanceMatrix.array, life = this.life.array, seed = this.seed.array;
+    const dk = d.k, kl = this.kleur ? this.kleur.array : null;
     let n = 0;
     for (let i = 0; i < this.n; i++) {
       const age = d.age[i] + dt;
@@ -132,6 +152,7 @@ class Bollen {
       // Compact houden: bol i naar plek n.
       d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = vx; d.vy[n] = vy; d.vz[n] = vz;
       d.age[n] = age; d.dur[n] = d.dur[i]; d.s0[n] = d.s0[i]; d.s1[n] = d.s1[i]; d.seed[n] = d.seed[i];
+      if (dk) { dk[n] = dk[i]; kl[n] = dk[n]; }
       const s = age < 0 ? 0 : d.s0[n] + (d.s1[n] - d.s0[n]) * (1 - (1 - t) * (1 - t) * (1 - t));   // snel groot, dan rustig
       const o = n * 16;
       m[o] = s; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
@@ -148,6 +169,7 @@ class Bollen {
       this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
       this.life.clearUpdateRanges(); this.life.addUpdateRange(0, n); this.life.needsUpdate = true;
       this.seed.clearUpdateRanges(); this.seed.addUpdateRange(0, n); this.seed.needsUpdate = true;
+      if (kl) { this.kleur.clearUpdateRanges(); this.kleur.addUpdateRange(0, n); this.kleur.needsUpdate = true; }
     }
   }
 }
@@ -859,6 +881,110 @@ class Wind {
   }
 }
 
+// Barrièredeeltjes (Stormloop): zoals de barrier-particle in Minecraft, een rood rondje met een schuine streep op een
+// transparante achtergrond (16×16 pixels, in code). Een billboard: de vertex shader zet het vlak in het camerabeeld
+// (positie uit de instance-matrix, grootte uit de schaal), dus het kijkt altijd naar de camera. Eén InstancedMesh met
+// vaste bovengrens; per stuk een leeftijd (kort infaden, licht pulseren, aan het eind uitfaden). Onbelicht en zonder
+// tonemapping, dus fel rood; wel met mist. Transparante pixels vallen weg met discard, daarom mag de diepte aan.
+function barriereTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const g = cv.getContext('2d');
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    const ring = d <= 7.6 && d >= 5.4;
+    const streep = d < 7.6 && Math.abs((x - 7.5) - (y - 7.5)) < 1.6;   // van linksboven naar rechtsonder
+    if (!ring && !streep) continue;
+    g.fillStyle = (d > 6.9 || (streep && !ring && Math.abs((x - 7.5) - (y - 7.5)) > 1.0)) ? '#c41414' : '#ff2a2a';
+    g.fillRect(x, y, 1, 1);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+const BARRIERE_VERTEX = `
+attribute float aAlpha;
+varying vec2 vUv;
+varying float vAlpha;
+#include <fog_pars_vertex>
+void main() {
+  vUv = uv;
+  vAlpha = aAlpha;
+  float s = instanceMatrix[0].x;   // grootte (de CPU zet de schaal in de matrix)
+  vec4 mvPosition = viewMatrix * modelMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+  mvPosition.xy += position.xy * s;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const BARRIERE_FRAG = `
+uniform sampler2D uMap;
+varying vec2 vUv;
+varying float vAlpha;
+#include <fog_pars_fragment>
+void main() {
+  vec4 t = texture2D(uMap, vUv);
+  if (t.a < 0.5) discard;
+  gl_FragColor = vec4(t.rgb * 1.1, vAlpha);
+  #include <fog_fragment>
+}`;
+
+class Barrieres {
+  constructor(max) {
+    this.max = max;
+    this.n = 0;
+    const f = () => new Float32Array(max);
+    this.d = { x: f(), y: f(), z: f(), age: f(), dur: f(), seed: f() };
+    this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.setAttribute('aAlpha', this.alpha);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: barriereTexture() } },
+      vertexShader: BARRIERE_VERTEX, fragmentShader: BARRIERE_FRAG,
+      transparent: true, depthWrite: true, side: THREE.DoubleSide, fog: true, toneMapped: false,
+    }), max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noAO = true;
+    this.mesh.renderOrder = 5.5;
+    this.mesh.count = 1;
+  }
+
+  add(x, y, z, dur) {
+    if (this.n >= this.max) return;
+    const i = this.n++, d = this.d;
+    d.x[i] = x; d.y[i] = y; d.z[i] = z; d.age[i] = 0; d.dur[i] = dur; d.seed[i] = Math.random() * 6.283;
+  }
+
+  update(dt) {
+    const d = this.d, m = this.mesh.instanceMatrix.array, al = this.alpha.array;
+    let n = 0;
+    for (let i = 0; i < this.n; i++) {
+      const age = d.age[i] + dt, dur = d.dur[i];
+      if (age >= dur) continue;   // op (de rest schuift op)
+      d.x[n] = d.x[i]; d.y[n] = d.y[i]; d.z[n] = d.z[i]; d.age[n] = age; d.dur[n] = dur; d.seed[n] = d.seed[i];
+      // Infaden in 0,15 s, uitfaden in de laatste 0,5 s (of de helft van een korte duur), ertussen licht pulseren.
+      const uit = Math.min(0.5, dur * 0.5);
+      const f = Math.min(1, age / 0.15) * Math.min(1, (dur - age) / uit);
+      const s = EFFECT.barriereGrootte * (0.6 + 0.4 * f) * (1 + 0.07 * Math.sin(age * 7 + d.seed[i]));
+      const o = n * 16;
+      m[o] = s; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
+      m[o + 4] = 0; m[o + 5] = s; m[o + 6] = 0; m[o + 7] = 0;
+      m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = s; m[o + 11] = 0;
+      m[o + 12] = d.x[n]; m[o + 13] = d.y[n]; m[o + 14] = d.z[n]; m[o + 15] = 1;
+      al[n] = Math.min(1, f * (0.85 + 0.15 * Math.sin(age * 7 + d.seed[i])));
+      n++;
+    }
+    this.n = n;
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.alpha.clearUpdateRanges(); this.alpha.addUpdateRange(0, n); this.alpha.needsUpdate = true;
+    }
+  }
+}
+
 export class Effecten {
   constructor(camera, world) {
     this.camera = camera;
@@ -875,7 +1001,7 @@ export class Effecten {
       transparent: true, depthWrite: false, fog: true,
     });
     this.knal = new Bollen(EFFECT.maxKnal, knal, geo);
-    this.rook = new Bollen(EFFECT.maxRook, rook, geo);
+    this.rook = new Bollen(EFFECT.maxRook, rook, geo, true);
     this.brok = new Brokken(EFFECT.maxBrok, world);
     this.tntBlokken = new TntBlokken(64);
     this.vonk = new Vonken(EFFECT.maxVonk);
@@ -883,11 +1009,12 @@ export class Effecten {
     this.straal = new Stralen(EFFECT.maxStralen, EFFECT.stukken);
     this.tornadoBeeld = new Tornado(EFFECT.maxTornadoBlok, EFFECT.stofDeeltjes, EFFECT.trechterSegmenten, EFFECT.maxTornadoBlok);
     this.windBeeld = new Wind(EFFECT.maxWind, EFFECT.windBox);
+    this.barriereBeeld = new Barrieres(EFFECT.maxBarriere);
     this.knal.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.knal.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
+    this.group.add(...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.barriereBeeld.mesh, this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -1009,6 +1136,26 @@ export class Effecten {
     }
   }
 
+  // Barrièredeeltje (Stormloop): een rood rondje met een streep, ±0,8 blok, kijkt altijd naar de camera; `duur` seconden.
+  barriere(x, y, z, duur = 3) { this.barriereBeeld.add(x, y, z, Math.max(0.2, duur)); }
+
+  // Rood stof (waarschuwing van de Stormloop): kleine rode vonkjes die bijna niet opstijgen en met (vx, vz) meedrijven.
+  // Zelfde pool als de vonken, hooguit stofRoodMax van de pool.
+  stofRood(x, y, z, vx = 0, vz = 0) {
+    const v = this.vonk;
+    if (v.n >= v.max * EFFECT.stofRoodMax) return;
+    v.add(x + (Math.random() - 0.5) * 0.6, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.6,
+      vx + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.2, vz + (Math.random() - 0.5) * 0.6,
+      0.8 + Math.random() * 0.6, 0.08 + Math.random() * 0.06, Math.random() < 0.5 ? 0xd81e1e : 0x9e1010);
+  }
+
+  // Bruine stofwolk (Stormloop): een laag pluimpje uit de rook-pool (kleurvlag = bruin) dat met (vx, vz) meedrijft.
+  stofwolk(x, y, z, vx = 0, vz = 0) {
+    this.rook.add(x + (Math.random() - 0.5) * 0.8, y + 0.2 + Math.random() * 0.3, z + (Math.random() - 0.5) * 0.8,
+      vx + (Math.random() - 0.5) * 0.8, -0.3 + (Math.random() - 0.5) * 0.3, vz + (Math.random() - 0.5) * 0.8,
+      1 + Math.random() * 0.6, 0.6, 1.6, 0, 1);
+  }
+
   // Licht schudden door een inslag verder weg (Meteorenregen): tot `bereik` blokken, hooguit `sterkte`.
   schudden(x, y, z, bereik = 40, sterkte = EFFECT.schudMeteoor) {
     const c = this.camera.position;
@@ -1024,6 +1171,7 @@ export class Effecten {
     if (!this.klaar) return;
     this.tornadoBeeld.update(dt, alpha, this);
     this.windBeeld.update(dt, this.camera.position);
+    if (this.barriereBeeld.n || this.barriereBeeld.mesh.visible) this.barriereBeeld.update(dt);
     if (this.tntBlokken.lijst || this.tntBlokken.mesh.visible) this.tntBlokken.update(alpha);
     if (this.meteoorBlokken.lijst || this.meteoorBlokken.mesh.visible) this.meteoorBlokken.update(alpha, this.meteoorBlokken.lijst ? dt : 0, this);
     if (this.knal.n || this.knal.mesh.visible) this.knal.update(dt, 0);
