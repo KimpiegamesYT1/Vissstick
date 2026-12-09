@@ -139,6 +139,11 @@ import { zonnevlam } from '/disasters/js/rampen/zonnevlam.js';
 import { meteoren } from '/disasters/js/rampen/meteoren.js';
 import { tornado } from '/disasters/js/rampen/tornado.js';
 import { stormloop } from '/disasters/js/rampen/stormloop.js';
+import { draken } from '/disasters/js/rampen/draken.js';
+import { withers } from '/disasters/js/rampen/withers.js';
+import { zombies } from '/disasters/js/rampen/zombies.js';
+import { vleermuizen } from '/disasters/js/rampen/vleermuizen.js';
+import { Slaan } from '/disasters/js/slaan.js';
 import { Wezens } from '/disasters/js/wezens.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
@@ -417,6 +422,9 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   meteoren: ['ontplofte door een meteoorinslag', 'werd geraakt door een meteoor tijdens de Meteorenregen'],
   tornado: ['werd gevangen in het oog van een Tornado', 'werd rondgeslingerd door een Tornado'],
   stormloop: ['kon de Stormloop niet ontlopen', 'werd midden in een Stormloop gevangen', 'werd vertrapt tijdens de Stormloop'],
+  // Nog in aanbouw (de agents van deze rampen vullen de teksten in):
+  draken: 'werd gepakt door een Draak', withers: 'werd neergeschoten door een Wither', wither: 'verdorde',
+  zombies: 'werd opgegeten door een Zombie', vleermuizen: 'werd leeggezogen door de Vleermuizen',
   vuur: ['ging in vlammen op', 'verbrandde'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
@@ -814,6 +822,7 @@ try {
   // ook als er geen ramp meer aan is, zodat brand uitbrandt.
   rampen.ctx.vuur = new Vuur(world, effecten);
   rampen.ctx.wezens = wezens;
+  rampen.ctx.slaan = new Slaan();   // klikken op wezens (js/slaan.js)
   // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
@@ -834,6 +843,10 @@ try {
   rampen.register(meteoren());
   rampen.register(tornado());
   rampen.register(stormloop());
+  rampen.register(draken());
+  rampen.register(withers());
+  rampen.register(zombies());
+  rampen.register(vleermuizen());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {

@@ -39,7 +39,7 @@ function hash(a, b, c) {
 //   pix(x, y, [r,g,b], ruis = 0.05)  één pixel met een beetje ruis in de helderheid
 //   vul([r,g,b], ruis = 0.05)        het hele vlak
 //   blok(x, y, grootte)              0..1 vaste ruis per blokje van grootte x grootte pixels (voor vlekken)
-function maakVerf(data, tegel, vlak, zaad) {
+export function maakVerf(data, tegel, vlak, zaad) {
   const { x: ox, y: oy, w, h } = tegel;
   const v = {
     vlak, w, h, zaad,
@@ -55,10 +55,10 @@ function maakVerf(data, tegel, vlak, zaad) {
   return v;
 }
 
-const zijkant = v => v.vlak !== 'py' && v.vlak !== 'ny';
+export const zijkant = v => v.vlak !== 'py' && v.vlak !== 'ny';
 
 // Twee ogen op een voorvlak: (wit, donker) op rij y, met x1 de linkerkant en x2 de rechterkant (gespiegeld).
-function ogen(v, y, x1, x2) {
+export function ogen(v, y, x1, x2) {
   v.pix(x1, y, WIT, 0); v.pix(x1 + 1, y, OOG, 0);
   v.pix(x2, y, WIT, 0); v.pix(x2 - 1, y, OOG, 0);
 }
@@ -134,7 +134,7 @@ function schaapPoot(v) {
 // Vier poten: voor- en achterpoten lopen tegengesteld (galop); links en rechts een klein beetje uit de pas.
 // x en z: afstand van het midden tot het midden van een poot; hoogte: pootlengte (het draaipunt is de heup bovenaan).
 // wol: een wolblok om het bovenste stuk van elke poot (schaap).
-function poten({ x, z, b = 4, hoogte, verf, amp = 0.85, wol = null }) {
+export function poten({ x, z, b = 4, hoogte, verf, amp = 0.85, wol = null }) {
   const uit = [];
   for (const [sx, sz, fase] of [[1, -1, 0], [1, 1, 0.35], [-1, -1, Math.PI], [-1, 1, Math.PI + 0.35]]) {
     uit.push({ naam: 'poot', maat: [b, hoogte, b], midden: [sx * x, hoogte / 2, sz * z],
@@ -147,10 +147,10 @@ function poten({ x, z, b = 4, hoogte, verf, amp = 0.85, wol = null }) {
 
 // De kop knikt licht mee met de galop (om de nek), alle delen van de kop met dezelfde zwaai.
 const KOP = [0.12, 1.1];
-function kopdeel(naam, maat, midden, nek, verf) {
+export function kopdeel(naam, maat, midden, nek, verf) {
   return { naam, maat, midden, draaipunt: nek, as: 'z', zwaai: KOP, verf };
 }
-const stil = (naam, maat, midden, verf) => ({ naam, maat, midden, draaipunt: midden, as: 'z', zwaai: [0, 0], verf });
+export const stil = (naam, maat, midden, verf) => ({ naam, maat, midden, draaipunt: midden, as: 'z', zwaai: [0, 0], verf });
 
 export const SOORT_NAMEN = ['koe', 'varken', 'schaap'];
 
@@ -185,8 +185,19 @@ export const SOORTEN = {
 };
 
 // Hoogte (blokken) van elke soort, handig voor wie ze op een vloer wil zetten.
-for (const s of Object.values(SOORTEN)) {
-  s.hoogte = Math.max(...s.delen.map(d => d.midden[1] + d.maat[1] / 2)) * PX;
+function zetHoogte(s) { s.hoogte = Math.max(...s.delen.map(d => d.midden[1] + d.maat[1] / 2)) * PX; }
+for (const s of Object.values(SOORTEN)) zetHoogte(s);
+
+// Een soort uit een eigen bestand (js/soorten/<naam>.js) aanmelden. Dat bestand roept dit bovenaan (bij het laden) aan, dus
+// vóór new Wezens(): de constructor maakt meshes voor alle soorten die dan bekend zijn. Geeft de index in SOORT_NAMEN terug
+// (dat getal gaat in kudde.soort). Een soort die nooit getoond wordt kost niets per frame (mesh.visible = false).
+export function registreerSoort(naam, soort) {
+  const i = SOORT_NAMEN.indexOf(naam);
+  if (i >= 0) return i;
+  zetHoogte(soort);
+  SOORTEN[naam] = soort;
+  SOORT_NAMEN.push(naam);
+  return SOORT_NAMEN.length - 1;
 }
 
 // ---------- Geometrie en atlas per soort ----------
@@ -320,6 +331,7 @@ export class Wezens {
   // Een kudde tonen (id: 'stormloop', later 'draken', ...), of null = weg.
   // kudde = { n, soort: Uint8Array (index in SOORT_NAMEN), x, y, z, px, py, pz, hoek, schaal, fase, tempo: Float32Array }
   //   y = onderkant van de poten; hoek = looprichting (0 = +x, tegen de klok in van boven gezien: atan2(dz, dx)).
+  //   Optioneel kantel: Float32Array, de neus omhoog (+) of omlaag (-) in radialen, om de zijas (voor vliegende wezens).
   zet(id, kudde) {
     if (kudde) this.kuddes.set(id, kudde); else this.kuddes.delete(id);
   }
@@ -339,7 +351,11 @@ export class Wezens {
         pos.set(k.px[i] + (k.x[i] - k.px[i]) * alpha, k.py[i] + (k.y[i] - k.py[i]) * alpha, k.pz[i] + (k.z[i] - k.pz[i]) * alpha);
         // Draaien om y over -hoek (zie de uitleg bovenaan): quaternion (0, sin(t/2), 0, cos(t/2)) met t = -hoek.
         const h = -k.hoek[i] * 0.5;
-        q.set(0, Math.sin(h), 0, Math.cos(h));
+        if (k.kantel && k.kantel[i] !== 0) {
+          // Eerst kantelen om de lokale z-as (neus = +x omhoog), dan draaien om y: q = qy * qz.
+          const t = k.kantel[i] * 0.5, sy = Math.sin(h), cy = Math.cos(h), sz = Math.sin(t), cz = Math.cos(t);
+          q.set(sy * sz, sy * cz, cy * sz, cy * cz);
+        } else q.set(0, Math.sin(h), 0, Math.cos(h));
         const sc = k.schaal[i];
         schaal.set(sc, sc, sc);
         meshes[s].setMatrixAt(idx, m.compose(pos, q, schaal));

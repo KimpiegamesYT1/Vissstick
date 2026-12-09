@@ -83,6 +83,7 @@ export class DisasterManager {
     while (this.acc >= 1 / TPS) {
       this.acc -= 1 / TPS;
       vuur?.tick(this.ctx);
+      if (this.active.size) this.ctx.slaan?.tick(this.ctx);   // klikken op wezens (js/slaan.js), vóór de rampen zelf
       for (const [id, entry] of [...this.active]) {
         entry.ticks++;
         if (entry.def.tick?.(this.ctx, entry.state, entry.ticks / TPS) === 'klaar') this.stop(id);
