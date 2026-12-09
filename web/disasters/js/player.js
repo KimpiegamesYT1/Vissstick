@@ -39,6 +39,10 @@ export const PLAYER = {
   burn: 300,         // ticks in brand na lava (15 s, zoals Minecraft); water blust
   burnDamage: 1,     // schade per seconde in brand (een half hartje)
   maxKnock: 1.2,     // hoogste snelheid door wegslingeren, blokken per tick (24 blok/s)
+  // Slijmblok (zoals Minecraft Java): terugstuiteren met dezelfde snelheid, geen valschade; sluipen = gewoon landen.
+  bounceMin: 0.1,    // trager vallen dan dit (blokken per tick) = gewoon landen, anders blijf je eindeloos trillen
+  slimeSlip: 0.8,    // gladheid van slijm (gewone blokken 0,6): trager optrekken, langer doorglijden
+  slimeWalk: 0.4,    // lopen op slijm remt elke tick af tot deze factor
   // Geen automatisch herstel: levens komen alleen terug via heal() (bijv. later een powerup).
 };
 
@@ -59,7 +63,8 @@ export function collisionTable(header) {
     }
     // Hekken en muren (1,5 hoog) mag je niet vanuit een sprong op stappen; al het andere wel (sprintspringen op een trap).
     const tall = kind === 'hek' || kind === 'muur';
-    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall })), climb: !!m.klimbaar, liquid: !!m.vloeibaar, hot: tex === 'lava' };
+    const bouncy = !!m.stuiterend;
+    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall, bouncy })), bouncy, climb: !!m.klimbaar, liquid: !!m.vloeibaar, hot: tex === 'lava' };
   });
 }
 
@@ -178,7 +183,7 @@ export class Player {
           if (!t) continue;
           for (const b of t.boxes) {
             const bx = [x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]];
-            if (bx[3] > x0 && bx[0] < x1 && bx[4] > y0 && bx[1] < y1 && bx[5] > z0 && bx[2] < z1) out.push(Object.assign(bx, { tall: b.tall }));
+            if (bx[3] > x0 && bx[0] < x1 && bx[4] > y0 && bx[1] < y1 && bx[5] > z0 && bx[2] < z1) out.push(Object.assign(bx, { tall: b.tall, bouncy: b.bouncy }));
           }
         }
     return out;
@@ -229,6 +234,15 @@ export class Player {
     };
     const ry = clip(1, dy), rx = clip(0, dx), rz = clip(2, dz);
     return { box: b, dx: rx, dy: ry, dz: rz };
+  }
+
+  // Staat het kader op slijm? Zoals Minecraft telt het blok onder het midden van de voeten; sta je met je
+  // midden boven lucht (op de rand), dan telt wat je wél draagt.
+  onBouncy(b) {
+    const under = this.boxesIn(b[0] + EPS, b[1] - 0.01, b[2] + EPS, b[3] - EPS, b[1] + EPS, b[5] - EPS).filter(c => c[4] <= b[1] + 0.01);
+    if (!under.some(c => c.bouncy)) return false;
+    const mid = this.table[this.world.getBlock(Math.floor((b[0] + b[3]) / 2), Math.floor(b[1] - 0.2), Math.floor((b[2] + b[5]) / 2))];
+    return !mid || !mid.boxes.length || mid.bouncy;
   }
 
   // Raakt het kader een blok met deze eigenschap?
@@ -343,7 +357,11 @@ export class Player {
     let accel, drag;
     if (this.inLava) { accel = 0.02; drag = 0.5; }   // lava is stroperiger dan water (Minecraft)
     else if (this.inLiquid) { accel = 0.02; drag = 0.8; }
-    else if (this.onGround) { accel = this.sprinting ? PLAYER.sprint : PLAYER.walk; drag = PLAYER.friction; }
+    else if (this.onGround) {
+      accel = this.sprinting ? PLAYER.sprint : PLAYER.walk; drag = PLAYER.friction;
+      // Op slijm: gladder (Minecraft: versnelling × (0,6 / gladheid)³, demping = gladheid × 0,91).
+      if (this.onBouncy(this.aabb())) { accel *= (0.6 / PLAYER.slimeSlip) ** 3; drag = PLAYER.slimeSlip * PLAYER.airDrag; }
+    }
     else { accel = this.sprinting ? PLAYER.airSprint : PLAYER.air; drag = PLAYER.airDrag; }
 
     // Op de grond altijd gewoon springen, ook als je kader net water raakt (rand van een vijver of fontein);
@@ -398,8 +416,13 @@ export class Player {
     // 'de val werd ergens afgeremd': met opstappen en opgedeelde beweging kan dat ook midden in de lucht.
     const fb = r.box;
     const support = this.boxesIn(fb[0] + EPS, fb[1] - 0.01, fb[2] + EPS, fb[3] - EPS, fb[1] + EPS, fb[5] - EPS).some(c => c[4] <= fb[1] + 0.01);
+    // Op slijm geland (niet sluipend): terugstuiteren met de valsnelheid van deze tick.
+    const bounced = support && dy < -PLAYER.bounceMin && !sneak && this.onBouncy(fb);
+    if (bounced) v.y = -dy;
     this.onGround = support && v.y <= 0;
     if (this.onGround) v.y = 0;
+    // Lopen op slijm remt af (niet tijdens sluipen).
+    if (this.onGround && !sneak && this.onBouncy(fb)) { v.x *= PLAYER.slimeWalk; v.z *= PLAYER.slimeWalk; }
     else if (dy > 0 && r.dy < dy - EPS && !stepped) v.y = 0;   // hoofd gestoten
 
     // Demping en zwaartekracht na het bewegen, zoals in Minecraft.
@@ -410,6 +433,7 @@ export class Player {
 
     this.pos = { x: (r.box[0] + r.box[3]) / 2, y: r.box[1], z: (r.box[2] + r.box[5]) / 2 };
     this.updateHealth(r.dy);
+    if (bounced) this.fallDistance = 0;   // slijm vangt de val op: geen schade, ook niet bij de volgende landing
     return this.pos.y < PLAYER.voidY ? 'void' : null;
   }
 
