@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Disasters · stijlbasis</title></head>
+<body><div id="loading" class="out" hidden></div>
+<script type="module">
+  import { start } from './js/stijl-demo.js';
+  const bg = new URLSearchParams(location.search).get('bg');
+  start(document.body, { achtergrond: bg });
+</script>
+</body>
+</html>
