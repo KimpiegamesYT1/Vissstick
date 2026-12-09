@@ -20,13 +20,19 @@ export const EFFECT = {
   brokkenPerKnal: 18,   // hooguit zoveel brokstukken per knal (uit de blokken die weg gaan)
   brokDuur: [1, 1.8],
   schudAfstand: 2.5,    // × de straal: alleen vlakbij schudt het beeld
-  maxVonk: 300,         // vonken (waarschuwing van de Bliksem)
+  maxVonk: 520,         // vonken (waarschuwing van de Bliksem, spoor van meteoren, sintels)
   vonkDuur: [0.5, 1],
   maxStralen: 4,        // bliksemstralen tegelijk
   stukken: 24,          // stukjes per straal (kartelig)
   stralHoogte: 60,      // blokken boven het inslagpunt waar de straal begint
   stralDuur: 0.25,      // s zichtbaar; flikkert 2×
   stralDikte: 0.5,
+  maxMeteoor: 8,        // meteoren tegelijk (Meteorenregen)
+  meteoorGrootte: 1.6,  // blokken
+  spoorVonken: 26,      // vonken per seconde per meteoor
+  spoorRook: 9,         // rookpluimen per seconde per meteoor
+  sintelMax: 0.7,       // sintels (Meteorenregen) nemen hooguit dit deel van de vonken-pool in
+  schudMeteoor: 0.4,    // sterkte van het schudden bij een meteorinslag vlakbij (0..1)
 };
 
 
@@ -317,6 +323,120 @@ class TntBlokken {
   }
 }
 
+
+// Meteoren (Meteorenregen): de ramp houdt de lijst bij (20 ticks/s: x, y, z, px, py, pz, leeftijd, sd), hier tekenen we
+// ze vloeiend tussen de ticks, draaiend, in één InstancedMesh. Textuur: donkere steen met gloeiende oranje barsten
+// (16×16, pixels in code). De barsten zijn "emissive" in de shader (niet belicht, zonder tonemapping en zonder mist),
+// zodat de meteoor ook ver weg en tegen de lucht gloeit. Het spoor (vonken en rook) komt uit de gedeelde pools.
+function meteoorTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const g = cv.getContext('2d');
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const stoom = ['#2a2523', '#332d2a', '#221e1c', '#3b3330', '#2e2825'];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = stoom[(rnd() * stoom.length) | 0]; g.fillRect(x, y, 1, 1); }
+  // Barsten: een paar dwalende lijntjes oranje met een gele kern.
+  for (let k = 0; k < 5; k++) {
+    let x = (rnd() * 16) | 0, y = (rnd() * 16) | 0, dx = rnd() < 0.5 ? 1 : -1, dy = rnd() < 0.5 ? 1 : -1;
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = i % 3 === 1 ? '#ffc23a' : '#ff6a14';
+      g.fillRect(((x % 16) + 16) % 16, ((y % 16) + 16) % 16, 1, 1);
+      if (rnd() < 0.5) x += dx; else y += dy;
+      if (rnd() < 0.15) { dx = -dx; }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const METEOOR_VERTEX = `
+attribute float aPuls;
+varying vec2 vUv;
+varying float vShade;
+varying float vPuls;
+void main() {
+  vShade = normal.y > 0.5 ? 1.0 : normal.y < -0.5 ? 0.5 : abs(normal.x) > 0.5 ? 0.8 : 0.68;
+  vUv = uv;
+  vPuls = aPuls;
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+}`;
+const METEOOR_FRAG = `
+uniform sampler2D uMap;
+varying vec2 vUv;
+varying float vShade;
+varying float vPuls;
+void main() {
+  vec3 c = texture2D(uMap, vUv).rgb;
+  float gloed = step(0.45, c.r) * step(c.b * 2.0, c.r);
+  vec3 steen = c * vShade * 1.3;
+  vec3 vuur = c * (1.8 + 0.5 * vPuls);
+  gl_FragColor = vec4(mix(steen, vuur, gloed), 1.0);
+}`;
+
+class MeteoorBlokken {
+  constructor(max) {
+    this.max = max;
+    this.lijst = null;
+    this.puls = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    geo.setAttribute('aPuls', this.puls);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: meteoorTexture() } },
+      vertexShader: METEOOR_VERTEX, fragmentShader: METEOOR_FRAG, fog: false, toneMapped: false,
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noAO = true;
+    this.mesh.count = 1;
+    this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.m = new THREE.Matrix4();
+    this.p = new THREE.Vector3(); this.sc = new THREE.Vector3();
+  }
+
+  // alpha: tussen de ticks; dt: seconden sinds het vorige frame (voor het spoor).
+  update(alpha, dt, fx) {
+    const l = this.lijst, arr = this.mesh.instanceMatrix.array, pu = this.puls.array;
+    const n = l ? Math.min(l.length, this.max) : 0;
+    const { q, e, m, p, sc } = this;
+    const S = EFFECT.meteoorGrootte;
+    sc.set(S, S, S);
+    for (let i = 0; i < n; i++) {
+      const t = l[i];
+      const x = t.px + (t.x - t.px) * alpha, y = t.py + (t.y - t.py) * alpha, z = t.pz + (t.z - t.pz) * alpha;
+      const a = (t.leeftijd + alpha) * 0.09, sd = t.sd || 0;
+      q.setFromEuler(e.set(a * 1.3 + sd * 6.28, a + sd * 3, a * 0.7 + sd * 9));
+      m.compose(p.set(x, y, z), q, sc).toArray(arr, i * 16);
+      pu[i] = 0.5 + 0.5 * Math.sin((t.leeftijd + alpha) * 0.5 + sd * 20);
+      // Spoor: vonken en rook achter de meteoor (tegen de vliegrichting in), zoveel als dt toelaat.
+      if (dt > 0) {
+        const vx = t.x - t.px, vy = t.y - t.py, vz = t.z - t.pz;
+        let k = dt * EFFECT.spoorVonken; k = Math.floor(k) + (Math.random() < k % 1 ? 1 : 0);
+        while (k-- > 0) {
+          const b = Math.random() * 1.2 * (alpha || 1) + 0.3;
+          fx.vonk.add(x - vx * b * 0.9 + (Math.random() - 0.5) * 1.2, y - vy * b * 0.9 + (Math.random() - 0.5) * 1.2, z - vz * b * 0.9 + (Math.random() - 0.5) * 1.2,
+            -vx * 2 + (Math.random() - 0.5) * 1.5, -vy * 2 + (Math.random() - 0.5) * 1.5, -vz * 2 + (Math.random() - 0.5) * 1.5,
+            0.5 + Math.random() * 0.6, 0.25 + Math.random() * 0.3, Math.random() < 0.4 ? 0xffc23a : 0xff6a14);
+        }
+        k = dt * EFFECT.spoorRook; k = Math.floor(k) + (Math.random() < k % 1 ? 1 : 0);
+        while (k-- > 0) {
+          fx.rook.add(x - vx * 1.5 + (Math.random() - 0.5) * 0.8, y - vy * 1.5 + (Math.random() - 0.5) * 0.8, z - vz * 1.5 + (Math.random() - 0.5) * 0.8,
+            (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6,
+            1 + Math.random() * 0.8, 0.5, 1.2 + Math.random() * 0.6, 0);
+        }
+      }
+    }
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.puls.clearUpdateRanges(); this.puls.addUpdateRange(0, n); this.puls.needsUpdate = true;
+    }
+  }
+}
+
 // Vonken: kleine gloeiende blokjes die opstijgen en wegkrimpen (waarschuwing van de Bliksem). Eén InstancedMesh met een
 // MeshBasicMaterial (onbelicht = gloeit), kleur per vonk. Geen lampen.
 class Vonken {
@@ -481,12 +601,13 @@ export class Effecten {
     this.brok = new Brokken(EFFECT.maxBrok, world);
     this.tntBlokken = new TntBlokken(64);
     this.vonk = new Vonken(EFFECT.maxVonk);
+    this.meteoorBlokken = new MeteoorBlokken(EFFECT.maxMeteoor);
     this.straal = new Stralen(EFFECT.maxStralen, EFFECT.stukken);
     this.knal.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.knal.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
+    this.group.add(this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -582,10 +703,32 @@ export class Effecten {
   // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.
   tnt(lijst) { this.tntBlokken.lijst = lijst; }
 
+  // Meteorenregen: de lijst met meteoren ({ x, y, z, px, py, pz, leeftijd, sd }) die de ramp bijhoudt, of null.
+  meteoren(lijst) { this.meteoorBlokken.lijst = lijst; }
+
+  // Gloeiende sintels die rustig omlaag dwarrelen, in een vierkant van ±r rond (x, z), tussen y en y + r/2 (zelfde pool
+  // als de vonken, met een vaste bovengrens zodat het spoor van de meteoren er altijd bij kan).
+  sintels(x, y, z, r, n = 3) {
+    const v = this.vonk;
+    for (let k = 0; k < n && v.n < v.max * EFFECT.sintelMax; k++) {
+      v.add(x + (Math.random() * 2 - 1) * r, y + Math.random() * r * 0.5, z + (Math.random() * 2 - 1) * r,
+        (Math.random() - 0.5) * 0.8 + 0.4, -(0.8 + Math.random() * 1.2), (Math.random() - 0.5) * 0.8,
+        2.5 + Math.random() * 2, 0.14 + Math.random() * 0.14, Math.random() < 0.3 ? 0xffc23a : 0xff6a14);
+    }
+  }
+
+  // Licht schudden door een inslag verder weg (Meteorenregen): tot `bereik` blokken, hooguit `sterkte`.
+  schudden(x, y, z, bereik = 40, sterkte = EFFECT.schudMeteoor) {
+    const c = this.camera.position;
+    const d = Math.hypot(c.x - x, c.y - y, c.z - z);
+    this.schud = Math.max(this.schud, Math.max(0, 1 - d / bereik) * sterkte);
+  }
+
   // alpha: hoe ver we tussen de vorige en de volgende ramp-tick zijn (0..1), voor vloeiend vallen.
   update(dt, alpha = 1) {
     if (!this.klaar) return;
     if (this.tntBlokken.lijst || this.tntBlokken.mesh.visible) this.tntBlokken.update(alpha);
+    if (this.meteoorBlokken.lijst || this.meteoorBlokken.mesh.visible) this.meteoorBlokken.update(alpha, this.meteoorBlokken.lijst ? dt : 0, this);
     if (this.knal.n || this.knal.mesh.visible) this.knal.update(dt, 0);
     if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.2);
     if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);

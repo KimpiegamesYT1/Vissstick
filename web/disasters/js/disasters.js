@@ -13,7 +13,8 @@
 //   }
 // De actiebalk is gedeeld: de manager zet de balk()-teksten van alle actieve rampen naast elkaar. Een korte melding
 // (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden) en gaat dan even voor.
-// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps }. lucht (alleen in de browser, kan ontbreken):
+// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur }. vuur: brand die zich verspreidt (js/vuur.js, alleen in de browser).
+// ctx: lucht (alleen in de browser, kan ontbreken):
 // { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. effecten (ook alleen in de browser):
 // { explosie(x, y, z, straal), brokken(...) } voor vuurbal, vonken, rook, brokstukken, flits en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
 // ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
@@ -76,10 +77,12 @@ export class DisasterManager {
 
   // Elke frame aanroepen; tikt in vaste stappen van 1/20 s (net als de speler).
   update(dt) {
-    if (!this.active.size) { this.acc = 0; return; }
+    const vuur = this.ctx.vuur;   // brand blijft tikken tot hij uit is, ook als er geen ramp meer aan is
+    if (!this.active.size && !vuur?.aantal) { this.acc = 0; return; }
     this.acc += Math.min(dt, 0.25);
     while (this.acc >= 1 / TPS) {
       this.acc -= 1 / TPS;
+      vuur?.tick(this.ctx);
       for (const [id, entry] of [...this.active]) {
         entry.ticks++;
         if (entry.def.tick?.(this.ctx, entry.state, entry.ticks / TPS) === 'klaar') this.stop(id);

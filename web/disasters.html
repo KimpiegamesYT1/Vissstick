@@ -135,6 +135,8 @@ import { blackout } from '/disasters/js/rampen/blackout.js';
 import { vissstickzegt } from '/disasters/js/rampen/vissstickzegt.js';
 import { bliksem } from '/disasters/js/rampen/bliksem.js';
 import { zonnevlam } from '/disasters/js/rampen/zonnevlam.js';
+import { meteoren } from '/disasters/js/rampen/meteoren.js';
+import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
@@ -398,7 +400,9 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   disco: ['voelde het ritme van Disco! niet', 'danste niet mee tijdens Disco!', 'bleef stilstaan tijdens Disco!'],
   vissstickzegt: ['luisterde niet naar Vissstick zegt', 'dacht dat je het beter wist dan Vissstick zegt', 'lette niet op bij Vissstick zegt'],
   bliksem: ['ontdekte elektriciteit tijdens het Bliksemonweer', 'speelde te lang in de Bliksem', 'werd geraakt door de Bliksem'],
-  zonnevlam: ['vloog in brand terwijl je in de Zonnevlam stond', 'vergat zonnebrand tijdens de Zonnevlam', 'ontdekte dat de Zonnevlam een dodelijke laser is!'] };
+  zonnevlam: ['vloog in brand terwijl je in de Zonnevlam stond', 'vergat zonnebrand tijdens de Zonnevlam', 'ontdekte dat de Zonnevlam een dodelijke laser is!'],
+  meteoren: ['ontplofte door een meteoorinslag', 'werd geraakt door een meteoor tijdens de Meteorenregen'],
+  vuur: ['ging in vlammen op', 'verbrandde'] };
 function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   hud.fire(!player.dead && player.burning > 0);
@@ -776,6 +780,9 @@ try {
   effecten = new Effecten(camera, world);
   scene.add(effecten.group);
   rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard });
+  // Vuur dat zich verspreidt (js/vuur.js): gedeeld door rampen (Meteorenregen, later Zonnevlam). Tikt mee met de rampen,
+  // ook als er geen ramp meer aan is, zodat brand uitbrandt.
+  rampen.ctx.vuur = new Vuur(world, effecten);
   // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
@@ -793,6 +800,7 @@ try {
   rampen.register(vissstickzegt());
   rampen.register(bliksem());
   rampen.register(zonnevlam());
+  rampen.register(meteoren());
   rampenMenu = new RampenMenu({ rampen, onOpen: () => keys.clear(), onClose: () => keys.clear() });
   // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
   {
@@ -809,7 +817,7 @@ try {
   if (params.get('hud') === 'uitslag') { hud.demo(); hud.demoResults(); }
 
   const s = world.stats();
-  window.__disasters = { world, player, hud, rampen, rampenMenu, effecten, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  window.__disasters = { world, player, hud, rampen, rampenMenu, effecten, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
@@ -897,6 +905,7 @@ renderer.setAnimationLoop(now => {
   updateWeer(dt);
   if (effecten) {
     effecten.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
+    rampen?.ctx.vuur?.update(dt);
   }
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {

@@ -417,12 +417,15 @@ export class Player {
     const fb = r.box;
     const support = this.boxesIn(fb[0] + EPS, fb[1] - 0.01, fb[2] + EPS, fb[3] - EPS, fb[1] + EPS, fb[5] - EPS).some(c => c[4] <= fb[1] + 0.01);
     // Op slijm geland (niet sluipend): terugstuiteren met de valsnelheid van deze tick.
-    const bounced = support && dy < -PLAYER.bounceMin && !sneak && this.onBouncy(fb);
+    const slimeLanding = support && dy < -PLAYER.bounceMin && this.onBouncy(fb);
+    const bounced = slimeLanding && !sneak;
     if (bounced) v.y = -dy;
+    // Sluipend op slijm geland: niet stuiteren en meteen stilstaan, ook horizontaal (geen doorglijden).
+    if (slimeLanding && sneak) { v.x = 0; v.z = 0; }
     this.onGround = support && v.y <= 0;
     if (this.onGround) v.y = 0;
-    // Lopen op slijm remt af (niet tijdens sluipen).
-    if (this.onGround && !sneak && this.onBouncy(fb)) { v.x *= PLAYER.slimeWalk; v.z *= PLAYER.slimeWalk; }
+    // Lopen op slijm remt af (ook tijdens sluipen, anders glijd je door).
+    if (this.onGround && this.onBouncy(fb)) { v.x *= PLAYER.slimeWalk; v.z *= PLAYER.slimeWalk; }
     else if (dy > 0 && r.dy < dy - EPS && !stepped) v.y = 0;   // hoofd gestoten
 
     // Demping en zwaartekracht na het bewegen, zoals in Minecraft.
