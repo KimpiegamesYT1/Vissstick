@@ -34,6 +34,12 @@ export const EFFECT = {
   sintelMax: 0.7,       // sintels (Meteorenregen) nemen hooguit dit deel van de vonken-pool in
   schudMeteoor: 1,      // sterkte van het schudden bij een meteorinslag vlakbij (0..1)
   schudDichtbij: 1,     // extra schok als je er vlak bij staat (zie schudden)
+  maxTornadoBlok: 100,  // rondvliegende blokken in de Tornado
+  stofDeeltjes: 300,    // stofdeeltjes in de trechter (baan in de shader)
+  trechterSegmenten: [40, 24],   // rond, omhoog (genoeg om te buigen)
+  voetStofPerSec: 16,   // rookpluimen per seconde rond de voet van de tornado (uit de rook-pool)
+  maxWind: 160,         // stofstreepjes en blaadjes rond de camera
+  windBox: [36, 12, 36], // blokken: de kubus rond de camera waarin ze voorbij waaien (±18, ±6)
 };
 
 
@@ -582,6 +588,267 @@ function richting(up) {
   return [Math.cos(a) * h, e, Math.sin(a) * h];
 }
 
+
+// Tornado: de trechter is twee open kegels (binnen en buiten) met een eigen shader. De vertex shader buigt de kegel
+// (het midden schuift met f² van de voet naar de top) en zet de straal; de fragment shader tekent spiraalstrepen van stof
+// (3D-ruis op cos/sin van de hoek, dus zonder naad), die rond en omhoog schuiven, binnen en buiten tegen elkaar in.
+// Eigen "mist": fog uit, zodat je hem van ver ziet. Alles per vertex/pixel op de GPU; de CPU zet alleen uniforms.
+const TORNADO_GLSL = `
+uniform float uTime;
+uniform vec3 uVoet;      // voet (x, y, z)
+uniform vec2 uTop;       // top (x, z) zoals de ramp die geeft
+uniform vec3 uMaat;      // hoogte, straal onder, straal boven
+uniform float uDraai;
+// Hoogtefractie f (0..1) -> straal en middelpunt (buigt: de top loopt achter).
+float trechterR(float f) { return uMaat.y + (uMaat.z - uMaat.y) * pow(f, 1.35); }
+vec2 trechterMidden(float f) { float k = f * f; return uVoet.xz + (uTop - uVoet.xz) * k; }
+`;
+const TRECHTER_VERTEX = `
+uniform float uSchaal;   // laag: binnen kleiner dan buiten
+varying float vF;
+varying float vHoek;
+varying float vRand;
+${TORNADO_GLSL}
+void main() {
+  float f = clamp(position.y + 0.5, 0.0, 1.0);
+  vec2 d = normalize(position.xz + 1e-5);
+  vec2 c = trechterMidden(f);
+  float r = trechterR(f) * uSchaal;
+  vec3 w = vec3(c.x + d.x * r, uVoet.y + f * uMaat.x, c.y + d.y * r);
+  vF = f;
+  vHoek = atan(d.y, d.x);
+  vec3 n = normalize(vec3(d.x, -0.15, d.y));
+  vRand = abs(dot(n, normalize(cameraPosition - w)));
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+}`;
+const TRECHTER_FRAG = `
+uniform float uLaag;     // +1 buiten, -1 binnen: draairichting en snelheid
+uniform float uDichtheid;
+varying float vF;
+varying float vHoek;
+varying float vRand;
+${TORNADO_GLSL}
+float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void main() {
+  // Spiraal: de hoek draait mee met de tijd en loopt omhoog op (kurkentrekker); ruis schuift omhoog.
+  float a = vHoek + uDraai * uLaag * (uTime * 1.6 + vF * 3.0);
+  vec3 p = vec3(cos(a), sin(a), 0.0) * 2.2 + vec3(0.0, 0.0, vF * 9.0 - uTime * 2.2 * (uLaag > 0.0 ? 1.0 : 1.4));
+  float n = vn(p) * 0.65 + vn(p * 2.3 + 7.0) * 0.35;
+  float streep = smoothstep(0.25, 0.8, n);
+  vec3 licht = vec3(0.27, 0.24, 0.20), donker = vec3(0.10, 0.09, 0.075);
+  vec3 c = mix(donker, licht, streep) * (uLaag > 0.0 ? 1.0 : 0.82);
+  // Zachte rand (kijkhoek), zachte onder- en bovenkant.
+  float a0 = (0.3 + 0.65 * streep) * smoothstep(0.0, 0.5, vRand) * smoothstep(0.0, 0.07, vF) * (1.0 - smoothstep(0.88, 1.0, vF));
+  gl_FragColor = vec4(c, a0 * uDichtheid);
+}`;
+
+// Stofdeeltjes in de trechter: kleine billboards. Per deeltje een zaadje (hoogtefase, straal, hoekfase, snelheid); de
+// baan (omhoog kruipen, rond draaien, buigen met de trechter) rekent de vertex shader uit uit het zaadje en uTime.
+const STOF_VERTEX = `
+attribute vec4 aZaad;
+varying float vA;
+varying float vT;
+${TORNADO_GLSL}
+void main() {
+  float f = fract(aZaad.x + uTime * (0.02 + 0.03 * aZaad.w));
+  float r = trechterR(f) * (0.3 + 0.95 * aZaad.y);
+  float a = aZaad.z * 6.2832 + uDraai * uTime * (1.8 + 2.0 * aZaad.w) / (0.6 + 0.25 * r);
+  vec2 c = trechterMidden(f);
+  vec3 w = vec3(c.x + cos(a) * r, uVoet.y + f * uMaat.x, c.y + sin(a) * r);
+  vec4 mv = viewMatrix * vec4(w, 1.0);
+  float s = 0.35 + 0.5 * aZaad.w;
+  mv.xy += position.xy * s;
+  vA = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.85, 1.0, f));
+  vT = aZaad.w;
+  gl_Position = projectionMatrix * mv;
+}`;
+const STOF_FRAG = `
+varying float vA;
+varying float vT;
+void main() {
+  gl_FragColor = vec4(mix(vec3(0.12, 0.10, 0.08), vec3(0.28, 0.24, 0.19), vT), 0.6 * vA);
+}`;
+
+class Tornado {
+  constructor(max, stof, seg, blokMax) {
+    this.t = null;
+    this.tijd = 0;
+    const uni = {
+      uTime: { value: 0 }, uVoet: { value: new THREE.Vector3(0, 0, 0) }, uTop: { value: new THREE.Vector2(0, 0) },
+      uMaat: { value: new THREE.Vector3(45, 2.5, 13) }, uDraai: { value: 1 }, uDichtheid: { value: 1 },
+    };
+    this.uni = uni;
+    const geo = new THREE.CylinderGeometry(1, 1, 1, seg[0], seg[1], true);
+    const mk = (laag, schaal, order) => {
+      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+        uniforms: { ...uni, uLaag: { value: laag }, uSchaal: { value: schaal } },
+        vertexShader: TRECHTER_VERTEX, fragmentShader: TRECHTER_FRAG,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      }));
+      m.frustumCulled = false; m.userData.noAO = true; m.renderOrder = order;
+      return m;
+    };
+    this.buiten = mk(1, 1, 3);
+    this.binnen = mk(-1, 0.72, 3.1);
+    // Stof: quads met een zaadje per deeltje, één keer gevuld.
+    const q = new THREE.PlaneGeometry(1, 1);
+    const zaad = new Float32Array(stof * 4);
+    for (let i = 0; i < stof * 4; i++) zaad[i] = Math.random();
+    q.setAttribute('aZaad', new THREE.InstancedBufferAttribute(zaad, 4));
+    this.stof = new THREE.InstancedMesh(q, new THREE.ShaderMaterial({
+      uniforms: uni, vertexShader: STOF_VERTEX, fragmentShader: STOF_FRAG, transparent: true, depthWrite: false, fog: false,
+    }), stof);
+    this.stof.frustumCulled = false; this.stof.userData.noAO = true; this.stof.renderOrder = 3.2;
+    this.stof.count = 1;
+    // Rondvliegende blokken (Lambert met kleur per blok, zoals de brokstukken).
+    this.blokMax = blokMax;
+    this.blok = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), blokMax);
+    this.blok.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.blok.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(blokMax * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.blok.frustumCulled = false; this.blok.userData.noAO = true;
+    this.blok.count = 1;
+    this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.m = new THREE.Matrix4();
+    this.p = new THREE.Vector3(); this.sc = new THREE.Vector3();
+    this.meshes = [this.buiten, this.binnen, this.stof, this.blok];
+    this.voetRest = 0;
+  }
+
+  // Zichtbaar zolang er een tornado is (of nog niet gecompileerd).
+  zet(aan) { for (const m of this.meshes) m.visible = aan; }
+
+  update(dt, alpha, fx) {
+    const t = this.t;
+    if (!t) { if (this.buiten.visible) this.zet(false); return; }
+    if (!this.buiten.visible) this.zet(true);
+    this.tijd += dt;
+    const u = this.uni;
+    u.uTime.value = this.tijd;
+    const vx = t.px + (t.x - t.px) * alpha, vz = t.pz + (t.z - t.pz) * alpha;
+    u.uVoet.value.set(vx, t.bodem, vz);
+    u.uTop.value.set(vx + (t.topX - t.x), vz + (t.topZ - t.z));   // de top verschuift mee met het gladgemaakte midden
+    u.uMaat.value.set(t.hoogte, t.rOnder, t.rBoven);
+    u.uDraai.value = t.draai;
+    this.stof.count = EFFECT.stofDeeltjes;
+    // Blokken: positie tussen de ticks, tollend (rotatie uit het zaadje plus de tijd).
+    const n = Math.min(t.nBlokken | 0, this.blokMax);
+    const arr = this.blok.instanceMatrix.array, col = this.blok.instanceColor.array;
+    const { q, e, m, p, sc } = this;
+    for (let i = 0; i < n; i++) {
+      const b = t.blokken[i], r = b.rot, w = this.tijd;
+      q.setFromEuler(e.set(r + w * (1.5 + (r * 7) % 2.5), r * 1.7 + w * (1.1 + (r * 5) % 2), r * 2.3 + w * 0.9));
+      m.compose(p.set(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.pz + (b.z - b.pz) * alpha), q, sc.set(b.s, b.s, b.s));
+      m.toArray(arr, i * 16);
+      col[i * 3] = b.kleur.r; col[i * 3 + 1] = b.kleur.g; col[i * 3 + 2] = b.kleur.b;
+    }
+    this.blok.count = n;
+    this.blok.visible = n > 0;
+    if (n) {
+      this.blok.instanceMatrix.clearUpdateRanges(); this.blok.instanceMatrix.addUpdateRange(0, n * 16); this.blok.instanceMatrix.needsUpdate = true;
+      this.blok.instanceColor.clearUpdateRanges(); this.blok.instanceColor.addUpdateRange(0, n * 3); this.blok.instanceColor.needsUpdate = true;
+    }
+    // Stofwolk rond de voet: grijze rookpluimen die rond de voet draaien (de rook-pool heeft een vaste kleur).
+    if (dt > 0 && fx.rook.n < fx.rook.max * 0.6) {
+      this.voetRest += dt * EFFECT.voetStofPerSec;
+      while (this.voetRest >= 1) {
+        this.voetRest--;
+        const a = Math.random() * 6.283, r = t.rOnder * (0.6 + Math.random() * 1.6);
+        const ca = Math.cos(a), sa = Math.sin(a), v = 3 + Math.random() * 3;
+        fx.rook.add(vx + ca * r, t.bodem + 0.3, vz + sa * r, -sa * v * t.draai + ca * 0.8, 0.8 + Math.random() * 1.2, ca * v * t.draai + sa * 0.8,
+          1 + Math.random() * 0.8, 0.9, 2.2 + Math.random() * 1.4, 0);
+      }
+    }
+  }
+}
+
+// Wind rond de camera: lichte, uitgerekte stofstreepjes en donkergroene blaadjes die in een kubus rond de camera
+// voorbij waaien. Het zaadje per instantie (positie in de kubus, snelheid, soort) en uTime zijn genoeg: de shader
+// rekent de baan uit en wikkelt hem rond de camera (mod), dus 0 CPU per instantie. Streepjes liggen langs de wind,
+// breed naar de camera toe; de aantallen volgen de sterkte (instanties boven de sterkte krimpen weg).
+const WIND_VERTEX = `
+attribute vec4 aZaad;    // x, y, z in de kubus (0..1), w = soort/snelheid
+attribute vec2 aZaad2;   // sterkte-drempel, fase
+uniform float uTime;
+uniform vec3 uCam;
+uniform vec3 uBox;
+uniform vec2 uRicht;     // genormaliseerde windrichting (x, z)
+uniform float uSterkte;  // 0..1 (vloeiend)
+varying float vA;
+varying float vBlad;
+varying float vT;
+void main() {
+  float blad = step(aZaad.w, 0.22);
+  float snel = mix(10.0, 25.0, uSterkte) * (0.75 + 0.5 * fract(aZaad.w * 7.0));
+  vec3 rich = vec3(uRicht.x, 0.0, uRicht.y);
+  vec3 p = aZaad.xyz * uBox + rich * snel * uTime;
+  p.y += blad * sin(uTime * 3.0 + aZaad2.y * 6.28) * 0.6;
+  vec3 rel = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5;
+  vec3 w = uCam + rel;
+  vec3 naarCam = normalize(cameraPosition - w);
+  vec3 breed = normalize(cross(rich, naarCam) + 1e-5);
+  // Streepje: lang (1,5-3), dun; blaadje: klein en bijna vierkant.
+  float lang = mix(1.6 + 1.6 * aZaad.w, 0.45, blad), dun = mix(0.08, 0.4, blad);
+  vec3 pos = w + rich * position.x * lang + breed * position.y * dun;
+  vec3 e = abs(rel) / (uBox * 0.5);
+  float rand = 1.0 - smoothstep(0.6, 1.0, max(e.x, max(e.y, e.z)));
+  vA = rand * step(1.0 - uSterkte, aZaad2.x) * (0.35 + 0.65 * uSterkte);
+  vBlad = blad; vT = aZaad.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(pos, 1.0);
+}`;
+const WIND_FRAG = `
+varying float vA;
+varying float vBlad;
+varying float vT;
+void main() {
+  vec3 c = vBlad > 0.5 ? vec3(0.08, 0.17, 0.06) * (0.8 + 0.6 * vT) : vec3(0.82, 0.78, 0.7);
+  gl_FragColor = vec4(c, vBlad > 0.5 ? min(1.0, vA * 1.4) : vA * 0.6);
+}`;
+
+class Wind {
+  constructor(max, box) {
+    this.max = max;
+    this.sterkte = 0; this.doel = 0; this.tijd = 0;
+    this.richt = new THREE.Vector2(1, 0);
+    const q = new THREE.PlaneGeometry(1, 1);
+    const z4 = new Float32Array(max * 4), z2 = new Float32Array(max * 2);
+    for (let i = 0; i < max; i++) {
+      z4[i * 4] = Math.random(); z4[i * 4 + 1] = Math.random(); z4[i * 4 + 2] = Math.random(); z4[i * 4 + 3] = Math.random();
+      z2[i * 2] = (i + 0.5) / max;   // drempel: gelijkmatig, dus het aantal volgt de sterkte rechtstreeks
+      z2[i * 2 + 1] = Math.random();
+    }
+    q.setAttribute('aZaad', new THREE.InstancedBufferAttribute(z4, 4));
+    q.setAttribute('aZaad2', new THREE.InstancedBufferAttribute(z2, 2));
+    this.uni = {
+      uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(...box) },
+      uRicht: { value: this.richt }, uSterkte: { value: 0 },
+    };
+    this.mesh = new THREE.InstancedMesh(q, new THREE.ShaderMaterial({
+      uniforms: this.uni, vertexShader: WIND_VERTEX, fragmentShader: WIND_FRAG,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    }), max);
+    this.mesh.frustumCulled = false; this.mesh.userData.noAO = true; this.mesh.renderOrder = 6;
+    this.mesh.count = 1;
+  }
+
+  update(dt, cam) {
+    // Vloeiend in- en uitfaden (ongeveer 0,5 s).
+    this.sterkte += (this.doel - this.sterkte) * Math.min(1, dt * 4);
+    if (this.doel === 0 && this.sterkte < 0.01) this.sterkte = 0;
+    const s = this.sterkte;
+    this.mesh.visible = s > 0;
+    if (!s) return;
+    this.tijd += dt;
+    this.uni.uTime.value = this.tijd;
+    this.uni.uSterkte.value = s;
+    this.uni.uCam.value.copy(cam);
+    this.mesh.count = this.max;
+  }
+}
+
 export class Effecten {
   constructor(camera, world) {
     this.camera = camera;
@@ -604,11 +871,13 @@ export class Effecten {
     this.vonk = new Vonken(EFFECT.maxVonk);
     this.meteoorBlokken = new MeteoorBlokken(EFFECT.maxMeteoor);
     this.straal = new Stralen(EFFECT.maxStralen, EFFECT.stukken);
+    this.tornadoBeeld = new Tornado(EFFECT.maxTornadoBlok, EFFECT.stofDeeltjes, EFFECT.trechterSegmenten, EFFECT.maxTornadoBlok);
+    this.windBeeld = new Wind(EFFECT.maxWind, EFFECT.windBox);
     this.knal.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.knal.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
+    this.group.add(...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -707,6 +976,18 @@ export class Effecten {
   // Meteorenregen: de lijst met meteoren ({ x, y, z, px, py, pz, leeftijd, sd }) die de ramp bijhoudt, of null.
   meteoren(lijst) { this.meteoorBlokken.lijst = lijst; }
 
+  // Tornado: het object `t` dat de ramp elke tick bijwerkt (zie docs/disasters/plan-tornado.md), of null = weg.
+  // Het beeld leest het elk frame (x/z en px/pz vloeiend met alpha), dus de ramp hoeft het niet opnieuw aan te roepen.
+  tornado(t) { this.tornadoBeeld.t = t || null; }
+
+  // Wind rond de camera: richting (dx, dz) (wordt genormaliseerd) en sterkte 0..1 (0 = uit). Wordt onthouden tot de
+  // volgende aanroep, dus de ramp roept het per tick aan maar hoeft het niet elk frame te doen.
+  wind(dx, dz, sterkte) {
+    const w = this.windBeeld, l = Math.hypot(dx, dz);
+    if (l > 1e-6) w.richt.set(dx / l, dz / l);
+    w.doel = Math.max(0, Math.min(1, sterkte || 0));
+  }
+
   // Gloeiende sintels die rustig omlaag dwarrelen, in een vierkant van ±r rond (x, z), tussen y en y + r/2 (zelfde pool
   // als de vonken, met een vaste bovengrens zodat het spoor van de meteoren er altijd bij kan).
   sintels(x, y, z, r, n = 3) {
@@ -731,6 +1012,8 @@ export class Effecten {
   // alpha: hoe ver we tussen de vorige en de volgende ramp-tick zijn (0..1), voor vloeiend vallen.
   update(dt, alpha = 1) {
     if (!this.klaar) return;
+    this.tornadoBeeld.update(dt, alpha, this);
+    this.windBeeld.update(dt, this.camera.position);
     if (this.tntBlokken.lijst || this.tntBlokken.mesh.visible) this.tntBlokken.update(alpha);
     if (this.meteoorBlokken.lijst || this.meteoorBlokken.mesh.visible) this.meteoorBlokken.update(alpha, this.meteoorBlokken.lijst ? dt : 0, this);
     if (this.knal.n || this.knal.mesh.visible) this.knal.update(dt, 0);
