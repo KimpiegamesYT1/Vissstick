@@ -30,3 +30,6 @@ npm-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Ruwe Kenney-geluidspacks (wat Disasters gebruikt staat in web/disasters/audio/)
+audio/kenney_*

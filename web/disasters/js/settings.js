@@ -1,10 +1,11 @@
-// Instellingen van Disasters: max fps, kwaliteit en de automatische kwaliteitsregeling.
+// Instellingen van Disasters: max fps, kwaliteit, volume en de automatische kwaliteitsregeling.
 // De instellingen staan in localStorage; disasters.html past ze toe op de renderer.
 
 const KEY = 'disasters.settings';
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
 export const KWALITEITEN = ['laag', 'middel', 'hoog', 'auto'];
-export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto' };
+export const VOLUMES = [0, 0.25, 0.5, 0.75, 1];              // geluid: 0 = uit
+export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.75 };
 
 // Wat elk niveau verandert:
 //  schaal  = beeldpunten ten opzichte van het scherm (1 = één pixel per schermpixel, max. 2×)
@@ -31,6 +32,7 @@ export function loadSettings() {
     return {
       maxFps: FPS_OPTIES.includes(s.maxFps) ? s.maxFps : DEFAULTS.maxFps,
       kwaliteit: KWALITEITEN.includes(s.kwaliteit) ? s.kwaliteit : DEFAULTS.kwaliteit,
+      volume: VOLUMES.includes(s.volume) ? s.volume : DEFAULTS.volume,
     };
   } catch { return { ...DEFAULTS }; }
 }

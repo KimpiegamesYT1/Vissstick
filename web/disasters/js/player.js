@@ -47,6 +47,7 @@ export const PLAYER = {
 };
 
 const EPS = 1e-4;
+const HOEKEN = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 
 // Botsingskaders per paletnummer, uit de header van de map.
 export function collisionTable(header) {
@@ -64,7 +65,7 @@ export function collisionTable(header) {
     // Hekken en muren (1,5 hoog) mag je niet vanuit een sprong op stappen; al het andere wel (sprintspringen op een trap).
     const tall = kind === 'hek' || kind === 'muur';
     const bouncy = !!m.stuiterend;
-    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall, bouncy })), bouncy, climb: !!m.klimbaar, liquid: !!m.vloeibaar, hot: tex === 'lava' };
+    return { boxes: boxes.map(b => Object.assign(b.slice(), { tall, bouncy })), bouncy, climb: !!m.klimbaar, liquid: !!m.vloeibaar, hot: tex === 'lava', mat: m.key };
   });
 }
 
@@ -91,7 +92,9 @@ export class Player {
     this.kliks = 0;
     this.pitch = 0;
     this.invoerTicks = 0;   // telt de ticks waarin de speler zelf bewoog (toets of sprong); voor rampen als Rood licht, groen licht
-    this.events = [];   // { type: 'schade' | 'dood' | 'herstel', ... }, op te halen met takeEvents()
+    this.events = [];   // { type: 'schade' | 'dood' | 'herstel' | 'stap' | 'land' | 'stuiter' | 'hoofd', ... }, op te halen met takeEvents()
+    this.stapAfstand = 0.6;   // voor voetstapgeluid: bij 1 klinkt een stap (zoals Minecraft elke ~1,67 blok)
+    this.wasGround = false;
     this.resetHealth();
   }
 
@@ -245,6 +248,18 @@ export class Player {
     return !mid || !mid.boxes.length || mid.bouncy;
   }
 
+  // Materiaal (key uit materials.js) van het blok waar de speler op staat, voor voetstapgeluid. Eerst direct onder het
+  // midden, dan onder de hoeken (op een rand); de tweede laag is voor bovenop hekken en muren (1,5 hoog).
+  matOnder() {
+    const { x, y, z } = this.pos, h = 0.28;
+    for (const yy of [Math.floor(y - 0.01), Math.floor(y - 0.51)])
+      for (const [dx, dz] of HOEKEN) {
+        const t = this.table[this.world.getBlock(Math.floor(x + dx * h), yy, Math.floor(z + dz * h))];
+        if (t?.boxes.length) return t.mat;
+      }
+    return null;
+  }
+
   // Raakt het kader een blok met deze eigenschap?
   touches(key, grow = 0, lift = 0) {
     const [x0, y0, z0, x1, y1, z1] = this.aabb({ ...this.pos, y: this.pos.y + lift });
@@ -388,6 +403,7 @@ export class Player {
     // ~0,66 blok per tick en zou je anders in één keer twee halve treden (1 blok) moeten nemen.
     const box = this.aabb();
     const dx = v.x, dy = v.y, dz = v.z;
+    this.wasGround = this.onGround;
     let grounded = (this.onGround || this.inLiquid) && dy <= 0;
     const parts = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
     let r = { box, dx: 0, dy: 0, dz: 0 }, stepped = null, blockedH = false;
@@ -419,14 +435,17 @@ export class Player {
     // Op slijm geland (niet sluipend): terugstuiteren met de valsnelheid van deze tick.
     const slimeLanding = support && dy < -PLAYER.bounceMin && this.onBouncy(fb);
     const bounced = slimeLanding && !sneak;
-    if (bounced) v.y = -dy;
+    if (bounced) { v.y = -dy; this.events.push({ type: 'stuiter', kracht: -dy }); }
     // Sluipend op slijm geland: niet stuiteren en meteen stilstaan, ook horizontaal (geen doorglijden).
     if (slimeLanding && sneak) { v.x = 0; v.z = 0; }
     this.onGround = support && v.y <= 0;
     if (this.onGround) v.y = 0;
     // Lopen op slijm remt af (ook tijdens sluipen, anders glijd je door).
     if (this.onGround && this.onBouncy(fb)) { v.x *= PLAYER.slimeWalk; v.z *= PLAYER.slimeWalk; }
-    else if (dy > 0 && r.dy < dy - EPS && !stepped) v.y = 0;   // hoofd gestoten
+    else if (dy > 0 && r.dy < dy - EPS && !stepped) {   // hoofd gestoten
+      if (dy > 0.1) this.events.push({ type: 'hoofd' });
+      v.y = 0;
+    }
 
     // Demping en zwaartekracht na het bewegen, zoals in Minecraft.
     v.x *= drag; v.z *= drag;
@@ -435,6 +454,13 @@ export class Player {
     else v.y = (v.y - PLAYER.gravity) * PLAYER.vDrag;
 
     this.pos = { x: (r.box[0] + r.box[3]) / 2, y: r.box[1], z: (r.box[2] + r.box[5]) / 2 };
+    // Voetstappen (geluid): afstand over de grond, of omhoog/omlaag langs een ladder.
+    const stap = this.onGround && !this.inLiquid ? Math.hypot(r.dx, r.dz) : this.onLadder && !this.inLiquid ? Math.abs(r.dy) : 0;
+    if (stap > 0 && !this.dead && (this.stapAfstand += stap * 0.6) >= 1) {
+      this.stapAfstand %= 1;
+      const mat = this.onGround ? this.matOnder() : 'ladder';
+      if (mat) this.events.push({ type: 'stap', mat, sluip: this.sneaking, sprint: this.sprinting });
+    }
     this.updateHealth(r.dy);
     if (bounced) this.fallDistance = 0;   // slijm vangt de val op: geen schade, ook niet bij de volgende landing
     return this.pos.y < PLAYER.voidY ? 'void' : null;
@@ -448,6 +474,7 @@ export class Player {
     if (this.onLadder || this.inLiquid || this.touches('liquid')) this.fallDistance = 0;
     else if (fell < 0) this.fallDistance -= fell;
     if (this.onGround) {
+      if (!this.wasGround && !this.dead) this.events.push({ type: 'land', val: this.fallDistance, mat: this.matOnder() });
       const dmg = Math.ceil((this.fallDistance - PLAYER.safeFall - 0.01) * PLAYER.fallDamage);
       if (dmg > 0) this.damage(dmg, 'val');
       this.fallDistance = 0;

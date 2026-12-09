@@ -17,6 +17,7 @@
  *   GET  /disasters                 Disasters: prototype (lopen door een map, fase 2)
  *   GET  /disasters/js/<naam>.js    scripts van Disasters (web/disasters/js)
  *   GET  /disasters/maps/<id>.vdm   Disasters-maps (eigen blokkenformaat, gzip)
+ *   GET  /disasters/audio/<naam>.ogg geluiden van Disasters (web/disasters/audio)
  *   GET  /cards/<naam>.png          kaartafbeeldingen
  *   GET  /audio/<naam>.mp3          achtergrondmuziek (web/audio)
  *   GET  /login?code=...&next=...   eenmalige code uit Discord inwisselen voor een sessie-cookie
@@ -1190,6 +1191,14 @@ function createCasinoWebHandler() {
         const file = path.join(WEB_DIR, 'disasters', 'maps', disastersMapMatch[1]);
         if (!fs.existsSync(file)) return false;
         sendStatic(res, readStatic(file), 'application/octet-stream', 'no-cache');
+        return true;
+      }
+      // Geluiden van Disasters (Kenney, CC0): alleen letters, cijfers en '_' in de naam, dus geen '..' mogelijk.
+      const disastersAudioMatch = pathname.match(/^\/disasters\/audio\/([A-Za-z0-9_]+\.ogg)$/);
+      if (disastersAudioMatch) {
+        const file = path.join(WEB_DIR, 'disasters', 'audio', disastersAudioMatch[1]);
+        if (!fs.existsSync(file)) return false;
+        sendStatic(res, readStatic(file), 'audio/ogg', 'public, max-age=86400');
         return true;
       }
       const audioMatch = pathname.match(/^\/audio\/([a-z0-9-]+\.mp3)$/);

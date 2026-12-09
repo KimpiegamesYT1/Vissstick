@@ -94,6 +94,7 @@
     <h2>Instellingen</h2>
     <div class="row"><span>Max fps</span><div class="seg" id="segFps"></div></div>
     <div class="row"><span>Kwaliteit</span><div class="seg" id="segKwaliteit"></div></div>
+    <div class="row"><span>Geluid</span><div class="seg" id="segVolume"></div></div>
     <div class="info" id="qInfo"></div>
     <p class="dim">Laag: kleine schaduwkaart, geen schaduw in hoeken, geen wolken. Middel: schaduw 2048, schaduw in hoeken op halve resolutie.
       Hoog: scherpste schaduwen en schaduw in hoeken op volle resolutie. Auto begint op Hoog en gaat alleen lager als de fps blijvend onder het doel zakt.</p>
@@ -142,7 +143,8 @@ import { Wezens } from '/disasters/js/wezens.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
-import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
+import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
+import { Geluid } from '/disasters/js/geluid.js';
 
 const $ = id => document.getElementById(id);
 $('loadLogo').src = LOGO_URL;
@@ -420,6 +422,7 @@ function handlePlayerEvents() {
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   hud.fire(!player.dead && player.burning > 0);
   for (const e of player.takeEvents()) {
+    geluid.speler(e);
     if (e.type === 'schade' || e.type === 'herstel') hud.health(e.health, player.maxHealth);
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
     if (e.type === 'schade' && e.cause === 'val' && e.health > 0) (rampen ? rampen.ctx.melding : hud.actionBar.bind(hud))([['−' + e.amount, 'rood'], [' valschade', 'grijs']], 1.5);
@@ -521,6 +524,9 @@ let world, clouds, rampen, rampenMenu, hudStatic = '', hudHelp = '';
 const settings = loadSettings();
 const qParam = params.get('q');   // ?q=laag|middel|hoog|auto: alleen voor deze sessie (niet opgeslagen)
 if (KWALITEITEN.includes(qParam)) settings.kwaliteit = qParam;
+// Geluid (js/geluid.js): de browser staat het pas toe na een klik, toets of aanraking.
+const geluid = new Geluid(settings.volume);
+for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, () => geluid.start(), { capture: true, passive: true });
 const auto = new AutoKwaliteit(l => { if (settings.kwaliteit === 'auto') applyLevel(l); });
 let level = NIVEAUS.hoog;
 
@@ -544,6 +550,7 @@ function setSetting(key, value) {
   settings[key] = value;
   saveSettings(settings);
   if (key === 'kwaliteit') { auto.trap = 0; auto.reset(); }
+  if (key === 'volume') { geluid.zetVolume(value); geluid.start(); geluid.stap('steen', 0.6); }   // meteen horen hoe hard
   applyLevel(currentLevel());
   buildSettings();
 }
@@ -564,6 +571,7 @@ function buildSettings() {
   };
   seg($('segFps'), FPS_OPTIES, 'maxFps', v => v ? String(v) : 'Onbeperkt');
   seg($('segKwaliteit'), KWALITEITEN, 'kwaliteit', v => v === 'auto' ? 'Auto' : NIVEAUS[v].naam);
+  seg($('segVolume'), VOLUMES, 'volume', v => v ? Math.round(v * 100) + '%' : 'Uit');
 }
 function showSettings(on) {
   $('settings').hidden = !on;
@@ -853,7 +861,7 @@ try {
   }
 
   const s = world.stats();
-  window.__disasters = { world, player, hud, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
