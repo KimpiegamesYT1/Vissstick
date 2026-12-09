@@ -86,6 +86,8 @@ export function aambeeldregen() {
         const bx = Math.floor(t.x), bz = Math.floor(t.z);
         const blok = y => (y >= 0 && y < sy ? w.blocks[(y * sz + bz) * sx + bx] : 0);
         const nat = s.nat[blok(Math.floor(t.y + 0.3))];
+        if (nat && !t.nat) ctx.effecten?.spetters(t.x, t.y + 0.5, t.z, 14);   // plons
+        t.nat = nat;
         t.vy = nat ? Math.max(t.vy - 0.02, -0.12) * 0.9 : (t.vy - 0.04) * 0.98;
         const ny = t.y + t.vy;
 

@@ -116,6 +116,7 @@ export function meteoren() {
           if (fx) {
             fx.schudden?.(t.x, t.y, t.z, METEOREN.schudBereik);
             if (!t.nat) fx.vonken(t.x, t.y, t.z, 14, 0xff7a1a);
+            else fx.spetters?.(t.x, t.y + 0.5, t.z, 24, 0x3f76e4);   // plons
           }
         }
         if (lijst.length) ctx.change(lijst, { settle: METEOREN.bezinken });

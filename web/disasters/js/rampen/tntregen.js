@@ -71,7 +71,9 @@ export function tntregen() {
         const bx = Math.floor(t.x), bz = Math.floor(t.z);
         const binnen = bx >= 0 && bz >= 0 && bx < sx && bz < sz;
         const blok = y => (binnen && y >= 0 && y < sy ? w.blocks[(y * sz + bz) * sx + bx] : 0);
+        const wasNat = t.nat;
         t.nat = !!s.liquid[blok(Math.floor(t.y + 0.3))];
+        if (t.nat && !wasNat) ctx.effecten?.spetters(t.x, t.y + 0.5, t.z, 10);   // plons
         t.vy = t.nat ? Math.max(t.vy - 0.02, -0.12) * 0.9 : (t.vy - 0.04) * 0.98;
         t.vx *= t.nat ? 0.8 : 0.98; t.vz *= t.nat ? 0.8 : 0.98;
         // Zijwaarts (na een knal): tegen een blok stoppen.

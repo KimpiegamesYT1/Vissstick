@@ -426,7 +426,19 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   draken: 'werd gepakt door een Draak', withers: 'werd neergeschoten door een Wither', wither: 'verdorde',
   zombies: 'werd opgegeten door een Zombie', vleermuizen: 'werd leeggezogen door de Vleermuizen',
   vuur: ['ging in vlammen op', 'verbrandde'] };
+// Spetters als de speler in water of lava valt of springt (opspattende druppels, meer bij een snellere val).
+let spetterInVloeistof = false;
+function spetterCheck() {
+  const erin = player.inLiquid && !player.dead;
+  if (erin && !spetterInVloeistof && effecten) {
+    const v = Math.max(0, -player.vel.y), n = Math.min(26, 6 + Math.round(v * 40));
+    effecten.spetters(player.pos.x, player.pos.y + 0.4, player.pos.z, n, player.inLava ? 0xff7a1a : 0x3f76e4);
+  }
+  spetterInVloeistof = erin;
+}
+
 function handlePlayerEvents() {
+  spetterCheck();
   hud.air(player.dead ? PLAYER.maxAir : player.air, PLAYER.maxAir);
   hud.fire(!player.dead && player.burning > 0);
   for (const e of player.takeEvents()) {

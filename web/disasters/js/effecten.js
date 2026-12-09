@@ -20,6 +20,8 @@ export const EFFECT = {
   brokkenPerKnal: 18,   // hooguit zoveel brokstukken per knal (uit de blokken die weg gaan)
   brokDuur: [1, 1.8],
   schudAfstand: 2.5,    // × de straal: alleen vlakbij schudt het beeld
+  maxSpetter: 400,      // spetters (water en lava dat opspat)
+  spetterDuur: [0.6, 1.1],
   maxVonk: 520,         // vonken (waarschuwing van de Bliksem, spoor van meteoren, sintels)
   vonkDuur: [0.5, 1],
   maxStralen: 4,        // bliksemstralen tegelijk
@@ -520,6 +522,51 @@ class Vonken {
   }
 }
 
+// Spetters (water en lava dat opspat): druppeltjes die omhoog en opzij vliegen, met zwaartekracht neervallen en
+// verdwijnen zodra ze een blok of vloeistof raken (of na korte tijd). Zelfde opzet als de vonken: één InstancedMesh.
+class Spetters extends Vonken {
+  constructor(max, world) {
+    super(max);
+    this.world = world;
+  }
+
+  update(dt) {
+    const d = this.d, m = this.mesh.instanceMatrix.array, col = this.mesh.instanceColor.array;
+    const w = this.world, [sx, sy, sz] = w.size, blocks = w.blocks, solid = w.isSolidFull, water = w.isWater, info = w.info;
+    let n = 0;
+    for (let i = 0; i < this.n; i++) {
+      const age = d.age[i] + dt;
+      if (age >= d.dur[i]) continue;
+      const vy = d.vy[i] - 22 * dt;
+      const x = d.x[i] + d.vx[i] * dt, y = d.y[i] + vy * dt, z = d.z[i] + d.vz[i] * dt;
+      // Weg bij een vast blok, of bij vloeistof zodra het druppeltje neerwaarts valt (vanaf de oppervlakte omhoog mag).
+      const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+      if (bx >= 0 && by >= 0 && bz >= 0 && bx < sx && by < sy && bz < sz) {
+        const b = blocks[(by * sz + bz) * sx + bx];
+        if (solid[b] === 1 || (vy < 0 && (water[b] === 1 || info[b].lava))) continue;
+      } else if (by < 0) continue;
+      d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = d.vx[i]; d.vy[n] = vy; d.vz[n] = d.vz[i];
+      d.age[n] = age; d.dur[n] = d.dur[i]; d.s[n] = d.s[i]; d.r[n] = d.r[i]; d.g[n] = d.g[i]; d.b[n] = d.b[i];
+      const t = age / d.dur[n];
+      const s = d.s[n] * (t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1);
+      const o = n * 16;
+      m[o] = s; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
+      m[o + 4] = 0; m[o + 5] = s * 1.4; m[o + 6] = 0; m[o + 7] = 0;
+      m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = s; m[o + 11] = 0;
+      m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
+      col[n * 3] = d.r[n]; col[n * 3 + 1] = d.g[n]; col[n * 3 + 2] = d.b[n];
+      n++;
+    }
+    this.n = n;
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) {
+      this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, n * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.mesh.instanceColor.clearUpdateRanges(); this.mesh.instanceColor.addUpdateRange(0, n * 3); this.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+}
+
 // Bliksemstralen: een kartelige straal van hoog in de lucht naar het inslagpunt, van dunne blokjes (stukken) in één
 // InstancedMesh met een MeshBasicMaterial (fel wit-blauw, onbelicht; zonder tonemapping en mist, zodat hij ook tegen
 // een lichte lucht en hoog in de lucht fel blijft). Het kartelpad wordt één keer bij het aanmaken van
@@ -1005,6 +1052,7 @@ export class Effecten {
     this.brok = new Brokken(EFFECT.maxBrok, world);
     this.tntBlokken = new TntBlokken(64);
     this.vonk = new Vonken(EFFECT.maxVonk);
+    this.spetter = new Spetters(EFFECT.maxSpetter, world);
     this.meteoorBlokken = new MeteoorBlokken(EFFECT.maxMeteoor);
     this.straal = new Stralen(EFFECT.maxStralen, EFFECT.stukken);
     this.tornadoBeeld = new Tornado(EFFECT.maxTornadoBlok, EFFECT.stofDeeltjes, EFFECT.trechterSegmenten, EFFECT.maxTornadoBlok);
@@ -1014,7 +1062,7 @@ export class Effecten {
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.knal.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.barriereBeeld.mesh, this.vonk.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
+    this.group.add(...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.barriereBeeld.mesh, this.vonk.mesh, this.spetter.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -1094,6 +1142,17 @@ export class Effecten {
       this.vonk.add(x + (Math.random() - 0.5) * 1.2, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 1.2,
         (Math.random() - 0.5) * 0.8, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 0.8,
         EFFECT.vonkDuur[0] + Math.random() * (EFFECT.vonkDuur[1] - EFFECT.vonkDuur[0]), 0.08 + Math.random() * 0.08, kleur);
+    }
+  }
+
+  // Spetters (water of lava dat opspat): n druppeltjes vanaf (x, y, z) die omhoog en opzij vliegen en neervallen.
+  // kleur: hex (water 0x3f76e4, lava 0xff7a1a). Verdwijnen bij het raken van een blok of vloeistof.
+  spetters(x, y, z, n = 8, kleur = 0x3f76e4) {
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.2832, v = 0.6 + Math.random() * 2.2;
+      this.spetter.add(x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5,
+        Math.cos(a) * v, 3 + Math.random() * 4, Math.sin(a) * v,
+        EFFECT.spetterDuur[0] + Math.random() * (EFFECT.spetterDuur[1] - EFFECT.spetterDuur[0]), 0.08 + Math.random() * 0.08, kleur);
     }
   }
 
@@ -1178,6 +1237,7 @@ export class Effecten {
     if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.2);
     if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);
     if (this.vonk.n || this.vonk.mesh.visible) this.vonk.update(dt);
+    if (this.spetter.n || this.spetter.mesh.visible) this.spetter.update(dt);
     if (this.straal.n || this.straal.mesh.visible) this.straal.update(dt);
   }
 }
