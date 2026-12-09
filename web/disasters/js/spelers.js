@@ -104,6 +104,9 @@ function maakKaartje(naam) {
 export class AndereSpelers {
   constructor({ scene, wezens }) {
     this.wezens = wezens;
+    // Spelers WEL in de diepte voor GTAO (schaduw in hoeken): sloeg je ze over, dan rekende GTAO de schaduw van de muur
+    // erachter uit en tekende die over de speler heen, zodat hij doorzichtig leek. (wezens.js zet noAO op elke soort.)
+    wezens.meshes[SPELER].userData.noAO = false;
     this.groep = new THREE.Group();
     scene.add(this.groep);
     this.spelers = new Map();   // nr -> speler (zie maak)
@@ -143,7 +146,6 @@ export class AndereSpelers {
     const mats = [lambert(k.zij), lambert(k.zij), lambert(k.boven), lambert(k.onder), lambert(k.achter), lambert(gezicht)];
     const kop = new THREE.Mesh(this.kopGeo, mats);
     kop.rotation.order = 'YXZ';
-    kop.userData.noAO = true;
     kop.visible = false;
     const kaartje = maakKaartje(s.naam);
     kaartje.visible = false;
@@ -224,6 +226,7 @@ export class AndereSpelers {
       sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest };
       if (geest !== sp.geest) {
         sp.geest = geest;
+        sp.kop.userData.noAO = geest;   // een doorzichtige kop niet in de diepte voor GTAO
         for (const m of sp.mats) { m.transparent = geest; m.opacity = geest ? 0.45 : 1; m.depthWrite = !geest; m.needsUpdate = true; }
       }
       // Lijf (niet voor toeschouwers): via wezens.js. Hoek: kijkrichting (-sin yaw, -cos yaw) als atan2(dz, dx).

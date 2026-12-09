@@ -1029,6 +1029,9 @@ function onlineToestand(t) {
   if (t.map && (t.fase === 'laden' || t.fase === 'verspreiden' || t.fase === 'spel') && geladenRonde !== t.ronde) laadRonde(t);
   if (geladenRonde !== t.ronde || !world || wereldId !== t.map?.id) return;
   if (t.fase === 'verspreiden' && jij?.levend && gespawndRonde !== t.ronde) { gespawndRonde = t.ronde; spawnOpMidden(t.map.midden); }
+  // Herladen of teruggekomen tijdens het spel terwijl je nog leeft (de server hield je plek 10 s vast): verder op je
+  // laatst bekende plek (of het midden), anders bleef de camera rond de map draaien.
+  if (t.fase === 'spel' && jij?.levend && gespawndRonde !== t.ronde) { gespawndRonde = t.ronde; spawnOpMidden(t.jijPlek || t.map.midden, true); }
   if (jij && !jij.levend && (t.fase === 'spel' || t.fase === 'uitslag') && !toeschouwer) wordToeschouwer(t.map.midden);
   onlineScoreboard(t);
 }
@@ -1070,7 +1073,7 @@ async function laadRonde(t) {
 }
 
 // Iedereen begint op hetzelfde punt: het midden van de kaart (markers.midden of het spawnpunt het dichtst bij het midden).
-function spawnOpMidden(midden) {
+function spawnOpMidden(midden, terug = false) {
   clearTimeout(respawnTimer);
   player.dead = false;
   player.spawn(midden);
@@ -1082,6 +1085,7 @@ function spawnOpMidden(midden) {
   const c = mapCenter;
   yaw = Math.random() * Math.PI * 2; pitch = 0;
   if (c) yaw = Math.atan2(-(c.x - player.pos.x), -(c.z - player.pos.z)) + Math.PI;   // naar buiten kijken: verspreiden
+  if (terug) player.unstick();   // de laatste plek kan intussen door een ramp veranderd zijn
   updateHelp();
 }
 

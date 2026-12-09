@@ -404,7 +404,10 @@ class Lobby {
 
   stuurToestand() {
     const snap = this.snapshot();
-    for (const s of this.spelers.values()) s.send?.({ ...snap, jij: s.id, admin: this.isAdmin(s.id) });
+    // jijPlek: je laatst bekende positie, om na herladen/terugkomen tijdens het spel daar verder te gaan.
+    for (const s of this.spelers.values()) {
+      s.send?.({ ...snap, jij: s.id, admin: this.isAdmin(s.id), jijPlek: s.pos ? [s.pos.x, s.pos.y, s.pos.z] : null });
+    }
   }
 
   stuurAlle(obj) { for (const s of this.spelers.values()) s.send?.(obj); }
