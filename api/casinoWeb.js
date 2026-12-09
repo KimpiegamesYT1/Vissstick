@@ -17,6 +17,7 @@
  *   GET  /disasters                 Disasters: prototype (lopen door een map, fase 2)
  *   GET  /disasters/js/<naam>.js    scripts van Disasters (web/disasters/js)
  *   GET  /disasters/maps/<id>.vdm   Disasters-maps (eigen blokkenformaat, gzip)
+ *   GET  /disasters/maps/<id>.webp  voorbeeldplaatje van een Disasters-map (voor het stemmenu)
  *   GET  /disasters/audio/<naam>.ogg geluiden van Disasters (web/disasters/audio)
  *   GET  /cards/<naam>.png          kaartafbeeldingen
  *   GET  /audio/<naam>.mp3          achtergrondmuziek (web/audio)
@@ -1192,6 +1193,13 @@ function createCasinoWebHandler() {
         const file = path.join(WEB_DIR, 'disasters', 'maps', disastersMapMatch[1]);
         if (!fs.existsSync(file)) return false;
         sendStatic(res, readStatic(file), 'application/octet-stream', 'no-cache');
+        return true;
+      }
+      const disastersPreviewMatch = pathname.match(/^\/disasters\/maps\/([a-z0-9-]+\.webp)$/);
+      if (disastersPreviewMatch) {
+        const file = path.join(WEB_DIR, 'disasters', 'maps', disastersPreviewMatch[1]);
+        if (!fs.existsSync(file)) return false;
+        sendStatic(res, readStatic(file), 'image/webp', 'no-cache');
         return true;
       }
       // Geluiden van Disasters (Kenney, CC0): alleen letters, cijfers en '_' in de naam, dus geen '..' mogelijk.
