@@ -25,7 +25,6 @@ const CSS = `
 .sch-stem .sch-scroll { overflow-y: auto; overflow-x: hidden; padding: .5em .4em .6em; margin: -.5em -.4em -.6em; min-height: 0; scrollbar-width: thin; }
 .sch-stem .ds-paneel-kop, .sch-uitslag .ds-paneel-kop { justify-content: center; }
 .sch-stem > div:nth-child(2) { min-height: 0; display: flex; flex-direction: column; }
-.sch-tip { font-size: .8em; opacity: .6; font-weight: 500; text-align: center; }
 .sch-aftel .ds-aftel-vul { animation: none; transition: transform .25s linear; transform-origin: left center; }
 .sch-laadvlak { width: min(28em, 94%); padding: 1.3em 1.5em 1.4em; display: flex; flex-direction: column; align-items: center; gap: .8em; text-align: center; box-sizing: border-box; }
 .sch-laadvlak .ds-laad { width: 100%; }
@@ -135,10 +134,9 @@ export class Schermen {
     // Mapstemmen
     this.sStem = el('div', 'sch-s sch-dim'); this.sStem.hidden = true;
     this.stemAftel = aftel('Stemmen sluit', 'groen');
-    this.stemTip = el('div', 'sch-tip', mobiel ? 'Tik op een map om te stemmen' : 'Klik op een map, of gebruik de pijltjes en Enter. Toets 1-9 kiest ook.');
     this.stemRaster = ds.raster([]);
     const scroll = el('div', 'sch-scroll'); scroll.appendChild(this.stemRaster);
-    this.stemPaneel = ds.paneel({ titel: 'Kies een map', kleur: 'blauw', inhoud: [scroll], voet: [this.stemAftel.el, this.stemTip] });
+    this.stemPaneel = ds.paneel({ titel: 'Kies een map', kleur: 'blauw', inhoud: [scroll], voet: [this.stemAftel.el] });
     this.stemPaneel.el.classList.add('sch-stem');
     this.sStem.appendChild(this.stemPaneel.el);
 
