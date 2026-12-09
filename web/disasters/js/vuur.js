@@ -14,7 +14,7 @@ import * as THREE from '/vendor/three/three.module.js';
 
 export const VUUR = {
   max: 320,                  // brandende blokken tegelijk, hooguit
-  duur: [[80, 140], [40, 80], [30, 60]],   // ticks: brandbaar, snel brandbaar (wol, bladeren, plant), niet-brandbaar
+  duur: [[180, 300], [100, 160], [80, 140]],   // ticks: brandbaar 9–15 s, snel brandbaar (wol, bladeren, plant) 5–8 s, niet-brandbaar 4–7 s
   snel: ['wol', 'bladeren', 'plant'],     // materialen die sneller vlam vatten en opbranden
   spreidElke: [8, 13],       // ticks tussen twee pogingen van een brandend blok (±0,5 s)
   kansOmhoog: 0.45,          // kans dat de gekozen buur boven het blok ligt

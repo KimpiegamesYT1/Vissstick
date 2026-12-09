@@ -96,8 +96,15 @@ const TILES = {
   aarde(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 190 + r() * 55 - (r() < 0.1 ? 40 : 0));
   },
+  // Grasblok bovenop: plukjes in een paar tinten (zoals Minecraft), lichte puntjes en donkere schaduwplekjes.
   gras(px, r) {
-    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 200 + r() * 50);
+    const tint = [168, 190, 206, 222, 238];
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const golf = Math.sin(x * 1.9 + y * 0.7) + Math.cos(y * 1.6 - x * 0.9);
+      let v = tint[Math.max(0, Math.min(4, Math.floor(2 + golf * 0.8 + (r() - 0.5) * 2.2)))];
+      if (r() < 0.05) v = 150;
+      px(x, y, v + r() * 6);
+    }
   },
   // Slijm zoals Minecraft: lichte buitenlaag met een donkere rand en een kleinere, donkerdere kubus erin.
   slijm(px, r) {
@@ -165,20 +172,38 @@ const TILES = {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 228 + r() * 20);
     for (let i = 0; i < 10; i++) { const x = r() * 15 | 0, y = r() * 15 | 0; px(x, y, 160); px(x + 1, y, 185); }
   },
+  // Laag gras: dichte bos sprieten die onderaan donker en breder zijn en naar boven licht en spits uitlopen.
   plant(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 0, 0);
-    for (let i = 0; i < 7; i++) {
-      let x = 1 + r() * 14, lean = (r() - 0.5) * 0.5;
-      const h = 6 + r() * 9;
-      for (let y = 15; y > 15 - h; y--) { px(Math.round(x), y, 190 + r() * 60, 255); x += lean; }
+    const sprieten = [];
+    for (let i = 0; i < 11; i++) sprieten.push({ x: 1 + (i * 13 / 10) + (r() - 0.5) * 1.5, h: 5 + r() * 10, lean: (r() - 0.5) * 0.35 });
+    sprieten.sort((a, b) => b.h - a.h);   // lange eerst, korte ervoor
+    for (const s of sprieten) {
+      let x = s.x;
+      for (let k = 0; k < s.h; k++) {
+        const y = 15 - k, t = k / s.h;
+        const v = 140 + t * 105 + r() * 12;
+        px(Math.round(x), y, v, 255);
+        if (t < 0.35) px(Math.round(x) + 1, y, v - 22, 255);   // dikkere voet
+        x += s.lean * (0.5 + t);                                // buigt naar de punt toe meer door
+      }
     }
   },
   // Niet getint:
+  // Zijkant grasblok: aarde met steentjes, en een rafelige graslaag die per kolom 2-5 pixels overhangt.
   gras_zijkant(px, r) {
+    const over = [3, 4, 3, 2, 3, 6, 4, 3, 3, 2, 4, 5, 3, 2, 3, 4];   // vaste rafelrand, met een paar langere druppels
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
-      const fringe = y < 3 || (y < 5 && r() < 0.5);
       const v = r();
-      px(x, y, fringe ? [96 + v * 30, 150 + v * 30, 60 + v * 20] : [125 + v * 30, 90 + v * 22, 62 + v * 18]);
+      if (y < over[x]) {
+        const rand = y === over[x] - 1;   // onderste graspixel iets donkerder
+        const g = rand ? 0.8 : 0.92 + v * 0.16;
+        px(x, y, [102 * g, 160 * g, 66 * g]);
+        continue;
+      }
+      const steen = r() < 0.07, donker = r() < 0.1;
+      const d = steen ? [150, 140, 128] : donker ? [96, 68, 46] : [128 + v * 22, 92 + v * 16, 64 + v * 12];
+      px(x, y, d);
     }
   },
   boekenkast(px, r) {
@@ -212,16 +237,70 @@ const TILES = {
     }
   },
 };
-for (const [kleur, rgb] of Object.entries({ rood: [200, 40, 40], roze: [240, 140, 180], paars: [170, 90, 200], geel: [250, 215, 50], blauw: [70, 120, 230], wit: [245, 245, 240] })) {
-  TILES['bloem_' + kleur] = (px, r) => {
-    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 0, 0);
-    for (let y = 6; y < 16; y++) px(7 + (y % 3 === 0 ? 1 : 0), y, [60, 120, 45], 255);
-    px(6, 11, [70, 140, 50], 255); px(9, 10, [70, 140, 50], 255);
-    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-      px(7 + dx, 4 + dy, (dx || dy) ? rgb.map(c => c * (0.85 + r() * 0.15)) : [250, 220, 80], 255);
-    }
-  };
+// Bloemen: elk een eigen vorm (klaproos, tulp, allium, paardenbloem, korenbloem, margriet), steel met blaadjes.
+const STEEL = [62, 128, 44], BLAD = [78, 150, 52], BLAD_DONKER = [52, 104, 36];
+function bloem(px, r, top, bloemblad) {
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 0, 0);
+  for (let y = top; y < 16; y++) px(7, y, STEEL.map(c => c * (0.9 + r() * 0.15)), 255);
+  // Blaadjes onderaan de steel.
+  for (const [x, y, c] of [[6, 13, BLAD], [5, 12, BLAD], [4, 12, BLAD_DONKER], [8, 11, BLAD], [9, 10, BLAD], [10, 10, BLAD_DONKER], [6, 14, BLAD_DONKER], [8, 12, BLAD_DONKER]]) px(x, y, c, 255);
+  bloemblad((x, y, c, f = 1) => px(x, y, c.map(v => v * f * (0.92 + r() * 0.1)), 255));
 }
+const BLOEMEN = {
+  // Klaproos: vier ronde rode blaadjes met een zwart hartje.
+  rood: [7, (p) => {
+    const c = [205, 38, 34];
+    for (let y = 2; y <= 7; y++) for (let x = 4; x <= 10; x++) {
+      const d = (x - 7) ** 2 + (y - 4.5) ** 2;
+      if (d <= 9.5 && !((x === 4 || x === 10) && (y === 2 || y === 7))) p(x, y, c, x === 4 || y === 7 || x === 10 ? 0.8 : 1);
+    }
+    p(7, 4, [30, 26, 22]); p(7, 5, [40, 30, 24]); p(6, 4, [150, 26, 22]);
+  }],
+  // Roze tulp: komvormige kelk.
+  roze: [7, (p) => {
+    const c = [242, 150, 190];
+    for (let y = 2; y <= 7; y++) for (let x = 5; x <= 9; x++) {
+      if (y === 2 && (x === 6 || x === 8)) continue;
+      if (y === 7 && (x === 5 || x === 9)) continue;
+      p(x, y, c, x === 5 || x === 9 ? 0.82 : y === 2 ? 1.05 : 1);
+    }
+    p(7, 3, c, 0.75); p(7, 4, c, 0.8);
+  }],
+  // Allium: paarse bol van bolletjes op een lange steel.
+  paars: [6, (p) => {
+    const c = [176, 98, 214];
+    for (let y = 0; y <= 6; y++) for (let x = 4; x <= 10; x++) {
+      const d = (x - 7) ** 2 + (y - 3) ** 2;
+      if (d <= 10) p(x, y, c, (x + y) % 2 ? 1.08 : 0.82);
+    }
+  }],
+  // Paardenbloem: klein rond geel hoofdje.
+  geel: [8, (p) => {
+    const c = [252, 220, 48];
+    for (let y = 2; y <= 8; y++) for (let x = 4; x <= 10; x++) {
+      const d = (x - 7) ** 2 + (y - 5) ** 2;
+      if (d <= 9.5) p(x, y, c, (x * 3 + y) % 4 === 0 ? 0.85 : d < 2 ? 1.05 : y >= 7 ? 0.84 : 0.97);
+    }
+  }],
+  // Korenbloem: stekelige blauwe bloem met donker midden.
+  blauw: [8, (p) => {
+    const c = [74, 118, 236];
+    for (const [x, y] of [[7, 1], [5, 2], [9, 2], [4, 4], [10, 4], [5, 6], [9, 6], [7, 7]]) p(x, y, c, 0.85);
+    for (let y = 2; y <= 6; y++) for (let x = 5; x <= 9; x++) if (Math.abs(x - 7) + Math.abs(y - 4) <= 3) p(x, y, c, 1.05);
+    p(7, 4, [40, 50, 120]);
+  }],
+  // Margriet: witte blaadjes rond een geel hart.
+  wit: [8, (p) => {
+    const c = [248, 248, 244];
+    for (let y = 1; y <= 7; y++) for (let x = 4; x <= 10; x++) {
+      const d = (x - 7) ** 2 + (y - 4) ** 2;
+      if (d <= 10.5 && !(x !== 7 && y !== 4 && d > 5.5)) p(x, y, c, d > 5 ? 0.9 : 1);
+    }
+    for (const [x, y] of [[5, 2], [9, 2], [5, 6], [9, 6]]) p(x, y, c, 0.85);
+    for (const [x, y] of [[7, 4], [6, 4], [8, 4], [7, 3], [7, 5]]) p(x, y, [240, 196, 40], x === 7 && y === 4 ? 0.85 : 1);
+  }],
+};
+for (const [kleur, [top, blad]] of Object.entries(BLOEMEN)) TILES['bloem_' + kleur] = (px, r) => bloem(px, r, top, blad);
 
 const UNTINTED = new Set(['gras_zijkant', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit']);
 

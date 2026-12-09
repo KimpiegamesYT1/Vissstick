@@ -22,8 +22,9 @@ export const METEOREN = {
   boven: 60,              // blokken boven de map waar hij uiterlijk begint
   rand: 6,                // blokken buiten de map waar hij begint
   maxKnallen: 2,          // per tick; de rest wacht een tick
-  straal: 3,
-  schade: 12,
+  straal: 4,             // zoals TNT
+  schade: 20,             // halve hartjes vlak bij het midden (een voltreffer is dodelijk); 2 blokken weg ±4,5 hartjes
+  raakStraal: 0.9,        // blokken: zo dicht langs het midden van de speler = voltreffer (ontploft op de speler)
   kracht: 1.1,
   vuurStraal: 4.5,
   vuurAantal: 10,
@@ -34,6 +35,18 @@ export const METEOREN = {
   schudBereik: 40,
   bezinken: 40,
 };
+
+// Vliegt de meteoor deze tick (van px.. naar x..) langs het midden van de speler? Dan komt de knal daar.
+function raakSpeler(p, t) {
+  if (!p || p.dead) return false;
+  const cx = p.pos.x, cy = p.pos.y + 0.9, cz = p.pos.z;
+  const dx = t.x - t.px, dy = t.y - t.py, dz = t.z - t.pz, l2 = dx * dx + dy * dy + dz * dz || 1;
+  const k = Math.max(0, Math.min(1, ((cx - t.px) * dx + (cy - t.py) * dy + (cz - t.pz) * dz) / l2));
+  const qx = t.px + dx * k, qy = t.py + dy * k, qz = t.pz + dz * k;
+  if (Math.hypot(qx - cx, qy - cy, qz - cz) > METEOREN.raakStraal) return false;
+  t.x = qx; t.y = qy; t.z = qz;
+  return true;
+}
 
 const HIT = [0, 0, 0, 0];   // resultaat van de DDA: x, y, z (inslagpunt), 1 = vloeistof
 
@@ -84,6 +97,8 @@ export function meteoren() {
             // Het midden van de knal net boven het raakpunt (tegen de vliegrichting in terug).
             const l = Math.hypot(t.vx, t.vy, t.vz) || 1;
             t.x = HIT[0] - t.vx / l * 0.4; t.y = HIT[1] - t.vy / l * 0.4; t.z = HIT[2] - t.vz / l * 0.4;
+          } else if (raakSpeler(ctx.player(), t)) {
+            t.inslag = true; t.nat = false;   // voltreffer: knal op de speler (t.x/y/z gezet door raakSpeler)
           } else if (t.y < -10 || t.leeftijd > 400) { m.splice(i, 1); continue; }
         }
         if (t.inslag) knallen.push(t);
