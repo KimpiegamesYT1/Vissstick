@@ -32,7 +32,7 @@ export const METEOREN = {
   tintMate: 0.95,      // hoog: lineair mengen met een restje blauw geeft anders paars
   sintelRond: 25,         // blokken rond de speler
   sintelPerTick: 3,
-  schudBereik: 40,
+  schudBereik: 35,        // blokken: binnen deze afstand trilt het beeld bij een inslag (dichterbij harder)
   bezinken: 40,
 };
 

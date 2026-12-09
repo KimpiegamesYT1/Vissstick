@@ -32,7 +32,7 @@ export const EFFECT = {
   spoorVonken: 45,      // vonken per seconde per meteoor
   spoorRook: 12,         // rookpluimen per seconde per meteoor
   sintelMax: 0.7,       // sintels (Meteorenregen) nemen hooguit dit deel van de vonken-pool in
-  schudMeteoor: 0.4,    // sterkte van het schudden bij een meteorinslag vlakbij (0..1)
+  schudMeteoor: 1,      // sterkte van het schudden bij een meteorinslag vlakbij (0..1)
 };
 
 
@@ -721,7 +721,8 @@ export class Effecten {
   schudden(x, y, z, bereik = 40, sterkte = EFFECT.schudMeteoor) {
     const c = this.camera.position;
     const d = Math.hypot(c.x - x, c.y - y, c.z - z);
-    this.schud = Math.max(this.schud, Math.max(0, 1 - d / bereik) * sterkte);
+    // Wortel: ook op een flinke afstand voel je het nog (op de helft van het bereik ±70%).
+    this.schud = Math.max(this.schud, Math.sqrt(Math.max(0, 1 - d / bereik)) * sterkte);
   }
 
   // alpha: hoe ver we tussen de vorige en de volgende ramp-tick zijn (0..1), voor vloeiend vallen.
