@@ -32,6 +32,7 @@
              background: linear-gradient(to bottom, rgba(8,12,18,.6), rgba(8,12,18,0) 34%, rgba(8,12,18,0) 58%, rgba(8,12,18,.8)); }
   .loading.out { opacity: 0; pointer-events: none; }
   .loading .ld-top { position: absolute; left: 0; right: 0; top: 7vh; text-align: center; }
+  .loading .ld-title img { display: block; height: clamp(60px, 11vw, 140px); width: auto; margin: 0 auto; max-width: 92vw; image-rendering: pixelated; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
   .loading .ld-title { font-size: clamp(46px, 8vw, 104px); font-weight: 900; letter-spacing: .03em; line-height: 1; text-transform: uppercase;
                        animation: ld-in .7s cubic-bezier(.2,1.4,.4,1) both; }
   .loading .ld-map { margin-top: 12px; min-height: 1.2em; font-size: clamp(16px, 2.1vw, 24px); font-weight: 800; letter-spacing: .14em;
@@ -79,7 +80,7 @@
 <div class="cross" id="cross" hidden></div>
 <div class="underwater" id="underwater" hidden></div>
 <div class="loading" id="loading">
-  <div class="ld-top"><div class="ld-title">Disasters</div><div class="ld-map" id="loadMap"></div></div>
+  <div class="ld-top"><div class="ld-title"><img id="loadLogo" alt="Disasters"></div><div class="ld-map" id="loadMap"></div></div>
   <div class="ld-bottom">
     <div class="ld-row"><span id="loadStep">Map downloaden…</span><span class="ld-pct" id="loadPct">0%</span></div>
     <div class="ld-bar"><div class="ld-fill" id="loadFill"></div></div>
@@ -120,6 +121,7 @@ import { Regen } from '/disasters/js/regen.js';
 import { Effecten } from '/disasters/js/effecten.js';
 import { explodeer } from '/disasters/js/explosie.js';
 import { tntregen } from '/disasters/js/rampen/tntregen.js';
+import { LOGO_URL } from '/disasters/js/logo.js';
 import { atoombom } from '/disasters/js/rampen/atoombom.js';
 import { vloerlava } from '/disasters/js/rampen/vloerlava.js';
 import { brekendegrond } from '/disasters/js/rampen/brekendegrond.js';
@@ -136,6 +138,7 @@ import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 
 const $ = id => document.getElementById(id);
+$('loadLogo').src = LOGO_URL;
 const params = new URLSearchParams(location.search);
 const mapId = /^[a-z0-9-]+$/.test(params.get('map') || '') ? params.get('map') : 'complex';
 
@@ -746,8 +749,9 @@ try {
   // Aan/uit zetten: het rampenmenu (toets M).
   const showScoreboard = () => hud.scoreboard({
     title: 'DISASTERS',
-    rows: [['Map', [[map.header.naam, 'cyaan']]], ['Modus', 'Oefenen'], null, ...rampen.scoreboardRows()],
-    footer: 'vissstick',
+    logo: LOGO_URL,
+    // Nog geen rondes in oefenmodus: tijd en spelers zijn voorlopig vaste waarden.
+    rows: [null, ['Tijd over:', [['--:--', 'groen']]], ['Spelers levend:', [['1', 'groen']]], null, ...rampen.scoreboardRows()],
   });
   effecten = new Effecten(camera, world);
   scene.add(effecten.group);

@@ -106,10 +106,10 @@ export class DisasterManager {
 
   // Regels voor het scoreboard: de actieve rampen met een gekleurde stip.
   scoreboardRows() {
-    if (!this.active.size) return [[[['Nog geen rampen', 'grijs']]]];
+    if (!this.active.size) return [[[['Rampen:']]], [[['Geen', 'grijs']]]];
     return [
-      [[['Rampen', 'grijs']]],
-      ...[...this.active.values()].map(({ def }) => [[['● ', def.kleur || 'wit'], [def.naam]]]),
+      [[['Rampen:']]],
+      ...[...this.active.values()].map(({ def }) => [[['● ', def.kleur || 'wit'], [def.naam, 'geel']]]),
     ];
   }
 }

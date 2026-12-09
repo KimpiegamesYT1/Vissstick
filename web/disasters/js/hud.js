@@ -10,27 +10,21 @@ const COLORS = {
 const CSS = `
 .dh { position: fixed; inset: 0; pointer-events: none; font-family: system-ui, 'Segoe UI', sans-serif; color: #f4f6f8; z-index: 5;
       text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 12px rgba(0,0,0,.35); }
-.dh-title { --acc: #ffd84a; position: absolute; left: 0; right: 0; top: 41%; transform: translateY(-50%); text-align: center;
-            padding: 18px 0 20px; opacity: 0; transition: opacity .35s; }
-/* Donkere band achter de titel, vervaagt naar de zijkanten. */
-.dh-title::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: scaleX(.6); transition: transform .5s cubic-bezier(.2,1,.3,1);
-                    background: linear-gradient(90deg, transparent, rgba(8,12,18,.55) 25%, rgba(8,12,18,.62) 50%, rgba(8,12,18,.55) 75%, transparent); }
+/* Titel zoals /title in Minecraft: grote tekst in één kleur met een harde schaduw (donkere versie van de
+   tekstkleur), daaronder een ondertitel. Geen balk of lijnen: alleen in- en uitfaden. */
+.dh-title { --acc: #ffd84a; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+            opacity: 0; transition: opacity .35s; text-shadow: none; }
 .dh-title.on { opacity: 1; }
-.dh-title.on::before { transform: none; }
-.dh-title .k { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 4px; font-size: clamp(12px, 1.3vw, 16px); font-weight: 900;
-               letter-spacing: .32em; text-transform: uppercase; color: var(--acc); }
-.dh-title .k:empty { display: none; }
-.dh-title .k::before, .dh-title .k::after { content: ''; width: 34px; height: 2px; background: currentColor; opacity: .7; }
-.dh-title .t { font-size: clamp(40px, 6.6vw, 88px); font-weight: 900; letter-spacing: .04em; line-height: 1; text-transform: uppercase;
-               text-shadow: 0 4px 0 rgba(0,0,0,.55), 0 0 26px color-mix(in srgb, var(--acc) 55%, transparent), 0 0 3px rgba(0,0,0,.6); }
-.dh-title .bar { width: min(420px, 50vw); height: 4px; margin: 12px auto 10px; border-radius: 2px; transform: scaleX(0);
-                 background: linear-gradient(90deg, transparent, var(--acc) 20%, var(--acc) 80%, transparent);
-                 box-shadow: 0 0 12px var(--acc); transition: transform .55s .12s cubic-bezier(.2,1,.3,1); }
-.dh-title .s { font-size: clamp(15px, 1.8vw, 22px); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #e6ecf2; }
-.dh-title.on .t { animation: dh-tin .6s cubic-bezier(.2,1.4,.4,1) both; }
-.dh-title.on .k, .dh-title.on .s { animation: dh-tin .5s .1s ease-out both; }
-.dh-title.on .bar { transform: none; }
-@keyframes dh-tin { from { opacity: 0; transform: translateY(12px) scale(.94); } }
+.dh-title .k { display: none; }
+.dh-title .t, .dh-title .s { --sh: color-mix(in srgb, currentColor 25%, #000); }
+.dh-title .t { font-size: clamp(44px, 7vw, 96px); font-weight: 900; line-height: 1.05; color: var(--acc); letter-spacing: .01em;
+               text-shadow: .07em .07em 0 var(--sh), 0 0 30px rgba(0,0,0,.25); }
+.dh-title .t span { text-shadow: inherit; }
+.dh-title .s { margin-top: 10px; font-size: clamp(18px, 2.2vw, 28px); font-weight: 700; color: #f4f6f8;
+               text-shadow: .09em .09em 0 var(--sh); }
+.dh-title.on .t { animation: dh-tin .45s ease-out both; }
+.dh-title.on .s { animation: dh-tin .45s .08s ease-out both; }
+@keyframes dh-tin { from { opacity: 0; transform: scale(1.06); } }
 .dh-count { position: absolute; left: 0; right: 0; top: 47%; text-align: center; font-size: clamp(60px, 10vw, 140px); font-weight: 900;
             opacity: 0; transform: scale(1.6); }
 .dh-count.pop { animation: dh-pop .9s ease-out forwards; }
@@ -63,15 +57,20 @@ const CSS = `
           background: radial-gradient(ellipse at center, transparent 50%, rgba(150,0,0,.75) 100%); }
 .dh-low.l1 { opacity: .25; } .dh-low.l2 { opacity: .5; } .dh-low.l3 { opacity: .8; animation: dh-pulse 1.1s infinite; }
 @keyframes dh-pulse { 0%, 100% { opacity: .8; } 50% { opacity: .55; } }
-.dh-board { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); min-width: 190px; max-width: 260px;
-            background: rgba(12,16,22,.62); border-radius: 10px; padding: 10px 14px 12px; font-size: 14px; line-height: 1.55;
-            backdrop-filter: blur(3px); text-shadow: none; }
+.dh-board { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); min-width: 0; max-width: 220px;
+            background: linear-gradient(180deg, rgba(14,18,26,.58), rgba(10,13,19,.46)); border: 1px solid rgba(255,255,255,.07);
+            border-radius: 8px; padding: 7px 12px 9px; font-size: 13px; line-height: 1.5;
+            backdrop-filter: blur(3px); text-shadow: 0 1px 2px rgba(0,0,0,.6); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
 .dh-board[hidden] { display: none; }
-.dh-board .bt { font-weight: 900; font-size: 15px; letter-spacing: .12em; text-align: center; color: #ffd84a; margin-bottom: 6px; }
-.dh-board .row { display: flex; justify-content: space-between; gap: 14px; white-space: nowrap; }
-.dh-board .row .v { font-weight: 700; }
-.dh-board .gap { height: 8px; }
-.dh-board .foot { margin-top: 8px; font-size: 11px; color: #7f8c99; text-align: center; letter-spacing: .06em; }
+.dh-board .bt { font-weight: 900; font-size: 14px; letter-spacing: .16em; text-align: center; margin-bottom: 4px; padding-bottom: 4px;
+                background: linear-gradient(180deg, #ffe680, #ffb52e); -webkit-background-clip: text; background-clip: text; color: transparent;
+                text-shadow: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.7)); border-bottom: 1px solid rgba(255,216,74,.18); }
+.dh-board .bt .logo { display: block; width: 100%; max-width: 180px; margin: 2px auto 0; image-rendering: pixelated; }
+.dh-board .row { display: flex; gap: 5px; white-space: nowrap; }
+.dh-board .row .k { color: #c9d2dc; font-weight: 500; }
+.dh-board .row .v { font-weight: 800; }
+.dh-board .gap { height: 6px; }
+.dh-board .foot { margin-top: 6px; font-size: 10px; color: #7f8c99; text-align: center; letter-spacing: .06em; }
 .dh-results { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 340px; padding: 18px 24px 20px;
                background: rgba(12,16,22,.82); border-radius: 14px; text-shadow: none; text-align: center; }
 .dh-results[hidden] { display: none; }
@@ -141,7 +140,6 @@ export class Hud {
     this.titleBox = el('div', 'dh-title', this.root);
     this.titleK = el('div', 'k', this.titleBox);
     this.titleT = el('div', 't', this.titleBox);
-    el('div', 'bar', this.titleBox);
     this.titleS = el('div', 's', this.titleBox);
     this.countEl = el('div', 'dh-count', this.root);
     this.actionEl = el('div', 'dh-action', this.root);
@@ -157,7 +155,7 @@ export class Hud {
     this.timers = {};
   }
 
-  // Grote titel in het midden. Tijden in seconden. accent = kleur van label, lijn en gloed; kicker = klein label erboven.
+  // Grote titel in het midden. Tijden in seconden. accent = kleur van de titel; kicker wordt (nu) niet getoond.
   title(title, subtitle = '', { fadeIn = 0.35, stay = 2.5, fadeOut = 0.6, accent = 'geel', kicker = '' } = {}) {
     clearTimeout(this.timers.title);
     this.titleBox.style.setProperty('--acc', COLORS[accent] || accent);
@@ -249,12 +247,15 @@ export class Hud {
     }, 140 + Math.min(amount, 8) * 25);
   }
 
-  // Scoreboard rechts: { title, rows: [[label, waarde] | null (witregel) | tekst], footer }.
+  // Scoreboard rechts: { title, logo (url, toont dan een afbeelding als titel), rows: [[label, waarde] | null (witregel) | tekst], footer }.
   scoreboard(data) {
     if (!data) { this.board.hidden = true; return; }
     this.board.hidden = false;
     this.board.replaceChildren();
-    write(el('div', 'bt', this.board), data.title || 'DISASTERS');
+    if (data.logo) {
+      const img = el('img', 'logo', el('div', 'bt', this.board));
+      img.src = data.logo; img.alt = data.title || 'Disasters';
+    } else write(el('div', 'bt', this.board), data.title || 'DISASTERS');
     for (const row of data.rows || []) {
       if (row === null) { el('div', 'gap', this.board); continue; }
       const r = el('div', 'row', this.board);
