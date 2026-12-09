@@ -20,7 +20,7 @@ const { Lobby } = require('./lobby');
 
 const PAD = '/disasters/ws';
 const TPS = 20;
-const MAX_BERICHTEN_PER_S = 60;   // posities komen later binair (20/s); dit is ruim voor JSON
+const MAX_BERICHTEN_PER_S = 60;   // posities (binair, 20/s) plus JSON; ruim genoeg
 const PING_MS = 15000;
 
 /** Tijdelijke gastspeler; de naam uit de URL alleen met veilige tekens, anders "Gast 1234". */
@@ -89,6 +89,8 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
     const sluit = reden => ws.close(4000, reden);
     const s = lobby.join(user, send, Date.now(), sluit);
     if (!s) { ws.close(4001, 'vol'); return; }
+    // Posities (binair): achterblijvers (volle buffer) slaan een update over in plaats van op te stapelen.
+    s.sendBin = buf => { if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 64 * 1024) ws.send(buf); };
     ws.levend = true;
     ws.on('pong', () => { ws.levend = true; });
     let venster = Date.now(), aantal = 0;
@@ -96,7 +98,7 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
       const nu = Date.now();
       if (nu - venster >= 1000) { venster = nu; aantal = 0; }
       if (++aantal > MAX_BERICHTEN_PER_S) { ws.close(4002, 'te veel berichten'); return; }
-      if (binair) return;   // posities: stap 3
+      if (binair) { lobby.positie(user.id, Buffer.isBuffer(data) ? data : Buffer.concat([].concat(data)), nu); return; }
       let m;
       try { m = JSON.parse(data.toString('utf8')); } catch { return; }
       lobby.bericht(user.id, m, nu);

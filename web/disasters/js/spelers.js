@@ -1,0 +1,264 @@
+// Andere spelers in multiplayer (plan-multiplayer.md, stap 3): posities ontvangen, vloeiend tekenen, naamkaartjes.
+//
+//   const andere = new AndereSpelers({ scene, wezens });
+//   andere.lijst(toestand);            // wie er is (nr, naam, profielfoto), na elke toestand van de server
+//   andere.ontvang(arrayBuffer);       // binaire posities van de server (zie modules/disasters/lobby.js)
+//   andere.update(dt, servertijd);     // elk frame, vóór wezens.update
+//   andere.positie(id)                 // { x, y, z, yaw, pitch } of null (teleporteren als toeschouwer)
+//   maakPositie(x, y, z, yaw, pitch, vlag)  // het bericht dat de browser zelf ±20× per seconde stuurt
+//
+// Beeld: het lijf (armen en benen die lopen) is soort 'speler' in js/wezens.js (één InstancedMesh voor iedereen). De kop
+// is per speler een eigen box: voorop de Discord-profielfoto als 16 x 16 pixels, en hij kijkt omhoog/omlaag (pitch).
+// Toeschouwers (vlag 8) zijn alleen een doorzichtige zwevende kop, zoals in Minecraft; de server stuurt ze alleen naar
+// andere toeschouwers. Naamkaartjes zijn door muren heen te zien, behalve als die speler sluipt.
+// Elke speler wordt VERTRAGING ms in het verleden getekend, tussen twee ontvangen posities in.
+
+import * as THREE from '/vendor/three/three.module.js';
+import { SPELER } from './soorten/speler.js';
+
+export const POS = { type: 1, bytes: 18, kop: 10 };
+export const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
+const VERTRAGING = 100;     // ms achter de server tekenen: dan liggen er bijna altijd twee posities om tussen te zitten
+const OUD = 1500;           // ms zonder nieuwe positie: niet meer tekenen (weg, of in een andere fase)
+const NEK = 1.5, NEK_SLUIP = 1.2, OOG = 1.62;
+const KAARTJE_VER = 64;     // blokken: verder weg geen naamkaartje (zoals Minecraft)
+const MAX = 32;
+
+const YAW_S = 32767 / Math.PI, PITCH_S = 32767 / (Math.PI / 2);
+const hoekIn = a => Math.atan2(Math.sin(a), Math.cos(a));   // naar [-π, π]
+
+export function maakPositie(x, y, z, yaw, pitch, vlag = 0) {
+  const b = new ArrayBuffer(POS.bytes), v = new DataView(b);
+  v.setUint8(0, POS.type); v.setUint8(1, vlag & 7);
+  v.setFloat32(2, x, true); v.setFloat32(6, y, true); v.setFloat32(10, z, true);
+  v.setInt16(14, Math.round(hoekIn(yaw) * YAW_S), true);
+  v.setInt16(16, Math.round(Math.max(-1.5707, Math.min(1.5707, pitch)) * PITCH_S), true);
+  return b;
+}
+
+// ---------- Kop: gedeelde texturen + gezicht per speler ----------
+
+const HUID = '#d6a680', HAAR = '#4a3426', HAAR2 = '#3a281d';
+function tex(cv) {
+  const t = new THREE.CanvasTexture(cv);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function doek(teken, n = 8) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  teken(cv.getContext('2d'), n);
+  return cv;
+}
+let kopTex = null;
+function kopTexturen() {
+  if (kopTex) return kopTex;
+  const haarRuis = (g, n, y0 = 0, y1 = n) => {
+    for (let y = y0; y < y1; y++) for (let x = 0; x < n; x++) { g.fillStyle = (x * 7 + y * 13) % 5 ? HAAR : HAAR2; g.fillRect(x, y, 1, 1); }
+  };
+  kopTex = {
+    boven: tex(doek((g, n) => haarRuis(g, n))),
+    achter: tex(doek((g, n) => { haarRuis(g, n, 0, 6); g.fillStyle = HUID; g.fillRect(0, 6, n, 2); })),
+    zij: tex(doek((g, n) => { g.fillStyle = HUID; g.fillRect(0, 0, n, n); haarRuis(g, n, 0, 2); g.fillStyle = HAAR; g.fillRect(6, 2, 2, 2); })),
+    onder: tex(doek((g, n) => { g.fillStyle = HUID; g.fillRect(0, 0, n, n); })),
+  };
+  return kopTex;
+}
+// Standaardgezicht (geen of geen bruikbare profielfoto).
+function standaardGezicht() {
+  return doek((g, n) => {
+    g.fillStyle = HUID; g.fillRect(0, 0, n, n);
+    g.fillStyle = HAAR; g.fillRect(0, 0, n, 2); g.fillRect(0, 2, 1, 1); g.fillRect(7, 2, 1, 1);
+    g.fillStyle = '#fff'; g.fillRect(1, 4, 2, 1); g.fillRect(5, 4, 2, 1);
+    g.fillStyle = '#3b3f8f'; g.fillRect(2, 4, 1, 1); g.fillRect(5, 4, 1, 1);
+    g.fillStyle = '#9a6a50'; g.fillRect(3, 5, 2, 1);
+    g.fillStyle = '#7a4434'; g.fillRect(2, 6, 4, 1);
+  });
+}
+const AVATAR_OK = /^https:\/\/cdn\.discordapp\.com\//i;   // de enige andere bron die de CSP toestaat (img-src)
+
+function maakKaartje(naam) {
+  const cv = document.createElement('canvas'), g = cv.getContext('2d');
+  const font = '600 30px system-ui, "Segoe UI", sans-serif';
+  g.font = font;
+  const w = Math.ceil(g.measureText(naam).width) + 20, h = 42;
+  cv.width = w; cv.height = h;
+  g.font = font;
+  g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillText(naam, w / 2, h / 2 + 1);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false });
+  const sp = new THREE.Sprite(mat);
+  const hoogte = 0.3;
+  sp.scale.set(hoogte * w / h, hoogte, 1);
+  sp.renderOrder = 20;
+  sp.userData.noAO = true;
+  return sp;
+}
+
+// ---------- Andere spelers ----------
+
+export class AndereSpelers {
+  constructor({ scene, wezens }) {
+    this.wezens = wezens;
+    this.groep = new THREE.Group();
+    scene.add(this.groep);
+    this.spelers = new Map();   // nr -> speler (zie maak)
+    this.jijNr = 0;
+    this.kopGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+    this.kopGeo.translate(0, 0.25, 0);   // draaipunt = de nek
+    const f = () => new Float32Array(MAX);
+    this.kudde = { n: 0, soort: new Uint8Array(MAX).fill(SPELER), x: f(), y: f(), z: f(), px: f(), py: f(), pz: f(), hoek: f(), schaal: f().fill(1), fase: f(), tempo: f() };
+    this.tmp = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vlag: 0, snel: 0 };
+  }
+
+  // Wie er is: uit toestand.spelers (met nr). Nieuwe spelers krijgen een kop en kaartje, vertrokken spelers gaan weg.
+  lijst(t) {
+    const jij = t.spelers.find(s => s.id === t.jij);
+    this.jijNr = jij?.nr || 0;
+    // Levend: toeschouwers meteen niet meer tekenen (de server stuurt ze niet meer, maar er liggen nog posities).
+    this.jijLevend = !!jij?.levend;
+    const nu = new Set();
+    for (const s of t.spelers) {
+      if (!s.nr || s.nr === this.jijNr) continue;
+      nu.add(s.nr);
+      const oud = this.spelers.get(s.nr);
+      if (oud && oud.id === s.id && oud.naam === s.naam && oud.avatar === s.avatar) { oud.levend = s.levend; continue; }
+      if (oud) this.verwijder(s.nr);
+      const sp = this.maak(s);
+      sp.levend = s.levend;
+      this.spelers.set(s.nr, sp);
+    }
+    for (const nr of [...this.spelers.keys()]) if (!nu.has(nr)) this.verwijder(nr);
+  }
+
+  maak(s) {
+    const k = kopTexturen();
+    const lambert = map => new THREE.MeshLambertMaterial({ map });
+    const gezicht = tex(standaardGezicht());
+    // Volgorde van BoxGeometry: +x, -x, +y, -y, +z, -z. De kop kijkt naar -z (zoals de camera), dus het gezicht is -z.
+    const mats = [lambert(k.zij), lambert(k.zij), lambert(k.boven), lambert(k.onder), lambert(k.achter), lambert(gezicht)];
+    const kop = new THREE.Mesh(this.kopGeo, mats);
+    kop.rotation.order = 'YXZ';
+    kop.userData.noAO = true;
+    kop.visible = false;
+    const kaartje = maakKaartje(s.naam);
+    kaartje.visible = false;
+    this.groep.add(kop, kaartje);
+    const sp = { id: s.id, naam: s.naam, avatar: s.avatar, kop, mats, gezicht, kaartje, monsters: [], fase: s.nr * 1.7, geest: false, zicht: null };
+    // Profielfoto als gezicht: verkleind tot 16 x 16 pixels (blokkig, zoals een Minecraft-skin).
+    if (s.avatar && AVATAR_OK.test(s.avatar)) {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        if (this.spelers.get(s.nr) !== sp) return;
+        const cv = doek(g => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, 16, 16); }, 16);
+        const nieuw = tex(cv);
+        sp.gezicht.dispose();
+        sp.gezicht = nieuw; mats[5].map = nieuw; mats[5].needsUpdate = true;
+      };
+      im.src = s.avatar;
+    }
+    return sp;
+  }
+
+  verwijder(nr) {
+    const sp = this.spelers.get(nr);
+    if (!sp) return;
+    sp.kop.removeFromParent(); sp.kaartje.removeFromParent();
+    for (const m of sp.mats) m.dispose();
+    sp.gezicht.dispose();
+    sp.kaartje.material.map.dispose(); sp.kaartje.material.dispose();
+    this.spelers.delete(nr);
+  }
+
+  // Binaire posities van de server.
+  ontvang(buf) {
+    if (!(buf instanceof ArrayBuffer) || buf.byteLength < POS.kop) return;
+    const v = new DataView(buf);
+    if (v.getUint8(0) !== POS.type) return;
+    const n = v.getUint8(1), tijd = v.getFloat64(2, true);
+    if (buf.byteLength < POS.kop + n * POS.bytes) return;
+    for (let i = 0, o = POS.kop; i < n; i++, o += POS.bytes) {
+      const sp = this.spelers.get(v.getUint8(o));
+      if (!sp) continue;
+      const m = sp.monsters;
+      if (m.length && m[m.length - 1].t >= tijd) continue;
+      m.push({ t: tijd, vlag: v.getUint8(o + 1), x: v.getFloat32(o + 2, true), y: v.getFloat32(o + 6, true), z: v.getFloat32(o + 10, true),
+        yaw: v.getInt16(o + 14, true) / YAW_S, pitch: v.getInt16(o + 16, true) / PITCH_S });
+      if (m.length > 30) m.splice(0, m.length - 30);
+    }
+  }
+
+  // Nieuwe wereld of nieuwe ronde: oude posities vergeten (anders glijdt iemand van de oude plek naar het spawnpunt).
+  leeg() { for (const sp of this.spelers.values()) { sp.monsters.length = 0; sp.zicht = null; } }
+
+  // Stand van sp op servertijd t (tussen twee posities in), in this.tmp. false als er niets (recents) is.
+  stand(sp, t, nu) {
+    const m = sp.monsters;
+    if (!m.length || nu - m[m.length - 1].t > OUD) return false;
+    let a = m[0], b = m[0];
+    if (t >= m[m.length - 1].t) a = b = m[m.length - 1];
+    else if (t > m[0].t) for (let i = 1; i < m.length; i++) if (m[i].t >= t) { a = m[i - 1]; b = m[i]; break; }
+    const f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 1;
+    const o = this.tmp;
+    o.x = a.x + (b.x - a.x) * f; o.y = a.y + (b.y - a.y) * f; o.z = a.z + (b.z - a.z) * f;
+    o.yaw = a.yaw + hoekIn(b.yaw - a.yaw) * f;
+    o.pitch = a.pitch + (b.pitch - a.pitch) * f;
+    o.vlag = f < 0.5 ? a.vlag : b.vlag;
+    // Loopsnelheid (blokken/s over de grond) voor de beenanimatie.
+    const dt = (b.t - a.t) / 1000;
+    o.snel = dt > 0 ? Math.hypot(b.x - a.x, b.z - a.z) / dt : 0;
+    return true;
+  }
+
+  update(dt, servertijd, camera) {
+    const t = servertijd - VERTRAGING, k = this.kudde, o = this.tmp;
+    let n = 0;
+    for (const sp of this.spelers.values()) {
+      if ((this.jijLevend && !sp.levend) || !this.stand(sp, t, servertijd)) { sp.kop.visible = sp.kaartje.visible = false; sp.zicht = null; continue; }
+      const geest = !!(o.vlag & VLAG.toeschouwer), sluip = !!(o.vlag & VLAG.sluip);
+      sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest };
+      if (geest !== sp.geest) {
+        sp.geest = geest;
+        for (const m of sp.mats) { m.transparent = geest; m.opacity = geest ? 0.45 : 1; m.depthWrite = !geest; m.needsUpdate = true; }
+      }
+      // Lijf (niet voor toeschouwers): via wezens.js. Hoek: kijkrichting (-sin yaw, -cos yaw) als atan2(dz, dx).
+      if (!geest && n < MAX) {
+        k.x[n] = k.px[n] = o.x; k.y[n] = k.py[n] = o.y - (sluip ? 0.15 : 0); k.z[n] = k.pz[n] = o.z;
+        k.hoek[n] = Math.atan2(-Math.cos(o.yaw), -Math.sin(o.yaw));
+        k.tempo[n] = o.snel > 0.4 ? Math.min(14, 5 + o.snel * 1.3) : 0;
+        k.fase[n] = sp.fase;
+        n++;
+      }
+      const nek = geest ? OOG - 0.25 : sluip ? NEK_SLUIP : NEK;
+      sp.kop.position.set(o.x, o.y + nek, o.z);
+      sp.kop.rotation.set(o.pitch, o.yaw, 0);
+      sp.kop.visible = true;
+      const ver = camera ? camera.position.distanceTo(sp.kop.position) : 0;
+      sp.kaartje.position.set(o.x, o.y + nek + 0.75, o.z);
+      sp.kaartje.visible = ver < KAARTJE_VER;
+      // Sluipen: kaartje niet door muren heen en vager (zoals Minecraft).
+      const mat = sp.kaartje.material;
+      if (mat.depthTest !== sluip) { mat.depthTest = sluip; mat.opacity = sluip ? 0.55 : 1; mat.needsUpdate = true; }
+    }
+    k.n = n;
+    this.wezens.zet('spelers', n ? k : null);
+  }
+
+  // Waar is speler `id` nu (zoals getekend)? Voor teleporteren als toeschouwer.
+  positie(id) {
+    for (const sp of this.spelers.values()) if (sp.id === id) return sp.zicht;
+    return null;
+  }
+
+  weg() {
+    for (const nr of [...this.spelers.keys()]) this.verwijder(nr);
+    this.groep.removeFromParent();
+    this.kopGeo.dispose();
+    this.wezens.zet('spelers', null);
+  }
+}

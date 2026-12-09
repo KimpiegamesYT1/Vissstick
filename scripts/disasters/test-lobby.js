@@ -6,7 +6,21 @@
 const assert = require('assert');
 const http = require('http');
 const { WebSocket } = require('ws');
-const { Lobby } = require('../../modules/disasters/lobby');
+const { Lobby, POS, VLAG } = require('../../modules/disasters/lobby');
+
+// Positiebericht van de browser (zie lobby.js): u8 1 · u8 vlaggen · f32 x/y/z · i16 yaw · i16 pitch.
+function posBuf(x, y, z, vlag = 0, yaw = 0, pitch = 0) {
+  const b = Buffer.alloc(POS.bytes);
+  b.writeUInt8(POS.type, 0); b.writeUInt8(vlag, 1);
+  b.writeFloatLE(x, 2); b.writeFloatLE(y, 6); b.writeFloatLE(z, 10); b.writeInt16LE(yaw, 14); b.writeInt16LE(pitch, 16);
+  return b;
+}
+// Posities van de server uitpakken: { tijd, lijst: [{ nr, vlag, x, y, z }] }.
+function leesBatch(b) {
+  const n = b.readUInt8(1), lijst = [];
+  for (let i = 0, o = POS.kop; i < n; i++, o += POS.bytes) lijst.push({ nr: b.readUInt8(o), vlag: b.readUInt8(o + 1), x: b.readFloatLE(o + 2), y: b.readFloatLE(o + 6), z: b.readFloatLE(o + 10) });
+  return { tijd: b.readDoubleLE(2), lijst };
+}
 const { attachDisasters } = require('../../modules/disasters/server');
 
 let ok = 0;
@@ -118,6 +132,50 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   check('gast krijgt geen punten', punten.length === 2 && punten.every(([id]) => !id.startsWith('gast')));
 }
 
+// Posities: nummers, zichtbaarheid (toeschouwers onzichtbaar voor levenden), muur en snelheid.
+{
+  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [10, 5, 10], size: [20, 10, 20] }], random: () => 0 });
+  let t = 1000;
+  const post = {}, bin = {};
+  const verbind = id => {
+    const s = lobby.join({ id, username: id }, m => (post[id] ||= []).push(m), t);
+    s.sendBin = b => (bin[id] ||= []).push(leesBatch(b));
+  };
+  verbind('p1'); verbind('p2'); verbind('p3');
+  const nr = id => lobby.spelers.get(id).nr;
+  check('spelernummers 1, 2, 3', nr('p1') === 1 && nr('p2') === 2 && nr('p3') === 3);
+  lobby.tick(t);
+  check('nr in de toestand', post.p1.at(-1).spelers.find(s => s.id === 'p2').nr === 2);
+  lobby.positie('p1', posBuf(5, 5, 5), t);
+  check('geen posities tijdens stemmen', !lobby.spelers.get('p1').pos);
+  t += 21000; lobby.tick(t);
+  for (const id of ['p1', 'p2', 'p3']) lobby.bericht(id, { t: 'geladen', map: 'a' });
+  lobby.positie('p1', posBuf(10, 5, 10, VLAG.sluip | VLAG.toeschouwer), t);
+  lobby.positie('p2', posBuf(11, 5, 10), t);
+  lobby.positie('p3', posBuf(12, 5, 10), t);
+  lobby.positie('p2', Buffer.from([1, 2, 3]), t);
+  t += 50; lobby.tick(t);
+  const b1 = bin.p1.at(-1);
+  check('batch met 3 spelers en servertijd', b1.lijst.length === 3 && b1.tijd === t);
+  check('vlaggen: toeschouwer-vlag van de browser genegeerd', b1.lijst.find(p => p.nr === 1).vlag === VLAG.sluip);
+  // Buiten de muur: terugzetten op de rand.
+  lobby.positie('p3', posBuf(40, 5, 10), t);
+  const terug = post.p3.filter(m => m.t === 'terug').at(-1);
+  check('buiten de muur → terug op de rand', terug && terug.x === 24 && lobby.spelers.get('p3').pos.x === 24);
+  t += 11000; lobby.tick(t);   // spel
+  lobby.positie('p2', posBuf(11, 5, 10), t);
+  lobby.positie('p2', posBuf(11, 5, 22), t + 300);
+  check('te grote sprong in het spel → terug', post.p2.some(m => m.t === 'terug' && m.z === 10) && lobby.spelers.get('p2').pos.z === 10);
+  lobby.bericht('p1', { t: 'dood', oorzaak: 'test' });
+  t += 50; lobby.tick(t);
+  const zien = id => bin[id].at(-1).lijst.map(p => p.nr).sort().join(',');
+  check('levende ziet de toeschouwer niet', zien('p2') === '2,3');
+  check('toeschouwer ziet iedereen, zichzelf als toeschouwer', zien('p1') === '1,2,3' && bin.p1.at(-1).lijst.find(p => p.nr === 1).vlag & VLAG.toeschouwer);
+  lobby.leave('p2', t);
+  verbind('p4');
+  check('vrij nummer hergebruikt', nr('p4') === 4 || nr('p4') === 2);
+}
+
 // ---------- Deel 2: echte WebSocket ----------
 (async () => {
   const server = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
@@ -139,7 +197,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   const verbind = (id, origin = `http://${host}`, query = '') => new Promise((resolve) => {
     const ws = new WebSocket(`ws://${host}/disasters/ws${query}`, { headers: { cookie: id ? `test=${id}` : '', origin } });
     ws.post = [];
-    ws.on('message', d => ws.post.push(JSON.parse(d)));
+    ws.bin = [];
+    ws.on('message', (d, binair) => { if (binair) ws.bin.push(leesBatch(d)); else ws.post.push(JSON.parse(d)); });
     ws.on('open', () => resolve(ws));
     ws.on('unexpected-response', (req, res) => resolve({ geweigerd: res.statusCode }));
     ws.on('close', (code) => { ws.sluitcode = code; });
@@ -164,6 +223,11 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   check('map met midden', kaart.id === 'complex' && kaart.midden.length === 3);
   a2.send(JSON.stringify({ t: 'geladen', map: kaart.id })); b.send(JSON.stringify({ t: 'geladen', map: kaart.id }));
   check('verspreiden', await totFase(b, 'verspreiden'));
+  a2.send(posBuf(30.5, 13, 52.5, VLAG.grond, 1000, -200));
+  await wacht(120);
+  const nrA = b.post.at(-1).spelers.find(s => s.id === 'a').nr;
+  const pa = b.bin.at(-1)?.lijst.find(p => p.nr === nrA);
+  check('positie van a komt binair bij b aan', pa && pa.x === 30.5 && pa.vlag === VLAG.grond);
   check('spel', await totFase(b, 'spel'));
   b.send(JSON.stringify({ t: 'dood', oorzaak: 'test' }));
   check('uitslag', await totFase(b, 'uitslag'));

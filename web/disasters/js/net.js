@@ -5,6 +5,8 @@
 // - Klok: net.servertijd() ≈ de tijd op de server (ms), voor aftellen tot toestand.eindigt.
 // - Geen login (401): status 'login'; de pagina laat dan zien hoe je inlogt.
 // - ?gast of ?gast=Naam in de pagina-URL: verbinden als gast (zonder inloggen, geen punten), om multiplayer te testen.
+// - Binair: net.on('posities', arrayBuffer) voor de posities van anderen; net.stuurBin(arrayBuffer) voor je eigen
+//   (formaat: modules/disasters/lobby.js en js/spelers.js).
 // Stap 1 heeft alleen een klein testpaneel (Testpaneel hieronder); de echte menu's komen in stap 2.
 
 export class Verbinding {
@@ -34,10 +36,11 @@ export class Verbinding {
   verbind() {
     this.zetStatus('verbinden');
     const ws = this.ws = new WebSocket(this.url);
+    ws.binaryType = 'arraybuffer';
     let geopend = false;
     ws.onopen = () => { geopend = true; this.wachttijd = 1000; this.zetStatus('open'); };
     ws.onmessage = e => {
-      if (typeof e.data !== 'string') return;
+      if (typeof e.data !== 'string') return this.emit('posities', e.data);
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'toestand') {
         // Klok: het kleinste verschil telt (een bericht kan alleen te laat komen, nooit te vroeg).
@@ -73,6 +76,8 @@ export class Verbinding {
   }
 
   stuur(obj) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(obj)); }
+  // Achterstand (trage verbinding): dan een positie overslaan in plaats van op te stapelen.
+  stuurBin(buf) { if (this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 16 * 1024) this.ws.send(buf); }
 }
 
 // Klein testpaneel (stap 1): fase, aftellen, spelers, en voor de beheerder knoppen om het verloop te sturen.

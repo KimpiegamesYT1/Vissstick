@@ -87,7 +87,8 @@ WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPR
 - **Centraal spawnpunt / midden van de kaart:** een markeerblok in de converter (`markers.midden`, bijvoorbeeld `jigsaw`, zelfde
   aanpak als de andere markeerblokken). Zonder markeerblok: het spawnpunt dat het dichtst bij het midden van de map ligt.
   Het Complex: `markers.midden = [32.5, 13, 52.5]` (midden van de lobby, voor de plantenbak tussen de twee trappen), met de
-  hand in `complex.vdm` gezet. Let op: opnieuw converteren haalt hem weg zolang de converter geen midden-markeerblok kent.
+  hand in `complex.vdm` gezet. De converter kent sinds stap 3 het markeerblok **`jigsaw`** (`/give @s jigsaw`): zet er één
+  in de bronwereld vóór je Het Complex opnieuw converteert, anders valt het midden terug op het dichtstbijzijnde spawnpunt.
 - **Gasten (testen):** `?online&gast` of `?online&gast=Naam` verbindt zonder inloggen (ook naast je eigen account in een
   tweede tabblad). Gasten krijgen geen punten en tellen niet mee voor het minimum van 2 deelnemers voor punten.
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
@@ -137,7 +138,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
    Getest met een Node-script dat meerdere nep-browsers laat verbinden.
 2. ✅ (9 dec 2026) **Menusysteem en wereld laden:** startscherm, mapstemmen (navigator-stijl, preview-script), laadscherm, map laden, wisselen en
    terugzetten. De pagina volgt de fases van de server.
-3. **Elkaar zien:** posities heen en weer, spelermodel met naamkaartjes, vloeiend bewegen; centraal spawnpunt
+3. ✅ (9 dec 2026) **Elkaar zien:** posities heen en weer, spelermodel met naamkaartjes, vloeiend bewegen; centraal spawnpunt
    (`markers.midden`); onzichtbare muur.
 4. **Ronde afmaken:** dood → toeschouwer; laat joinen → toeschouwer; einde van de ronde, uitslag en punten (≥ 2 deelnemers,
    200 per overlever); herverbinden.
@@ -173,3 +174,18 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   (`scripts/disasters/preview.mjs` → `maps/<id>.webp`), en in `disasters.html` `bouwWereld`/`ruimWereldOp`
   (wisselen kost ±0,5 s, geheugen blijft gelijk) plus de online-flow op `/disasters?online`. Zonder `?online` is het
   nog de oefenmodus; die wordt de standaard zodra stap 3 (elkaar zien) er is. Teleporteren in de hotbar wacht op stap 3.
+- **Stap 3 klaar:** posities binair (18 bytes per speler, formaat bovenaan `lobby.js`): de browser stuurt 20× per seconde
+  zijn voeten, kijkrichting en vlaggen (sluipen, sprinten, op de grond); de server stuurt elke tick één bericht met
+  iedereen. Levende spelers krijgen alleen levenden, toeschouwers krijgen iedereen. De server zet je terug (`terug`) als je
+  buiten de muur komt of in het spel als levende meer dan 10 blokken in één bericht springt. Elke speler heeft een nummer
+  `nr` (1..255) in de toestand. In de browser: `js/spelers.js` (andere spelers, 100 ms in het verleden tussen twee
+  posities in getekend) en `js/soorten/speler.js` (het lijf als soort in `wezens.js`: één InstancedMesh voor iedereen,
+  lopende armen en benen). De kop is per speler een eigen box met de Discord-profielfoto als 16×16 gezicht (alleen
+  `cdn.discordapp.com`, dat staat de CSP toe) en kijkt omhoog/omlaag; toeschouwers zijn een doorzichtige zwevende kop.
+  Naamkaartjes zijn door muren te zien (tot 64 blokken), behalve bij sluipen. Onzichtbare muur: `player.muur` (botsing
+  zoals een blok, ook bij lopen in de oefenmodus) en voor toeschouwers een klem op de camera. Teleporteren via de
+  toeschouwer-hotbar werkt. Converter: markeerblok `jigsaw` → `markers.midden`. Test: `node scripts/disasters/test-lobby.js`
+  (59 controles, ook posities, zichtbaarheid, muur en snelheid).
+  **Afwijking van het plan:** de kop zit niet in `wezens.js` maar is per speler een eigen mesh (eigen gezicht en
+  kijkhoek per speler kan niet in de gedeelde atlas). Casino-skins in 3D boven het hoofd zijn er nog niet.
+  **Nog open:** de oefenmodus is nog de standaard (`/disasters`); online is `/disasters?online`.

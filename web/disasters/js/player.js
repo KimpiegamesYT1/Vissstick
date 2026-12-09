@@ -95,6 +95,9 @@ export class Player {
     this.events = [];   // { type: 'schade' | 'dood' | 'herstel' | 'stap' | 'land' | 'stuiter' | 'hoofd', ... }, op te halen met takeEvents()
     this.stapAfstand = 0.6;   // voor voetstapgeluid: bij 1 klinkt een stap (zoals Minecraft elke ~1,67 blok)
     this.wasGround = false;
+    // Onzichtbare muur (multiplayer, plan stap 3): { x0, x1, z0, z1, y1 } in blokken, of null. Botst als een blok,
+    // ook bovenaan (y1); onder de map blijft de leegte.
+    this.muur = null;
     this.resetHealth();
   }
 
@@ -169,6 +172,14 @@ export class Player {
     this.resetHealth();
   }
 
+  // Verplaatsen zonder te herstellen (de server zette je terug, of teleporteren als toeschouwer).
+  teleport(x, y, z) {
+    this.pos = { x, y: y + EPS, z };
+    this.prev = { ...this.pos };
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.fallDistance = 0;
+  }
+
   // Stand tussen de laatste twee ticks, voor de camera.
   renderPos() {
     const t = Math.min(1, this.acc * PLAYER.tps);
@@ -189,6 +200,16 @@ export class Player {
             if (bx[3] > x0 && bx[0] < x1 && bx[4] > y0 && bx[1] < y1 && bx[5] > z0 && bx[2] < z1) out.push(Object.assign(bx, { tall: b.tall, bouncy: b.bouncy }));
           }
         }
+    const m = this.muur;
+    if (m) {
+      // Vier wanden en een plafond: grote kaders net buiten het speelveld (tall: er valt niet op te stappen).
+      const G = 1e4, wand = b => out.push(Object.assign(b, { tall: true, bouncy: false }));
+      if (x0 < m.x0) wand([m.x0 - G, -G, -G, m.x0, G, G]);
+      if (x1 > m.x1) wand([m.x1, -G, -G, m.x1 + G, G, G]);
+      if (z0 < m.z0) wand([-G, -G, m.z0 - G, G, G, m.z0]);
+      if (z1 > m.z1) wand([-G, -G, m.z1, G, G, m.z1 + G]);
+      if (y1 > m.y1) wand([-G, m.y1, -G, G, m.y1 + G, G]);
+    }
     return out;
   }
 

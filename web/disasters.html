@@ -145,6 +145,7 @@ import { zombies } from '/disasters/js/rampen/zombies.js';
 import { vleermuizen } from '/disasters/js/rampen/vleermuizen.js';
 import { Slaan } from '/disasters/js/slaan.js';
 import { Wezens } from '/disasters/js/wezens.js';
+import { AndereSpelers, maakPositie, VLAG } from '/disasters/js/spelers.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { ZachteMuis } from '/disasters/js/muis.js';
@@ -544,6 +545,14 @@ function moveCamera(dt) {
     const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 1;
     camera.position.addScaledVector(move.normalize(), speed * boost * dt);
   }
+  // Toeschouwer: binnen de onzichtbare muur blijven (door blokken heen vliegen mag wel).
+  const m = toeschouwer && player?.muur;
+  if (m) {
+    const c = camera.position, r = 0.3;
+    c.x = Math.min(m.x1 - r, Math.max(m.x0 + r, c.x));
+    c.z = Math.min(m.z1 - r, Math.max(m.z0 + r, c.z));
+    c.y = Math.min(m.y1 - 0.2, Math.max(-20, c.y));
+  }
 }
 
 // ---------- Spawnpunten ----------
@@ -913,6 +922,8 @@ async function bouwWereld(id, voortgang = loadProgress) {
   scene.add(spawnGroup);
 
   player = new Player(world, collisionTable(map.header));
+  // Onzichtbare muur: de map plus 4 blokken opzij en 24 erboven (dezelfde maten als de server, MUUR in lobby.js).
+  player.muur = { x0: -4, x1: sx + 4, z0: -4, z1: sz + 4, y1: sy + 24 };
   if (!rampen) maakSysteem(); else koppelSysteem();
   const s = world.stats();
   window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
@@ -1000,6 +1011,8 @@ if (!online) try {
 // doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
 let net = null, sch = null, Testpaneel = null, testpaneel = null, laatsteToestand = null;
 let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = false, orbit = false, scoreTekst = '';
+let andere = null, posVolgende = 0;   // andere spelers (js/spelers.js); tijd van de volgende eigen positie
+const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
 
 function jijVan(t) { return t?.spelers.find(s => s.id === t.jij); }
 
@@ -1007,6 +1020,8 @@ function onlineToestand(t) {
   laatsteToestand = t;
   sch.toestand(t, net.resterend());
   if (t.admin && Testpaneel && !testpaneel) testpaneel = new Testpaneel(net);
+  if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
+  andere?.lijst(t);
   const jij = jijVan(t);
   if (t.fase === 'wachten' || t.fase === 'stemmen') { orbit = true; toeschouwer = false; if (player) player.dead = true; }
   // Nog geen wereld (eerste bezoek): een map als achtergrond laden, zodat er achter het stemmenu iets ronddraait.
@@ -1039,6 +1054,7 @@ async function laadRonde(t) {
     orbit = true; toeschouwer = false; flying = false;
     if (locked) document.exitPointerLock();
     sch.laden(0, 'Map downloaden…');
+    andere?.leeg();
     await bouwWereld(id, (v, tekst) => sch.laden(Math.min(1, v / 0.75), tekst || ''));
     player.dead = true;   // nog niet in het spel: geen schade tot het spawnen
     effecten.klaar = wezens.klaar = true;
@@ -1086,9 +1102,36 @@ function onlineDood(oorzaak) {
   else if (t?.map) respawnTimer = setTimeout(() => spawnOpMidden(t.map.midden), 2000);   // verspreiden: gewoon opnieuw
 }
 
+// Toeschouwer-hotbar: achter en iets boven de speler, kijkend in zijn richting.
 function teleporteerNaar(id) {
-  // Posities van andere spelers komen in stap 3; tot die tijd kan dit nog niets.
-  console.info('teleporteren naar', id, '(nog niet beschikbaar: stap 3)');
+  const p = andere?.positie(id);
+  if (!p || !toeschouwer) return;
+  const ax = Math.sin(p.yaw), az = Math.cos(p.yaw);   // achteruit = -(vooruit) = (sin yaw, cos yaw)
+  camera.position.set(p.x + ax * 3, p.y + PLAYER.eye + 1.2, p.z + az * 3);
+  yaw = p.yaw; pitch = -0.3;
+  moveCamera(0);   // binnen de muur houden
+}
+
+// Eigen positie naar de server, 20× per seconde (de speler tikt ook 20× per seconde). Toeschouwers sturen de camera.
+function stuurPositie(now) {
+  const t = laatsteToestand;
+  if (!t || !POS_FASES.has(t.fase) || geladenRonde !== t.ronde || !world || net.status !== 'open' || now < posVolgende) return;
+  posVolgende = Math.max(now, posVolgende + 50);
+  if (toeschouwer) {
+    const c = camera.position;
+    net.stuurBin(maakPositie(c.x, c.y - PLAYER.eye, c.z, yaw, pitch, 0));
+  } else if (player && !player.dead) {
+    const p = player.pos;
+    const vlag = (player.sneaking ? VLAG.sluip : 0) | (player.sprinting ? VLAG.sprint : 0) | (player.onGround ? VLAG.grond : 0);
+    net.stuurBin(maakPositie(p.x, p.y, p.z, yaw, pitch, vlag));
+  }
+}
+
+// De server keurde je positie af (buiten de muur of te snel): terug naar waar hij zegt.
+function onlineTerug(m) {
+  if (![m.x, m.y, m.z].every(Number.isFinite)) return;
+  if (toeschouwer) camera.position.set(m.x, m.y + PLAYER.eye, m.z);
+  else if (player && !player.dead) player.teleport(m.x, m.y, m.z);
 }
 
 function onlineScoreboard(t) {
@@ -1126,6 +1169,8 @@ if (online) {
     net.on('status', st => sch.verbinding(st));
     net.on('toestand', onlineToestand);
     net.on('uitslag', m => sch.uitslag(m));
+    net.on('posities', buf => andere?.ontvang(buf));
+    net.on('terug', onlineTerug);
     net.on('dood', m => {
       if (m.id === laatsteToestand?.jij) return;
       const d = DOOD[m.oorzaak], tekst = (Array.isArray(d) ? d[0] : d) || m.oorzaak;
@@ -1141,6 +1186,7 @@ if (online) {
       zetKlikBox();
     }, 250);
     window.__net = net; window.__sch = sch;
+    Object.defineProperty(window, '__andere', { get: () => andere });
   } catch (e) {
     console.error(e);
     $('msg').textContent = `Online starten mislukt: ${e.message}`;
@@ -1194,6 +1240,7 @@ renderer.setAnimationLoop(now => {
     effecten.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
     rampen?.ctx.vuur?.update(dt);
   }
+  if (andere) { andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
   if (wezens) wezens.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {

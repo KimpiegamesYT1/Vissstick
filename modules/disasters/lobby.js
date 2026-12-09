@@ -19,6 +19,16 @@
  *   dood { id, naam, oorzaak }
  *   uitslag { overlevers: [{ id, naam, punten }], deelnemers, puntenAan }
  *   fout { tekst }
+ *   terug { x, y, z }     je positie is afgekeurd (buiten de muur of te snel): de browser zet je hier terug
+ *
+ * Posities (binair, little-endian; plan stap 3). Elke speler heeft een nummer `nr` (1..255, in de toestand), zodat een
+ * positie maar 18 bytes kost.
+ *   browser → server, ±20 per seconde:  u8 1 · u8 vlaggen · f32 x · f32 y · f32 z · i16 yaw · i16 pitch   (18 bytes)
+ *   server → browser, elke tick:        u8 1 · u8 aantal · f64 servertijd, dan per speler
+ *                                       u8 nr · u8 vlaggen · f32 x · f32 y · f32 z · i16 yaw · i16 pitch  (18 bytes)
+ *   x/y/z = de voeten; yaw ∈ [-π, π] en pitch ∈ [-π/2, π/2] geschaald naar ±32767.
+ *   Vlaggen: 1 sluipen · 2 sprinten · 4 op de grond · 8 toeschouwer (zet de server zelf).
+ *   Zichtbaarheid: levende spelers ziet iedereen; toeschouwers zien alleen andere toeschouwers (niet de levenden).
  */
 
 const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
@@ -36,6 +46,22 @@ const STANDAARD = {
 };
 
 const OORZAAK_MAX = 40;
+
+// Posities (zie boven).
+const POS = { type: 1, bytes: 18, kop: 10 };
+const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
+const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
+const MUUR = { rand: 4, boven: 24 };   // onzichtbare muur: de map plus 4 blokken opzij en 24 boven de map
+const MAX_STAP = 10;                   // blokken per bericht voor levende spelers in het spel (sprinten ±0,3/tick)
+
+/** Leest een positiebericht van de browser; null als het niet klopt. */
+function leesPositie(buf) {
+  if (!buf || buf.length !== POS.bytes || buf[0] !== POS.type) return null;
+  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const p = { vlag: v.getUint8(1) & 7, x: v.getFloat32(2, true), y: v.getFloat32(6, true), z: v.getFloat32(10, true),
+    yaw: v.getInt16(14, true), pitch: v.getInt16(16, true) };
+  return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) ? p : null;
+}
 
 class Lobby {
   /**
@@ -87,7 +113,7 @@ class Lobby {
       this.spelers.delete(bot.id);
     }
     const s = {
-      id: user.id, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot, gast: !!user.gast,
+      id: user.id, nr: this.vrijNummer(), pos: null, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot, gast: !!user.gast,
       send, sluit, verbonden: true, wegSinds: 0,
       // Bots hoeven niets te laden; tijdens het verspreiden staan ze meteen op het spawnpunt.
       rol: 'speler', levend: !!user.bot && this.fase === 'verspreiden', deelnemer: false, geladen: !!user.bot, stem: null,
@@ -101,13 +127,21 @@ class Lobby {
     return s;
   }
 
+  /** Kleinste vrije spelernummer (1..255) voor de binaire posities. */
+  vrijNummer() {
+    const bezet = new Set([...this.spelers.values()].map(s => s.nr));
+    let nr = 1;
+    while (bezet.has(nr)) nr++;
+    return nr;
+  }
+
   /** Verbinding weg. Deelnemers die nog leven houden hun plek even vast (terugkomen).
    *  send: de send van die verbinding; is de speler intussen opnieuw verbonden, dan gebeurt er niets. */
   leave(id, nu = this.nu, send = undefined) {
     this.nu = nu;
     const s = this.spelers.get(id);
     if (!s || (send !== undefined && s.send !== send)) return;
-    s.verbonden = false; s.send = null;
+    s.verbonden = false; s.send = null; s.sendBin = null;
     if (this.fase === 'spel' && s.deelnemer && s.levend) s.wegSinds = nu;
     else this.spelers.delete(id);
     this.log(`${s.naam} ging weg`);
@@ -148,6 +182,59 @@ class Lobby {
         if (this.isAdmin(id)) this.admin(s, m);
         else s.send?.({ t: 'fout', tekst: 'Alleen voor de beheerder.' });
         break;
+    }
+  }
+
+  /** Binaire positie van een speler (zie boven). Buiten de muur of te snel: terugzetten. */
+  positie(id, buf, nu = this.nu) {
+    this.nu = nu;
+    const s = this.spelers.get(id);
+    if (!s || !s.geladen || !this.map || !POS_FASES.has(this.fase)) return;
+    const p = leesPositie(buf);
+    if (!p) return;
+    const [sx, sy, sz] = this.map.size || [1e4, 1e4, 1e4];
+    const r = MUUR.rand;
+    const c = { x: Math.min(sx + r, Math.max(-r, p.x)), y: Math.min(sy + MUUR.boven, Math.max(-64, p.y)), z: Math.min(sz + r, Math.max(-r, p.z)) };
+    let terug = c.x !== p.x || c.y !== p.y || c.z !== p.z ? c : null;
+    // Levend in het spel: niet teleporteren (in het verspreiden mag het wel: respawnen op het midden).
+    if (!terug && s.levend && this.fase === 'spel' && s.pos && Math.hypot(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z) > MAX_STAP) {
+      terug = { x: s.pos.x, y: s.pos.y, z: s.pos.z };
+    }
+    if (terug) {
+      if (!s.terugTot || nu >= s.terugTot) { s.terugTot = nu + 250; s.send?.({ t: 'terug', ...terug }); }
+      if (!s.pos) s.pos = { ...p, ...terug };
+      else Object.assign(s.pos, terug);
+      return;
+    }
+    s.terugTot = 0;
+    s.pos = p;
+  }
+
+  /** Posities naar iedereen (elke tick, alleen in verspreiden/spel/uitslag). Twee varianten: levenden zien alleen
+   *  levenden; toeschouwers zien iedereen. */
+  stuurPosities() {
+    if (!POS_FASES.has(this.fase)) return;
+    const met = [...this.spelers.values()].filter(s => s.pos && s.verbonden);
+    if (!met.length) return;
+    const maak = lijst => {
+      const buf = Buffer.alloc(POS.kop + lijst.length * POS.bytes);
+      buf.writeUInt8(POS.type, 0); buf.writeUInt8(lijst.length, 1); buf.writeDoubleLE(this.nu, 2);
+      let o = POS.kop;
+      for (const s of lijst) {
+        const p = s.pos;
+        buf.writeUInt8(s.nr, o); buf.writeUInt8(p.vlag | (s.levend ? 0 : VLAG.toeschouwer), o + 1);
+        buf.writeFloatLE(p.x, o + 2); buf.writeFloatLE(p.y, o + 6); buf.writeFloatLE(p.z, o + 10);
+        buf.writeInt16LE(p.yaw, o + 14); buf.writeInt16LE(p.pitch, o + 16);
+        o += POS.bytes;
+      }
+      return buf;
+    };
+    const levenden = met.filter(s => s.levend);
+    const voorLevend = levenden.length ? maak(levenden) : null;
+    const voorKijker = maak(met);
+    for (const s of this.spelers.values()) {
+      const buf = s.levend ? voorLevend : voorKijker;
+      if (buf && s.sendBin) s.sendBin(buf);
     }
   }
 
@@ -213,7 +300,7 @@ class Lobby {
   naarStemmen() {
     this.fase = 'stemmen'; this.zetTimer(this.cfg.stemmen); this.map = null;
     for (const s of this.spelers.values()) {
-      s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null;
+      s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null; s.pos = null;
     }
     this.vuil = true;
   }
@@ -241,7 +328,7 @@ class Lobby {
   naarVerspreiden() {
     // Wie geladen is staat op het centrale spawnpunt; wie nog laadt komt erbij zodra hij klaar is.
     this.fase = 'verspreiden'; this.zetTimer(this.cfg.verspreiden);
-    for (const s of this.spelers.values()) s.levend = s.rol === 'speler' && s.geladen;
+    for (const s of this.spelers.values()) { s.levend = s.rol === 'speler' && s.geladen; s.pos = null; }
     this.vuil = true;
   }
 
@@ -293,6 +380,7 @@ class Lobby {
     if (this.fase !== 'wachten') this.controleerLeeg();
     if (this.eindigt && nu >= this.eindigt) this.volgendeFase();
     if (this.vuil) { this.vuil = false; this.stuurToestand(); }
+    this.stuurPosities();
   }
 
   // ---------- Versturen ----------
@@ -308,7 +396,7 @@ class Lobby {
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
       instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.cfg.spel, uitslag: this.cfg.uitslag },
       spelers: [...this.spelers.values()].map(s => ({
-        id: s.id, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, gast: s.gast, rol: s.rol, levend: s.levend,
+        id: s.id, nr: s.nr, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, gast: s.gast, rol: s.rol, levend: s.levend,
         deelnemer: s.deelnemer, geladen: s.geladen, stem: s.stem, verbonden: s.verbonden,
       })),
     };
@@ -322,4 +410,4 @@ class Lobby {
   stuurAlle(obj) { for (const s of this.spelers.values()) s.send?.(obj); }
 }
 
-module.exports = { Lobby, FASES, STANDAARD };
+module.exports = { Lobby, FASES, STANDAARD, POS, VLAG, MUUR, leesPositie };

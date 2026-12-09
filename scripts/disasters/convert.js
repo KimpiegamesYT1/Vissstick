@@ -11,10 +11,12 @@
 //   command_block    -> header.spawns: voeten op dat blok (y+1), midden van het blok. Zijn er geen,
 //                       dan zoekt findSpawns er zelf 16.
 //   structure_block  -> markers.powerups = [[x,y,z],...] (blokpositie van het markeerblok zelf; voor later).
+//   jigsaw           -> markers.midden = [x,y,z]: het centrale spawnpunt in multiplayer (voeten op het blok).
+//                       Zonder jigsaw kiest de server het spawnpunt dat het dichtst bij het midden van de map ligt.
 // Waarom deze blokken: de plan-voorstellen goudblok/smaragdblok komen als decoratie voor (de complex-bronwereld
 // heeft 165 goudblokken in het gebied), dus die zijn niet bruikbaar. barrier, command_block en structure_block
 // zijn creatief-only en komen niet in normale bouwwerken voor. Krijg ze in Minecraft met
-// /give @s barrier, /give @s command_block, /give @s structure_block.
+// /give @s barrier, /give @s command_block, /give @s structure_block, /give @s jigsaw.
 
 const fs = require('fs');
 const path = require('path');
@@ -76,7 +78,7 @@ const unknown = new Map();
 const dropped = new Map();
 let kept = 0;
 
-const found = { vloed: [], spawn: [], powerup: [] };
+const found = { vloed: [], spawn: [], powerup: [], midden: [] };
 forEachBlock(chunks, (x, y, z, name, props) => {
   if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2]) return;
   const soort = MARKER_BLOCKS[name];
@@ -196,6 +198,7 @@ const header = {
 };
 if (markers.vloed !== undefined) header.markers.vloed = markers.vloed;
 if (markers.powerups.length) header.markers.powerups = markers.powerups;
+if (markers.midden) header.markers.midden = markers.midden;
 
 const outDir = path.join(__dirname, '../../web/disasters/maps');
 fs.mkdirSync(outDir, { recursive: true });
@@ -214,6 +217,6 @@ console.log(`Map '${header.naam}' (${args.id}): ${size.join('×')}, ${kept} blok
 console.log(`Bestand: ${outFile} (${(data.length / 1024).toFixed(0)} KB)`);
 console.log(`Weggelaten (${[...dropped.values()].reduce((a, b) => a + b, 0)}): ${top(dropped, 20)}`);
 if (unknown.size) console.log(`Onbekend, als steen ingevuld (${unknown.size} soorten): ${top(unknown, 40)}`);
-console.log(`Markeringen: vloed ${markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${markers.vloed} (uit ${found.vloed.length} barriers, ${new Set(found.vloed).size} lagen)`}, spawns ${markers.spawns.length ? markers.spawns.length + ' uit markeerblokken' : 'geen (findSpawns-terugval)'}, powerups ${markers.powerups.length}`);
+console.log(`Markeringen: vloed ${markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${markers.vloed} (uit ${found.vloed.length} barriers, ${new Set(found.vloed).size} lagen)`}, spawns ${markers.spawns.length ? markers.spawns.length + ' uit markeerblokken' : 'geen (findSpawns-terugval)'}, powerups ${markers.powerups.length}, midden ${markers.midden ? markers.midden.join(',') : 'geen (spawnpunt dichtst bij het midden)'}`);
 console.log(`Lampen geplaatst op donkere plekken: ${lamps}`);
 })();
