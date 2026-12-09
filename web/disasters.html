@@ -332,8 +332,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyW' && !e.repeat) { const t = performance.now(); if (t - lastW < 300) tapSprint = true; lastW = t; }
   if (e.code === 'Escape' && !$('settings').hidden) showSettings(false);
   if (e.code === 'KeyP') toggleSpawns();
-  if (e.code === 'KeyF' && player && !online) setFlying(!flying);
-  if (e.code === 'KeyR' && player && !online) respawn();
   if (e.code === 'F3') { e.preventDefault(); $('hud').hidden = !$('hud').hidden; }   // debug-info aan/uit
   if (e.code === 'KeyK' && player && !flying) player.damage(4, 'test');           // debug: schade testen
   // M: rampenmenu (kiezen welke rampen aan staan; spelers slopen zelf nooit iets, alleen rampen veranderen de wereld).
@@ -359,7 +357,7 @@ document.addEventListener('pointerlockchange', () => {
   if (!locked) zachteMuis.uit();   // lock kwijt (Esc) met het menu open: dan gewoon de echte muis
   $('cross').hidden = !locked;
   $('msg').parentElement.parentElement.hidden = locked;
-  if (!locked) $('msg').innerHTML = flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
+  if (!locked) $('msg').innerHTML = 'Klik om te spelen';
 });
 // Muisklikken tellen (spelers slopen niets; alleen voor rampen als Vissstick zegt).
 document.addEventListener('mousedown', e => { if (locked && !zachteMuis.actief && e.button === 0 && player && !flying) player.kliks++; });
@@ -733,7 +731,7 @@ function finishLoading() {
       setTimeout(() => { $('loading').hidden = true; }, 600);
     }, 80);
   }, 1600 + 260);
-  $('msg').innerHTML = mobiel ? 'Tik op Launch om te spelen' : flying ? 'Klik om rond te vliegen' : 'Klik om te spelen';
+  $('msg').innerHTML = mobiel ? 'Tik op Launch om te spelen' : 'Klik om te spelen';
   mobiel?.toonStart();
   $('settingsBtn').hidden = false;
   if (params.get('ui') === '0') document.querySelector('.center').hidden = true;   // ?ui=0: zonder startbericht (voor screenshots)
@@ -1143,17 +1141,10 @@ if (online) {
 function updateHelp() {
   hudHelp = flying
     ? '<b>Vliegen</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid · F lopen · P spawns · O schaduw in hoeken</span>'
-    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · R respawn · F vliegen · O schaduw in hoeken · K schade (test) · M rampen · F3 info</span>';
+    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · O schaduw in hoeken · K schade (test) · M rampen · F3 info</span>';
   $('hud').innerHTML = hudStatic + hudHelp;
-  // Per toets niet afbreken (vaste spaties), alleen tussen de toetsen.
-  if (mobiel) {
-    $('keysHelp').textContent = 'Sleep om rond te kijken · pijltjes lopen · 2× vooruit sprinten · ◆ rechts springen · ◆ midden sluipen · M rampen';
-    return;
-  }
-  $('keysHelp').textContent = (flying
-    ? 'WASD vliegen · spatie/ctrl omhoog/omlaag · shift snel · F lopen · M rampen'
-    : 'WASD lopen · spatie springen · shift sprinten · ctrl/C sluipen · R respawn · F vliegen · M rampen · F3 debug-info')
-    .split(' · ').map(k => k.replaceAll(' ', '\u00a0')).join(' · ');
+  // Het bericht "Klik om te spelen" is alleen een box met die tekst, zonder toetsenlijst.
+  $('keysHelp').textContent = '';
 }
 
 // Onder water: blauwe mist dichtbij en een blauwe waas over het beeld.
