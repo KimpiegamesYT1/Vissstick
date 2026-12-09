@@ -3,11 +3,24 @@
 // Gebruik:
 //   node scripts/disasters/convert.js <wereldmap> --id <id> --naam "<naam>" --van x,y,z --tot x,y,z
 // Uitvoer: web/disasters/maps/<id>.vdm
+//
+// Markeerblokken (zie scripts/disasters/markers.js): speciale blokken in Minecraft die de converter
+// uit de map haalt (ze worden lucht en komen niet in de blokken) en in de header zet:
+//   barrier          -> markers.vloed = de y (mapcoordinaten) van de laag = eerste laag BOVEN het water
+//                       (water tot y-1). Bij meerdere lagen: de y met de meeste barriers, bij gelijk de hoogste.
+//   command_block    -> header.spawns: voeten op dat blok (y+1), midden van het blok. Zijn er geen,
+//                       dan zoekt findSpawns er zelf 16.
+//   structure_block  -> markers.powerups = [[x,y,z],...] (blokpositie van het markeerblok zelf; voor later).
+// Waarom deze blokken: de plan-voorstellen goudblok/smaragdblok komen als decoratie voor (de complex-bronwereld
+// heeft 165 goudblokken in het gebied), dus die zijn niet bruikbaar. barrier, command_block en structure_block
+// zijn creatief-only en komen niet in normale bouwwerken voor. Krijg ze in Minecraft met
+// /give @s barrier, /give @s command_block, /give @s structure_block.
 
 const fs = require('fs');
 const path = require('path');
 const { readWorld, forEachBlock } = require('../../modules/disasters/world/anvil');
 const { MATERIALS, M, translate } = require('../../modules/disasters/world/materials');
+const { MARKER_BLOCKS, resolveMarkers } = require('./markers');
 const { encodeMap, decodeMap, blockIndex } = require('../../modules/disasters/world/mapFormat');
 
 function parseArgs(argv) {
@@ -63,8 +76,15 @@ const unknown = new Map();
 const dropped = new Map();
 let kept = 0;
 
+const found = { vloed: [], spawn: [], powerup: [] };
 forEachBlock(chunks, (x, y, z, name, props) => {
   if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2]) return;
+  const soort = MARKER_BLOCKS[name];
+  if (soort) {
+    if (soort === 'vloed') found.vloed.push(y - lo[1]);
+    else found[soort].push([x - lo[0], y - lo[1], z - lo[2]]);
+    return; // blijft lucht
+  }
   const entry = translate(name, props, unknown);
   if (!entry) {
     dropped.set(name, (dropped.get(name) || 0) + 1);
@@ -160,6 +180,7 @@ function findSpawns(count) {
 }
 
 (async () => {
+const markers = resolveMarkers(found);
 const lamps = args['geen-lampen'] !== undefined ? 0 : await placeLamps();
 
 const header = {
@@ -170,9 +191,11 @@ const header = {
   bron: { van: lo, tot: hi },
   materials: MATERIALS.map(m => ({ ...m, sterkte: m.sterkte === Infinity ? -1 : m.sterkte })),
   palette: palette.map(p => [p.material, p.color, p.shape, p.tex]),
-  spawns: findSpawns(16),
+  spawns: markers.spawns.length ? markers.spawns : findSpawns(16),
   markers: {},
 };
+if (markers.vloed !== undefined) header.markers.vloed = markers.vloed;
+if (markers.powerups.length) header.markers.powerups = markers.powerups;
 
 const outDir = path.join(__dirname, '../../web/disasters/maps');
 fs.mkdirSync(outDir, { recursive: true });
@@ -191,5 +214,6 @@ console.log(`Map '${header.naam}' (${args.id}): ${size.join('×')}, ${kept} blok
 console.log(`Bestand: ${outFile} (${(data.length / 1024).toFixed(0)} KB)`);
 console.log(`Weggelaten (${[...dropped.values()].reduce((a, b) => a + b, 0)}): ${top(dropped, 20)}`);
 if (unknown.size) console.log(`Onbekend, als steen ingevuld (${unknown.size} soorten): ${top(unknown, 40)}`);
+console.log(`Markeringen: vloed ${markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${markers.vloed} (uit ${found.vloed.length} barriers, ${new Set(found.vloed).size} lagen)`}, spawns ${markers.spawns.length ? markers.spawns.length + ' uit markeerblokken' : 'geen (findSpawns-terugval)'}, powerups ${markers.powerups.length}`);
 console.log(`Lampen geplaatst op donkere plekken: ${lamps}`);
 })();
