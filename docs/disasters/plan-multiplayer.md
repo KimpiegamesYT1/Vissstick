@@ -1,0 +1,144 @@
+# Plan: multiplayer (fase 5) en het rondeverloop
+
+Doel: één openbare lobby waarin iedereen steeds meespeelt. Eerst moet het **systeem** werken: verbinden, map stemmen, laden, spawnen,
+verspreiden, spelen, doodgaan, toeschouwen, punten. De rampvolgorde en de speltijden komen later. Tot die tijd start je rampen en
+fases met een **testmenu**.
+
+## 1. Afspraken (van de gebruiker, 9 dec 2026)
+
+- **Eén openbare lobby**, maximaal **20 spelers**. Er loopt altijd één spel zolang er minstens 1 speler is.
+- **Punten** alleen als er bij de start van het spel **minstens 2 deelnemers** waren: **200 punten** voor wie tot het einde overleeft.
+- **Dood** = je wordt **toeschouwer** in het midden van de kaart, tot de volgende ronde begint.
+- **Onzichtbare muur** rond de map, ook voor toeschouwers: niemand komt ver uit de wereld.
+- **Verloop:** site openen → (mobiel: "Start mobiele weergave" = volledig scherm + liggend) → **map stemmen (10 s)**, tegels met
+  een preview in de stijl van een server-navigator (zie hieronder) → iedereen op **één centrale plek** in de map → **10 s
+  verspreiden** (joinen mag nog) → **spel** (wie dan joint wordt toeschouwer en wacht op de volgende ronde).
+- **Taakverdeling:** de **server bepaalt de wereld en de rampen**. De browser mag zelf dingen uitrekenen waar dat goed kan.
+- Het testmenu is er nu om het spel te bedienen. De UI wordt later mooi gemaakt, maar het stemmenu krijgt nu al de navigator-stijl.
+
+## 2. Wie rekent wat uit
+
+| Server (de waarheid) | Browser (zelf uitrekenen) |
+|---|---|
+| Rondefases en timers, wie meedoet, wie levend is | Eigen beweging en natuurkunde (zoals nu, 20 ticks/s) |
+| Welke map (stemmen), spawnplek, midden van de kaart | Eigen schade en doodgaan: de browser meldt `dood(oorzaak)` aan de server |
+| Blokwijzigingen (later: rampen), naar iedereen gestuurd | Al het beeld: chunks, licht, effecten, wezens, geluid |
+| Rampen starten/stoppen, met een seed voor toeval (later) | Andere spelers tekenen en vloeiend tussen updates in laten bewegen |
+| Punten (`casino.addBalance`), alleen op de server | De onzichtbare muur (de server controleert het ook) |
+| Controle op posities: snelheid, buiten de muur → terugzetten | |
+
+**Waarom de browser zijn eigen speler blijft bewegen:** de besturing voelt dan direct aan, zonder vertraging. De natuurkunde
+bestaat al en werkt. Server en browser zouden anders dezelfde natuurkunde dubbel moeten draaien.
+
+**Risico:** wie valsspeelt, kan een dood verzwijgen en zo 200 punten halen. Voor nu nemen we dat voor lief: het is een kleine kring
+en de server let op onmogelijke posities. Later kan de server zelf ook de schade uitrekenen bij rampen waar dat makkelijk is
+(Overstroming: onder de waterlijn; Atoombom: in het vlak; De vloer is lava).
+
+## 3. Server
+
+- **Waar:** in het botproces. De bestaande `http`-server in `bot.js` krijgt een `upgrade` voor `/disasters/ws` (pakket `ws`, zit al
+  in het project). Code in `modules/disasters/` (lobby, ronde, map, protocol). De server heeft de wereld nodig als **kale data**
+  (blokken als `Uint8Array`, `getBlock`, dakkaart), zonder Three.js: een `world`-kern die zowel de server als de browser kunnen
+  gebruiken. Mappen inlezen gebeurt met de `decodeMap` die de converter al heeft.
+- **Inloggen:** met de casino-cookie `rk_session` (`getUser`), net als de andere casinospelen. Zonder login krijg je de
+  loginmelding. `/disasters` komt in `LOGIN_TARGETS`. Opent iemand een tweede tabblad, dan gaat de oudere verbinding dicht.
+- **Belasting:** 20 ticks/s, alleen arrays en berichten (geen meshes of licht op de server). Dat is licht genoeg voor de
+  hoofdthread. Wordt het later met rampen te zwaar, dan verhuist de ronde naar een `worker_thread` (de kern staat dan al los).
+- **Berichten:** JSON voor gebeurtenissen (fase, stemmen, dood, uitslag) en binair voor posities (per speler id + x/y/z + yaw/pitch +
+  toestand, ±16 bytes). Posities 20 keer per seconde. 20 spelers kost dan per speler ±6 KB/s binnenkomend, dat is goed te doen.
+- **Herverbinden:** valt iemand tijdens het spel weg, dan houdt de server zijn plek 10 s vast. Komt hij niet terug, dan telt
+  hij als dood ("verliet het spel").
+
+## 4. Rondeverloop (toestanden op de server)
+
+```
+WACHTEN ──(1e speler)──▶ STEMMEN 10 s ──▶ LADEN ──▶ VERSPREIDEN 10 s ──▶ SPEL ──▶ UITSLAG 8 s ──▶ STEMMEN …
+   ▲                                                                                     │
+   └──────────────────────────────(niemand meer verbonden)──────────────────────────────┘
+```
+
+- **WACHTEN:** geen spelers, de server doet niets.
+- **STEMMEN (10 s):** iedereen ziet het mapmenu en kiest een map. Gelijke stand: willekeurig. Niemand gestemd: willekeurig.
+  Met één map staat die ene tegel er gewoon.
+- **LADEN:** iedereen laadt de gekozen map (downloaden, chunks bouwen, shaders). De server wacht tot iedereen "geladen" meldt,
+  of hooguit 20 s. Wie dan nog laadt, komt erbij zodra hij klaar is (in VERSPREIDEN als speler, daarna als toeschouwer).
+  De map in de browser bewaren: dezelfde map in de volgende ronde hoeft niet opnieuw gedownload te worden, alleen teruggezet naar
+  de oorspronkelijke blokken.
+- **VERSPREIDEN (10 s):** iedereen staat op het **centrale spawnpunt** en mag rondlopen. Nieuwe spelers mogen nog joinen en
+  verschijnen ook daar. Spelers kunnen elkaar niet duwen (geen botsing tussen spelers), anders staat iedereen in de knoop.
+- **SPEL:** deelnemers = wie er bij de start was. Joinen kan alleen nog als toeschouwer. Rampen voorlopig alleen via het
+  testmenu. Het spel eindigt als de tijd op is (voorlopig vast, bijvoorbeeld 3 minuten, aan te passen in het testmenu) of als
+  er niemand meer levend is.
+- **UITSLAG (8 s):** wie overleefde, en wie punten kreeg (alleen bij ≥ 2 deelnemers: 200 punten per overlever, via
+  `casino.addBalance(id, naam, 200, 'Disasters overleefd')`). Daarna weer STEMMEN.
+
+## 5. Spelers, toeschouwers en de muur
+
+- **Andere spelers:** een blokkig spelermodel via `wezens.js` (nieuwe soort `speler`, met loop- en armanimatie), met een
+  naamkaartje erboven (één canvas-textuur per speler, alleen bij joinen gemaakt). Elke browser tekent de anderen ±100 ms in het
+  verleden en laat ze vloeiend tussen twee updates bewegen.
+- **Toeschouwer:** de bestaande vliegmodus (F), doorzichtig, voor anderen onzichtbaar en kan niet doodgaan. Start in het midden
+  van de kaart, boven het hoogste dak. Met de muis kun je eventueel achter een levende speler aan (later).
+- **Centraal spawnpunt / midden van de kaart:** een markeerblok in de converter (`markers.midden`, bijvoorbeeld `jigsaw`, zelfde
+  aanpak als de andere markeerblokken). Zonder markeerblok: het spawnpunt dat het dichtst bij het midden van de map ligt.
+- **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
+  speler-natuurkunde is het een botsing zoals tegen een blok (ook bij vliegen). De server zet spelers die er toch buiten komen
+  terug. Onder de map blijft de leegte (void) zoals nu.
+
+## 6. Menu's en schermen
+
+Alle menu's komen uit **één menusysteem** (`js/menu.js`): dezelfde stijl, toetsenbord, muis en touch, in- en uitschuiven. De
+schermen:
+
+1. **Startscherm:** "Klik om te spelen", op mobiel "Start mobiele weergave" (volledig scherm + liggend, bestaat al in
+   `js/mobiel.js`). Hier maakt de browser ook de verbinding.
+2. **Mapstemmen:** navigator-stijl zoals de voorbeeldafbeelding: titel in pixelletters met een sluitknop (de titel kan
+   `pixeltekst.js` gebruiken), tegels met een dikke gekleurde rand, een preview-afbeelding en de mapnaam in pixelletters, het
+   aantal stemmen op de tegel en een balk met de resterende seconden. Je eigen stem is duidelijk te zien.
+3. **Laadscherm:** de bestaande laadbalk, met "wachten op andere spelers (3/5)".
+4. **Tijdens het spel:** de huidige HUD; het scoreboard krijgt echte waarden (tijd over, spelers levend). Aftellen van het
+   verspreiden in de titel.
+5. **Toeschouwer:** een balk "Je kijkt toe tot de volgende ronde".
+6. **Uitslag:** de bestaande `hud.demoResults()` met echte data.
+7. **Testmenu** (alleen de super admin, op een toets, bijvoorbeeld T): fase overslaan/forceren, timers aanpassen (stemmen,
+   verspreiden, speltijd), punten aan/uit voor tests, een ramp starten/stoppen voor iedereen, jezelf doden, iemand naar
+   toeschouwer zetten, en **nep-spelers** toevoegen (bots op de server die rondlopen), zodat je met 1 persoon toch met "20
+   spelers" kunt testen.
+
+**Map-previews:** een script maakt per map een screenshot met headless Chromium (vaste camera, mooie hoek) en slaat het op als
+`web/disasters/maps/<id>.webp`. Zo hoeft het stemmenu geen 3D-wereld te laden.
+
+## 7. Werelden laden (browser)
+
+Nu laadt de pagina meteen één vaste map. Dat wordt:
+- **Pagina laden** = alleen de engine, het menu en de verbinding, nog geen map.
+- **Map laden op verzoek:** `.vdm` downloaden (bewaard per map-id), wereld bouwen, shaders voorbereiden. Laadbalk zoals nu.
+- **Wisselen van map:** de oude wereld helemaal opruimen (geometrie, texturen, wezens, effecten, rampen stoppen) en dan de nieuwe
+  bouwen. Controleren dat het geheugen na een paar wissels niet blijft groeien.
+- **Opnieuw dezelfde map:** blokken terugzetten naar het origineel (kopie van de gedecodeerde blokken) en alleen de veranderde
+  chunks opnieuw bouwen.
+- **Laat binnenkomen:** wie tijdens het spel joint, krijgt de map plus alle blokwijzigingen sinds de start (de server houdt die
+  lijst bij), en past ze toe voordat hij als toeschouwer verschijnt.
+
+## 8. Stappen (één voor één, elk met een test)
+
+1. **Server-skelet:** de WebSocket op `/disasters/ws` met login, de lobby met fases en timers, en het verzenden van de toestand.
+   Getest met een Node-script dat meerdere nep-browsers laat verbinden.
+2. **Menusysteem en wereld laden:** startscherm, mapstemmen (navigator-stijl, preview-script), laadscherm, map laden, wisselen en
+   terugzetten. De pagina volgt de fases van de server.
+3. **Elkaar zien:** posities heen en weer, spelermodel met naamkaartjes, vloeiend bewegen; centraal spawnpunt
+   (`markers.midden`); onzichtbare muur.
+4. **Ronde afmaken:** dood → toeschouwer; laat joinen → toeschouwer; einde van de ronde, uitslag en punten (≥ 2 deelnemers,
+   200 per overlever); herverbinden.
+5. **Testmenu + nep-spelers:** het hele verloop met 1 echte speler testen, en een belastingtest met 20 (nep-)spelers: bandbreedte,
+   CPU van de bot, fps in de browser.
+6. **Later, rampen naar de server:** per ramp de **logica** (welke blokken, wanneer, waar wezens zijn) en het **beeld** splitsen.
+   De server stuurt blokwijzigingen en gebeurtenissen; de browser tekent. Ramp voor ramp, te beginnen bij de eenvoudige
+   (Overstroming, Zuurregen, De vloer is lava). Daarna de rampvolgorde, golven en de multiplayer-rampen (Hete aardappel,
+   Zuivering, Wisselen, Weerwolf, en bij Zombies "wie doodgaat wordt zombie").
+
+## 9. Open vragen
+
+- Mag een toeschouwer met de andere toeschouwers of spelers praten (de casino-chat zit al rechtsonder)?
+- Ziet een levende speler de toeschouwers (doorzichtig) of helemaal niet? Voorstel: helemaal niet.
+- Wordt de speltijd een vaste duur (Hypixel: ±5 min met golven), of komt dat met de rampvolgorde? Voorstel: met de rampvolgorde.
