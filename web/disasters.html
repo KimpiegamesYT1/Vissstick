@@ -350,7 +350,7 @@ document.addEventListener('click', e => {
   if (!$('settings').hidden || rampenMenu?.isOpen || e.target.closest('#settingsBtn, #settings, #rampenmenu')) return;
   if (loading) return;
   if (online && (!sch?.gestart || sch.blokkeertInvoer || e.target.closest('#net-paneel'))) return;
-  renderer.domElement.requestPointerLock();
+  renderer.domElement.requestPointerLock()?.catch?.(() => {});   // geweigerd (bijv. te snel na Esc): gewoon opnieuw klikken
 });
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
@@ -1028,6 +1028,7 @@ function spawnOpMidden(midden) {
   player.dead = false;
   player.spawn(midden);
   player.takeEvents();
+  hud.healthEl.hidden = false;
   hud.health(player.health, player.maxHealth);
   hud.clearTitle();
   flying = false; orbit = false; toeschouwer = false;
@@ -1044,7 +1045,7 @@ function wordToeschouwer(midden) {
   const [x, , z] = midden;
   camera.position.set(x, world.roofAt(Math.floor(x), Math.floor(z)) + 8, z);
   pitch = -0.5;
-  hud.health(0, player?.maxHealth || 20);
+  hud.healthEl.hidden = true;   // toeschouwer: geen hartjes (daar staat de hotbar)
   updateHelp();
 }
 
@@ -1087,7 +1088,7 @@ if (online) {
     net = new netMod.Verbinding();
     sch = new Schermen({
       mobiel: !!mobiel,
-      opStart() { if (mobiel) mobiel.starten(); else renderer.domElement.requestPointerLock(); },
+      opStart() { if (mobiel) mobiel.starten(); else renderer.domElement.requestPointerLock()?.catch?.(() => {}); },
       opStem(map) { net.stuur({ t: 'stem', map }); },
       opTeleport(id) { teleporteerNaar(id); },
     });

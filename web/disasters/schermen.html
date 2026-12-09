@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Disasters · schermen (test)</title>
+<style>
+html, body { margin: 0; height: 100%; background: #1a2030; font-family: system-ui, sans-serif; }
+.bg { position: fixed; inset: 0; background: linear-gradient(180deg, #6fb4ff 0%, #a9d5ff 40%, #e8d6c4 58%, #7d7468 58.1%, #4a443e 100%); }
+.bg::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background:
+  linear-gradient(#8b3a2a,#8b3a2a) 6% 100% / 11% 62% no-repeat, linear-gradient(#a24a34,#a24a34) 22% 100% / 9% 78% no-repeat,
+  linear-gradient(#a8a29a,#a8a29a) 62% 100% / 14% 66% no-repeat, linear-gradient(#b0553a,#b0553a) 92% 100% / 12% 58% no-repeat; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 8px; background: rgba(0,0,0,.85); color: #fff; font-size: 12px; align-items: center; }
+[hidden] { display: none !important; }
+#bar button { font: inherit; padding: 2px 7px; cursor: pointer; } #bar label { white-space: nowrap; }
+#bar .g { display: flex; gap: 3px; align-items: center; }
+#log { position: fixed; right: 4px; top: 4px; z-index: 100; color: #fff; font: 11px monospace; background: rgba(0,0,0,.6); padding: 2px 6px; }
+</style></head>
+<body><div class="bg"></div><div id="loading" class="out" hidden></div><div id="log"></div><div id="bar"></div>
+<script type="module">
+import { Schermen } from './js/schermen.js';
+const q = new URLSearchParams(location.search);
+if (q.get('bar') === '0') { document.getElementById('bar').hidden = true; document.getElementById('log').hidden = true; }
+const logEl = document.getElementById('log');
+const log = t => { logEl.textContent = t; };
+const NAMEN = ['Noa', 'Sem', 'Lisa', 'Daan', 'Fleur', 'Bram', 'Eva', 'Jesse', 'Mila', 'Tim', 'Sanne', 'Luuk', 'Roos', 'Finn', 'Isa', 'Gijs', 'Lotte', 'Kees', 'Nina', 'Thomas'];
+const MAPS = [['complex', 'Complex'], ['dorp', 'Dorp'], ['eiland', 'Eiland met een lange naam']];
+const avatar = i => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="hsl(${i * 47 % 360} 60% 50%)"/><circle cx="32" cy="26" r="12" fill="#fff8"/><rect x="14" y="42" width="36" height="22" rx="10" fill="#fff8"/></svg>`);
+
+const st = { fase: 'stemmen', maps: 3, spelers: 5, rol: 'speler', punten: true, deelnemers: 5, avatars: true, status: 'open', levendTotaal: 5, eigenStem: null, laadV: 0, eindigt: 0, ronde: 1, overlevers: 2 };
+const sch = window.sch = new Schermen({ mobiel: q.get('mobiel') === '1',
+  opStart: () => log('opStart'), opStem: id => { st.eigenStem = id; stuur(); log('stem ' + id); }, opTeleport: id => log('teleport ' + id) });
+const DUUR = { stemmen: 10, laden: 20, verspreiden: 10, spel: 180, uitslag: 8 };
+function snap() {
+  const maps = MAPS.slice(0, st.maps).map(([id, naam], i) => ({ id, naam, stemmen: st.eigenStem === id ? 1 + (i + st.spelers) % 3 : (i * 2 + st.spelers) % 3 }));
+  const spelers = [];
+  for (let i = 0; i < st.spelers; i++) {
+    const eigen = i === 0;
+    const rol = eigen ? st.rol : 'speler';
+    spelers.push({ id: 'u' + i, naam: NAMEN[i % NAMEN.length], avatar: st.avatars && i % 4 !== 3 ? avatar(i) : null, bot: !eigen, rol,
+      levend: rol === 'speler' && (st.fase === 'spel' || st.fase === 'verspreiden') && i < st.levendTotaal, deelnemer: true,
+      geladen: st.fase !== 'laden' || i % 2 === 0 || i === 0 && st.laadV >= 1, stem: eigen ? st.eigenStem : null, verbonden: true });
+  }
+  if (st.rol === 'toeschouwer') spelers.slice(1).forEach(s => { s.rol = 'speler'; });
+  return { t: 'toestand', fase: st.fase, eindigt: st.eindigt, servertijd: Date.now(), ronde: st.ronde, map: { id: 'complex', naam: 'Complex', midden: [0, 0, 0] },
+    maps, spelers, puntenAan: st.punten, instellingen: DUUR, jij: 'u0' };
+}
+let laatst = null;
+function stuur() { laatst = snap(); sch.toestand(laatst, Math.max(0, (st.eindigt - Date.now()) / 1000)); }
+function ga(fase, dur) {
+  st.fase = fase; st.ronde += fase === 'stemmen' ? 1 : 0; st.eindigt = Date.now() + (dur ?? DUUR[fase]) * 1000;
+  if (fase === 'stemmen') { st.eigenStem = null; st.laadV = 0; }
+  if (fase === 'laden') { st.laadV = 0; st.vast = false; }
+  else if (st.laadV < 1 && fase !== 'stemmen') { st.laadV = 1; sch.laden(1); }
+  if (fase === 'uitslag') {
+    const ov = []; for (let i = 0; i < st.overlevers; i++) ov.push({ id: 'u' + i, naam: NAMEN[i % NAMEN.length], punten: st.punten ? 200 : 0 });
+    sch.uitslag({ overlevers: ov, deelnemers: st.deelnemers, puntenAan: st.punten && st.deelnemers >= 2 });
+  }
+  stuur();
+}
+// Nep-laden: voortgang loopt op tijdens de laadfase (zodat de balk beweegt).
+setInterval(() => {
+  if (st.fase === 'laden' && st.laadV < 1 && !st.vast) { st.laadV = Math.min(1, st.laadV + .05); sch.laden(st.laadV, `Chunks bouwen (${Math.round(st.laadV * 100)}%)`); }
+  if (laatst) { sch.toestand(snap(), Math.max(0, (st.eindigt - Date.now()) / 1000)); }
+  if (st.auto && st.eindigt && Date.now() > st.eindigt) { const v = { stemmen: 'laden', laden: 'verspreiden', verspreiden: 'spel', spel: 'uitslag', uitslag: 'stemmen' }[st.fase]; ga(v); }
+}, 250);
+window.test = { st, ga, stuur, sch, zet(o) { Object.assign(st, o); if (o.status) sch.verbinding(o.status); stuur(); }, laad(v) { st.vast = true; st.laadV = v; sch.laden(v, 'Chunks bouwen'); stuur(); } };
+
+// bediening
+const bar = document.getElementById('bar');
+const knop = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; return b; };
+const groep = (naam, items) => { const g = document.createElement('span'); g.className = 'g'; g.append(naam + ': ', ...items); bar.appendChild(g); };
+groep('fase', ['stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'].map(f => knop(f, () => ga(f))));
+groep('maps', [1, 2, 3].map(n => knop(n, () => { st.maps = n; stuur(); })));
+groep('spelers', [1, 5, 12].map(n => knop(n, () => { st.spelers = n; st.levendTotaal = n; st.deelnemers = n; stuur(); })));
+groep('rol', ['speler', 'toeschouwer'].map(r => knop(r, () => { st.rol = r; stuur(); })));
+groep('punten', [['aan', true], ['uit', false]].map(([n, v]) => knop(n, () => { st.punten = v; stuur(); })));
+groep('avatars', [['aan', true], ['uit', false]].map(([n, v]) => knop(n, () => { st.avatars = v; stuur(); })));
+groep('verbinding', ['verbinden', 'open', 'weg', 'login', 'elders', 'vol'].map(s => knop(s, () => { st.status = s; sch.verbinding(s); })));
+const a = document.createElement('label'); a.innerHTML = '<input type="checkbox"> auto'; a.firstChild.onchange = e => { st.auto = e.target.checked; }; bar.appendChild(a);
+if (q.get('fase')) ga(q.get('fase'));
+</script>
+</body></html>

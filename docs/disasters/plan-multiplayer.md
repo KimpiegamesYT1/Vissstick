@@ -131,7 +131,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
 
 1. ✅ (9 dec 2026) **Server-skelet:** de WebSocket op `/disasters/ws` met login, de lobby met fases en timers, en het verzenden van de toestand.
    Getest met een Node-script dat meerdere nep-browsers laat verbinden.
-2. **Menusysteem en wereld laden:** startscherm, mapstemmen (navigator-stijl, preview-script), laadscherm, map laden, wisselen en
+2. ✅ (9 dec 2026) **Menusysteem en wereld laden:** startscherm, mapstemmen (navigator-stijl, preview-script), laadscherm, map laden, wisselen en
    terugzetten. De pagina volgt de fases van de server.
 3. **Elkaar zien:** posities heen en weer, spelermodel met naamkaartjes, vloeiend bewegen; centraal spawnpunt
    (`markers.midden`); onzichtbare muur.
@@ -163,3 +163,9 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   `node scripts/disasters/test-lobby.js` (43 controles). In de browser: `/disasters?online` toont een testpaneel
   (`js/net.js`: verbinding, opnieuw verbinden, servertijd; voor de beheerder knoppen voor volgende fase, bots en punten).
   Nog te doen bij de eerste echte start: controleren dat de WebSocket door de Cloudflare-tunnel komt.
+- **Stap 2 klaar:** stijl B als basis (`js/stijl.js`; HUD, rampenmenu en instellingen in die stijl, `hud.bossbar`),
+  `js/schermen.js` (startscherm pc/mobiel, mapstemmen met preview, laadscherm, verspreiden, spel-bossbar,
+  toeschouwer-balk en -hotbar, uitslag, verbindingsmeldingen; testpagina `schermen.html`), previews
+  (`scripts/disasters/preview.mjs` → `maps/<id>.webp`), en in `disasters.html` `bouwWereld`/`ruimWereldOp`
+  (wisselen kost ±0,5 s, geheugen blijft gelijk) plus de online-flow op `/disasters?online`. Zonder `?online` is het
+  nog de oefenmodus; die wordt de standaard zodra stap 3 (elkaar zien) er is. Teleporteren in de hotbar wacht op stap 3.
