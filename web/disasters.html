@@ -1221,6 +1221,7 @@ if (online) {
   $('loading').classList.add('out');
   $('loading').hidden = true;
   document.querySelector('.center').hidden = true;
+  $('settingsBtn').hidden = false;   // finishLoading (die hem anders toont) draait online niet: ook hier na Esc de instellingen
   loading = false; orbit = true;
   try {
     const [netMod, { Schermen }] = await Promise.all([import('/disasters/js/net.js'), import('/disasters/js/schermen.js')]);
