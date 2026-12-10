@@ -17,6 +17,7 @@ export const TORNADO = {
   slinger: 0.9,             // graden: lichte slinger in de baan
   doelBijSpeler: 0.3,       // kans dat het doel bij de speler ligt
   doelStraal: 12,
+  doelMin: 0.4,             // een gewoon doel ligt minstens dit deel van de grootste kaartmaat verderop (kris-kros)
   doelKlaar: 2,             // doel bereikt binnen dit
   hoogte: 45, rOnder: 2.5, rBoven: 13,
   bodemVolg: 0.1,           // aandeel per tick dat de voet naar de grond onder het midden gaat
@@ -25,7 +26,7 @@ export const TORNADO = {
   zuigOnder: 4, zuigBoven: 5.5, zuigHoogte: 30,   // straal van de cilinder: onderaan, op `zuigHoogte` boven de voet
   pogingen: 60,             // willekeurige cellen per tick in de cilinder (alleen een opzoeking per cel)
   maaiveldMarge: 2,
-  grondRond: 6,             // kolommen: de ondergrens is het laagste dak binnen dit vierkant, min maaiveldMarge
+  terreinDeel: 0.05,        // een dakvlak groter dan dit deel van de kaart is terrein (straat/plateau), geen gebouw
   elkeTicks: 4, maxPerWijziging: 40, bezinken: 60,   // tot 200 blokken per seconde; een wijziging kost vast ±3,5 ms
   maxBlokken: 160,
   spiraalTicks: [30, 70],   // 1,5-3,5 s omhoog draaien
@@ -58,16 +59,15 @@ export function maakServer() {
         const st = b.material?.sterkte;
         return !b.air && !b.material?.vloeibaar && st > 0 && st !== Infinity ? 1 : 0;
       });
-      // Maaiveld: de mediaan van de daken (kolommen met dak > 0).
+      // Maaiveld: de mediaan van de daken (kolommen met dak > 0), alleen als terugval voor een startkolom zonder dak.
       let n = 0;
       const tmp = new Uint16Array(w.roof.length);
       for (let c = 0; c < w.roof.length; c++) if (w.roof[c] > 0) tmp[n++] = w.roof[c];
       const sorted = tmp.subarray(0, n).sort();
       s.maaiveld = n ? sorted[n >> 1] : 0;
-      // Ondergrens per kolom: het laagste dak in een vierkant van ±grondRond kolommen (de grond tussen de gebouwen),
-      // zodat hij gebouwen sloopt en een geul maakt, maar niet tot de leegte graaft. Eén mediaan voor de hele map werkt
-      // niet bij maps met hoogteverschil (dan zuigt hij in het lage deel niets op). Min-filter in x en daarna in z.
-      s.grond = grondKaart(w.roof, sx, sz, TORNADO.grondRond, s.maaiveld);
+      // De grond onder de trechter: het terrein (grote dakvlakken) op zijn eigen hoogte, en elk gebouw op de grond
+      // waar het op staat. Zo blijft hij niet op een dak staan maar slaat hij dwars door gebouwen heen (zie grondKaart).
+      s.grond = grondKaart(w.roof, sx, sz, Math.max(400, Math.round(sx * sz * TORNADO.terreinDeel)));
 
       // Begin aan een willekeurige rand.
       let x, z;
@@ -100,7 +100,7 @@ export function maakServer() {
       s.hoek += Math.max(-m, Math.min(m, verschil)) + Math.sin(s.tikken * 0.07) * TORNADO.slinger * DEG;
       t.x = Math.max(1, Math.min(sx - 2, t.x + Math.cos(s.hoek) * TORNADO.snelheid));
       t.z = Math.max(1, Math.min(sz - 2, t.z + Math.sin(s.hoek) * TORNADO.snelheid));
-      // De voet volgt de grond (laagste dak in de buurt, zie grondKaart), niet het dak: anders springt hij op elk gebouw.
+      // De voet volgt de grond onder de kolom (zie grondKaart), niet het dak: anders springt hij op elk gebouw.
       const gx = Math.floor(t.x), gz = Math.floor(t.z);
       if (gx >= 0 && gz >= 0 && gx < sx && gz < sz) t.bodem += (s.grond[gz * sx + gx] - t.bodem) * TORNADO.bodemVolg;
       t.topX += (t.x - Math.cos(s.hoek) * TORNADO.topAchter - t.topX) * TORNADO.topVolg;
@@ -132,6 +132,8 @@ export function maakServer() {
 const pos = t => [r2(t.x), r2(t.z), r2(t.bodem), r2(t.topX), r2(t.topZ)];
 
 // Een nieuw doel: 30% een kolom bij een willekeurige levende speler, anders een willekeurige kolom waar iets staat.
+// Een nieuw doel: 30% een kolom bij een willekeurige levende speler, anders een willekeurige kolom ver weg (minstens
+// `doelMin` × de grootste kaartmaat), zodat hij kris-kros over de hele map trekt en niet in één hoek blijft hangen.
 function kiesDoel(sctx, s) {
   const w = sctx.world, [sx, , sz] = w.size, rand = sctx.random;
   s.nieuwDoel = false;
@@ -142,10 +144,15 @@ function kiesDoel(sctx, s) {
     const x = Math.floor(p.x + Math.cos(a) * r), z = Math.floor(p.z + Math.sin(a) * r);
     if (w.roofAt(x, z)) { s.doelX = x + 0.5; s.doelZ = z + 0.5; return; }
   }
-  for (let k = 0; k < 20; k++) {
+  const min = TORNADO.doelMin * Math.max(sx, sz);
+  let laatste = -1;
+  for (let k = 0; k < 24; k++) {
     const x = Math.floor(rand() * sx), z = Math.floor(rand() * sz);
-    if (w.roofAt(x, z)) { s.doelX = x + 0.5; s.doelZ = z + 0.5; return; }
+    if (!w.roofAt(x, z)) continue;
+    laatste = z * sx + x;
+    if (Math.hypot(x + 0.5 - s.t.x, z + 0.5 - s.t.z) >= min) { s.doelX = x + 0.5; s.doelZ = z + 0.5; return; }
   }
+  if (laatste >= 0) { s.doelX = (laatste % sx) + 0.5; s.doelZ = ((laatste / sx) | 0) + 0.5; return; }
   s.doelX = rand() * sx; s.doelZ = rand() * sz;
 }
 
@@ -182,21 +189,64 @@ function zuig(sctx, s, t, w, sx, sy, sz) {
   }
 }
 
-// Laagste dak (> 0) binnen ±r kolommen, per kolom. Kolommen zonder iets in de buurt krijgen `standaard`.
-function grondKaart(roof, sx, sz, r, standaard) {
-  const tmp = new Uint16Array(sx * sz), uit = new Uint16Array(sx * sz), GEEN = 65535;
-  for (let z = 0; z < sz; z++)
-    for (let x = 0; x < sx; x++) {
-      let m = GEEN;
-      for (let k = Math.max(0, x - r); k <= Math.min(sx - 1, x + r); k++) { const d = roof[z * sx + k]; if (d > 0 && d < m) m = d; }
-      tmp[z * sx + x] = m;
+// De grond onder de trechter. De kaart heeft meestal meerdere niveaus (straat, plateau) met gebouwen erbovenop. Een
+// simpele "laagste dak binnen r kolommen" ziet op brede gebouwen alleen dat gebouw, en dan blijft de voet op het dak
+// staan en zuigt hij alleen de bovenste laagjes op. Daarom eerst de aaneengesloten dakvlakken (buren met een
+// hoogteverschil van hooguit 2). De grote vlakken zijn het terrein (straat, plateau); die houden hun eigen hoogte,
+// zodat de voet terrassen en hellingen volgt. Elk gebouw (een klein vlak) krijgt de meest voorkomende terreinhoogte
+// op zijn rand: de grond waar het op staat. Ligt het gebouw lager dan die grond (een kuil in het plateau), dan is
+// zijn eigen dak de grond.
+export function grondKaart(roof, sx, sz, drempel) {
+  const N = sx * sz, comp = new Int32Array(N).fill(-1), grootte = [], hoogte = [];
+  const stack = new Int32Array(N);
+  for (let s = 0; s < N; s++) {
+    if (comp[s] !== -1 || !roof[s]) continue;
+    const id = grootte.length;
+    let sp = 0; stack[sp++] = s; comp[s] = id;
+    const tel = new Map();
+    while (sp) {
+      const c = stack[--sp], h = roof[c], x = c % sx, z = (c / sx) | 0;
+      tel.set(h, (tel.get(h) || 0) + 1);
+      if (x > 0 && comp[c - 1] === -1 && roof[c - 1] && Math.abs(roof[c - 1] - h) <= 2) { comp[c - 1] = id; stack[sp++] = c - 1; }
+      if (x < sx - 1 && comp[c + 1] === -1 && roof[c + 1] && Math.abs(roof[c + 1] - h) <= 2) { comp[c + 1] = id; stack[sp++] = c + 1; }
+      if (z > 0 && comp[c - sx] === -1 && roof[c - sx] && Math.abs(roof[c - sx] - h) <= 2) { comp[c - sx] = id; stack[sp++] = c - sx; }
+      if (z < sz - 1 && comp[c + sx] === -1 && roof[c + sx] && Math.abs(roof[c + sx] - h) <= 2) { comp[c + sx] = id; stack[sp++] = c + sx; }
     }
-  for (let z = 0; z < sz; z++)
-    for (let x = 0; x < sx; x++) {
-      let m = GEEN;
-      for (let k = Math.max(0, z - r); k <= Math.min(sz - 1, z + r); k++) { const d = tmp[k * sx + x]; if (d < m) m = d; }
-      uit[z * sx + x] = m === GEEN ? standaard : m;
-    }
+    let mh = 0, mn = -1, som = 0;
+    for (const [h, k] of tel) { som += k; if (k > mn || (k === mn && h < mh)) { mh = h; mn = k; } }
+    grootte.push(som); hoogte.push(mh);
+  }
+  const terrein = grootte.map(n => n >= drempel);
+  if (grootte.length && !terrein.some(Boolean)) {   // kleine kaart zonder groot vlak: het grootste vlak is het terrein
+    let grootste = 0;
+    for (let i = 1; i < grootte.length; i++) if (grootte[i] > grootte[grootste]) grootste = i;
+    terrein[grootste] = true;
+  }
+  const uit = new Uint16Array(N);
+  // Terrein: eigen hoogte.
+  for (let c = 0; c < N; c++) if (roof[c] && comp[c] >= 0 && terrein[comp[c]]) uit[c] = roof[c];
+  // Gebouwen: de meest voorkomende terreinhoogte op de rand, niet boven het gebouw zelf.
+  const grens = new Map();
+  for (let c = 0; c < N; c++) {
+    if (!roof[c] || comp[c] < 0 || terrein[comp[c]]) continue;
+    const id = comp[c], x = c % sx, z = (c / sx) | 0;
+    let m = grens.get(id); if (!m) grens.set(id, m = new Map());
+    const buur = nc => { const g = roof[nc]; if (g && comp[nc] >= 0 && terrein[comp[nc]] && g <= hoogte[id]) m.set(g, (m.get(g) || 0) + 1); };
+    if (x > 0) buur(c - 1);
+    if (x < sx - 1) buur(c + 1);
+    if (z > 0) buur(c - sx);
+    if (z < sz - 1) buur(c + sx);
+  }
+  const gekozen = new Map();
+  for (const [id, m] of grens) {
+    let bh = hoogte[id], bn = -1;
+    for (const [h, k] of m) if (k > bn || (k === bn && h < bh)) { bh = h; bn = k; }
+    gekozen.set(id, bh);
+  }
+  for (let c = 0; c < N; c++) {
+    if (!roof[c] || comp[c] < 0 || terrein[comp[c]]) continue;
+    uit[c] = Math.min(gekozen.get(comp[c]) ?? hoogte[comp[c]], roof[c]);
+  }
   return uit;
 }
 
