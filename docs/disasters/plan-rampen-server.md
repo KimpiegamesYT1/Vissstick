@@ -11,10 +11,12 @@ Lees eerst: de uitleg bovenaan `web/disasters/js/disasters.js` (server-deel, bro
 ## Hoe een ramp eruitziet
 
 - `web/disasters/js/rampen/server/<id>.js`: het **server-deel**, `export const id = '<id>'` en
-  `export function maakServer(opties) { return { start, tick, stop?, toestand?, ontvang? } }`. **Zonder Three.js**
+  `export function maakServer(opties) { return { start, tick, stop?, toestand?, ontvang?, eindfase? } }`. **Zonder Three.js**
   en zonder iets dat Three.js importeert (ook niet indirect). De server pikt het bestand vanzelf op. Constanten
   (`TNTREGEN = {…}`) horen hier en worden door het browser-deel geïmporteerd.
   Controle: `node -e "require('./web/disasters/js/rampen/server/<id>.js')"` moet zonder fout laden.
+  `eindfase(ctx, state)` (optioneel): de laatste 20 s van het spel (golven, `modules/disasters/golven.js`), voor een
+  finale zoals de Overstroming die doorstijgt. Wordt één keer aangeroepen.
 - `web/disasters/js/rampen/<id>.js`: het **browser-deel** (mag Three.js gebruiken), met `server: maakServer(…)`.
   Ook de factory-naam en -opties blijven gelijk: `disasters.html` registreert de rampen zoals nu.
 

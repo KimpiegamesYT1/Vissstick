@@ -66,9 +66,9 @@ WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPR
   de oorspronkelijke blokken.
 - **VERSPREIDEN (10 s):** iedereen staat op het **centrale spawnpunt** en mag rondlopen. Nieuwe spelers mogen nog joinen en
   verschijnen ook daar. Spelers kunnen elkaar niet duwen (geen botsing tussen spelers), anders staat iedereen in de knoop.
-- **SPEL:** deelnemers = wie er bij de start was. Joinen kan alleen nog als toeschouwer. Rampen voorlopig alleen via het
-  testmenu. Het spel eindigt als de tijd op is (voorlopig vast, bijvoorbeeld 3 minuten, aan te passen in het testmenu) of als
-  er niemand meer levend is.
+- **SPEL:** deelnemers = wie er bij de start was. Joinen kan alleen nog als toeschouwer. De server kiest de rampen in
+  **3 golven** (zie §11); de beheerder kan daarnaast rampen aan/uit zetten (menu M). Het spel eindigt na **3:00** of als er
+  niemand meer levend is.
 - **UITSLAG (8 s):** wie overleefde, en wie punten kreeg (alleen bij ≥ 2 deelnemers: 200 punten per overlever, via
   `casino.addBalance(id, naam, 200, 'Disasters overleefd')`). Daarna weer STEMMEN.
 
@@ -148,6 +148,9 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
    De server stuurt blokwijzigingen en gebeurtenissen; de browser tekent. Ramp voor ramp, te beginnen bij de eenvoudige
    (Overstroming, Zuurregen, De vloer is lava). Daarna de rampvolgorde, golven en de multiplayer-rampen (Hete aardappel,
    Zuivering, Wisselen, Weerwolf, en bij Zombies "wie doodgaat wordt zombie").
+7. ✅ (10 dec 2026) **Rampvolgorde en golven** zoals Hypixel (§11). Test: `node scripts/disasters/test-golven.js`.
+8. **Multiplayer-rampen:** Hete aardappel, Zuivering, Wisselen, Weerwolf, en "wie doodgaat wordt zombie" (aansluitpunt
+   `nieuweZombie` in `rampen/server/zombies.js`).
 
 ## 9. Beslist (9 dec 2026)
 
@@ -158,7 +161,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
 - PvP: alleen tijdens rampen die het aanzetten (Zuivering, Hete aardappel); verder kun je elkaar niet raken of duwen.
 - Hosting: de bot draait in een LXC-container achter een Cloudflare-tunnel (cloudflared). Die laat WebSockets standaard door;
   in stap 1 testen we het via de echte URL.
-- Speltijd: zoals Hypixel, een aantal minuten met golven (komt met de rampvolgorde, stap 6). Tot die tijd een vaste testduur.
+- Speltijd: zoals Hypixel, 3 minuten met 3 golven (§11, 10 dec 2026).
 
 ## 10. Stand
 
@@ -225,3 +228,38 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   - **Nog te doen:** rampvolgorde en golven, de multiplayer-rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf),
     "wie doodgaat wordt zombie" (aansluitpunt `nieuweZombie` in `rampen/server/zombies.js`), en in echte browsers
     nog niet alle rampen met de hand bekeken.
+- **Stap 7: rampvolgorde en golven (10 dec 2026).** Zie §11.
+
+## 11. Golven (beslist 10 dec 2026)
+
+Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
+
+| Wat | Keuze |
+|---|---|
+| Golven | **3**, spel **3:00**. Golf 1 meteen na het verspreiden, golf 2 op **30–60 s**, golf 3 op **100–130 s** (willekeurig binnen het venster; Hypixel volgens de spelersgids). Het moment van de volgende golf zie je niet. |
+| Per golf | Altijd **1 primaire** ramp en **75%** kans op **1 secundaire** (de vroegere Hypixel-instelling; de wiki zegt nu 50%). Geen ramp twee keer in één spel. |
+| Duur | Precies de wiki: de meeste rampen blijven tot het einde. **Tot de volgende golf:** De vloer is lava, Zonnevlam, Black-out, Disco!, Vissstick zegt. **Stoppen zelf:** Atoombom, Aan de grond, Vleermuizen (60 s). Rood licht blijft tot het einde. |
+| Nooit samen | Door Claude gekozen (de gebruiker liet het aan mij): Overstroming + De vloer is lava, Draken + Withers (beide Hypixel); Rood licht + Disco! (stilstaan en bewegen tegelijk); Rood licht + Vissstick zegt ("spring" tijdens rood); Rood licht + Stormloop (kritiek van spelers); De vloer is lava + Brekende grond (beide het blok onder je voeten, dezelfde markering). |
+| Laatste 20 s | Zoals Hypixel: alleen **Overstroming** stijgt door, 1 laag per seconde tot 20 lagen boven de vloedhoogte. |
+| Bossbar / scoreboard | Zoals Hypixel. Bossbar: speltijd en spelers over (bestond al). Scoreboard: tijd over, spelers levend x/y, **golf n/3**, rampen (afgelopen rampen grijs en doorgestreept). Nieuwe golf: één titel met alle rampen van die golf ("Meteorenregen + Vleermuizen", ondertitel "Golf 2 van 3 · …"). |
+
+**Hoe het werkt**
+- `modules/disasters/golven.js`: `Golven` (momenten, golf, eindfase) en `kiesGolf` (de regels, los te testen). Tabellen
+  `GOLVEN`, `DUUR` en `NOOIT_SAMEN` staan bovenaan. Primair/secundair komt uit `soort:` in het browser-deel van elke ramp
+  (`leesSoorten`), dus maar op één plek. Een ramp zonder server-deel of soort komt nooit in een golf.
+- De lobby maakt bij de start van het spel een `Golven` (als `cfg.golven` aan staat) en tikt die elke tick. Een golf kiest
+  pas op zijn moment, rekening houdend met wat dan aan staat (ook rampen die de beheerder zelf aanzette). Golframpen van
+  de vorige golf stoppen eerst.
+- Per map uitzetten (zoals Hypixel Overstroming op de helft van de maps): `header.rampenUit = ['overstroming', …]` in de
+  `.vdm`-kop (nog geen map gebruikt het).
+- Eindfase: `ServerRampen.eindfase()` roept `server.eindfase?.(ctx, state)` aan bij elke ramp die aan staat (afspraak in
+  `plan-rampen-server.md`). Overstroming: `max += 20`, een laag per seconde (meerdere tegels per tick) en een melding.
+- Berichten: `golf { nr, van, rampen }` (vlak voor de rampen zelf), `rampen { actief, gehad }`, toestand `golf { nr, van }`
+  en `golvenAan`. Beheer (testpaneel): **Golven aan/uit** (uit = gepauzeerd, alleen het rampenmenu) en **Volgende golf**.
+  Devserver: `GOLVEN=0` en `SPEL=<s>`; de browsertest draait zonder golven (die zet zelf rampen aan).
+- **Gemeten:** test-golven speelt 4 hele spellen op de echte map met 2 lopende spelers: servertick p95 ±0,55 ms (alle
+  rampen van een spel samen), zwaarste losse tick ±25 ms (het begin van een zware ramp, Zinkgat/Overstroming). Eindfase van
+  Overstroming: server p95 0,52 ms, maar **±53 kB/s per speler** zolang die 20 s duurt (20 hele lagen). In een echte
+  browser (GPU via ANGLE) geen lange taken en geen gemiste frames tijdens de eindfase.
+- **Nog open:** de oefenmodus heeft geen golven (alleen het menu M). De "2 s onkwetsbaar aan het begin" van Hypixel is er
+  nog niet.

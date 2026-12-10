@@ -7,7 +7,9 @@ Status: ⬜ nog niet · 🔨 bezig · ✅ klaar (getest) · ⏸ wacht op iets an
 
 Online (multiplayer): elke ✅-ramp heeft een server-deel in `js/rampen/server/<id>.js` en draait op de server (zie `plan-rampen-server.md`); testen: `node scripts/disasters/test.js`.
 
-Aan/uit zetten: het rampenmenu, toets M in `disasters.html` (`js/rampenmenu.js`; de cijfertoetsen zijn weg). Elke ramp heeft `soort: 'primair' | 'secundair'` (voor de golven later).
+Aan/uit zetten: het rampenmenu, toets M in `disasters.html` (`js/rampenmenu.js`; de cijfertoetsen zijn weg). Elke ramp heeft `soort: 'primair' | 'secundair'`.
+
+Golven (online): de server kiest de rampen zelf, 3 golven in 3:00 (`modules/disasters/golven.js`). Duur per ramp, paren die nooit samen komen en de eindfase: `plan-multiplayer.md` §11. Een nieuwe ramp doet vanzelf mee zodra hij een server-deel en een `soort` heeft; zet hem in `DUUR` als hij niet tot het einde blijft, en in `NOOIT_SAMEN` als hij met een andere botst.
 
 ## Primaire rampen (14)
 

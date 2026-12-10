@@ -235,11 +235,12 @@ export class DisasterManager {
     this.stilTot = performance.now() + 1500;
     const hud = this.ctx.hud;
     if (!hud) return;
-    if (!defs.length) { hud.title(`Golf ${nr}`, 'Even geen nieuwe ramp', { stay: 2.5, accent: 'geel', kicker: `Golf ${nr} van ${van}` }); return; }
+    const golf = [`Golf ${nr} van ${van}`, 'geel'];
+    if (!defs.length) { hud.title(`Golf ${nr}`, [golf, ['  ·  Even geen nieuwe ramp']], { stay: 2.5, accent: 'geel' }); return; }
     const naam = [];
     defs.forEach((d, i) => { if (i) naam.push([' + ', 'wit']); naam.push([d.naam, d.kleur || 'geel']); });
-    hud.title(naam, defs.length === 1 ? (defs[0].tekst || '') : defs.map(d => d.tekst).filter(Boolean).join('  ·  '),
-      { stay: 3.5, accent: defs[0].kleur || 'geel', kicker: `Golf ${nr} van ${van}` });
+    const uitleg = defs.map(d => d.tekst).filter(Boolean).join('  ·  ');
+    hud.title(naam, [golf, ...(uitleg ? [['  ·  ' + uitleg]] : [])], { stay: 3.5, accent: defs[0].kleur || 'geel' });
   }
 
   // Rampen op het scoreboard: wat aan staat met een bolletje, wat dit spel al voorbij is doorgestreept (zoals Hypixel).

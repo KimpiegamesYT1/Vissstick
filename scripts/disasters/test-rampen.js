@@ -52,7 +52,7 @@ function browser(id) {
 }
 
 let t = 1000;
-const lobby = new Lobby({ maps, isAdmin: id => id === 'a', random: () => 0, instellingen: { spel: 3600 } });
+const lobby = new Lobby({ maps, isAdmin: id => id === 'a', random: () => 0, instellingen: { spel: 3600, golven: false } });
 const tik = n => { for (let i = 0; i < n; i++) { t += 50; lobby.tick(t); } };
 const A = browser('a'), B = browser('b'), C = browser('c');
 
