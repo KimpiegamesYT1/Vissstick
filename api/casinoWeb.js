@@ -15,7 +15,7 @@
  *   GET  /skins.js                  art van de skins boven profielfoto's (VSkin.wrap), op elke pagina
  *   GET  /vendor/three/*.js         three.js en een paar addons (uit node_modules, vaste lijst)
  *   GET  /disasters                 Disasters: prototype (lopen door een map, fase 2)
- *   GET  /disasters/js/<naam>.js    scripts van Disasters (web/disasters/js)
+ *   GET  /disasters/js/<naam>.js    scripts van Disasters (web/disasters/js, tot twee mappen diep)
  *   GET  /disasters/maps/<id>.vdm   Disasters-maps (eigen blokkenformaat, gzip)
  *   GET  /disasters/maps/<id>.webp  voorbeeldplaatje van een Disasters-map (voor het stemmenu)
  *   GET  /disasters/audio/<naam>.ogg geluiden van Disasters (web/disasters/audio)
@@ -1181,7 +1181,7 @@ function createCasinoWebHandler() {
         return true;
       }
       // Eén submap toegestaan (bijv. js/rampen/), alleen kleine letters: geen '..' mogelijk.
-      const disastersJsMatch = pathname.match(/^\/disasters\/js\/((?:[a-z]+\/)?[a-z0-9-]+\.js)$/);
+      const disastersJsMatch = pathname.match(/^\/disasters\/js\/((?:[a-z]+\/){0,2}[a-z0-9-]+\.js)$/);
       if (disastersJsMatch) {
         const file = path.join(WEB_DIR, 'disasters', 'js', disastersJsMatch[1]);
         if (!fs.existsSync(file)) return false;

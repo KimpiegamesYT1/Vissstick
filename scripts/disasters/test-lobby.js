@@ -198,7 +198,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
     const ws = new WebSocket(`ws://${host}/disasters/ws${query}`, { headers: { cookie: id ? `test=${id}` : '', origin } });
     ws.post = [];
     ws.bin = [];
-    ws.on('message', (d, binair) => { if (binair) ws.bin.push(leesBatch(d)); else ws.post.push(JSON.parse(d)); });
+    ws.on('message', (d, binair) => { if (binair) { if (d[0] === POS.type) ws.bin.push(leesBatch(d)); } else ws.post.push(JSON.parse(d)); });   // andere binaire berichten: blokken (test-rampen.js)
     ws.on('open', () => resolve(ws));
     ws.on('unexpected-response', (req, res) => resolve({ geweigerd: res.statusCode }));
     ws.on('close', (code) => { ws.sluitcode = code; });

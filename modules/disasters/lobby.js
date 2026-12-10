@@ -13,6 +13,8 @@
  *   stem { map }          tijdens stemmen
  *   geladen { map }       de map staat klaar in de browser
  *   dood { oorzaak }      eigen speler gestorven (de browser rekent de eigen schade uit)
+ *   ramp { id, b }        bericht voor het server-deel van een ramp (rampen.js)
+ *   herstel {}            de controle van de wereld klopte niet: stuur alles opnieuw (hooguit eens per 3 s)
  *   admin { actie, ... }  alleen de super admin: volgende, timers, punten, toeschouwer, bot+, bot-,
  *                         ramp { id, aan } (ramp starten/stoppen; alleen in verspreiden en spel)
  * Berichten naar de browser:
@@ -97,8 +99,19 @@ class Lobby {
     this.vuil = false;               // toestand veranderd → na de tick naar iedereen sturen
     this.rampen = new ServerRampen({
       stuurAlle: obj => { for (const s of this.spelers.values()) if (s.geladen) s.send?.(obj); },
+      stuurNaar: (id, obj) => { const s = this.spelers.get(id); if (s?.geladen) s.send?.(obj); },
       stuurBlokken: buf => { for (const s of this.spelers.values()) if (s.geladen) s.sendBlok?.(buf); },
-      spelers: () => [...this.spelers.values()].filter(s => s.levend && s.pos).map(s => ({ id: s.id, pos: s.pos, levend: true })),
+      // Levende spelers met positie, voor de rampen (yaw/pitch in radialen, zoals in de browser).
+      spelers: () => {
+        const uit = [];
+        for (const s of this.spelers.values()) {
+          if (!s.levend || !s.pos) continue;
+          const p = s.pos;
+          uit.push({ id: s.id, naam: s.naam, levend: true, pos: { x: p.x, y: p.y, z: p.z, yaw: p.yaw / 32767 * Math.PI,
+            pitch: p.pitch / 32767 * Math.PI / 2, grond: !!(p.vlag & VLAG.grond), sluip: !!(p.vlag & VLAG.sluip) } });
+        }
+        return uit;
+      },
       random, log,
     });
   }
@@ -201,6 +214,16 @@ class Lobby {
         break;
       case 'dood':
         this.dood(s, typeof m.oorzaak === 'string' ? m.oorzaak.slice(0, OORZAAK_MAX) : 'onbekend');
+        break;
+      case 'ramp':
+        if (s.geladen && RAMP_FASES.has(this.fase) && typeof m.id === 'string') this.rampen.ontvang(s.id, m.id, m.b);
+        break;
+      case 'herstel':
+        if (s.geladen && this.map && !(nu < (s.herstelNa || 0))) {
+          s.herstelNa = nu + 3000;
+          this.log(`${s.naam}: wereld klopte niet, alles opnieuw gestuurd`);
+          this.rampenBijLaden(s);
+        }
         break;
       case 'admin':
         if (this.isAdmin(id)) this.admin(s, m);

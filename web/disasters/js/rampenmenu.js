@@ -138,8 +138,8 @@ export class RampenMenu {
         const n = document.createElement('span'); n.className = 'rm-n'; n.textContent = d.naam;
         n.style.color = ds.KLEUREN[d.kleur] || d.kleur || ds.KLEUREN.geel;
         const x = document.createElement('span'); x.className = 'rm-x';
-        // Online zonder server-deel: draait alleen bij jou (andere spelers zien het niet).
-        x.textContent = (d.tekst || '') + (this.rampen.alleenLokaal?.(d) ? ' (alleen bij jou)' : '');
+        // Online zonder server-deel: kan nog niet (de wereld moet overal gelijk blijven).
+        x.textContent = (d.tekst || '') + (this.rampen.alleenLokaal?.(d) ? ' (nog niet online)' : '');
         t.append(n, x);
         const sw = document.createElement('span'); sw.className = 'ds-schakelaar'; sw.setAttribute('aria-checked', 'false');
         b.append(t, sw);

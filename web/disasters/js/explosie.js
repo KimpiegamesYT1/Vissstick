@@ -69,6 +69,55 @@ function vrij(world, ax, ay, az, bx, by, bz) {
   return 1;
 }
 
+// ---------- Online (plan-multiplayer.md stap 6): de explosie in drie delen ----------
+// Server-deel van een ramp:   const lijst = explosieBlokken(sctx.world, x, y, z, { straal, sloop });
+//                             sctx.zend({ knal: [x, y, z, straal, …] });   // EERST het bericht (blokken nog heel) …
+//                             sctx.change(lijst, { settle: EXPLOSIE.bezinken });   // … dan de blokken
+// Browser-deel (ontvang):     explosieSpeler(ctx, x, y, z, { straal, schade, kracht, oorzaak });   // eigen schade
+//                             explosieBeeld(ctx, x, y, z, straal);                                  // vuurbal, brokken
+
+// Welke blokken een explosie weghaalt (zonder iets te veranderen). verzamel: lijst om aan toe te voegen.
+export function explosieBlokken(w, x, y, z, { straal = EXPLOSIE.straal, sloop = true, verzamel = null, random = Math.random } = {}) {
+  const [sx, sy, sz] = w.size;
+  const tab = bereikTabel(w), { off, dist } = bol(straal * 1.15);
+  const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
+  const lijst = verzamel || [];
+  for (let i = 0, j = 0; sloop && i < dist.length; i++, j += 3) {
+    const bx = cx + off[j], by = cy + off[j + 1], bz = cz + off[j + 2];
+    if (bx < 0 || by < 0 || bz < 0 || bx >= sx || by >= sy || bz >= sz) continue;
+    const r = tab[w.blocks[(by * sz + bz) * sx + bx]];
+    if (!r) continue;
+    if (dist[i] <= straal * r * (1 - EXPLOSIE.rafel * random())) lijst.push([bx, by, bz, 0]);
+  }
+  return lijst;
+}
+
+// Schade en wegslingeren voor de eigen speler (ctx.player()), met de blokken nog heel. Geeft de schade terug.
+export function explosieSpeler(ctx, x, y, z, { straal = EXPLOSIE.straal, schade = EXPLOSIE.schade, kracht = EXPLOSIE.kracht, oorzaak = 'explosie' } = {}) {
+  const w = ctx.world, p = ctx.player();
+  if (!p || p.dead) return 0;
+  const mx = p.pos.x, my = p.pos.y + 0.9, mz = p.pos.z;
+  const d = Math.hypot(mx - x, my - y, mz - z);
+  const impact = 1 - d / (EXPLOSIE.bereik * straal);
+  if (impact <= 0) return 0;
+  const zicht = (vrij(w, x, y, z, mx, p.pos.y + 0.1, mz) + vrij(w, x, y, z, mx, my, mz) + vrij(w, x, y, z, mx, p.pos.y + 1.6, mz)) / 3;
+  const k = impact * zicht;
+  if (k <= 0) return 0;
+  const n = d > 0.01 ? 1 / d : 0;
+  p.knockback((mx - x) * n * kracht * k, (my - y) * n * kracht * k, (mz - z) * n * kracht * k);
+  return p.damage(Math.round(schade * k * k), oorzaak);
+}
+
+// Het beeld: vuurbal, rook en brokstukken (die van een eigen, benaderde lijst: de echte komt van de server).
+export function explosieBeeld(ctx, x, y, z, straal = EXPLOSIE.straal, sloop = true) {
+  if (!ctx.effecten) return;
+  if (sloop) {
+    const lijst = explosieBlokken(ctx.world, x, y, z, { straal });
+    if (lijst.length) ctx.effecten.brokken(x, y, z, straal, lijst, 0);
+  }
+  ctx.effecten.explosie(x, y, z, straal);
+}
+
 // Laat een explosie afgaan in (x, y, z) (wereldcoördinaten, midden van de knal).
 // opts: { straal, schade, kracht, oorzaak, verzamel, sloop } — verzamel: lijst waar de blokwijzigingen in komen
 // (dan past de aanroeper ze zelf in één keer toe); sloop: false = geen blokken weg (bijv. TNT in water). Geeft { blokken, schade } terug.

@@ -11,7 +11,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { Lobby } = require('../../modules/disasters/lobby');
 const { laadMaps } = require('../../modules/disasters/server');
-const { BlokWereld, leesBlokken, BLOK } = require('../../web/disasters/js/blokwereld.js');
+const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 const { DisasterManager } = require('../../web/disasters/js/disasters.js');
 const { overstroming } = require('../../web/disasters/js/rampen/overstroming.js');
@@ -22,9 +22,10 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
 const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps'));
 const verse = () => { const k = maps[0].laad(); extraBlokken(k.header); return new BlokWereld(k); };
 
-// Een nep-browser: houdt zijn eigen kopie van de wereld bij uit de berichten van de server.
+// Een nep-browser: houdt zijn eigen kopie van de wereld bij uit de berichten van de server, zoals disasters.html:
+// type 3 = origineel + veranderingen, type 4 = controle (klopt die niet, dan 'herstel').
 function browser(id) {
-  const b = { id, world: null, level: null, actief: [], json: [] };
+  const b = { id, world: null, orig: null, level: null, actief: [], json: [], controles: 0, fout: 0 };
   b.send = m => {
     b.json.push(m);
     if (m.t === 'rampen') b.actief = m.actief;
@@ -32,8 +33,19 @@ function browser(id) {
   };
   b.sendBlok = buf => {
     if (!b.world) return;
+    if (buf[0] === BLOK.controle) {
+      b.controles++;
+      if (wereldHash(b.world.blocks) !== buf.readUInt32LE(4)) { b.fout++; lobby.bericht(b.id, { t: 'herstel' }, t); }
+      return;
+    }
     const alles = buf[0] === BLOK.alles;
     const data = alles ? zlib.gunzipSync(buf.subarray(BLOK.kop)) : buf;
+    if (alles) {   // eerst terug naar het origineel, dan de veranderingen
+      const terug = [];
+      const [sx, , sz] = b.world.size;
+      for (let i = 0; i < b.orig.length; i++) if (b.world.blocks[i] !== b.orig[i]) terug.push([i % sx, Math.floor(i / (sx * sz)), Math.floor(i / sx) % sz, b.orig[i]]);
+      b.world.applyChanges(terug);
+    }
     b.world.applyChanges(leesBlokken(b.world.size, data, alles).lijst);
   };
   return b;
@@ -53,7 +65,8 @@ meld(A, 'Admin'); meld(B, 'Bee');
 tik(1);
 lobby.volgendeFase();   // naar laden
 check('laden met wereld op de server', lobby.fase === 'laden' && lobby.rampen.world);
-for (const b of [A, B]) { b.world = verse(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
+const geefWereld = b => { b.world = verse(); b.orig = b.world.blocks.slice(); };
+for (const b of [A, B]) { geefWereld(b); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
 lobby.volgendeFase();   // naar spel
 check('spel', lobby.fase === 'spel');
 
@@ -71,7 +84,7 @@ check('er is water bijgekomen', halverwege > 1000);
 // Laatkomer: verse wereld, dan 'geladen' → alles sinds het laden.
 const sC = meld(C, 'Cee');
 check('laatkomer is toeschouwer', sC.rol === 'toeschouwer');
-C.world = verse();
+geefWereld(C);
 lobby.bericht('c', { t: 'geladen', map: lobby.map.id }, t);
 check('laatkomer kent de ramp en het peil', C.actief.includes('overstroming') && C.level === lobby.rampen.active.get('overstroming').state.level);
 
@@ -81,6 +94,13 @@ tik(20 * 6);
 meld(B, 'Bee');
 tik(1);
 
+// Een wereld die uit de pas loopt (een blok dat de server nooit veranderde) wordt bij de volgende controle hersteld.
+const [mx, my, mz] = lobby.map.midden.map(Math.floor);
+A.world.applyChanges([[mx, A.world.size[1] - 1, mz, 1]]);
+const foutVoor = A.fout;
+tik(20 * 6);
+check('controle merkt het verschil', A.fout === foutVoor + 1);
+
 tik(20 * 90);   // tot het water op zijn hoogst is
 const srv = lobby.rampen.world;
 const st = lobby.rampen.active.get('overstroming').state;
@@ -89,6 +109,11 @@ for (const b of [A, B, C]) {
   check(`${b.id}: zelfde wereld als de server`, Buffer.compare(Buffer.from(b.world.blocks.buffer), Buffer.from(srv.blocks.buffer)) === 0);
   check(`${b.id}: zelfde waterpeil`, b.level === st.level);
 }
+
+check('controles komen aan en kloppen weer', A.controles > 10 && C.controles > 3);
+const foutNa = A.fout + B.fout + C.fout;
+tik(20 * 6);
+check('na herstel geen verschillen meer', A.fout + B.fout + C.fout === foutNa);
 
 // Uitslag: rampen uit.
 lobby.volgendeFase();

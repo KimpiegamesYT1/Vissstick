@@ -5,20 +5,31 @@
 // Dezelfde regels als VoxelWorld in world.js (die heeft daarnaast licht, chunks en meshes). Verandert daar wat een
 // blok "is" (water, lava, solidFull, stopsRain), pas het dan hier ook aan: server en browser moeten het eens zijn.
 
+import { CUTOUT } from './light.js';
+
 // Eigenschappen per paletnummer die rampen gebruiken.
 export function blokInfo(header) {
   const mats = header.materials;
   return header.palette.map(([matId, , shape, tex], i) => {
     const m = mats[matId] || {};
+    const full = shape === 'vol';
+    // Zelfde soort-indeling als VoxelWorld (world.js).
+    const kind = i === 0 ? null
+      : m.vloeibaar && matId !== 15 ? 'water'
+        : m.lichtgevend || tex === 'lava' ? 'glow'
+          : shape === 'plant' ? 'plant'
+            : tex === 'bladeren' ? 'leaves'
+              : CUTOUT.has(tex) ? 'cutout'
+                : m.doorzichtig ? 'glass' : 'opaque';
     return {
       air: i === 0,
       material: m,
-      shape,
-      full: shape === 'vol',
+      shape, full, kind,
       plant: shape === 'plant',
-      water: i !== 0 && !!m.vloeibaar && matId !== 15,
+      occludes: i !== 0 && full && kind === 'opaque' && !!m.vast,
+      water: kind === 'water',
       lava: tex === 'lava',
-      solidFull: i !== 0 && shape === 'vol' && !!m.vast,
+      solidFull: i !== 0 && full && !!m.vast,
       stopsRain: i !== 0 && shape !== 'plant',
     };
   });
@@ -31,7 +42,12 @@ export class BlokWereld {
     this.size = header.size;
     this.blocks = blocks;
     this.info = blokInfo(header);
-    this.veranderd = new Set();   // indexen die sinds het laden veranderd zijn (voor wie later binnenkomt)
+    // Dezelfde tabellen als VoxelWorld (explosie.js, vuur.js gebruiken ze).
+    this.isSolidFull = Uint8Array.from(this.info, b => b.solidFull ? 1 : 0);
+    this.isWater = Uint8Array.from(this.info, b => b.water ? 1 : 0);
+    this.occ = Uint8Array.from(this.info, b => b.occludes ? 1 : 0);
+    this.veranderd = new Set();
+    this.versie = 0;              // telt op bij elke echte verandering (de controle rekent alleen opnieuw als die anders is)   // indexen die sinds het laden veranderd zijn (voor wie later binnenkomt)
     const [sx, , sz] = this.size;
     this.roof = new Uint16Array(sx * sz);
     for (let c = 0; c < sx * sz; c++) this.roofColumn(c);
@@ -62,6 +78,7 @@ export class BlokWereld {
       uit.push(i, value);
     }
     for (const c of cols) this.roofColumn(c);
+    if (uit.length) this.versie++;
     return uit;
   }
 
@@ -83,7 +100,25 @@ export class BlokWereld {
 // Type 3, alles sinds het laden (voor wie binnenkomt of herlaadt): u8 3 · u8 0 · u16 0 · gzip van
 //          [u32 n · n × u32 verschil met de vorige index (oplopend) · n × u16 blok]. Lange rijen water worden zo bijna niets.
 // index = (y * sizeZ + z) * sizeX + x, zoals in het mapformaat.
-export const BLOK = { live: 2, alles: 3, kop: 8 };
+// Type 4, controle (elke paar seconden, tussen de blokberichten in): u8 4 · u8 0 · u16 0 · u32 vingerafdruk van alle
+//          blokken (wereldHash). Klopt die in de browser niet, dan vraagt die alles opnieuw ({ t: 'herstel' }).
+// Type 3 betekent altijd: "de originele map plus deze veranderingen". De browser zet ook blokken terug die de server
+// nooit veranderde, zodat een wereld die toch uit de pas liep weer precies gelijk wordt.
+export const BLOK = { live: 2, alles: 3, controle: 4, kop: 8 };
+
+// Vingerafdruk (FNV-1a, 32 bits) van alle blokken. ±1 ms voor 800 000 blokken.
+export function wereldHash(blocks) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < blocks.length; i++) h = Math.imul(h ^ blocks[i], 16777619);
+  return h >>> 0;
+}
+
+export function maakControleBericht(hash) {
+  const buf = new ArrayBuffer(BLOK.kop);
+  const v = new DataView(buf);
+  v.setUint8(0, BLOK.controle); v.setUint32(4, hash, true);
+  return buf;
+}
 
 export function maakBlokBericht(plat, settle = 0) {
   const n = plat.length / 2;

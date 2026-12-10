@@ -1,45 +1,66 @@
 /**
  * Disasters: rampen op de server (plan-multiplayer.md stap 6). De server is de waarheid over de wereld: hier draait het
- * server-deel van elke ramp (welke blokken, wanneer, waar) op een BlokWereld zonder Three.js, en alles wat verandert
- * gaat naar elke browser. De browser tekent, speelt geluid en rekent de schade voor zijn eigen speler uit (het
- * browser-deel van dezelfde ramp; zie web/disasters/js/disasters.js).
+ * server-deel van elke ramp (welke blokken, wanneer, waar, waar wezens zijn) op een BlokWereld zonder Three.js, en alles
+ * wat verandert gaat naar elke browser. De browser tekent, speelt geluid en rekent de schade voor zijn eigen speler uit
+ * (het browser-deel van dezelfde ramp; zie web/disasters/js/disasters.js).
  *
- * De rampbestanden zijn ES-modules uit web/disasters/js (dezelfde code als in de browser); Node 22 kan die met require
- * laden zolang ze geen Three.js importeren. Alleen rampen met een `server`-deel staan in RAMPEN.
+ * Server-delen: elk bestand in web/disasters/js/rampen/server/ (ES-module zonder Three.js; Node 22 laadt die met require)
+ * met `export const id` en `export function maakServer(opties)`. Nieuwe bestanden daar worden vanzelf opgepikt.
  *
  * Berichten naar de browser:
- *   { t: 'rampen', actief: [id, …] }       welke rampen (met server-deel) nu aan staan
- *   { t: 'ramp', id, b: { … } }             bericht van het server-deel van ramp id (sctx.zend), naar ontvang()
- *   binair type 2 / 3                       blokwijzigingen (formaat: web/disasters/js/blokwereld.js)
+ *   { t: 'rampen', actief: [id, …] }       welke rampen nu aan staan
+ *   { t: 'ramp', id, b: { … } }             bericht van het server-deel van ramp id (sctx.zend/zendNaar), naar ontvang()
+ *   binair type 2 / 3 / 4                   blokwijzigingen en de controle (formaat: web/disasters/js/blokwereld.js)
+ * Van de browser (via lobby.js):
+ *   { t: 'ramp', id, b }                    naar server.ontvang(sctx, state, spelerId, b)
+ *   { t: 'herstel' }                        de controle klopte niet: stuur alles opnieuw (hooguit eens per 3 s)
  */
 
+const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
-const { BlokWereld, maakBlokBericht, maakAllesLijf, BLOK } = require('../../web/disasters/js/blokwereld.js');
+const { BlokWereld, maakBlokBericht, maakAllesLijf, maakControleBericht, wereldHash, BLOK } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
-const { overstroming } = require('../../web/disasters/js/rampen/overstroming.js');
 
 const TPS = 20;
-// Rampen die al op de server kunnen (volgorde = volgorde in het menu van de browser hoeft niet).
-const RAMPEN = () => [overstroming()];
+const CONTROLE_ELKE = 5 * TPS;   // ticks tussen twee controles
+const SERVER_DIR = path.join(__dirname, '../../web/disasters/js/rampen/server');
+
+/** Alle server-delen uit SERVER_DIR: [{ id, maak }]. Een bestand dat niet laadt wordt overgeslagen (met een melding). */
+function laadServerDelen(log = console.log) {
+  const delen = [];
+  for (const f of fs.readdirSync(SERVER_DIR).filter(n => n.endsWith('.js')).sort()) {
+    try {
+      const m = require(path.join(SERVER_DIR, f));
+      if (typeof m.id === 'string' && typeof m.maakServer === 'function') delen.push({ id: m.id, maak: m.maakServer });
+    } catch (e) { log(`server-deel ${f} laadt niet: ${e.message}`); }
+  }
+  return delen;
+}
 
 class ServerRampen {
   /**
    * @param {object} o
-   * @param {(obj) => void} o.stuurAlle         JSON naar iedereen
-   * @param {(buf: Buffer) => void} o.stuurBlokken  binair naar iedereen (mag niet wegvallen)
-   * @param {() => {id, pos, levend}[]} o.spelers
+   * @param {(obj) => void} o.stuurAlle             JSON naar iedereen die geladen is
+   * @param {(id, obj) => void} o.stuurNaar         JSON naar één speler
+   * @param {(buf: Buffer) => void} o.stuurBlokken  binair naar iedereen die geladen is (mag niet wegvallen)
+   * @param {() => object[]} o.spelers              levende spelers met positie (zie disasters.js, sctx.spelers)
    * @param {() => number} [o.random]
    * @param {(...a) => void} [o.log]
    */
-  constructor({ stuurAlle, stuurBlokken, spelers, random = Math.random, log = () => {} }) {
+  constructor({ stuurAlle, stuurNaar = () => {}, stuurBlokken, spelers, random = Math.random, log = () => {} }) {
     this.stuurAlle = stuurAlle;
+    this.stuurNaar = stuurNaar;
     this.stuurBlokken = stuurBlokken;
     this.spelers = spelers;
     this.random = random;
     this.log = log;
-    this.defs = RAMPEN();
+    this.defs = laadServerDelen(log).map(d => ({ id: d.id, server: d.maak() }));
     this.world = null;
     this.active = new Map();   // id -> { def, state, ticks, ctx }
+    this.nalopers = new Map(); // sleutel -> fn(): tikt door tot hij 'klaar' geeft, ook als de ramp al uit is (vuur)
+    this.ticks = 0;
+    this.hash = { versie: -1, waarde: 0 };
     this.tickMs = 0;           // gemiddelde tijd per tick met rampen (alle rampen samen), voor de belastingtest
     this.tickMax = 0;          // zwaarste tick tot nu toe (ms)
   }
@@ -49,6 +70,8 @@ class ServerRampen {
   /** Nieuwe ronde: de wereld van de gekozen map (een kopie van de blokken; het origineel blijft ongemoeid). */
   nieuweWereld(kaart) {
     this.stopAlles(false);
+    this.nalopers.clear();
+    this.hash = { versie: -1, waarde: 0 };
     if (!kaart) { this.world = null; return; }
     const header = JSON.parse(JSON.stringify(kaart.header));
     extraBlokken(header);   // zelfde extra paletnummers als de browser (lava, obsidiaan)
@@ -67,6 +90,13 @@ class ServerRampen {
         if (plat.length) r.stuurBlokken(Buffer.from(maakBlokBericht(plat, settle)));
       },
       zend(b) { r.stuurAlle({ t: 'ramp', id: entry.def.id, b }); },
+      zendNaar(spelerId, b) { r.stuurNaar(spelerId, { t: 'ramp', id: entry.def.id, b }); },
+      // Bericht onder een andere naam dan de ramp (de browser vangt het met ctx.luister(naam, fn)), voor gedeelde
+      // dingen die langer leven dan één ramp, zoals vuur.
+      zendAls(naam, b) { r.stuurAlle({ t: 'ramp', id: naam, b }); },
+      // fn() tikt elke tick mee (na de rampen) tot hij 'klaar' geeft, ook als deze ramp al gestopt is.
+      // Eén per sleutel: een tweede naloop met dezelfde sleutel vervangt niets (de eerste blijft).
+      naloop(sleutel, fn) { if (!r.nalopers.has(sleutel)) r.nalopers.set(sleutel, fn); },
     };
   }
 
@@ -78,7 +108,7 @@ class ServerRampen {
     this.active.set(id, entry);
     // Eerst de lijst (de browser start zijn deel), dan pas de berichten van het server-deel.
     this.stuurLijst();
-    try { def.server.start?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} start mislukt: ${e.message}`); this.stop(id); return false; }
+    try { def.server.start?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} start mislukt: ${e.stack || e.message}`); this.stop(id); return false; }
     this.log(`ramp ${id} gestart`);
     return true;
   }
@@ -101,37 +131,61 @@ class ServerRampen {
   stuurLijst() { this.stuurAlle(this.lijst()); }
   lijst() { return { t: 'rampen', actief: [...this.active.keys()] }; }
 
-  tick() {
-    if (!this.active.size) return;
-    const t0 = performance.now();
-    for (const [id, entry] of [...this.active]) {
-      entry.ticks++;
-      let uit;
-      try { uit = entry.def.server.tick?.(entry.ctx, entry.state, entry.ticks / TPS); }
-      catch (e) { this.log(`ramp ${id} tick: ${e.stack || e.message}`); uit = 'klaar'; }
-      if (uit === 'klaar') this.stop(id);
-    }
-    const dt = performance.now() - t0;
-    this.tickMs += (dt - this.tickMs) * 0.05;
-    if (dt > this.tickMax) this.tickMax = dt;
+  /** Bericht van een browser voor het server-deel van ramp id. */
+  ontvang(spelerId, id, b) {
+    const entry = this.active.get(id);
+    if (!entry || !b || typeof b !== 'object') return;
+    try { entry.def.server.ontvang?.(entry.ctx, entry.state, spelerId, b); }
+    catch (e) { this.log(`ramp ${id} ontvang: ${e.stack || e.message}`); }
   }
 
-  /** Voor wie (opnieuw) binnenkomt met een vers geladen map: alle blokken die al veranderd zijn, de rampen die aan
-   *  staan en per ramp de huidige toestand. send = JSON, sendBlok = binair. */
+  tick() {
+    if (!this.world) return;
+    this.ticks++;
+    if (this.active.size || this.nalopers.size) {
+      const t0 = performance.now();
+      for (const [id, entry] of [...this.active]) {
+        entry.ticks++;
+        let uit;
+        try { uit = entry.def.server.tick?.(entry.ctx, entry.state, entry.ticks / TPS); }
+        catch (e) { this.log(`ramp ${id} tick: ${e.stack || e.message}`); uit = 'klaar'; }
+        if (uit === 'klaar') this.stop(id);
+      }
+      for (const [k, fn] of [...this.nalopers]) {
+        let uit;
+        try { uit = fn(); } catch (e) { this.log(`naloop ${k} tick: ${e.stack || e.message}`); uit = 'klaar'; }
+        if (uit === 'klaar') this.nalopers.delete(k);
+      }
+      const dt = performance.now() - t0;
+      this.tickMs += (dt - this.tickMs) * 0.05;
+      if (dt > this.tickMax) this.tickMax = dt;
+    }
+    if (this.ticks % CONTROLE_ELKE === 0) this.stuurBlokken(Buffer.from(maakControleBericht(this.controle())));
+  }
+
+  /** Vingerafdruk van de wereld (alleen opnieuw rekenen als er iets veranderde). */
+  controle() {
+    if (this.hash.versie !== this.world.versie) this.hash = { versie: this.world.versie, waarde: wereldHash(this.world.blocks) };
+    return this.hash.waarde;
+  }
+
+  /** Voor wie (opnieuw) binnenkomt met een vers geladen map, of wiens controle niet klopte: alle blokken die al
+   *  veranderd zijn (type 3: origineel + veranderingen), de rampen die aan staan en per ramp de huidige toestand,
+   *  en meteen een controle. send = JSON, sendBlok = binair. */
   bijLaden(send, sendBlok) {
     if (!this.world) return;
-    if (this.world.veranderd.size) {
-      const lijf = zlib.gzipSync(maakAllesLijf(this.world), { level: 6 });
-      const kop = Buffer.alloc(BLOK.kop);
-      kop.writeUInt8(BLOK.alles, 0);
-      sendBlok(Buffer.concat([kop, lijf]));
-    }
+    const lijf = zlib.gzipSync(maakAllesLijf(this.world), { level: 6 });
+    const kop = Buffer.alloc(BLOK.kop);
+    kop.writeUInt8(BLOK.alles, 0);
+    sendBlok(Buffer.concat([kop, lijf]));
+    sendBlok(Buffer.from(maakControleBericht(this.controle())));
     send(this.lijst());
     for (const [id, entry] of this.active) {
-      const b = entry.def.server.toestand?.(entry.ctx, entry.state);
+      let b = null;
+      try { b = entry.def.server.toestand?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} toestand: ${e.message}`); }
       if (b) send({ t: 'ramp', id, b });
     }
   }
 }
 
-module.exports = { ServerRampen, RAMPEN };
+module.exports = { ServerRampen, laadServerDelen, TPS, CONTROLE_ELKE };

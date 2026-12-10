@@ -1,0 +1,18 @@
+// Lokale testserver voor Disasters: website + WebSocket, iedereen is beheerder (ALLEEN lokaal testen; maakt bot.db aan
+// in de repo, net als scripts/perf/server.js: niet naast de echte bot draaien). Korte timers. Inloggen: ?gast=Naam.
+//   PORT=8793 node scripts/disasters/devserver.js   →   http://localhost:8793/disasters?online&gast=A
+const path = require('path');
+const REPO = path.join(__dirname, "..", "..");
+const http = require('http');
+const db = require(path.join(REPO, 'database'));
+db.initDatabase();
+const { createCasinoWebHandler } = require(path.join(REPO, 'api/casinoWeb'));
+const { attachDisasters } = require(path.join(REPO, 'modules/disasters/server'));
+const handler = createCasinoWebHandler();
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+  if (!handler(req, res, u)) { res.statusCode = 404; res.end('nf'); }
+});
+const d = attachDisasters(server, { getUser: () => null, isAdmin: () => true, geefPunten() {}, instellingen: { stemmen: 2, verspreiden: 2, spel: 600 } });
+globalThis.lobby = d.lobby;
+server.listen(Number(process.env.PORT), () => console.log('ready'));

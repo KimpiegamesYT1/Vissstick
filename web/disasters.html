@@ -116,7 +116,7 @@ import { VoxelWorld } from '/disasters/js/world.js';
 import { Player, PLAYER, collisionTable } from '/disasters/js/player.js';
 import { Hud } from '/disasters/js/hud.js';
 import { DisasterManager } from '/disasters/js/disasters.js';
-import { leesBlokken, BLOK } from '/disasters/js/blokwereld.js';
+import { leesBlokken, BLOK, wereldHash } from '/disasters/js/blokwereld.js';
 import { overstroming } from '/disasters/js/rampen/overstroming.js';
 import { zuurregen } from '/disasters/js/rampen/zuurregen.js';
 import { Regen } from '/disasters/js/regen.js';
@@ -795,7 +795,8 @@ function maakSysteem() {
   scene.add(wezens.group);
   // Online rekent de server de rampen (plan-multiplayer.md stap 6): het menu vraagt de server, die stuurt het naar iedereen.
   rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard,
-    modus: online ? 'online' : 'lokaal', vraag: (id, aan) => net?.stuur({ t: 'admin', actie: 'ramp', id, aan }) });
+    modus: online ? 'online' : 'lokaal', vraag: (id, aan) => net?.stuur({ t: 'admin', actie: 'ramp', id, aan }),
+    naarServer: (id, b) => net?.stuur({ t: 'ramp', id, b }), ikId: () => (online ? laatsteToestand?.jij : 'jij') });
   // Vuur dat zich verspreidt (js/vuur.js): gedeeld door rampen (Meteorenregen, later Zonnevlam). Tikt mee met de rampen,
   // ook als er geen ramp meer aan is, zodat brand uitbrandt.
   rampen.ctx.vuur = new Vuur(world, effecten);
@@ -1027,18 +1028,34 @@ function rondeKlaar() {
 }
 
 // Blokwijzigingen van de server (js/blokwereld.js), op volgorde: type 3 (alles sinds het laden) is ingepakt en wordt
-// eerst uitgepakt; wat erna komt wacht daarop.
-let blokRij = Promise.resolve();
+// eerst uitgepakt; wat erna komt wacht daarop. Type 3 = de originele map plus de veranderingen: blokken die bij ons
+// anders zijn gaan terug naar het origineel. Type 4 = controle: klopt de vingerafdruk niet, dan vragen we alles opnieuw.
+let blokRij = Promise.resolve(), herstelGevraagd = 0;
 function ontvangBlokken(buf) {
   blokRij = blokRij.then(async () => {
     if (!rondeKlaar()) return;
-    const w = world;
-    const alles = new Uint8Array(buf, 0, 1)[0] === BLOK.alles;
+    const w = world, id = wereldId, soort = new Uint8Array(buf, 0, 1)[0];
+    if (soort === BLOK.controle) {
+      const moet = new DataView(buf).getUint32(4, true);
+      if (wereldHash(w.blocks) !== moet && performance.now() - herstelGevraagd > 3000) {
+        herstelGevraagd = performance.now();
+        console.warn('Disasters: wereld wijkt af van de server, alles opnieuw opvragen');
+        net.stuur({ t: 'herstel' });
+      }
+      return;
+    }
+    const alles = soort === BLOK.alles;
     const data = alles
       ? await new Response(new Blob([new Uint8Array(buf, BLOK.kop)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
       : buf;
+    const orig = alles ? (await haalKaart(id)).blocks : null;
     if (w !== world) return;   // intussen een andere wereld
     const { lijst, settle } = leesBlokken(w.size, data, alles);
+    if (alles) {
+      const [sx, , sz] = w.size, b = w.blocks, terug = [];
+      for (let i = 0; i < b.length; i++) if (b[i] !== orig[i]) terug.push([i % sx, Math.floor(i / (sx * sz)), Math.floor(i / sx) % sz, orig[i]]);
+      if (terug.length) w.applyChanges(terug, { settle: 0 });
+    }
     if (lijst.length) w.applyChanges(lijst, settle ? { settle } : undefined);
   }).catch(e => console.error('blokken van de server', e));
 }
