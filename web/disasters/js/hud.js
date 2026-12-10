@@ -126,10 +126,11 @@ function write(target, text) {
   target.replaceChildren();
   const parts = Array.isArray(text) ? text : [[text ?? '']];
   for (const p of parts) {
-    const [t, c] = Array.isArray(p) ? p : [p];
+    const [t, c, stijl] = Array.isArray(p) ? p : [p];   // stijl 'door' = doorgestreept
     const span = el('span', null, target);
     span.textContent = t;
     if (c) span.style.color = COLORS[c] || c;
+    if (stijl === 'door') span.style.textDecoration = 'line-through';
   }
 }
 

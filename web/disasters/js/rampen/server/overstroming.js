@@ -11,6 +11,9 @@ export const OVERSTROMING = {
   schade: 1,           // schade (half hartje) ...
   schadeElke: 40,      // ... elke zoveel ticks met de voeten in vloedwater
   waarschuw: 3,        // blokken: zo dicht bij het water hoor/zie je dat het stijgt
+  // Eindfase (laatste 20 s van het spel, golven.js), zoals Hypixel: het water stijgt door, voorbij de vloedhoogte.
+  eindLagen: 20,       // zoveel lagen extra boven de vloedhoogte
+  eindLaagTijd: 1,     // seconden per laag (een laag loopt dan in meerdere tegels per tick vol)
 };
 
 export function maakServer({ hoogte } = {}) {
@@ -47,13 +50,24 @@ export function maakServer({ hoogte } = {}) {
           }
           if (tiles.length) { s.queue = tiles; break; }
         }
-        s.wait = OVERSTROMING.laagTijd * ctx.tps;
+        // Eindfase: de hele laag in ±eindLaagTijd, dus een paar tegels per tick.
+        s.perTick = s.eind && s.queue ? Math.ceil(s.queue.length / (OVERSTROMING.eindLaagTijd * ctx.tps * 0.8)) : 1;
+        s.wait = s.eind ? 1 : OVERSTROMING.laagTijd * ctx.tps;
         if (s.queue) ctx.zend({ level: s.level, stijgt: true });
       }
       if (s.queue) {
-        ctx.change(s.queue.shift(), { settle: OVERSTROMING.bezinken });
+        const lijst = s.perTick > 1 ? s.queue.splice(0, s.perTick).flat() : s.queue.shift();
+        ctx.change(lijst, { settle: OVERSTROMING.bezinken });
         if (!s.queue.length) s.queue = null;
       }
+    },
+
+    eindfase(ctx, s) {
+      if (s.eind) return;
+      s.eind = true;
+      s.max = Math.min(ctx.world.size[1], s.max + OVERSTROMING.eindLagen);
+      s.wait = Math.min(s.wait, 1);
+      ctx.zend({ level: s.level, eind: true });
     },
 
     toestand(ctx, s) { return { level: s.level }; },

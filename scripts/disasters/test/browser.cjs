@@ -53,7 +53,7 @@ async function main() {
 
   // ---------- Server ----------
   const poort = await vrijePoort();
-  const server = spawn(process.execPath, [path.join(REPO, 'scripts/disasters/devserver.js')], { cwd: REPO, env: { ...process.env, PORT: String(poort) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const server = spawn(process.execPath, [path.join(REPO, 'scripts/disasters/devserver.js')], { cwd: REPO, env: { ...process.env, PORT: String(poort), GOLVEN: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   pids.push(server.pid);
   const stop = () => { if (server.exitCode === null && !server.killed) server.kill('SIGTERM'); };
   const opruimServer = async () => { stop(); await Promise.race([new Promise(r => server.once('close', r)), slaap(3000)]); if (server.exitCode === null) server.kill('SIGKILL'); };

@@ -1191,12 +1191,15 @@ function onlineScoreboard(t) {
   const sec = Math.ceil(net.resterend());
   const tijd = t.fase === 'spel' ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : '--:--';
   const levend = t.spelers.filter(s => s.levend).length;
-  const tekst = `${tijd}|${levend}|${rampen.active.size}`;
+  const deelnemers = t.spelers.filter(s => s.deelnemer).length;
+  const golf = t.golf ? `${t.golf.nr}/${t.golf.van}` : '';
+  const tekst = `${tijd}|${levend}|${deelnemers}|${golf}|${[...rampen.active.keys()]}|${rampen.gehad}`;
   if (tekst === scoreTekst) return;
   scoreTekst = tekst;
   hud.scoreboard({
     title: 'DISASTERS', logo: LOGO_URL,
-    rows: [null, ['Tijd over:', [[tijd, 'groen']]], ['Spelers levend:', [[String(levend), 'groen']]], null, ...rampen.scoreboardRows()],
+    rows: [null, ['Tijd over:', [[tijd, 'groen']]], ['Spelers levend:', [[String(levend), 'groen'], ...(deelnemers ? [[`/${deelnemers}`, 'grijs']] : [])]],
+      ...(golf ? [['Golf:', [[golf, 'geel']]]] : []), null, ...rampen.scoreboardRows()],
   });
 }
 
@@ -1224,7 +1227,8 @@ if (online) {
     net.on('uitslag', m => sch.uitslag(m));
     net.on('posities', buf => andere?.ontvang(buf));
     // Rampen van de server: welke aan staan, hun berichten en de blokken die ze veranderen.
-    net.on('rampen', m => { if (rondeKlaar()) rampen.synchroniseer(m.actief || []); });
+    net.on('rampen', m => { if (rondeKlaar()) rampen.synchroniseer(m.actief || [], Array.isArray(m.gehad) ? m.gehad : null); });
+    net.on('golf', m => { if (rondeKlaar()) rampen.golfTitel(m.nr, m.van, Array.isArray(m.rampen) ? m.rampen : []); });
     net.on('ramp', m => { if (rondeKlaar()) rampen.ontvang(m.id, m.b || {}); });
     net.on('blokken', ontvangBlokken);
     net.on('terug', onlineTerug);

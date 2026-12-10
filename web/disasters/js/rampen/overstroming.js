@@ -33,6 +33,7 @@ export function overstroming({ hoogte } = {}) {
       if (!Number.isFinite(m.level)) return;
       s.level = m.level;
       const p = ctx.player();
+      if (m.eind) ctx.melding?.([['OVERSTROMING! ', 'blauw'], ['Het water stijgt nog verder!', 'wit']], 3);
       if (m.stijgt && p && !p.dead && Math.abs(p.pos.y - s.level) <= OVERSTROMING.waarschuw)
         ctx.hud?.actionBar([['Het water stijgt!', 'blauw']], 1.5);
     },

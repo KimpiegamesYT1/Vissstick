@@ -16,12 +16,14 @@
  *   ramp { id, b }        bericht voor het server-deel van een ramp (rampen.js)
  *   herstel {}            de controle van de wereld klopte niet: stuur alles opnieuw (hooguit eens per 3 s)
  *   admin { actie, ... }  alleen de super admin: volgende, timers, punten, toeschouwer, bot+, bot-,
- *                         ramp { id, aan } (ramp starten/stoppen; alleen in verspreiden en spel)
+ *                         ramp { id, aan } (ramp starten/stoppen; alleen in verspreiden en spel),
+ *                         golven { aan } (automatische golven aan/uit), golf (de volgende golf nu)
  * Berichten naar de browser:
  *   toestand { ... }      na elke verandering (zie snapshot()), met servertijd voor de klok
  *   dood { id, naam, oorzaak }
  *   uitslag { overlevers: [{ id, naam, punten }], deelnemers, puntenAan }
  *   fout { tekst }
+ *   golf { nr, van, rampen: [id] }   een nieuwe golf begint (golven.js), vlak voor de rampen zelf
  *   terug { x, y, z }     je positie is afgekeurd (buiten de muur of te snel): de browser zet je hier terug
  *   rampen / ramp / binaire blokken: zie rampen.js (de server rekent de rampen, plan stap 6)
  *
@@ -36,6 +38,7 @@
  */
 
 const { ServerRampen } = require('./rampen');
+const { Golven, leesSoorten } = require('./golven');
 
 const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
 
@@ -44,7 +47,9 @@ const STANDAARD = {
   stemmen: 20,          // s
   laden: 20,            // s, langer wachten we niet op trage browsers
   verspreiden: 10,      // s
-  spel: 180,            // s, voorlopige testduur (later: golven zoals Hypixel)
+  spel: 180,            // s, speltijd (Hypixel: 3:00 met 3 golven)
+  golven: true,         // de server kiest zelf de rampen (golven.js); uit = alleen het testmenu
+  golfCfg: {},          // overschrijft GOLVEN uit golven.js (momenten, kansSecundair, eindfase)
   uitslag: 8,           // s
   terugkomen: 10,       // s dat een weggevallen deelnemer zijn plek houdt
   punten: 200,          // per overlever
@@ -114,6 +119,8 @@ class Lobby {
       },
       random, log,
     });
+    this.soorten = leesSoorten(this.rampen.ids());
+    this.golven = null;              // Golven van het huidige spel
   }
 
   /** Alles wat de rampen al deden naar één speler die net (opnieuw) geladen heeft. */
@@ -328,6 +335,15 @@ class Lobby {
         else this.rampen.stop(id);
         return;
       }
+      case 'golven':
+        c.golven = !!m.aan;
+        if (!c.golven) this.golven = null;
+        else if (this.fase === 'spel' && !this.golven) this.startGolven();
+        break;
+      case 'golf':
+        if (this.fase === 'spel' && this.golven) this.golven.nuVolgende(this.nu);
+        else s.send?.({ t: 'fout', tekst: 'Golven alleen tijdens het spel, met automatische golven aan.' });
+        break;
       case 'bot-':
         for (const b of [...this.spelers.values()]) if (b.bot) this.spelers.delete(b.id);
         if (this.fase === 'spel' && !this.levenden()) this.naarUitslag();
@@ -390,7 +406,7 @@ class Lobby {
   }
 
   naarSpel() {
-    this.fase = 'spel'; this.zetTimer(this.cfg.spel);
+    this.fase = 'spel'; this.zetTimer(this.cfg.spel); this.spelBegon = this.nu;
     let n = 0, telt = 0;
     for (const s of this.spelers.values()) {
       // Alleen wie de map heeft en speler is doet mee; de rest kijkt toe.
@@ -402,7 +418,20 @@ class Lobby {
     this.puntenRonde = this.puntenAan && telt >= this.cfg.minDeelnemers;
     this.log(`spel gestart met ${n} deelnemers (punten ${this.puntenRonde ? 'aan' : 'uit'})`);
     this.vuil = true;
-    if (!n) this.naarUitslag();
+    if (!n) { this.naarUitslag(); return; }
+    this.golven = null;
+    if (this.cfg.golven) this.startGolven();
+  }
+
+  startGolven() {
+    // De speltijd loopt al (de beheerder kan de golven halverwege aanzetten): golven en eindfase volgen de echte klok.
+    const uit = new Set(this.rampen.world?.header?.rampenUit || []);   // per map uit te zetten (zoals Hypixel)
+    this.golven = new Golven({
+      rampen: this.rampen, soorten: this.soorten, speltijd: (this.eindigt - this.spelBegon) / 1000, cfg: this.cfg.golfCfg, random: this.random,
+      uit: id => uit.has(id), log: this.log,
+      opGolf: (nr, van, ids) => { this.stuurAlle({ t: 'golf', nr, van, rampen: ids }); this.vuil = true; },
+    });
+    this.golven.start(this.spelBegon);
   }
 
   naarUitslag() {
@@ -417,6 +446,7 @@ class Lobby {
       overlevers.push({ id: s.id, naam: s.naam, punten });
     }
     this.fase = 'uitslag'; this.zetTimer(this.cfg.uitslag);
+    this.golven = null;
     this.rampen.stopAlles();   // de wereld blijft zoals hij is tot de volgende ronde
     this.stuurAlle({ t: 'uitslag', overlevers, deelnemers: this.deelnemers || 0, puntenAan: !!this.puntenRonde });
     this.vuil = true;
@@ -438,6 +468,7 @@ class Lobby {
     if (this.fase !== 'wachten') this.controleerLeeg();
     if (this.eindigt && nu >= this.eindigt) this.volgendeFase();
     for (const s of this.spelers.values()) if (s.inhalen && s.send) { s.inhalen = false; this.rampenBijLaden(s); }
+    if (this.fase === 'spel' && this.golven) this.golven.tick(nu);
     if (RAMP_FASES.has(this.fase)) this.rampen.tick();
     if (this.vuil) { this.vuil = false; this.stuurToestand(); }
     this.stuurPosities();
@@ -454,6 +485,8 @@ class Lobby {
       map: this.map ? { id: this.map.id, naam: this.map.naam, midden: this.map.midden } : null,
       maps: this.maps.map(k => ({ id: k.id, naam: k.naam, stemmen: stemmen.get(k.id) || 0 })),
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
+      golf: this.golven && this.fase === 'spel' ? { nr: this.golven.nr, van: this.golven.van } : null,
+      golvenAan: !!this.cfg.golven,
       instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.cfg.spel, uitslag: this.cfg.uitslag },
       spelers: [...this.spelers.values()].map(s => ({
         id: s.id, nr: s.nr, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, gast: s.gast, rol: s.rol, levend: s.levend,

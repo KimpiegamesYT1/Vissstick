@@ -8,7 +8,8 @@
  * met `export const id` en `export function maakServer(opties)`. Nieuwe bestanden daar worden vanzelf opgepikt.
  *
  * Berichten naar de browser:
- *   { t: 'rampen', actief: [id, …] }       welke rampen nu aan staan
+ *   { t: 'rampen', actief: [id, …], gehad: [id, …] }   welke rampen nu aan staan, en welke dit spel al aan stonden
+ *                                                       (in volgorde; voor het scoreboard, afgelopen = doorgestreept)
  *   { t: 'ramp', id, b: { … } }             bericht van het server-deel van ramp id (sctx.zend/zendNaar), naar ontvang()
  *   binair type 2 / 3 / 4                   blokwijzigingen en de controle (formaat: web/disasters/js/blokwereld.js)
  * Van de browser (via lobby.js):
@@ -58,6 +59,7 @@ class ServerRampen {
     this.defs = laadServerDelen(log).map(d => ({ id: d.id, server: d.maak() }));
     this.world = null;
     this.active = new Map();   // id -> { def, state, ticks, ctx }
+    this.gehad = [];           // ids die deze ronde aan stonden, in volgorde (golven.js: geen ramp twee keer)
     this.nalopers = new Map(); // sleutel -> { fn, toestand?, ontvang? }: tikt door tot fn 'klaar' geeft, ook na de ramp (vuur)
     this.ticks = 0;
     this.hash = { versie: -1, waarde: 0 };
@@ -71,6 +73,7 @@ class ServerRampen {
   nieuweWereld(kaart) {
     this.stopAlles(false);
     this.nalopers.clear();
+    this.gehad = [];
     this.hash = { versie: -1, waarde: 0 };
     if (!kaart) { this.world = null; return; }
     const header = JSON.parse(JSON.stringify(kaart.header));
@@ -108,6 +111,7 @@ class ServerRampen {
     const entry = { def, state: {}, ticks: 0 };
     entry.ctx = this.ctxVoor(entry);
     this.active.set(id, entry);
+    if (!this.gehad.includes(id)) this.gehad.push(id);
     // Eerst de lijst (de browser start zijn deel), dan pas de berichten van het server-deel.
     this.stuurLijst();
     try { def.server.start?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} start mislukt: ${e.stack || e.message}`); this.stop(id); return false; }
@@ -131,7 +135,14 @@ class ServerRampen {
   }
 
   stuurLijst() { this.stuurAlle(this.lijst()); }
-  lijst() { return { t: 'rampen', actief: [...this.active.keys()] }; }
+  lijst() { return { t: 'rampen', actief: [...this.active.keys()], gehad: [...this.gehad] }; }
+
+  /** Laatste seconden van het spel (golven.js): elke ramp die dat kent doet iets extra (Overstroming stijgt door). */
+  eindfase() {
+    for (const [id, entry] of this.active) {
+      try { entry.def.server.eindfase?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} eindfase: ${e.stack || e.message}`); }
+    }
+  }
 
   /** Bericht van een browser voor het server-deel van ramp id. */
   ontvang(spelerId, id, b) {

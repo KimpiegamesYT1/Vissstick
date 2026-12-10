@@ -114,6 +114,7 @@ export class Testpaneel {
     else if (soort === 'geladen') this.net.stuur({ t: 'geladen', map: this.net.toestand?.map?.id });
     else if (soort === 'dood') this.net.stuur({ t: 'dood', oorzaak: 'test' });
     else if (soort === 'punten') this.net.stuur({ t: 'admin', actie: 'punten', aan: waarde === 'aan' });
+    else if (soort === 'golven') this.net.stuur({ t: 'admin', actie: 'golven', aan: waarde === 'aan' });
     else if (soort === 'bot+') this.net.stuur({ t: 'admin', actie: 'bot+', aantal: Number(waarde) });
     else this.net.stuur({ t: 'admin', actie: soort });
   }
@@ -135,7 +136,10 @@ export class Testpaneel {
       if (t.fase === 'spel' && jij?.levend) h += '<br>' + knop('dood', 'Dood gaan (test)');
       if (t.admin) {
         h += '<br><b>Beheer</b><br>' + knop('volgende', 'Volgende fase') + knop('bot+:1', '+1 bot') + knop('bot+:5', '+5 bots') + knop('bot-', 'Bots weg') +
-          knop(`punten:${t.puntenAan ? 'uit' : 'aan'}`, `Punten ${t.puntenAan ? 'uit' : 'aan'}`);
+          knop(`punten:${t.puntenAan ? 'uit' : 'aan'}`, `Punten ${t.puntenAan ? 'uit' : 'aan'}`) +
+          knop(`golven:${t.golvenAan ? 'uit' : 'aan'}`, `Golven ${t.golvenAan ? 'uit' : 'aan'}`) +
+          (t.fase === 'spel' && t.golf && t.golf.nr < t.golf.van ? knop('golf', 'Volgende golf') : '');
+        if (t.golf) h += `<br>Golf ${t.golf.nr}/${t.golf.van}`;
       }
     }
     if (this.log.length) h += '<br>' + this.log.map(esc).join('<br>');

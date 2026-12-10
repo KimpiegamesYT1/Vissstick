@@ -78,6 +78,8 @@ export class DisasterManager {
       melding: (tekst, stay = 2) => { this.meldingTicks = Math.round(stay * TPS); this.balkSleutel = null; hud?.actionBar(tekst, stay); },
     };
     this.luisteraars = new Map();   // naam -> fn(bericht) voor zendAls (ctx.luister)
+    this.gehad = [];           // online: rampen die dit spel al aan stonden (van de server, voor het scoreboard)
+    this.stilTot = 0;          // tot dan geen losse rampentitel (golfTitel toont er één voor de hele golf)
     this.nalopers = new Map();      // oefenmodus: sleutel -> fn() (sctx.naloop)
     this.meldingTicks = 0;
     this.balkSleutel = '';   // wat er nu in de actiebalk staat (om niet elke tick dezelfde tekst te schrijven)
@@ -128,7 +130,9 @@ export class DisasterManager {
     const entry = { def, state: {}, ticks: 0 };
     this.active.set(id, entry);
     const { hud } = this.ctx;
-    if (hud) {
+    // Bij een golf toont de pagina één titel voor alle rampen samen (golfTitel); dan hier alleen het bericht.
+    if (hud && performance.now() < this.stilTot) hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
+    else if (hud) {
       hud.title(def.naam, def.tekst || '', { stay: 2.5, accent: def.kleur || 'geel', kicker: 'Ramp' });
       hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
     }
@@ -164,10 +168,12 @@ export class DisasterManager {
   toggle(id) { return this.isActive(id) ? this.stop(id) : this.start(id); }
 
   // Alles uit, ook online (zonder de server te vragen): bij een nieuwe wereld of het einde van de ronde.
-  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); this.nalopers.clear(); }
+  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); this.nalopers.clear(); this.gehad = []; }
 
   // Online: de server zegt welke rampen (met server-deel) aan staan. Rampen die alleen bij jou draaien blijven staan.
-  synchroniseer(ids) {
+  // gehad: wat dit spel al aan stond (voor het scoreboard: afgelopen rampen doorgestreept).
+  synchroniseer(ids, gehad = null) {
+    if (gehad) this.gehad = gehad;
     const aan = new Set(ids);
     for (const [id, entry] of [...this.active]) if (entry.def.server && !aan.has(id)) this.einde(id);
     for (const id of aan) {
@@ -222,11 +228,29 @@ export class DisasterManager {
   }
 
   // Regels voor het scoreboard: de actieve rampen met een gekleurde stip.
+  // Online: een nieuwe golf (bericht 'golf' van de server). Eén titel met alle rampen; de losse titels van begin()
+  // blijven even weg, want de rampen zelf komen vlak hierna binnen.
+  golfTitel(nr, van, ids) {
+    const defs = ids.map(id => this.defs.find(d => d.id === id)).filter(Boolean);
+    this.stilTot = performance.now() + 1500;
+    const hud = this.ctx.hud;
+    if (!hud) return;
+    if (!defs.length) { hud.title(`Golf ${nr}`, 'Even geen nieuwe ramp', { stay: 2.5, accent: 'geel', kicker: `Golf ${nr} van ${van}` }); return; }
+    const naam = [];
+    defs.forEach((d, i) => { if (i) naam.push([' + ', 'wit']); naam.push([d.naam, d.kleur || 'geel']); });
+    hud.title(naam, defs.length === 1 ? (defs[0].tekst || '') : defs.map(d => d.tekst).filter(Boolean).join('  ·  '),
+      { stay: 3.5, accent: defs[0].kleur || 'geel', kicker: `Golf ${nr} van ${van}` });
+  }
+
+  // Rampen op het scoreboard: wat aan staat met een bolletje, wat dit spel al voorbij is doorgestreept (zoals Hypixel).
   scoreboardRows() {
-    if (!this.active.size) return [[[['Rampen:']]], [[['Geen', 'grijs']]]];
+    const ids = [...new Set([...(this.gehad || []), ...this.active.keys()])];
+    if (!ids.length) return [[[['Rampen:']]], [[['Geen', 'grijs']]]];
     return [
       [[['Rampen:']]],
-      ...[...this.active.values()].map(({ def }) => [[['● ', def.kleur || 'wit'], [def.naam, 'geel']]]),
+      ...ids.map(id => this.defs.find(d => d.id === id)).filter(Boolean).map(def => this.active.has(def.id)
+        ? [[['● ', def.kleur || 'wit'], [def.naam, 'geel']]]
+        : [[['● ', 'grijs'], [def.naam, 'grijs', 'door']]]),
     ];
   }
 }
