@@ -7,6 +7,7 @@
 // Extra opties (voor kaarten met barrier-vloeren, zoals Hide & Seek-maps):
 //   --barriers behouden   barrier wordt een onzichtbaar, onbreekbaar blok (geen vloedmarkering)
 //   --spawns auto         command-blokken negeren en zelf spawnpunten zoeken
+//   --spawns open         alleen spawnpunten met vrije lucht erboven (geen holen/tunnels)
 //   --spawns-vanaf <y>    wereld-y waar de zoektocht naar spawnpunten begint
 //   --vloed <y>           wereld-y van de vloedhoogte (anders uit barriers of standaard 26)
 //   --midden x,y,z        wereld-coördinaten van het centrale spawnpunt (voeten op dat blok)
@@ -71,7 +72,8 @@ if (size[0] * size[1] * size[2] > 16_000_000) {
 //   --spawns-vanaf <y>        wereld-y waar findSpawns begint (anders de onderkant van het gebied)
 //   --vloed <y>               wereld-y van de vloedhoogte (anders uit barriers of standaard 26)
 const behoudBarriers = args.barriers === 'behouden';
-const spawnsAuto = args.spawns === 'auto';
+const spawnsAuto = args.spawns === 'auto' || args.spawns === 'open';
+const spawnsOpen = args.spawns === 'open';
 const spawnsVanaf = Number(args['spawns-vanaf']);
 const vloedY = Number(args.vloed);
 const middenArg = (args.midden || '').split(',').map(Number);
@@ -194,7 +196,7 @@ async function placeLamps() {
 }
 
 // Standaard-spawnpunten: verspreid over de vloer, voorlopig tot er markeerblokken zijn.
-function findSpawns(count, vanaf = 1) {
+function findSpawns(count, vanaf = 1, open = false) {
   const spawns = [];
   const step = Math.max(4, Math.floor(Math.sqrt(size[0] * size[2] / count)));
   for (let z = step >> 1; z < size[2]; z += step) {
@@ -205,6 +207,12 @@ function findSpawns(count, vanaf = 1) {
         const feet = blocks[blockIndex(size, x, y, z)];
         const head = blocks[blockIndex(size, x, y + 1, z)];
         if (below.material && MATERIALS[below.material].vast && below.shape === 'vol' && !feet && !head) {
+          if (open) {
+            if (below.material === M.onzichtbaar) continue;   // niet op een onzichtbare muur/vloer staan
+            let yy = y + 2;                                   // open hemel: nergens meer een blok boven het hoofd
+            while (yy < size[1] && !blocks[blockIndex(size, x, yy, z)]) yy++;
+            if (yy < size[1]) continue;
+          }
           spawns.push([x + 0.5, y, z + 0.5]);
           break;
         }
@@ -264,7 +272,7 @@ function leesDecoraties(worldDir, lo, size) {
 const markers = resolveMarkers(found);
 const lamps = args['geen-lampen'] !== undefined ? 0 : await placeLamps();
 const decoraties = leesDecoraties(worldDir, lo, size);
-const autoSpawns = findSpawns(16, Number.isFinite(spawnsVanaf) ? Math.max(1, spawnsVanaf - lo[1]) : 1);
+const autoSpawns = findSpawns(16, Number.isFinite(spawnsVanaf) ? Math.max(1, spawnsVanaf - lo[1]) : 1, spawnsOpen);
 
 const header = {
   versie: 2,
@@ -301,7 +309,7 @@ console.log(`Map '${header.naam}' (${args.id}): ${size.join('×')}, ${kept} blok
 console.log(`Bestand: ${outFile} (${(data.length / 1024).toFixed(0)} KB)`);
 console.log(`Weggelaten (${[...dropped.values()].reduce((a, b) => a + b, 0)}): ${top(dropped, 20)}`);
 if (unknown.size) console.log(`Onbekend, als steen ingevuld (${unknown.size} soorten): ${top(unknown, 40)}`);
-console.log(`Markeringen: vloed ${markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${markers.vloed} (uit ${found.vloed.length} barriers, ${new Set(found.vloed).size} lagen)`}, spawns ${markers.spawns.length ? markers.spawns.length + ' uit markeerblokken' : 'geen (findSpawns-terugval)'}, powerups ${markers.powerups.length}, midden ${markers.midden ? markers.midden.join(',') : 'geen (spawnpunt dichtst bij het midden)'}`);
+console.log(`Markeringen: vloed ${header.markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${header.markers.vloed}`}, spawns ${header.spawns.length} ${markers.spawns.length ? 'uit markeerblokken' : (spawnsOpen ? 'open plekken' : 'findSpawns')}, powerups ${header.markers.powerups?.length || 0}, midden ${header.markers.midden ? header.markers.midden.join(',') : 'geen (spawnpunt dichtst bij het midden)'}`);
 const aantal = soort => decoraties.filter(d => d.soort === soort).length;
 console.log(`Decoraties: ${aantal('schilderij')} schilderijen, ${aantal('itemframe')} itemframes, ${aantal('harnasstandaard')} harnasstandaards`);
 console.log(`Lampen geplaatst op donkere plekken: ${lamps}`);
