@@ -1,7 +1,7 @@
 // Draken (#3), zoals bij Hypixel (Dragons): "3 Ender Dragons fly around the map, destroying blocks in their path and dealing
 // damage (1.5-3 hearts) plus heavy knockback to players they hit. Persistent." Zie docs/disasters/plan-draken.md.
-// - Drie draken vliegen (blijvend, tot de ramp stopt) tussen willekeurige punten in de map; elke draak duikt nu en dan op een
-//   speler af en klimt daarna weer. Vlieggedrag zoals in het onderzoek: versnellen naar het doel, trager in een scherpe bocht,
+// - Drie draken vliegen (blijvend, tot de ramp stopt) rond over de hele map; af en toe duikt er eentje kort op een speler af
+//   en klimt daarna weer. Vlieggedrag zoals in het onderzoek: versnellen naar het doel, trager in een scherpe bocht,
 //   grote bochten (ze kunnen buiten de map komen), constante verticale draaisnelheid (begrensd).
 // - Slopen: een bal rond het lijf en een kleinere rond de kop, in kleine porties via ctx.change.
 // - Speler: lijf of kop raakt -> 3-6 schade (1,5-3 hartjes), veel knockback in de vliegrichting, 1,5 s immuun. Vleugels doen niets.

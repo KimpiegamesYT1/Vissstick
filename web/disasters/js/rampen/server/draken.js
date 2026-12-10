@@ -1,8 +1,9 @@
 // Draken, server-deel (plan-rampen-server.md): de banen, de duiken en het slopen. Zonder Three.js: draait op de server
 // (modules/disasters/rampen.js laadt deze map vanzelf) en in de oefenmodus in de browser. Uitleg: ../draken.js.
 //
-// - 3 draken vliegen blijvend op dakhoogte tussen willekeurige punten; elke draak duikt nu en dan op een speler af
-//   (het dichtstbijzijnde doel uit sctx.spelers(), hij blijft die speler volgen) en klimt daarna weer.
+// - 3 draken vliegen blijvend op dakhoogte tussen willekeurige punten over de hele map; elke draak duikt af en toe (om de
+//   30-55 s, hooguit één tegelijk) op een speler af (het dichtstbijzijnde doel uit sctx.spelers(), hij blijft die speler
+//   kort volgen) en klimt daarna weer.
 // - Slopen: een bal rond het lijf en een kleinere rond de kop. Cellen komen in een wachtrij (typed array, geen dubbele);
 //   elke `flushTikken` ticks (of elke tick als er veel ligt) gaat een kleine portie (`maxPerWijziging`) via sctx.change.
 //   De porties zijn klein gehouden: in de browser kost applyChanges tijd (6-25 ms voor een grote sloop).
@@ -25,13 +26,13 @@ export const DRAKEN = {
   hoogteBoven: [3, 17],     // vlieghoogte boven het dak van het gekozen punt
   rand: 3,                  // punten in de map kiezen op minstens zoveel blokken van de rand
   uitMap: 24,               // verder dan dit buiten de map buigt het doel naar binnen (clamp van de plek)
-  // Duiken
-  duikTussen: [6, 11],      // s tot de volgende duik van een draak
-  duikMax: 6,               // s hooguit duiken
+  // Duiken (zeldzaam: de draken vliegen vooral rond; af en toe een korte duik)
+  duikTussen: [30, 55],     // s tot de volgende duik van een draak
+  duikMax: 4,               // s hooguit duiken
   duikKlaar: 4,             // afstand tot de speler waarop de duik klaar is
-  maxDuikers: 2,
+  maxDuikers: 1,
   // Slopen
-  lijfStraal: 2.4, kopStraal: 1.7, kopVoor: 5.8,
+  lijfStraal: 2.8, kopStraal: 2.0, kopVoor: 5.8,
   wachtrij: 1600, maxPerWijziging: 100, flushTikken: 4, flushMin: 200,
   bezinken: 10, brokkenStraal: 4, brokkenAantal: 4,
   // Speler (browser)
@@ -175,7 +176,7 @@ function vlieg(sctx, s, i) {
       s.tot[i] = s.tikken + Math.round(S.duikMax * sctx.tps);
       s.tx[i] = p.pos.x; s.ty[i] = p.pos.y + 1; s.tz[i] = p.pos.z;
       s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps);
-    } else s.duikVolgende[i] = s.tikken + 40;
+    } else s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps);
   }
 
   const dx = s.tx[i] - s.x[i], dy = s.ty[i] - s.y[i], dz = s.tz[i] - s.z[i];
