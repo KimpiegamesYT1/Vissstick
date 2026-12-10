@@ -4,16 +4,18 @@
 //   steen en metaal houden het lang vol, onbreekbaar nooit. Water beschermt wat eronder ligt.
 //
 // Server-deel (server/zuurregen.js): de dosis zuur per kolom, het toeval en het weghalen van de blokken (ctx.change).
-// Browser-deel (dit bestand): de regen en luchtkleur en de schade zonder dak (world.roof, dat met de blokken van de
-// server meekomt). Er zijn geen berichten nodig.
+// Browser-deel (dit bestand): de regen en luchtkleur, de schade zonder dak (world.roof, dat met de blokken van de
+// server meekomt) en de barsten voor het breken ({ m: [kode, …] }, net als Brekende grond).
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
 // - Per tick krijgt een klein deel van de kolommen een willekeurige dosis zuur (alleen getallen optellen).
-// - Blokken die op zijn, worden pas per tegel van 16×16 echt weggehaald, en hooguit één tegel per `flushElke` ticks:
-//   zo wordt het licht steeds in een klein gebied herberekend en een chunk na een tijdje (bezinken) één keer herbouwd.
+// - Een blok barst eerst 3 stappen (0,6 s) en wordt daarna pas per tegel van 16×16 weggehaald, hooguit één tegel per
+//   `flushElke` ticks: zo wordt het licht steeds in een klein gebied herberekend en een chunk na een tijdje (bezinken)
+//   één keer herbouwd.
 // - De regen zelf tekent de pagina (ctx.lucht.regen, zie js/regen.js), helemaal op de videokaart.
 // Nog niet: Hard Hat (powerup).
 
+import { MARK, leesKode } from './voeten.js';
 import { ZUURREGEN, maakServer } from './server/zuurregen.js';
 
 export { ZUURREGEN };
@@ -31,12 +33,30 @@ export function zuurregen() {
     start(ctx, s) {
       s.hurt = 0;
       s.warn = 0;
+      s.aan = new Set();   // blokindexen die nu barsten (om bij het stoppen op te ruimen)
+      ctx.world.blokMarkering.aan();
       ctx.lucht?.regen(ZUURREGEN.kleur);
       ctx.lucht?.tint(ZUURREGEN.lucht, 0.7);
     },
 
+    // Van het server-deel: barst 1..3, of 4 = breekt nu (kruimels, daarna weg).
+    ontvang(ctx, s, bericht) {
+      const w = ctx.world, [sx, , sz] = w.size;
+      if (!Array.isArray(bericht.m)) return;
+      for (const v of bericht.m) {
+        const [i, kode] = leesKode(v);
+        const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
+        if (kode === 0 || kode === 4) {
+          s.aan.delete(i);
+          w.markeerBlok(x, y, z, -1, MARK.barst);
+          if (kode === 4) ctx.effecten?.kruimels(x, y, z);   // het blok staat er nog (de wijziging komt erna)
+        } else { s.aan.add(i); w.markeerBlok(x, y, z, kode - 1, MARK.barst); }
+      }
+    },
+
     tick(ctx, s) {
       const w = ctx.world;
+      w.blokMarkering.bijwerken();
 
       // Schade zonder dak boven je hoofd.
       const p = ctx.player();
@@ -49,7 +69,12 @@ export function zuurregen() {
       } else s.warn = 0;
     },
 
-    stop(ctx) {
+    stop(ctx, s) {
+      const w = ctx.world, [sx, , sz] = w.size;
+      for (const i of s.aan) w.markeerBlok(i % sx, Math.floor(i / (sx * sz)), Math.floor(i / sx) % sz, -1, MARK.barst);
+      w.blokMarkering.bijwerken();
+      w.blokMarkering.uit();
+      s.aan.clear();
       ctx.lucht?.regen(null);
       ctx.lucht?.tint(null);
     },
