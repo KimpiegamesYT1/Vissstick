@@ -29,8 +29,9 @@ pvp.tick(ctx);   // doet DisasterManager.update() één keer per ramp-tick, vó�
 - `tick(ctx)`: kijkt of `ctx.player().kliks` sinds de vorige tick veranderd is. Zo ja, dan zoekt hij het dichtstbijzijnde
   **levende** speler-lichaam in de kijkrichting (straal tegen een box van 0,6 × 1,8, voeten op `zicht.y`) binnen
   `PVP.bereik` (3,5 blok) en roept **alle** callbacks één keer aan met hetzelfde doelwit-id. Een vol blok tussen het oog
-  en het raakpunt blokkeert de treffer (`zichtVrij`), dus je slaat niet door muren. Eén detectie per klik, dus niet
-  blijven herhalen als de muis ingedrukt blijft. Geeft het doelwit-id terug (of `null`).
+  en het raakpunt blokkeert de treffer (`zichtVrij`), dus je slaat niet door muren. Bij een treffer ziet de aanvaller
+  meteen een kleine gele hit-flits op het raakpunt. Eén detectie per klik, dus niet blijven herhalen als de muis
+  ingedrukt blijft. Geeft het doelwit-id terug (of `null`).
 - `pvpTreffer(ctx, schade, { van, oorzaak })`: het gedeelde treffereffect voor de browser van het doelwit. Past de
   schade toe (`player.damage`), geeft een zetje weg van `van = [x, y, z]` (de aanvaller) en tekent rode vonken. Geeft
   de echte schade terug; bij 0 schade (bijv. onkwetsbaar) gebeurt er niets. `TREFFER` bevat `duw`, `duwOmhoog`,

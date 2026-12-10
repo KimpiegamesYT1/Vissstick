@@ -89,7 +89,7 @@ export class Pvp {
     const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
     const ox = p.pos.x, oy = p.pos.y + (p.sneaking ? PLAYER.sneakEye : PLAYER.eye), oz = p.pos.z;
     const ik = ctx.ikId?.();
-    let doel = null, af = PVP.bereik;
+    let doel = null, af = PVP.bereik, hx = 0, hy = 0, hz = 0;
     for (const sp of andere.spelers.values()) {
       if (!sp || (ik != null && sp.id === ik)) continue;
       if (sp.levend === false) continue;          // dood of toeschouwer
@@ -98,11 +98,16 @@ export class Pvp {
       const a = straalBox(ox, oy, oz, dx, dy, dz,
         z.x, z.y + PVP.hoogte / 2, z.z, PVP.half, PVP.hoogte / 2, PVP.half);
       if (a > af) continue;
+      const px = ox + dx * a, py = oy + dy * a, pz = oz + dz * a;
       // Een muur tussen het oog en het raakpunt blokkeert de treffer (je kunt niet door blokken slaan).
-      if (!zichtVrij(ctx.world, ox, oy, oz, ox + dx * a, oy + dy * a, oz + dz * a)) continue;
-      af = a; doel = sp.id;
+      if (!zichtVrij(ctx.world, ox, oy, oz, px, py, pz)) continue;
+      af = a; doel = sp.id; hx = px; hy = py; hz = pz;
     }
     if (doel === null) return null;
+
+    // Meteen feedback voor de aanvaller: een kleine gele hit-flits op de plek van de treffer. (De rode vonken van de
+    // schade zelf ziet alleen het doelwit, want die tekent zijn eigen browser.)
+    ctx.effecten?.vonken?.(hx, hy, hz, 3, 0xffd84a);
 
     // Alle rampen die op dit moment PvP aan hebben horen dezelfde treffer (bijv. Hete aardappel en Zuivering samen).
     for (const fn of this.callbacks.values()) {

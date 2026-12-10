@@ -145,10 +145,10 @@ export function maakServer() {
         let fase = 0;
         if (y >= 0 && !s.rustig && s.kan[b0[y * plaat + z * sx + x]]) {
           // Horizontale afstand tot de rand van het gat op de hoogte van dit blok: de bol snijdt het vlak van het
-          // blok in een cirkel met straal √(r² − dy²). Ligt de bol nog onder dit blok (r ≤ dy), dan is er op deze
-          // hoogte nog geen rand.
+          // blok in een cirkel met straal √(r² − dy²). Ligt de bol nog onder dit blok (r ≤ dy) of er helemaal boven
+          // (dy ≤ −r), dan is er op deze hoogte nog geen rand.
           const dy = y + 0.5 - s.cy;
-          if (s.r > dy) {
+          if (dy < s.r && dy > -s.r) {
             const e = s.kolH[k] - Math.sqrt(s.r * s.r - dy * dy);
             fase = e < W / 3 ? 3 : e < 2 * W / 3 ? 2 : e < W ? 1 : 0;
           }

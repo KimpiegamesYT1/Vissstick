@@ -174,14 +174,16 @@ check('haken zijn opgeruimd', lobby.rampen.eindeHaken.length === 0);
   const player = { pos: { x: 0, y: 0, z: 0 }, invoer: { yaw: 0 }, pitch: 0, kliks: 1, dead: false, sneaking: false };
   const doel = { id: 'b', levend: true, zicht: { x: 0, y: 0, z: -2, geest: false } };
   const andere = { spelers: new Map([['b', doel]]) };
-  const ctx = { player: () => player, andere, ikId: () => 'a',
+  const vonken = [];
+  const ctx = { player: () => player, andere, ikId: () => 'a', effecten: { vonken: (...a) => vonken.push(a) },
     world: { isSolidFull: Uint8Array.from([0, 1]), getBlock: (x, y, z) => (z === -1 ? 1 : 0) } };
   pvp.tick(ctx);   // eerste klik: alleen de teller onthouden
   player.kliks++;
-  check('muur tussen speler en doel: geen treffer', pvp.tick(ctx) === null && hits === 0);
+  check('muur tussen speler en doel: geen treffer', pvp.tick(ctx) === null && hits === 0 && vonken.length === 0);
   ctx.world = { isSolidFull: Uint8Array.from([0, 1]), getBlock: () => 0 };
   player.kliks++;
   check('vrije zichtlijn: wel een treffer', pvp.tick(ctx) === 'b' && hits === 1);
+  check('aanvaller ziet een gele hit-flits', vonken.length === 1 && vonken[0][3] === 3 && vonken[0][4] === 0xffd84a);
   check('zichtVrij zonder wereld is altijd vrij', zichtVrij(null, 0, 0, 0, 10, 0, 0));
 }
 
