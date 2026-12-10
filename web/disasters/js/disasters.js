@@ -28,7 +28,8 @@
 //     zendAls(naam, bericht)        naar ctx.luister(naam, fn) in elke browser (gedeeld, leeft langer dan de ramp)
 //     naloop(sleutel, fn)           fn() tikt elke tick door tot hij 'klaar' geeft, ook na het stoppen (bijv. vuur) }
 // Browser: ctx.naarServer(id, bericht) stuurt een bericht naar server.ontvang van ramp id; ctx.ikId() = id van de eigen
-// speler (zoals in spelers(); 'jij' in de oefenmodus); ctx.luister(naam, fn(bericht)) vangt zendAls-berichten.
+// speler (zoals in spelers(); 'jij' in de oefenmodus); ctx.luister(naam, fn(bericht)) vangt zendAls-berichten;
+// ctx.online = true als het server-deel op de server draait.
 // Modus 'lokaal' (oefenmodus): beide delen draaien hier, zend gaat meteen naar ontvang. Modus 'online': het server-deel
 // draait op de server (modules/disasters/rampen.js); de pagina geeft starten/stoppen, berichten en blokken door via
 // synchroniseer() en ontvang(). Online verandert de browser zelf NOOIT blokken (ctx.change doet dan niets), en rampen
@@ -68,6 +69,7 @@ export class DisasterManager {
         if (e?.sctx) e.def.server.ontvang?.(e.sctx, e.sstate, 'jij', bericht);
       },
       ikId,
+      online: modus === 'online',   // draait het server-deel op de server? (anders: oefenmodus, alles hier)
       luister: (naam, fn) => { this.luisteraars.set(naam, fn); },
       melding: (tekst, stay = 2) => { this.meldingTicks = Math.round(stay * TPS); this.balkSleutel = null; hud?.actionBar(tekst, stay); },
     };
