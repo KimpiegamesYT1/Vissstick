@@ -94,10 +94,12 @@
     <h2>Instellingen</h2>
     <div class="row"><span>Max fps</span><div class="seg" id="segFps"></div></div>
     <div class="row"><span>Kwaliteit</span><div class="seg" id="segKwaliteit"></div></div>
+    <div class="row"><span>Anti-aliasing</span><div class="seg" id="segMsaa"></div></div>
     <div class="row"><span>Geluid</span><div class="seg" id="segVolume"></div></div>
     <div class="info" id="qInfo"></div>
     <p class="dim">Laag: kleine schaduwkaart, geen schaduw in hoeken, geen wolken. Middel: schaduw 2048, schaduw in hoeken op halve resolutie.
-      Hoog: scherpste schaduwen en schaduw in hoeken op volle resolutie. Auto begint op Hoog en gaat alleen lager als de fps blijvend onder het doel zakt.</p>
+      Hoog: scherpste schaduwen en schaduw in hoeken op volle resolutie. Auto begint op Hoog en gaat alleen lager als de fps blijvend onder het doel zakt.
+      Anti-aliasing (MSAA) maakt de randen van blokken glad en kost extra GPU; Auto verandert het niet.</p>
     <div class="foot"><button id="settingsClose">Sluiten</button></div>
   </div>
 </div>
@@ -151,7 +153,7 @@ import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { ZachteMuis } from '/disasters/js/muis.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
-import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
+import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, MSAA_OPTIES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
 
 const $ = id => document.getElementById(id);
@@ -162,7 +164,8 @@ const online = params.has('online');
 const mapId = /^[a-z0-9-]+$/.test(params.get('map') || '') ? params.get('map') : 'complex';
 
 // ---------- Scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// Geen antialias op het canvas: alles gaat via de composer (eigen buffers), daar zit de MSAA (zie zetMsaa).
+const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -259,6 +262,18 @@ composer.addPass(new OutputPass());
 let aoOn = params.get('ao') !== '0';
 gtao.enabled = aoOn;
 if (params.get('ao') === 'debug') gtao.output = GTAOPass.OUTPUT.Denoise;   // alleen de AO-laag tonen
+
+// Anti-aliasing: MSAA op de twee buffers van de composer. De RenderPass tekent de scène in een buffer met samples,
+// die wordt opgelost voordat GTAO en de OutputPass hem lezen. GTAO tekent zijn diepte/normals in eigen buffers.
+// dispose() is nodig: het aantal samples wordt pas bij het (opnieuw) aanmaken van de buffer gebruikt.
+function zetMsaa(n) {
+  const samples = Math.min(n, renderer.capabilities.maxSamples || 0);
+  for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
+    if (rt.samples === samples) continue;
+    rt.samples = samples;
+    rt.dispose();
+  }
+}
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
@@ -594,6 +609,7 @@ function setSetting(key, value) {
   settings[key] = value;
   saveSettings(settings);
   if (key === 'kwaliteit') { auto.trap = 0; auto.reset(); }
+  if (key === 'msaa') { zetMsaa(value); auto.reset(); }   // nieuwe buffers: de eerste frames niet meten
   if (key === 'volume') { geluid.zetVolume(value); geluid.start(); geluid.stap('steen', 0.6); }   // meteen horen hoe hard
   applyLevel(currentLevel());
   buildSettings();
@@ -601,7 +617,7 @@ function setSetting(key, value) {
 function showInfo() {
   const ao = level.ao === 0 ? 'uit' : level.ao === 1 ? 'volledig' : 'halve resolutie';
   $('qInfo').innerHTML = `Nu actief: <b>${settings.kwaliteit === 'auto' ? 'Auto · ' : ''}${level.naam}</b><br>` +
-    `<span class="dim">schaduwkaart ${level.schaduw}² · schaduw in hoeken ${ao} · beeld ${Math.round(level.schaal * 100)}% · wolken ${level.wolken ? 'aan' : 'uit'}</span>`;
+    `<span class="dim">schaduwkaart ${level.schaduw}² · schaduw in hoeken ${ao} · beeld ${Math.round(level.schaal * 100)}% · wolken ${level.wolken ? 'aan' : 'uit'} · anti-aliasing ${settings.msaa ? settings.msaa + '×' : 'uit'}</span>`;
 }
 function buildSettings() {
   const seg = (el, opts, key, label) => {
@@ -615,6 +631,7 @@ function buildSettings() {
   };
   seg($('segFps'), FPS_OPTIES, 'maxFps', v => v ? String(v) : 'Onbeperkt');
   seg($('segKwaliteit'), KWALITEITEN, 'kwaliteit', v => v === 'auto' ? 'Auto' : NIVEAUS[v].naam);
+  seg($('segMsaa'), MSAA_OPTIES, 'msaa', v => v ? v + '×' : 'Uit');
   seg($('segVolume'), VOLUMES, 'volume', v => v ? Math.round(v * 100) + '%' : 'Uit');
 }
 function showSettings(on) {
@@ -624,6 +641,7 @@ function showSettings(on) {
 $('settingsBtn').onclick = () => showSettings(true);
 $('settingsClose').onclick = () => showSettings(false);
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) showSettings(false); });
+zetMsaa(settings.msaa);
 applyLevel(currentLevel());
 
 // ---------- Weer (voor rampen: ctx.lucht) ----------
