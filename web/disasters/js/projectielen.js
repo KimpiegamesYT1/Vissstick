@@ -1,38 +1,16 @@
-// Projectielen (gedeeld, eerst voor de Withers): kleine schedels die rechtdoor vliegen, tegen een blok of de speler ontploffen
-// en dat via een terugroep melden. Zonder allocaties per tick: alles zit in vooraf gemaakte typed arrays.
+// Projectielen (gedeeld, eerst voor de Withers): kleine schedels die rechtdoor vliegen (alleen het BEELD: de server rekent de
+// vlucht en de inslag uit, rampen/server/withers.js; de browser verwijdert een schedel op de knal met wegId). Zonder allocaties
+// per tick: alles zit in vooraf gemaakte typed arrays.
 // - Eén InstancedMesh (één draw call; verborgen zolang er geen projectiel is), één materiaal, kleurtint per exemplaar (blauw).
 // - Beweging per ramp-tick, het tekenen interpoleert per frame (onBeforeRender, vanaf de tijd van de laatste tick).
-// - Botsing: de baan van de tick (twee meetpunten) tegen world.isSolidFull, en een doos rond de speler.
-// - zichtlijn(): goedkope DDA door het blokrooster, ook bruikbaar voor wezens die iets moeten "zien".
+// - Botsing: alleen als de eigenaar `bijInslag` meegeeft (de baan van de tick tegen world.isSolidFull, en een doos rond de
+//   speler); zonder bijInslag vliegt een schedel rechtdoor tot de server hem weghaalt of zijn leven op is.
+// - zichtlijn(), PROJECTIEL: Three.js-vrij, in rampen/server/withers.js (hier opnieuw geëxporteerd).
 
 import * as THREE from '/vendor/three/three.module.js';
+import { zichtlijn, PROJECTIEL } from './rampen/server/withers.js';
 
-// Is de lijn van (ax, ay, az) naar (bx, by, bz) vrij van vaste blokken? Hooguit `max` stappen (daarna: vrij).
-export function zichtlijn(world, ax, ay, az, bx, by, bz, max = 96) {
-  const solid = world.isSolidFull, blocks = world.blocks, [sx, sy, sz] = world.size;
-  let x = Math.floor(ax), y = Math.floor(ay), z = Math.floor(az);
-  const ex = Math.floor(bx), ey = Math.floor(by), ez = Math.floor(bz);
-  const dx = bx - ax, dy = by - ay, dz = bz - az;
-  const stx = Math.sign(dx), sty = Math.sign(dy), stz = Math.sign(dz);
-  const tdx = stx ? Math.abs(1 / dx) : Infinity, tdy = sty ? Math.abs(1 / dy) : Infinity, tdz = stz ? Math.abs(1 / dz) : Infinity;
-  let tx = stx ? (stx > 0 ? x + 1 - ax : ax - x) * tdx : Infinity;
-  let ty = sty ? (sty > 0 ? y + 1 - ay : ay - y) * tdy : Infinity;
-  let tz = stz ? (stz > 0 ? z + 1 - az : az - z) * tdz : Infinity;
-  for (let n = 0; n < max && (x !== ex || y !== ey || z !== ez); n++) {
-    if (tx < ty && tx < tz) { x += stx; tx += tdx; } else if (ty < tz) { y += sty; ty += tdy; } else { z += stz; tz += tdz; }
-    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
-    if (solid[blocks[(y * sz + z) * sx + x]]) return false;
-  }
-  return true;
-}
-
-export const PROJECTIEL = {
-  max: 24,          // tegelijk
-  grootte: 0.5,     // blokken
-  leven: 160,       // ticks (8 s), daarna weg zonder knal
-  raakX: 0.55, raakOnder: -0.3, raakBoven: 2.05,   // doos rond de speler (blokken, t.o.v. de voeten)
-  rand: 6,          // blokken buiten de map waarna hij verdwijnt
-};
+export { zichtlijn, PROJECTIEL };
 
 // Schedeltextuur: donkergrijs met lichte ogen en een mond (op alle zijden hetzelfde; hij draait niet).
 function maakTextuur() {
@@ -57,7 +35,7 @@ export class Projectielen {
     this.x = new Float32Array(max); this.y = new Float32Array(max); this.z = new Float32Array(max);
     this.px = new Float32Array(max); this.py = new Float32Array(max); this.pz = new Float32Array(max);
     this.vx = new Float32Array(max); this.vy = new Float32Array(max); this.vz = new Float32Array(max);
-    this.blauw = new Uint8Array(max); this.leven = new Int32Array(max);
+    this.blauw = new Uint8Array(max); this.leven = new Int32Array(max); this.sid = new Int32Array(max);
     this.tTick = 0;
     this.geo = new THREE.BoxGeometry(grootte, grootte, grootte);
     this.mat = new THREE.MeshBasicMaterial({ map: maakTextuur() });
@@ -75,12 +53,12 @@ export class Projectielen {
   }
 
   // Een projectiel afvuren (snelheid in blokken per tick). Geeft false als alles vol zit.
-  schiet(x, y, z, vx, vy, vz, blauw = false) {
+  schiet(x, y, z, vx, vy, vz, blauw = false, sid = 0) {
     const i = this.n;
     if (i >= this.max) return false;
     this.x[i] = this.px[i] = x; this.y[i] = this.py[i] = y; this.z[i] = this.pz[i] = z;
     this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
-    this.blauw[i] = blauw ? 1 : 0; this.leven[i] = PROJECTIEL.leven;
+    this.blauw[i] = blauw ? 1 : 0; this.leven[i] = PROJECTIEL.leven; this.sid[i] = sid;
     const c = this.mesh.instanceColor.array;
     if (blauw) { c[i * 3] = 0.45; c[i * 3 + 1] = 0.7; c[i * 3 + 2] = 1.8; } else { c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = 1; }
     this.n++;
@@ -91,7 +69,13 @@ export class Projectielen {
     return true;
   }
 
-  // Eén ramp-tick: bewegen en botsen. p: de speler (of null/dood).
+  // Schedel met dit nummer weghalen (de server meldt de inslag). Geeft false als hij er niet (meer) is.
+  wegId(sid) {
+    for (let i = 0; i < this.n; i++) if (this.sid[i] === sid) { this.weg(i); return true; }
+    return false;
+  }
+
+  // Eén ramp-tick: bewegen (en botsen als er een bijInslag is). p: de speler (of null/dood).
   tick(world, p) {
     const solid = world.isSolidFull, blocks = world.blocks, [sx, sy, sz] = world.size, R = PROJECTIEL.rand;
     const levend = p && !p.dead;
@@ -102,6 +86,7 @@ export class Projectielen {
       const mx = (this.px[i] + x) * 0.5, my = (this.py[i] + y) * 0.5, mz = (this.pz[i] + z) * 0.5;
       this.x[i] = x; this.y[i] = y; this.z[i] = z;
       let inslag = false, opSpeler = false;
+      if (!this.bijInslag) { if (--this.leven[i] <= 0) this.weg(i); continue; }
       if (--this.leven[i] <= 0 || y < -R || y > sy + R || x < -R || z < -R || x > sx + R || z > sz + R) { this.weg(i); continue; }
       // Speler: het middelpunt of het eindpunt van de tick binnen de doos.
       if (levend) {
@@ -135,7 +120,7 @@ export class Projectielen {
       this.x[i] = this.x[l]; this.y[i] = this.y[l]; this.z[i] = this.z[l];
       this.px[i] = this.px[l]; this.py[i] = this.py[l]; this.pz[i] = this.pz[l];
       this.vx[i] = this.vx[l]; this.vy[i] = this.vy[l]; this.vz[i] = this.vz[l];
-      this.blauw[i] = this.blauw[l]; this.leven[i] = this.leven[l];
+      this.blauw[i] = this.blauw[l]; this.leven[i] = this.leven[l]; this.sid[i] = this.sid[l];
       const c = this.mesh.instanceColor.array;
       c[i * 3] = c[l * 3]; c[i * 3 + 1] = c[l * 3 + 1]; c[i * 3 + 2] = c[l * 3 + 2];
       this.mesh.instanceColor.needsUpdate = true;

@@ -11,12 +11,12 @@
 //   scoreboard; een permanente tekst in de actiebalk zou andere rampen en meldingen alleen maar verdringen.
 // - Zuinig: één getalvergelijking per tick (houdt het maximum op 10 als iets anders het zou aanpassen of de speler vervangen is).
 
-export const HALFLEVEN = {
-  max: 10,            // hp = 5 hartjes
-  normaal: 20,        // hp = 10 hartjes (PLAYER.maxHealth), voor het terugzetten
-  melding: 3,         // s dat de melding in de actiebalk blijft
-};
 
+import { HALFLEVEN, maakServer } from './server/halfleven.js';
+
+export { HALFLEVEN };
+
+// Online draait een minimaal server-deel (geen gedeelde keuzes); het effect zit hier in de browser.
 export function halfleven() {
   return {
     id: 'halfleven',
@@ -24,6 +24,8 @@ export function halfleven() {
     soort: 'secundair',   // Hypixel: blijvend, tot het einde van het spel
     kleur: 'grijs',
     tekst: 'Nog maar 5 hartjes!',
+
+    server: maakServer(),
 
     start(ctx) {
       // Ook een dode speler krijgt het lagere maximum: bij de respawn komt hij dan terug met 5 hartjes.

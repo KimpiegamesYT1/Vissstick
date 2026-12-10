@@ -13,23 +13,17 @@
 //   weggeslingerd worden door een andere ramp zonder invoer wordt niet bestraft (dat kun je zelf niet stoppen).
 // Geen eigen rekenwerk behalve een paar getallen per tick.
 
-export const ROODLICHT = {
-  groen: [80, 200],     // ticks (4-10 s)
-  rood: [60, 120],      // ticks (3-6 s)
-  speling: 20,          // ticks aan het begin van rood waarin bewegen nog mag (1 s)
-  schade: 6,            // 3 hartjes
-  wachtNaSchade: 20,    // ticks tussen twee keer schade
-  drempel: 0.01,        // blokken per tick horizontaal (lopen ~0,1, sluipen ~0,045, wegglijden zonder invoer telt toch niet)
-  drempelOmhoog: 0.05,  // blokken per tick omhoog (springen 0,42)
-};
 
-const tussen = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
+import { ROODLICHT, maakServer } from './server/roodlicht.js';
 
+export { ROODLICHT };
+
+// De server beslist de wissel en de tijden (ontvang); de browser kijkt of je bewoog bij rood en rekent de schade.
 export function roodlicht() {
-  const wissel = (ctx, s, rood) => {
+  const wissel = (ctx, s, rood, titel = true) => {
     s.rood = rood;
-    s.duur = tussen(rood ? ROODLICHT.rood : ROODLICHT.groen);
     s.fase = 0;
+    if (!titel) return;
     const kleur = rood ? 'rood' : 'groen';
     ctx.hud?.title([[rood ? 'ROOD LICHT' : 'GROEN LICHT', kleur]], rood ? 'Sta stil!' : 'Je mag lopen', { fadeIn: 0.1, stay: 0.8, fadeOut: 0.4, accent: kleur });
   };
@@ -41,15 +35,22 @@ export function roodlicht() {
     kleur: 'rood',
     tekst: 'Sta stil bij rood!',
 
+    server: maakServer(),
+
     start(ctx, s) {
       s.wacht = 0; s.vorig = null; s.inv = 0;
-      wissel(ctx, s, false);
+      s.rood = false; s.fase = 0;   // de server zegt de rest (ontvang)
+    },
+
+    ontvang(ctx, s, m) {
+      if (typeof m.rood !== 'boolean') return;
+      wissel(ctx, s, m.rood, !!m.wissel);
+      if (Number.isFinite(m.fase)) s.fase = m.fase;   // laatkomer: waar zitten we in de fase
     },
 
     tick(ctx, s) {
       const p = ctx.player();
       s.fase++;
-      if (s.fase >= s.duur) wissel(ctx, s, !s.rood);
       if (s.wacht > 0) s.wacht--;
       if (!p || p.dead) { s.vorig = null; return; }
 

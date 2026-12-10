@@ -11,13 +11,12 @@
 //   loopt ook door als je dood bent. Als ctx.player() null is, wordt de vlag bij de volgende tick alsnog gezet.
 // - Doodt zelf niet: geen doodsberichten. Zuinig: een paar getallen per tick, de actiebalk toont de resterende tijd.
 
-export const AANDEGROND = {
-  duur: [400, 800],     // ticks (20-40 s), willekeurig gekozen bij de start
-  einde: 3,             // s dat de melding "springen werkt weer" in de actiebalk blijft
-};
 
-const tussen = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
+import { AANDEGROND, maakServer } from './server/aandegrond.js';
 
+export { AANDEGROND };
+
+// De server kiest de duur en zegt wanneer het voorbij is (ontvang); de browser zet het springen uit en toont de tijd.
 export function aandegrond() {
   return {
     id: 'aandegrond',
@@ -26,8 +25,10 @@ export function aandegrond() {
     kleur: 'rood',
     tekst: 'Springen is uitgeschakeld!',
 
+    server: maakServer(),
+
     start(ctx, s) {
-      s.duur = tussen(AANDEGROND.duur);
+      s.duur = Infinity;   // de server zegt hoe lang (ontvang)
       s.nu = 0;
       const p = ctx.player();
       if (p) p.springenUit = true;
@@ -37,14 +38,21 @@ export function aandegrond() {
     tick(ctx, s) {
       const p = ctx.player();
       if (p && !p.springenUit) p.springenUit = true;   // speler kwam pas na de start, of een ander zette hem uit
-      if (++s.nu < s.duur) return;
-      ctx.melding([['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']], AANDEGROND.einde);
-      ctx.hud?.message([['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']]);
-      return 'klaar';
+      if (s.nu < s.duur) s.nu++;
+    },
+
+    ontvang(ctx, s, m) {
+      if (m.einde) {
+        ctx.melding([['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']], AANDEGROND.einde);
+        ctx.hud?.message([['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']]);
+        return;
+      }
+      if (Number.isFinite(m.duur)) { s.duur = m.duur; if (Number.isFinite(m.nu)) s.nu = m.nu; }
     },
 
     balk(ctx, s) {
-      const rest = Math.ceil((s.duur - s.nu) / 20);
+      if (!Number.isFinite(s.duur)) return [['AAN DE GROND! ', 'rood'], ['Geen sprong', 'wit']];
+      const rest = Math.max(0, Math.ceil((s.duur - s.nu) / 20));
       return [['AAN DE GROND! ', 'rood'], ['Geen sprong · nog ' + rest + ' s', 'wit']];
     },
 

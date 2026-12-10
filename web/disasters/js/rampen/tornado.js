@@ -2,52 +2,23 @@
 // through and destroys the map. As the tornado moves, it picks up and launches blocks which are also added to the tornado.
 // Although it doesn't deal any direct damage, the tornado picks up launches players who are too close, likely killing them
 // with fall damage. Persistent." Zie docs/disasters/plan-tornado.md.
-// - Pad: begint aan de rand van de map, trekt van doel naar doel (30% een kolom bij de speler), draait hooguit 3 graden per tick
-//   met een lichte slinger. De voet (`bodem`) volgt de grond onder het midden, de top (topX/topZ) loopt achter het midden aan.
-// - Opzuigen: per tick 60 willekeurige cellen in een cilinder rond de trechter (grond tot dak, dus dwars door gebouwen);
-//   elke 4 ticks één ctx.change met hooguit 40 blokken. Elk weggehaald blok vliegt mee (vaste pool van 160 hergebruikte objecten), spiraalt omhoog en wordt dan weggeslingerd.
+// Wat draait waar (plan-rampen-server.md): het SERVER-deel (rampen/server/tornado.js, daar staan ook de constanten TORNADO)
+// doet het pad van de trechter en het opzuigen/weghalen van blokken (sctx.change). Dit BROWSER-deel tekent en rekent de eigen
+// speler uit. Berichten van de server (ontvang): { p: [x, z, bodem, topX, topZ] } elke 2 ticks (de trechter; hier tekenen we
+// ±100 ms achter, tussen twee updates in) en { w: [x, y, z, blok, ...] } de net weggehaalde blokken: elk wordt een rondvliegend blok.
+// - Pad: zie het server-deel (begint aan de rand, trekt van doel naar doel, 30% bij een levende speler, hooguit 3 graden per tick).
+// - Opzuigen: server. Elk weggehaald blok vliegt mee (vaste pool van 160 hergebruikte objecten, alleen beeld), spiraalt omhoog en wordt dan weggeslingerd.
 // - Speler: meegetrokken binnen 10 blokken, gevangen binnen 2,5 (de ramp zet elke tick p.vel zelf), omhoog gedraaid en dan
 //   weggeslingerd. Geen directe schade: de val doet het werk. oorzaak() maakt van val/void kort daarna 'tornado'.
 // - Overal te merken: lucht-tint, wind in stappen naar afstand (ctx.effecten.wind, waait naar de tornado toe), schudden binnen 30 blokken, melding binnen 20 blokken.
-// - Het beeld: ctx.effecten.tornado(t) wordt één keer bij de start aangeroepen met het object `t` (en null bij stop). De ramp
+// - Het beeld: ctx.effecten.tornado(t) wordt één keer aangeroepen (bij het eerste bericht van de server) met het object `t` (en null bij stop). De ramp
 //   werkt t elke tick bij (x, z, px, pz, bodem, topX, topZ, draai, blokken, nBlokken), het beeld leest het elk frame.
-// - Geen allocaties in het gewone pad: pool, tabel "mag weg" en wijzigingslijst worden vooraf gemaakt.
+// - Geen allocaties in het gewone pad: pool en pad-buffers worden vooraf gemaakt.
 
-export const TORNADO = {
-  snelheid: 0.12,           // blokken per tick (2,4 blok/s)
-  draaiMax: 3,              // graden per tick naar het doel
-  slinger: 0.9,             // graden: lichte slinger in de baan
-  doelBijSpeler: 0.3,       // kans dat het doel bij de speler ligt
-  doelStraal: 12,
-  doelKlaar: 2,             // doel bereikt binnen dit
-  hoogte: 45, rOnder: 2.5, rBoven: 13,
-  bodemVolg: 0.1,           // aandeel per tick dat de voet naar de grond onder het midden gaat
-  topAchter: 6,             // blokken dat de top achter het midden aanloopt
-  topVolg: 0.05,
-  zuigOnder: 4, zuigBoven: 5.5, zuigHoogte: 30,   // straal van de cilinder: onderaan, op `zuigHoogte` boven de voet
-  pogingen: 60,             // willekeurige cellen per tick in de cilinder (alleen een opzoeking per cel)
-  maaiveldMarge: 2,
-  grondRond: 6,             // kolommen: de ondergrens is het laagste dak binnen dit vierkant, min maaiveldMarge
-  elkeTicks: 4, maxPerWijziging: 40, bezinken: 60,   // tot 200 blokken per seconde; een wijziging kost vast ±3,5 ms
-  maxBlokken: 160,
-  spiraalTicks: [30, 70],   // 1,5-3,5 s omhoog draaien
-  spiraalHoek: [0.25, 0.4], spiraalOmhoog: [0.2, 0.35],
-  weg: [0.6, 1],            // wegslingersnelheid
-  zwaarte: 0.04,
-  maxLevensduur: 400,
-  trekBereik: 10, trekKracht: 0.45, draaiKracht: 0.5,
-  vangStraal: 2.5, vangBaan: 2, vangOmhoog: 0.6, vangHoogte: [28, 36], vangDraai: 0.35, vangMaxTicks: 140,
-  wegSnelheid: 1.1, wegOmhoog: 0.25,
-  immuun: 2,                // s na het wegslingeren
-  doodTijd: 10,             // s na het wegslingeren dat val/void op de Tornado komt
-  tint: 0x5d635a,
-  schudBereik: 30, schudMax: 1.3,
-  meldBereik: 20, meldReset: 28, melding: 3,
-  // Wind rond de speler in een paar stappen (afstand tot het midden -> sterkte), daartussen geleidelijk; ver weg niets.
-  wind: [[6, 1], [18, 0.7], [35, 0.35], [55, 0.12], [70, 0]],
-};
+import { TORNADO, maakServer } from './server/tornado.js';
 
-const DEG = Math.PI / 180;
+export { TORNADO };
+
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const rnd = ([a, b]) => a + Math.random() * (b - a);
 
@@ -59,88 +30,66 @@ export function tornado() {
     kleur: 'grijs',
     tekst: 'Een wervelwind raast over de map!',
 
-    start(ctx, s) {
-      const w = ctx.world, [sx, , sz] = w.size;
-      // Tabel "mag weg": geen lucht, vloeistof of onbreekbaar.
-      s.mag = Uint8Array.from(w.info, b => {
-        const st = b.material?.sterkte;
-        return !b.air && !b.material?.vloeibaar && st > 0 && st !== Infinity ? 1 : 0;
-      });
-      // Maaiveld: de mediaan van de daken (kolommen met dak > 0).
-      let n = 0;
-      const tmp = new Uint16Array(w.roof.length);
-      for (let c = 0; c < w.roof.length; c++) if (w.roof[c] > 0) tmp[n++] = w.roof[c];
-      const sorted = tmp.subarray(0, n).sort();
-      s.maaiveld = n ? sorted[n >> 1] : 0;
-      // Ondergrens per kolom: het laagste dak in een vierkant van ±grondRond kolommen (de grond tussen de gebouwen),
-      // zodat hij gebouwen sloopt en een geul maakt, maar niet tot de leegte graaft. Eén mediaan voor de hele map werkt
-      // niet bij maps met hoogteverschil (dan zuigt hij in het lage deel niets op). Min-filter in x en daarna in z.
-      s.grond = grondKaart(w.roof, sx, sz, TORNADO.grondRond, s.maaiveld);
+    server: maakServer(),
 
+    start(ctx, s) {
       // Het object voor het beeld, met een vaste pool blokken.
       const pool = [];
       for (let i = 0; i < TORNADO.maxBlokken; i++) {
         pool.push({ x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, kleur: null, s: 0.7, rot: 0,
           a: 0, rad: 0, da: 0, vy: 0, rf: 1, links: 0, fase: 0, vx: 0, vz: 0, leeft: 0 });
       }
-      // Begin aan een willekeurige rand.
-      let x, z;
-      const e = Math.floor(Math.random() * 4), u = Math.random();
-      if (e === 0) { x = 1; z = 1 + u * (sz - 3); } else if (e === 1) { x = sx - 2; z = 1 + u * (sz - 3); }
-      else if (e === 2) { z = 1; x = 1 + u * (sx - 3); } else { z = sz - 2; x = 1 + u * (sx - 3); }
-      const bodem = s.grond[Math.floor(z) * sx + Math.floor(x)] || s.maaiveld;
-      const t = s.t = { x, z, px: x, pz: z, bodem, hoogte: TORNADO.hoogte, rOnder: TORNADO.rOnder, rBoven: TORNADO.rBoven,
-        topX: x, topZ: z, draai: 1, blokken: pool, nBlokken: 0 };
-      s.hoek = 0; s.doelX = x; s.doelZ = z; s.nieuwDoel = true; s.tikken = 0;
-      s.lijst = Array.from({ length: TORNADO.maxPerWijziging }, () => [0, 0, 0, 0]);
-      s.uit = [];
-      s.wachtB = new Uint16Array(TORNADO.maxPerWijziging);
-      s.wachtI = new Uint32Array(TORNADO.maxPerWijziging);
-      s.nWacht = 0;
+      s.t = { x: 0, z: 0, px: 0, pz: 0, bodem: 0, hoogte: TORNADO.hoogte, rOnder: TORNADO.rOnder, rBoven: TORNADO.rBoven,
+        topX: 0, topZ: 0, draai: 1, blokken: pool, nBlokken: 0 };
+      s.van = new Float64Array(5); s.naar = new Float64Array(5);   // trechter bij de vorige en de laatste update: x, z, bodem, topX, topZ
+      s.sinds = 0;          // ticks sinds de laatste update
+      s.heeft = false;      // is er al een update van de server geweest (en het beeld aangemeld)?
+      s.tikken = 0;
       s.vang = false; s.vangTicks = 0; s.vangHoek = 0; s.vangDoel = 0;
       s.laatsteWeg = -1e9; s.immuunTot = -1;
       s.gemeld = false;
-      s.verwijderd = 0;   // teller, voor tests
-      ctx.effecten?.tornado?.(t);
       ctx.lucht?.tint(TORNADO.tint, 0.9, 1);
     },
 
+    // Van het server-deel: de trechter en de weggehaalde blokken.
+    ontvang(ctx, s, m) {
+      const t = s.t, w = ctx.world;
+      if (Array.isArray(m.p) && m.p.length >= 5) {
+        if (!s.heeft) {
+          s.heeft = true;
+          for (let k = 0; k < 5; k++) s.van[k] = s.naar[k] = m.p[k];
+          s.sinds = 2;
+          t.x = t.px = m.p[0]; t.z = t.pz = m.p[1]; t.bodem = m.p[2]; t.topX = m.p[3]; t.topZ = m.p[4];
+          ctx.effecten?.tornado?.(t);
+        } else {
+          // Het stuk dat we nu tekenen is de nieuwe beginstand van de volgende interpolatie.
+          const f = Math.min(1, s.sinds / 2);
+          for (let k = 0; k < 5; k++) { s.van[k] += (s.naar[k] - s.van[k]) * f; s.naar[k] = m.p[k]; }
+          s.sinds = 0;
+        }
+      }
+      if (Array.isArray(m.w) && s.heeft) {
+        const fx = ctx.effecten;
+        for (let k = 0; k + 3 < m.w.length; k += 4) {
+          // Elk weggehaald blok wordt een rondvliegend blok, of kruimels als de pool vol is.
+          if (t.nBlokken >= TORNADO.maxBlokken) fx?.kruimels?.(m.w[k], m.w[k + 1], m.w[k + 2], 4);
+          else if (w.info[m.w[k + 3]]) nieuwBlok(t, w, m.w[k + 3], m.w[k] + 0.5, m.w[k + 1] + 0.5, m.w[k + 2] + 0.5);
+        }
+      }
+    },
+
     tick(ctx, s) {
+      if (!s.heeft) return;
       const w = ctx.world, t = s.t, fx = ctx.effecten;
       const [sx, sy, sz] = w.size;
       s.tikken++;
 
-      // --- Pad ---
+      // --- Pad: tussen de vorige en de laatste update van de server in (2 ticks per update) ---
       t.px = t.x; t.pz = t.z;
-      const dxd = s.doelX - t.x, dzd = s.doelZ - t.z;
-      if (s.nieuwDoel || dxd * dxd + dzd * dzd < TORNADO.doelKlaar * TORNADO.doelKlaar) kiesDoel(ctx, s);
-      let verschil = Math.atan2(s.doelZ - t.z, s.doelX - t.x) - s.hoek;
-      verschil = Math.atan2(Math.sin(verschil), Math.cos(verschil));
-      const m = TORNADO.draaiMax * DEG;
-      s.hoek += Math.max(-m, Math.min(m, verschil)) + Math.sin(s.tikken * 0.07) * TORNADO.slinger * DEG;
-      t.x = Math.max(1, Math.min(sx - 2, t.x + Math.cos(s.hoek) * TORNADO.snelheid));
-      t.z = Math.max(1, Math.min(sz - 2, t.z + Math.sin(s.hoek) * TORNADO.snelheid));
-      // De voet volgt de grond (laagste dak in de buurt, zie grondKaart), niet het dak: anders springt hij op elk gebouw.
-      const gx = Math.floor(t.x), gz = Math.floor(t.z);
-      if (gx >= 0 && gz >= 0 && gx < sx && gz < sz) t.bodem += (s.grond[gz * sx + gx] - t.bodem) * TORNADO.bodemVolg;
-      t.topX += (t.x - Math.cos(s.hoek) * TORNADO.topAchter - t.topX) * TORNADO.topVolg;
-      t.topZ += (t.z - Math.sin(s.hoek) * TORNADO.topAchter - t.topZ) * TORNADO.topVolg;
-
-      // --- Opzuigen ---
-      zuig(ctx, s, t, w, sx, sy, sz, fx);
-      if (s.tikken % TORNADO.elkeTicks === 0 && s.nWacht) {
-        const uit = s.uit;
-        uit.length = 0;
-        for (let k = 0; k < s.nWacht; k++) {
-          const e = s.lijst[k];
-          uit.push(e);
-          // Pas nu (het blok staat er nog) wordt het een rondvliegend blok, of kruimels als de pool vol is.
-          if (t.nBlokken >= TORNADO.maxBlokken) fx?.kruimels?.(e[0], e[1], e[2], 4);
-          else nieuwBlok(t, w, s.wachtB[k], e[0] + 0.5, e[1] + 0.5, e[2] + 0.5);
-        }
-        ctx.change(uit, { settle: TORNADO.bezinken });
-        s.nWacht = 0;
-      }
+      s.sinds++;
+      const f = Math.min(1, s.sinds / 2), van = s.van, naar = s.naar;
+      t.x = van[0] + (naar[0] - van[0]) * f; t.z = van[1] + (naar[1] - van[1]) * f; t.bodem = van[2] + (naar[2] - van[2]) * f;
+      t.topX = van[3] + (naar[3] - van[3]) * f; t.topZ = van[4] + (naar[4] - van[4]) * f;
 
       // --- Rondvliegende blokken ---
       blokken(s, t, w, sx, sy, sz, fx);
@@ -170,56 +119,6 @@ export function tornado() {
       s.vang = false;
     },
   };
-}
-
-// Een nieuw doel: 30% een kolom bij de speler, anders een willekeurige kolom waar iets staat.
-function kiesDoel(ctx, s) {
-  const w = ctx.world, [sx, , sz] = w.size;
-  s.nieuwDoel = false;
-  const p = ctx.player();
-  if (p && !p.dead && Math.random() < TORNADO.doelBijSpeler) {
-    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * TORNADO.doelStraal;
-    const x = Math.floor(p.pos.x + Math.cos(a) * r), z = Math.floor(p.pos.z + Math.sin(a) * r);
-    if (w.roofAt(x, z)) { s.doelX = x + 0.5; s.doelZ = z + 0.5; return; }
-  }
-  for (let k = 0; k < 20; k++) {
-    const x = Math.floor(Math.random() * sx), z = Math.floor(Math.random() * sz);
-    if (w.roofAt(x, z)) { s.doelX = x + 0.5; s.doelZ = z + 0.5; return; }
-  }
-  s.doelX = Math.random() * sx; s.doelZ = Math.random() * sz;
-}
-
-// Per tick `pogingen` willekeurige cellen in de cilinder rond de trechter (van de grond tot het dak): elk blok dat weg mag,
-// gaat mee. Omdat de kans per blok gelijk is, sloopt hij muren, vloeren en daken even hard en slaat hij dwars door een
-// gebouw heen (eerst zocht hij vanaf een willekeurige hoogte omlaag naar het eerste blok, dan bleef er veel staan).
-function zuig(ctx, s, t, w, sx, sy, sz, fx) {
-  const blocks = w.blocks, mag = s.mag, lijst = s.lijst, area = sx * sz;
-  for (let k = 0; k < TORNADO.pogingen && s.nWacht < TORNADO.maxPerWijziging; k++) {
-    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * TORNADO.zuigBoven;
-    const bx = Math.floor(t.x + Math.cos(a) * r), bz = Math.floor(t.z + Math.sin(a) * r);
-    if (bx < 0 || bz < 0 || bx >= sx || bz >= sz) continue;
-    const c = bz * sx + bx;
-    const lo = Math.max(0, s.grond[c] - TORNADO.maaiveldMarge);
-    const hi = Math.min(w.roof[c], sy, Math.floor(t.bodem + t.hoogte));
-    if (hi <= lo) continue;
-    const y = lo + Math.floor(Math.random() * (hi - lo));
-    const i = y * area + c, b = blocks[i];
-    if (!mag[b]) continue;
-    // Straal en middelpunt op die hoogte (de trechter buigt en wordt naar boven breder).
-    const h = y - t.bodem, f = clamp01(h / t.hoogte);
-    const lim = TORNADO.zuigOnder + (TORNADO.zuigBoven - TORNADO.zuigOnder) * clamp01(h / TORNADO.zuigHoogte);
-    const cx = t.x + (t.topX - t.x) * f, cz = t.z + (t.topZ - t.z) * f;
-    const ddx = bx + 0.5 - cx, ddz = bz + 0.5 - cz;
-    if (ddx * ddx + ddz * ddz > lim * lim) continue;
-    let dubbel = false;
-    for (let j = 0; j < s.nWacht; j++) if (s.wachtI[j] === i) { dubbel = true; break; }
-    if (dubbel) continue;
-    s.wachtI[s.nWacht] = i;
-    s.wachtB[s.nWacht] = b;
-    const e = lijst[s.nWacht++];
-    e[0] = bx; e[1] = y; e[2] = bz; e[3] = 0;
-    s.verwijderd++;
-  }
 }
 
 function nieuwBlok(t, w, b, x, y, z) {
@@ -338,24 +237,6 @@ function speler(ctx, s, t, p, fx) {
   const k = 1 - d / TORNADO.trekBereik, kr = k * k * TORNADO.trekKracht;
   v.x += -rx * inv * kr + tx * kr * TORNADO.draaiKracht;
   v.z += -rz * inv * kr + tz * kr * TORNADO.draaiKracht;
-}
-
-// Laagste dak (> 0) binnen ±r kolommen, per kolom. Kolommen zonder iets in de buurt krijgen `standaard`.
-function grondKaart(roof, sx, sz, r, standaard) {
-  const tmp = new Uint16Array(sx * sz), uit = new Uint16Array(sx * sz), GEEN = 65535;
-  for (let z = 0; z < sz; z++)
-    for (let x = 0; x < sx; x++) {
-      let m = GEEN;
-      for (let k = Math.max(0, x - r); k <= Math.min(sx - 1, x + r); k++) { const d = roof[z * sx + k]; if (d > 0 && d < m) m = d; }
-      tmp[z * sx + x] = m;
-    }
-  for (let z = 0; z < sz; z++)
-    for (let x = 0; x < sx; x++) {
-      let m = GEEN;
-      for (let k = Math.max(0, z - r); k <= Math.min(sz - 1, z + r); k++) { const d = tmp[k * sx + x]; if (d < m) m = d; }
-      uit[z * sx + x] = m === GEEN ? standaard : m;
-    }
-  return uit;
 }
 
 // Sterkte van de wind op afstand d van het midden: lineair tussen de stappen in TORNADO.wind.

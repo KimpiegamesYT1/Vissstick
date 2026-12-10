@@ -12,12 +12,12 @@
 // - Zuinig: geen eigen tekenwerk; alleen een boolean per tick.
 // - ctx.lucht kan ontbreken (buiten de browser): dan is er alleen het sprintverbod.
 
-export const BLACKOUT = {
-  mate: 1,       // 1 = volledige blindheid
-  ver: 5,        // blokken waarna alles zwart is
-  melding: 3,    // s dat de melding in de actiebalk blijft
-};
 
+import { BLACKOUT, maakServer } from './server/blackout.js';
+
+export { BLACKOUT };
+
+// Online draait een minimaal server-deel (geen gedeelde keuzes); het effect zit hier in de browser.
 export function blackout() {
   return {
     id: 'blackout',
@@ -25,6 +25,8 @@ export function blackout() {
     soort: 'secundair',   // Hypixel: tijdelijk, tot het einde van de golf
     kleur: 'grijs',
     tekst: 'Je bent verblind!',
+
+    server: maakServer(),
 
     start(ctx, s) {
       ctx.lucht?.blind(BLACKOUT.mate, BLACKOUT.ver);

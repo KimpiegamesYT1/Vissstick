@@ -797,9 +797,9 @@ function maakSysteem() {
   rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard,
     modus: online ? 'online' : 'lokaal', vraag: (id, aan) => net?.stuur({ t: 'admin', actie: 'ramp', id, aan }),
     naarServer: (id, b) => net?.stuur({ t: 'ramp', id, b }), ikId: () => (online ? laatsteToestand?.jij : 'jij') });
-  // Vuur dat zich verspreidt (js/vuur.js): gedeeld door rampen (Meteorenregen, later Zonnevlam). Tikt mee met de rampen,
-  // ook als er geen ramp meer aan is, zodat brand uitbrandt.
-  rampen.ctx.vuur = new Vuur(world, effecten);
+  // Vuur dat zich verspreidt: de logica draait als server-deel (js/vuurlogica.js, Meteorenregen en Zonnevlam), dit is het
+  // beeld en de eigen speler (js/vuur.js). Tikt mee met de rampen, ook als er geen ramp meer aan is, zodat brand uitbrandt.
+  rampen.ctx.vuur = new Vuur(world, effecten, rampen.ctx);
   rampen.ctx.wezens = wezens;
   rampen.ctx.slaan = new Slaan();   // klikken op wezens (js/slaan.js)
   // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
@@ -840,7 +840,7 @@ function maakSysteem() {
 function koppelSysteem() {
   effecten.zetWereld(world);
   rampen.ctx.world = world;
-  rampen.ctx.vuur = new Vuur(world, effecten);
+  rampen.ctx.vuur = new Vuur(world, effecten, rampen.ctx);
   maakRegen();
 }
 

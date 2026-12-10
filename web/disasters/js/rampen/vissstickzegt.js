@@ -24,16 +24,6 @@
 // - Tijdelijk: duurt tot het einde van de golf (er zijn nog geen golven: tot hij uitgezet wordt).
 // - Zuinig: per tick een paar getallen vergelijken; geen allocaties buiten het geven van een opdracht.
 
-export const VISSSTICKZEGT = {
-  tijd: 100,            // ticks (5 s) om een opdracht te doen
-  pauze: [60, 120],     // ticks tussen twee opdrachten (3-6 s, na afloop van de vorige)
-  speling: 60,          // ticks rust na de start en na een respawn
-  kansZegt: 0.7,        // kans dat een opdracht met "Vissstick zegt:" begint
-  schade: 4,            // hp = 2 hartjes
-  kijkHoek: 0.6,        // radialen onder/boven de horizon waarbij een klik als omlaag/omhoog telt (±34 graden)
-  rondje: Math.PI * 2,  // opgetelde yaw-verandering voor een rondje
-  uitslag: 1.5,         // s dat de uitslag in de actiebalk blijft
-};
 
 const OPDRACHTEN = {
   omlaag:  { tekst: 'Klik omlaag!' },
@@ -42,27 +32,29 @@ const OPDRACHTEN = {
   sluip:   { tekst: 'Sluip!' },
   draai:   { tekst: 'Draai een rondje!' },
 };
-const SOORTEN = Object.keys(OPDRACHTEN);
 
-const tussen = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
 const TWEE_PI = Math.PI * 2;
 
 // Geeft een opdracht (ook bruikbaar om er een af te dwingen in tests). zegt = begint met "Vissstick zegt:".
-export function geefOpdracht(ctx, s, soort, zegt) {
-  s.opdracht = { soort, zegt, rest: VISSSTICKZEGT.tijd };
+export function geefOpdracht(ctx, s, soort, zegt, rest = VISSSTICKZEGT.tijd) {
+  s.opdracht = { soort, zegt, rest };
   s.draai = 0;
   const t = OPDRACHTEN[soort].tekst;
   // Lange titels ("Vissstick zegt: Draai een rondje!") liepen onder het scoreboard door: daarom de opdracht groot en
   // "zegt Vissstick" eronder (in de actiebalk staat het wel als "Vissstick zegt: ...").
   ctx.hud?.title([[t, 'wit']], zegt ? [['zegt Vissstick', 'geel']] : '',
-    { fadeIn: 0.1, stay: VISSSTICKZEGT.tijd / 20 - 0.1, fadeOut: 0.3, accent: zegt ? 'geel' : 'grijs' });
+    { fadeIn: 0.1, stay: Math.max(0.2, rest / 20 - 0.1), fadeOut: 0.3, accent: zegt ? 'geel' : 'grijs' });
 }
 
+import { VISSSTICKZEGT, maakServer } from './server/vissstickzegt.js';
+
+export { VISSSTICKZEGT };
+
+// De server kiest de opdrachten en de tijden (ontvang); de browser kijkt of je ze deed en rekent de schade.
 export function vissstickzegt() {
   // Einde van een opdracht: titel weg, uitslag in de actiebalk, pauze tot de volgende.
   const klaar = (ctx, s, goed, tekst) => {
     s.opdracht = null;
-    s.pauze = tussen(VISSSTICKZEGT.pauze);
     ctx.hud?.clearTitle();
     ctx.melding?.([[goed ? 'Goed! ' : 'Fout! ', goed ? 'groen' : 'rood'], [tekst, 'wit']], VISSSTICKZEGT.uitslag);
     ctx.hud?.title([[goed ? 'GOED' : 'FOUT', goed ? 'groen' : 'rood']], '', { fadeIn: 0.05, stay: 0.5, fadeOut: 0.3, accent: goed ? 'groen' : 'rood' });
@@ -87,11 +79,12 @@ export function vissstickzegt() {
     kleur: 'geel',
     tekst: 'Doe alleen wat Vissstick zegt!',
 
+    server: maakServer(),
+
     start(ctx, s) {
       const p = ctx.player();
       s.opdracht = null;
-      s.pauze = VISSSTICKZEGT.speling;
-      s.laatste = '';
+      s.speling = 0;   // na een respawn negeren we opdrachten van de server even (de pauze aan het begin doet de server)
       s.kliks = p ? p.kliks : 0;
       s.sneak = p ? p.invoer.sneak : false;
       s.grond = p ? p.onGround : false;
@@ -105,7 +98,7 @@ export function vissstickzegt() {
       if (!p) return;
       if (p.dead) {   // opdracht vervalt; na de respawn even speling
         if (!s.dood) { s.dood = true; s.opdracht = null; ctx.hud?.clearTitle(); }
-        s.pauze = VISSSTICKZEGT.speling;
+        s.speling = VISSSTICKZEGT.speling;
         s.kliks = p.kliks; s.sneak = p.invoer.sneak; s.grond = p.onGround; s.yaw = p.invoer.yaw;
         return;
       }
@@ -118,15 +111,9 @@ export function vissstickzegt() {
       s.draai += dy;
 
       const o = s.opdracht;
+      if (s.speling > 0) s.speling--;
       if (!o) {
         s.draai = 0;
-        if (s.pauze > 0) s.pauze--;
-        else {
-          let soort;
-          do soort = SOORTEN[Math.floor(Math.random() * SOORTEN.length)]; while (soort === s.laatste);
-          s.laatste = soort;
-          geefOpdracht(ctx, s, soort, Math.random() < VISSSTICKZEGT.kansZegt);
-        }
       } else {
         if (gedaan(o.soort, p, s, klik)) {
           if (o.zegt) klaar(ctx, s, true, 'Je deed wat Vissstick zei');
@@ -137,6 +124,20 @@ export function vissstickzegt() {
         }
       }
       s.kliks = p.kliks; s.sneak = p.invoer.sneak; s.grond = p.onGround; s.yaw = p.invoer.yaw;
+    },
+
+    // Van het server-deel: een nieuwe opdracht, of de tijd is om. (Een dode speler of iemand die net terug is, slaat over.)
+    ontvang(ctx, s, m) {
+      const p = ctx.player();
+      if (m.einde) {
+        const o = s.opdracht;
+        if (!o) return;
+        if (o.zegt) { p?.damage(VISSSTICKZEGT.schade, 'vissstickzegt'); klaar(ctx, s, false, 'Je deed niet wat Vissstick zei!'); }
+        else klaar(ctx, s, true, 'Goed gedaan: Vissstick zei het niet');
+        return;
+      }
+      if (!OPDRACHTEN[m.soort] || !p || p.dead || s.speling > 0) return;
+      geefOpdracht(ctx, s, m.soort, !!m.zegt, Number.isFinite(m.rest) ? m.rest : VISSSTICKZEGT.tijd);
     },
 
     balk(ctx, s) {

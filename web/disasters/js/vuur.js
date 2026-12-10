@@ -1,34 +1,23 @@
-// Vuur dat zich verspreidt (gedeeld, ctx.vuur). Zie docs/disasters/plan-meteoren.md.
+// Vuur dat zich verspreidt (gedeeld, ctx.vuur): het BEELD in de browser. Zie docs/disasters/plan-meteoren.md.
 //
-// Wat brandt is een BLOK (geen vuurblok in de lucht). Brandbaar (material.brandbaar) brandt 4-7 s en is daarna weg,
-// wol/bladeren/planten 2-4 s. Niet-brandbaar (steen, aarde) brandt 1,5-3 s en dooft dan (het blok blijft). Lucht, vloeistof
-// en onbreekbaar branden nooit. Brandend vuur probeert elke ±0,5 s een buur in 3x3x3 aan te steken (voorkeur omhoog).
-// Water naast of boven het blok blust. De speler kan vuur uitslaan met een klik (straal van 5 blokken uit het oog).
-// Wie in de vlammen staat gaat in brand (player.ontsteek) en krijgt 1 hart per seconde.
+// De logica (aansteken, verspreiden, opbranden, blussen) zit in js/vuurlogica.js en draait als server-deel: online op de
+// server, in de oefenmodus hier (via de rampen die vuur maken, met sctx.naloop). Deze klasse houdt alleen bij WELKE
+// blokken branden, uit de berichten van dat deel (ctx.luister('vuur', …): aan/uit/weg, zie vuurlogica.js; voor wie later
+// binnenkomt via ontvang() van de ramp: zetAlles). Hij verandert nooit zelf blokken en tikt de logica niet.
+// Wat hier gebeurt:
+// - vlammen tekenen (één InstancedMesh, één draw call, 0 instanties en onzichtbaar zonder vuur; de shader laat zijn eigen
+//   vuurtextuur opstijgen), rookjes, vonken en kruimels vlak voordat een opgebrand blok weggaat. Geen lampen.
+// - de eigen speler: wie in de vlammen staat gaat in brand (player.ontsteek) en krijgt 1 hart per seconde.
+// - vuur uitslaan met een klik (straal van 5 blokken uit het oog): het blok gaat als { vuurUit: blokindex } via
+//   ctx.naarServer naar de rampen die het vuur aanstaken; dat deel controleert de afstand en blust (vuurOntvang).
 //
-// Zuinig: alles in vooraf gealloceerde typed arrays (hooguit MAX brandende blokken), geen allocaties in het gewone pad van
-// tick(). Het beeld is één InstancedMesh (één draw call, 0 instanties en onzichtbaar zonder vuur) die zijn eigen
-// vuurtextuur in de shader laat opstijgen. Geen lampen.
+// Zuinig: alles in vooraf gealloceerde typed arrays (hooguit VUUR.max brandende blokken), geen allocaties in het gewone pad
+// van tick().
 
 import * as THREE from '/vendor/three/three.module.js';
+import { VUUR, vuurVan } from './vuurlogica.js';
 
-export const VUUR = {
-  max: 320,                  // brandende blokken tegelijk, hooguit
-  duur: [[180, 300], [100, 160], [80, 140]],   // ticks: brandbaar 9–15 s, snel brandbaar (wol, bladeren, plant) 5–8 s, niet-brandbaar 4–7 s
-  snel: ['wol', 'bladeren', 'plant'],     // materialen die sneller vlam vatten en opbranden
-  spreidElke: [8, 13],       // ticks tussen twee pogingen van een brandend blok (±0,5 s)
-  kansOmhoog: 0.45,          // kans dat de gekozen buur boven het blok ligt
-  kans: [0.35, 0.6],         // kans dat een brandbare buur vlam vat: normaal, snel brandbaar
-  weg: 6,                    // hooguit zoveel opgebrande blokken per tick weghalen ...
-  wegAfstand: 8,             // ... en alleen binnen zoveel blokken van het eerste
-  bezinken: 300,             // ms (settle) voor de chunks
-  kruimels: 2,               // stukjes per blok vlak voor het weghalen
-  bereik: 5,                 // blokken: hoe ver een klik reikt
-  speler: { brand: 60, schade: 2, elke: 20 },   // ticks nabranden, schade (halve hartjes) per `elke` ticks in de vlammen
-  rook: 0.04, vonk: 0.06,    // kans per brandend blok per tick op een rookje / vonk (rook ≤3, vonken ≤3 per tick)
-  rookMax: 3, vonkMax: 3,
-  scan: 8192,                // kandidaten voor ontsteekRond
-};
+export { VUUR };
 
 const VERTEX = `
 attribute float aSeed;
@@ -100,7 +89,8 @@ function vlamGeometrie() {
 }
 
 export class Vuur {
-  constructor(world, effecten) {
+  // ctx: rampen.ctx (voor ctx.luister, ctx.naarServer en ctx.online).
+  constructor(world, effecten, ctx = null) {
     this.world = world;
     this.effecten = effecten;
     this.aantal = 0;
@@ -108,38 +98,19 @@ export class Vuur {
     this.n = 0;
     this.bx = new Int16Array(M); this.by = new Int16Array(M); this.bz = new Int16Array(M);
     this.idx = new Int32Array(M);              // blokindex in world.blocks
-    this.blok = new Uint16Array(M);            // bloksoort bij het aansteken (verandert het, dan is het vuur weg)
-    this.timer = new Int16Array(M);            // ticks tot opbranden of doven
-    this.spreid = new Int16Array(M);           // ticks tot de volgende poging
-    this.klaar = new Uint8Array(M);            // 1 = opgebrand, wacht op weghalen
     this.oorzaak = new Uint8Array(M);          // index in this.oorzaken
     this.seed = new Float32Array(M);
     this.oorzaken = [];
     const [sx, sy, sz] = world.size;
     this.sx = sx; this.sy = sy; this.sz = sz;
-    this.slot = new Uint16Array(sx * sy * sz); // blokindex -> slot + 1 (0 = brandt niet): voorkomt dubbel aansteken
+    this.slot = new Uint16Array(sx * sy * sz); // blokindex -> slot + 1 (0 = brandt niet)
+    this.vast = Uint8Array.from(world.info, b => b.material?.vast ? 1 : 0);
 
-    // Tabellen per bloksoort uit het palet.
-    const info = world.info;
-    this.soort = Uint8Array.from(info, b => {   // 0 = nooit, 1 = brandbaar, 2 = snel brandbaar, 3 = niet-brandbaar
-      const m = b.material;
-      if (b.air || !m || m.vloeibaar || m.sterkte === Infinity) return 0;
-      if (!m.brandbaar) return 3;
-      return VUUR.snel.includes(m.key) ? 2 : 1;
-    });
-    this.vast = Uint8Array.from(info, b => b.material?.vast ? 1 : 0);
-    this.zonderVorm = Uint8Array.from(info, b => !b.air && !b.boxes.length && !b.water ? 1 : 0);   // plant e.d.: gaat mee
-
-    this.tikken = 0;
     this.kliksVorig = -1;
     this.schadeTeller = 0;
-    this.ctx = null;
     this.rookRest = 0; this.vonkRest = 0;
-    this.wegSlots = new Int32Array(VUUR.weg);
-    this.wegLijst = [];
-    for (let k = 0; k < VUUR.weg * 2; k++) this.wegLijst.push([0, 0, 0, 0]);
-    this.lijst = [];
-    this.kand = new Int32Array(VUUR.scan);
+    this.ctx = ctx;
+    ctx?.luister?.('vuur', b => this.ontvang(b));
 
     // Beeld.
     this.t = 0;
@@ -165,7 +136,7 @@ export class Vuur {
     if (effecten?.group) effecten.group.add(this.mesh);
   }
 
-  // ---------- Hulp ----------
+  // ---------- Wat brandt (van het server-deel) ----------
 
   oorzaakIndex(o) {
     let i = this.oorzaken.indexOf(o);
@@ -173,92 +144,64 @@ export class Vuur {
     return i;
   }
 
-  waterNaast(x, y, z) {
-    const w = this.world, b = w.blocks, W = w.isWater, sx = this.sx, sy = this.sy, sz = this.sz;
-    const i = (y * sz + z) * sx + x;
-    return (x > 0 && W[b[i - 1]] === 1) || (x < sx - 1 && W[b[i + 1]] === 1) || (z > 0 && W[b[i - sx]] === 1) || (z < sz - 1 && W[b[i + sx]] === 1)
-      || (y > 0 && W[b[i - sx * sz]] === 1) || (y < sy - 1 && W[b[i + sx * sz]] === 1);
-  }
-
-  luchtNaast(x, y, z) {
-    const b = this.world.blocks, sx = this.sx, sy = this.sy, sz = this.sz;
-    const i = (y * sz + z) * sx + x;
-    return (x > 0 && b[i - 1] === 0) || (x < sx - 1 && b[i + 1] === 0) || (z > 0 && b[i - sx] === 0) || (z < sz - 1 && b[i + sx] === 0)
-      || (y > 0 && b[i - sx * sz] === 0) || (y < sy - 1 && b[i + sx * sz] === 0);
-  }
-
-  binnen(x, y, z) { return x >= 0 && y >= 0 && z >= 0 && x < this.sx && y < this.sy && z < this.sz; }
-
-  // Interne versie van ontsteek: `oi` is de index van de oorzaak.
-  steekAan(x, y, z, oi, perTick = false) {
-    if (this.n >= VUUR.max || !this.binnen(x, y, z)) return false;
-    const i = (y * this.sz + z) * this.sx + x;
-    if (this.slot[i]) return false;
-    const id = this.world.blocks[i], soort = this.soort[id];
-    if (!soort || this.waterNaast(x, y, z)) return false;
-    const s = this.n++;
-    const d = VUUR.duur[soort - 1];
-    this.bx[s] = x; this.by[s] = y; this.bz[s] = z; this.idx[s] = i; this.blok[s] = id;
-    this.timer[s] = d[0] + ((Math.random() * (d[1] - d[0] + 1)) | 0);
-    this.spreid[s] = 1 + ((Math.random() * VUUR.spreidElke[1]) | 0);
-    this.klaar[s] = 0; this.oorzaak[s] = oi; this.seed[s] = Math.random();
+  aan(i, oi) {
+    if (this.n >= VUUR.max || !(i >= 0 && i < this.slot.length) || this.slot[i]) return;
+    if (!this.n) this.kliksVorig = this.ctx?.player?.()?.kliks ?? -1;   // oudere kliks tellen niet
+    const s = this.n++, sxz = this.sx * this.sz;
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / this.sx) | 0;
+    this.bx[s] = rest - z * this.sx; this.by[s] = y; this.bz[s] = z; this.idx[s] = i;
+    this.oorzaak[s] = oi; this.seed[s] = Math.random();
     this.slot[i] = s + 1;
     this.aantal = this.n;
     this.vuil = true;
-    if (!perTick && this.n === 1 && this.ctx) this.kliksVorig = this.ctx.player?.()?.kliks ?? -1;
-    return true;
   }
 
-  // Slot s weghalen (het laatste slot schuift erin).
-  vrij(s) {
-    const last = --this.n;
-    this.slot[this.idx[s]] = 0;
+  // Blok i brandt niet meer (het laatste slot schuift erin).
+  uit(i) {
+    const s1 = i >= 0 && i < this.slot.length ? this.slot[i] : 0;
+    if (!s1) return;
+    const s = s1 - 1, last = --this.n;
+    this.slot[i] = 0;
     if (s !== last) {
       this.bx[s] = this.bx[last]; this.by[s] = this.by[last]; this.bz[s] = this.bz[last];
-      this.idx[s] = this.idx[last]; this.blok[s] = this.blok[last]; this.timer[s] = this.timer[last];
-      this.spreid[s] = this.spreid[last]; this.klaar[s] = this.klaar[last]; this.oorzaak[s] = this.oorzaak[last];
-      this.seed[s] = this.seed[last];
+      this.idx[s] = this.idx[last]; this.oorzaak[s] = this.oorzaak[last]; this.seed[s] = this.seed[last];
       this.slot[this.idx[s]] = s + 1;
     }
     this.aantal = this.n;
     this.vuil = true;
   }
 
-  // ---------- API ----------
+  // Bericht van de vuurlogica: { aan: { oorzaak: [i, …] }, uit: [i, …], weg: [i, …] }.
+  ontvang(b) {
+    if (!b) return;
+    if (b.aan) for (const o in b.aan) {
+      const oi = this.oorzaakIndex(o), l = b.aan[o];
+      if (Array.isArray(l)) for (let k = 0; k < l.length; k++) this.aan(l[k], oi);
+    }
+    if (Array.isArray(b.uit)) for (let k = 0; k < b.uit.length; k++) this.uit(b.uit[k]);
+    if (Array.isArray(b.weg)) {
+      const fx = this.effecten, sxz = this.sx * this.sz;
+      for (let k = 0; k < b.weg.length; k++) {
+        const i = b.weg[k];
+        this.uit(i);
+        // Kruimels vlak voor het weghalen (het blok staat er nog: de blokken komen na dit bericht).
+        if (fx && i >= 0 && i < this.slot.length) {
+          const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / this.sx) | 0;
+          fx.kruimels(rest - z * this.sx, y, z, VUUR.kruimels);
+        }
+      }
+    }
+  }
+
+  // Alles wat brandt in één keer (toestand voor wie later binnenkomt of herlaadt): { oorzaak: [i, …] }.
+  zetAlles(t) {
+    this.wis();
+    if (t && typeof t === 'object') this.ontvang({ aan: t });
+  }
 
   brandt(x, y, z) {
-    if (!this.binnen(x, y, z)) return false;
+    if (x < 0 || y < 0 || z < 0 || x >= this.sx || y >= this.sy || z >= this.sz) return false;
     return this.slot[(y * this.sz + z) * this.sx + x] !== 0;
-  }
-
-  // Eén blok aansteken. false: lucht, vloeistof, onbreekbaar, water ernaast, vol of al brandend.
-  ontsteek(x, y, z, oorzaak) {
-    return this.steekAan(Math.floor(x), Math.floor(y), Math.floor(z), this.oorzaakIndex(oorzaak));
-  }
-
-  // n blokken met lucht ernaast binnen straal r aansteken (voor inslagen). Geeft het aantal terug dat vlam vatte.
-  ontsteekRond(x, y, z, r, n, oorzaak) {
-    const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z), R = Math.ceil(r), r2 = r * r;
-    const w = this.world, b = w.blocks, sx = this.sx, sz = this.sz, kand = this.kand;
-    let m = 0;
-    for (let yy = Math.max(0, cy - R); yy <= Math.min(this.sy - 1, cy + R) && m < kand.length; yy++)
-      for (let zz = Math.max(0, cz - R); zz <= Math.min(sz - 1, cz + R); zz++)
-        for (let xx = Math.max(0, cx - R); xx <= Math.min(sx - 1, cx + R); xx++) {
-          const dx = xx + 0.5 - x, dy = yy + 0.5 - y, dz = zz + 0.5 - z;
-          if (dx * dx + dy * dy + dz * dz > r2) continue;
-          const i = (yy * sz + zz) * sx + xx;
-          if (!this.soort[b[i]] || this.slot[i] || !this.luchtNaast(xx, yy, zz)) continue;
-          if (m < kand.length) kand[m++] = i;
-        }
-    const oi = this.oorzaakIndex(oorzaak), sxz = sx * sz;
-    let gelukt = 0;
-    while (m > 0 && gelukt < n && this.n < VUUR.max) {
-      const k = (Math.random() * m) | 0, i = kand[k];
-      kand[k] = kand[--m];
-      const yy = (i / sxz) | 0, rest = i - yy * sxz, zz = (rest / sx) | 0, xx = rest - zz * sx;
-      if (this.steekAan(xx, yy, zz, oi)) gelukt++;
-    }
-    return gelukt;
   }
 
   wis() {
@@ -267,7 +210,7 @@ export class Vuur {
     this.kliksVorig = -1; this.schadeTeller = 0;
   }
 
-  // ---------- Tikken (20/s) ----------
+  // ---------- Tikken (20/s, alleen de eigen speler en het beeld) ----------
 
   tick(ctx) {
     this.ctx = ctx;
@@ -275,72 +218,17 @@ export class Vuur {
     // Klik: vuur uitslaan (ook de teller bijhouden als er niets brandt).
     if (p) {
       if (this.kliksVorig < 0) this.kliksVorig = p.kliks;
-      else if (p.kliks > this.kliksVorig) { this.kliksVorig = p.kliks; if (this.n && !p.dead) this.uitslaan(p); }
+      else if (p.kliks > this.kliksVorig) { this.kliksVorig = p.kliks; if (this.n && !p.dead) this.uitslaan(ctx, p); }
     }
     if (!this.n) { if (this.schadeTeller > 0) this.schadeTeller--; return; }
-
-    const w = this.world, blocks = w.blocks, sx = this.sx, sy = this.sy, sz = this.sz;
-    let klaarN = 0;
-    for (let s = this.n - 1; s >= 0; s--) {
-      const i = this.idx[s];
-      if (blocks[i] !== this.blok[s]) { this.vrij(s); continue; }   // het blok is door iets anders veranderd of weg
-      if (!this.klaar[s] && --this.timer[s] <= 0) {
-        if (this.soort[this.blok[s]] === 3) { this.vrij(s); continue; }   // niet-brandbaar: dooft, het blok blijft
-        this.klaar[s] = 1;
-      }
-      if (this.klaar[s]) klaarN++;
-      if (--this.spreid[s] > 0) continue;
-      this.spreid[s] = VUUR.spreidElke[0] + ((Math.random() * (VUUR.spreidElke[1] - VUUR.spreidElke[0] + 1)) | 0);
-      const x = this.bx[s], y = this.by[s], z = this.bz[s];
-      if (this.waterNaast(x, y, z)) { this.vrij(s); continue; }   // water blust
-      // Eén willekeurige buur in 3x3x3, vaak boven.
-      let dx, dy, dz;
-      if (Math.random() < VUUR.kansOmhoog) { dy = 1; dx = ((Math.random() * 3) | 0) - 1; dz = ((Math.random() * 3) | 0) - 1; }
-      else do { dx = ((Math.random() * 3) | 0) - 1; dy = ((Math.random() * 3) | 0) - 1; dz = ((Math.random() * 3) | 0) - 1; } while (!(dx | dy | dz));
-      const tx = x + dx, ty = y + dy, tz = z + dz;
-      if (!this.binnen(tx, ty, tz)) continue;
-      const ti = (ty * sz + tz) * sx + tx, so = this.soort[blocks[ti]];
-      if ((so !== 1 && so !== 2) || this.slot[ti] || Math.random() >= VUUR.kans[so - 1]) continue;
-      if (!this.luchtNaast(tx, ty, tz)) continue;
-      this.steekAan(tx, ty, tz, this.oorzaak[s], true);   // water naast: steekAan weigert
-    }
-    if (!this.n) return;
-
-    if (klaarN) this.haalWeg(ctx);
-    if (p && !p.dead && this.n) this.speler(p);
+    if (p && !p.dead) this.speler(p);
     else if (this.schadeTeller > 0) this.schadeTeller--;
     this.effectjes();
-    this.tikken++;
   }
 
-  // Opgebrande blokken weghalen: één ctx.change, hooguit VUUR.weg, alleen binnen VUUR.wegAfstand van het eerste.
-  haalWeg(ctx) {
-    const fx = this.effecten, blocks = this.world.blocks, sx = this.sx, sy = this.sy, sz = this.sz;
-    const ws = this.wegSlots, lijst = this.lijst;
-    let nw = 0, nl = 0, ax = 0, ay = 0, az = 0;
-    for (let s = 0; s < this.n && nw < VUUR.weg; s++) {
-      if (!this.klaar[s]) continue;
-      const x = this.bx[s], y = this.by[s], z = this.bz[s];
-      if (nw === 0) { ax = x; ay = y; az = z; }
-      else if (Math.abs(x - ax) > VUUR.wegAfstand || Math.abs(y - ay) > VUUR.wegAfstand || Math.abs(z - az) > VUUR.wegAfstand) continue;
-      ws[nw++] = s;
-      fx?.kruimels(x, y, z, VUUR.kruimels);
-      let e = this.wegLijst[nl++]; e[0] = x; e[1] = y; e[2] = z; e[3] = 0; lijst[nl - 1] = e;
-      // Een plant of iets anders zonder vorm erbovenop gaat mee (anders zweeft hij).
-      if (y + 1 < sy && this.zonderVorm[blocks[((y + 1) * sz + z) * sx + x]]) {
-        e = this.wegLijst[nl++]; e[0] = x; e[1] = y + 1; e[2] = z; e[3] = 0; lijst[nl - 1] = e;
-      }
-    }
-    if (!nw) return;
-    lijst.length = nl;
-    ctx.change(lijst, { settle: VUUR.bezinken });
-    // Slots vrijgeven van hoog naar laag (het laatste slot schuift erin, dus zo blijven de overige nummers kloppen).
-    for (let a = 1; a < nw; a++) { const v = ws[a]; let b = a - 1; while (b >= 0 && ws[b] < v) { ws[b + 1] = ws[b]; b--; } ws[b + 1] = v; }
-    for (let a = 0; a < nw; a++) this.vrij(ws[a]);
-  }
-
-  // Straal uit het oog van de speler (DDA, bereik blokken): het eerste brandende blok of vaste blok. Brandend = geblust.
-  uitslaan(p) {
+  // Straal uit het oog van de speler (DDA, bereik blokken): het eerste brandende blok of vaste blok. Een brandend blok
+  // gaat naar het server-deel van de rampen die het vuur aanstaken; dat blust het (en stuurt `uit` naar iedereen).
+  uitslaan(ctx, p) {
     const yaw = p.invoer?.yaw ?? 0, pitch = p.pitch ?? 0, cp = Math.cos(pitch);
     const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
     const ox = p.pos.x, oy = p.pos.y + (p.sneaking ? 1.27 : 1.62), oz = p.pos.z;
@@ -352,9 +240,9 @@ export class Vuur {
     let tZ = dz ? ((dz > 0 ? z + 1 - oz : oz - z) * tdZ) : Infinity;
     const blocks = this.world.blocks;
     for (;;) {
-      if (this.binnen(x, y, z)) {
-        const i = (y * this.sz + z) * this.sx + x, s = this.slot[i];
-        if (s) { this.vrij(s - 1); return true; }
+      if (x >= 0 && y >= 0 && z >= 0 && x < this.sx && y < this.sy && z < this.sz) {
+        const i = (y * this.sz + z) * this.sx + x;
+        if (this.slot[i]) { this.blus(ctx, i); return true; }
         if (this.vast[blocks[i]]) return false;
       }
       let t;
@@ -363,6 +251,13 @@ export class Vuur {
       else { t = tZ; z += sZ; tZ += tdZ; }
       if (t > VUUR.bereik) return false;
     }
+  }
+
+  // Blok i blussen: naar het server-deel van elke ramp die hier vuur aanstak (de oorzaak is de id van de ramp; een ramp
+  // die niet meer aan staat negeert het). Oefenmodus zonder actieve ramp: rechtstreeks in de vuurlogica hier.
+  blus(ctx, i) {
+    for (let k = 0; k < this.oorzaken.length; k++) ctx.naarServer?.(this.oorzaken[k], { vuurUit: i });
+    if (!ctx.online) { const v = vuurVan(this.world); if (v?.slot[i]) v.sla(i); }
   }
 
   // Speler in de vlammen: de vlamcel is de lucht (niet-vaste cel) boven of naast een brandend blok (of het blok zelf als het niet vast is).
@@ -381,7 +276,7 @@ export class Vuur {
         if (c === 1) cy++; else if (c === 2) cx--; else if (c === 3) cx++; else if (c === 4) cz--; else if (c === 5) cz++;
         if (x1 <= cx || x0 >= cx + 1 || y1 <= cy || y0 >= cy + 1 || z1 <= cz || z0 >= cz + 1) continue;
         if (c > 0 && (cx < 0 || cy < 0 || cz < 0 || cx >= sx || cy >= sy || cz >= sz || vast[blocks[(cy * sz + cz) * sx + cx]])) continue;
-        if (c === 0 && vast[this.blok[s]]) continue;
+        if (c === 0 && vast[blocks[this.idx[s]]]) continue;
         const o = this.oorzaken[this.oorzaak[s]];
         p.ontsteek(VUUR.speler.brand, o);
         if (this.schadeTeller <= 0) { this.schadeTeller = VUUR.speler.elke; p.damage(VUUR.speler.schade, o); }

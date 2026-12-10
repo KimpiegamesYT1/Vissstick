@@ -36,7 +36,8 @@
 // zonder server-deel kunnen online niet aan.
 // De actiebalk is gedeeld: de manager zet de balk()-teksten van alle actieve rampen naast elkaar. Een korte melding
 // (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden) en gaat dan even voor.
-// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur }. vuur: brand die zich verspreidt (js/vuur.js, alleen in de browser).
+// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur }. vuur: het beeld van brand die zich verspreidt
+// (js/vuur.js, alleen in de browser; tikt alleen de eigen speler en het beeld). De logica: js/vuurlogica.js, als server-deel.
 // ctx: lucht (alleen in de browser, kan ontbreken):
 // { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. effecten (ook alleen in de browser):
 // { explosie(x, y, z, straal), brokken(...) } voor vuurbal, vonken, rook, brokstukken, flits en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change

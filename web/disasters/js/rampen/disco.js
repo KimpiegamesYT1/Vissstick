@@ -11,17 +11,12 @@
 //   Schade geeft kort de waarschuwing (ctx.melding) in plaats van de disco-tekst. Verder niets in de wereld.
 // - Zuinig: 1 afstandsvergelijking per tick; de actiebalk (balk(), gedeeld met andere rampen) verandert per `maat` ticks.
 
-export const DISCO = {
-  venster: 20,          // ticks (1 s) waarover de verplaatsing gemeten wordt
-  minAfstand: 1.8,      // blokken horizontaal verplaatst in dat venster (lopen is ±4,3 blok/s, sprinten ±5,6)
-  speling: 60,          // ticks (3 s) speling na de start en na een respawn
-  wacht: 20,            // ticks tussen twee klappen (1 s) bij blijven stilstaan
-  schade: 1,            // hp = ½ hart
-  maat: 4,              // ticks per kleurwissel in de actiebalk (0,2 s)
-  waarschuwing: 1.5,    // s dat de waarschuwing in de actiebalk blijft
-  kleuren: ['rood', 'oranje', 'geel', 'groen', 'cyaan', 'blauw', 'paars'],
-};
 
+import { DISCO, maakServer } from './server/disco.js';
+
+export { DISCO };
+
+// Online draait een minimaal server-deel (geen gedeelde keuzes); het effect zit hier in de browser.
 export function disco() {
   return {
     id: 'disco',
@@ -29,6 +24,8 @@ export function disco() {
     soort: 'secundair',   // Hypixel: tijdelijk, tot het einde van de golf
     kleur: 'paars',
     tekst: 'Blijf bewegen!',
+
+    server: maakServer(),
 
     start(ctx, s) {
       s.xs = new Float32Array(DISCO.venster);   // ringbuffer met de plekken van de laatste seconde
