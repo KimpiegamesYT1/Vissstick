@@ -297,7 +297,8 @@ export function vuurVoor(sctx) {
     if (lijst) sctx.change(lijst, { settle: VUUR.bezinken });    // ... dan de blokken
     return v.n ? undefined : 'klaar';
   };
-  sctx.naloop('vuur', v.naloop);
+  // Ook na de rampen: laatkomers krijgen het vuur (toestand) en klikken blussen nog (ontvang).
+  sctx.naloop('vuur', v.naloop, { toestand: () => (v.n ? v.toestand() : null), ontvang: (spelerId, b) => vuurOntvang(sctx, spelerId, b) });
   return v;
 }
 

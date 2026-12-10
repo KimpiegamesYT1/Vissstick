@@ -144,7 +144,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
    200 per overlever); herverbinden.
 5. **Testmenu + nep-spelers:** het hele verloop met 1 echte speler testen, en een belastingtest met 20 (nep-)spelers: bandbreedte,
    CPU van de bot, fps in de browser.
-6. 🔨 (10 dec 2026: het systeem en Overstroming klaar) **Rampen naar de server:** per ramp de **logica** (welke blokken, wanneer, waar wezens zijn) en het **beeld** splitsen.
+6. ✅ (10 dec 2026: alle 23 rampen; rampvolgorde en golven nog niet) **Rampen naar de server:** per ramp de **logica** (welke blokken, wanneer, waar wezens zijn) en het **beeld** splitsen.
    De server stuurt blokwijzigingen en gebeurtenissen; de browser tekent. Ramp voor ramp, te beginnen bij de eenvoudige
    (Overstroming, Zuurregen, De vloer is lava). Daarna de rampvolgorde, golven en de multiplayer-rampen (Hete aardappel,
    Zuivering, Wisselen, Weerwolf, en bij Zombies "wie doodgaat wordt zombie").
@@ -210,3 +210,18 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
     p95 0,07 ms; tijdens het vollopen ±30 kB/s per speler. Ook getest met twee echte browsers.
   - **Nog te doen:** de andere rampen één voor één (volgende: Zuurregen, De vloer is lava), daarna de rampvolgorde en
     golven, en de multiplayer-rampen. Rampen starten kan online nu alleen de beheerder (menu M).
+- **Stap 6: alle 23 rampen op de server (10 dec 2026).** Elke ramp heeft een server-deel in `js/rampen/server/<id>.js`
+  (afspraken: `plan-rampen-server.md`), omgezet door 12 parallelle agents. Online kan de browser zelf geen blokken meer
+  veranderen; elke 5 s een **controle** (vingerafdruk van de wereld, binair type 4); klopt die niet, dan vraagt de
+  browser alles opnieuw (`herstel`) en wordt hij weer gelijk aan de server. Vuur loopt na de ramp door via
+  `sctx.naloop('vuur', fn, { toestand, ontvang })` (laatkomers zien het, klikken blussen nog).
+  - **Testsuite:** `node scripts/disasters/test.js` (±20 s): syntaxis, server-delen zonder Three.js, structuur, elke
+    ramp op de server (`test-ramp.js`), lokaal en online in Node met de echte browser-delen, combinaties, en alle
+    `test-*.js`. `--browser` (2–4,5 min) test twee echte pagina's; `--alleen <naam>` voor één onderdeel.
+  - Gemeten: elke ramp servertick p95 < 1 ms met 4 spelers (Zombies ±0,6 ms, ook met 20 spelers); meestal < 2 kB/s
+    per speler (Zinkgat ±4 kB/s, Zombies tot 4,3 kB/s bij 36 zombies).
+  - Gedragsverschillen: zie de verslagen in de commitberichten; o.a. doelwitten = dichtstbijzijnde/willekeurige levende
+    speler, wezens ±100 ms achter de server getekend, Vissstick zegt-opdrachten duren voor iedereen even lang.
+  - **Nog te doen:** rampvolgorde en golven, de multiplayer-rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf),
+    "wie doodgaat wordt zombie" (aansluitpunt `nieuweZombie` in `rampen/server/zombies.js`), en in echte browsers
+    nog niet alle rampen met de hand bekeken.

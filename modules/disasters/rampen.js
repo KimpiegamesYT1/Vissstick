@@ -58,7 +58,7 @@ class ServerRampen {
     this.defs = laadServerDelen(log).map(d => ({ id: d.id, server: d.maak() }));
     this.world = null;
     this.active = new Map();   // id -> { def, state, ticks, ctx }
-    this.nalopers = new Map(); // sleutel -> fn(): tikt door tot hij 'klaar' geeft, ook als de ramp al uit is (vuur)
+    this.nalopers = new Map(); // sleutel -> { fn, toestand?, ontvang? }: tikt door tot fn 'klaar' geeft, ook na de ramp (vuur)
     this.ticks = 0;
     this.hash = { versie: -1, waarde: 0 };
     this.tickMs = 0;           // gemiddelde tijd per tick met rampen (alle rampen samen), voor de belastingtest
@@ -96,7 +96,9 @@ class ServerRampen {
       zendAls(naam, b) { r.stuurAlle({ t: 'ramp', id: naam, b }); },
       // fn() tikt elke tick mee (na de rampen) tot hij 'klaar' geeft, ook als deze ramp al gestopt is.
       // Eén per sleutel: een tweede naloop met dezelfde sleutel vervangt niets (de eerste blijft).
-      naloop(sleutel, fn) { if (!r.nalopers.has(sleutel)) r.nalopers.set(sleutel, fn); },
+      // extra.toestand(): bericht voor laatkomers (komt in de browser bij ctx.luister(sleutel) als { toestand: … });
+      // extra.ontvang(spelerId, b): berichten van browsers voor een ramp die niet (meer) aan staat.
+      naloop(sleutel, fn, extra = {}) { if (!r.nalopers.has(sleutel)) r.nalopers.set(sleutel, { fn, ...extra }); },
     };
   }
 
@@ -133,10 +135,13 @@ class ServerRampen {
 
   /** Bericht van een browser voor het server-deel van ramp id. */
   ontvang(spelerId, id, b) {
+    if (!b || typeof b !== 'object') return;
     const entry = this.active.get(id);
-    if (!entry || !b || typeof b !== 'object') return;
-    try { entry.def.server.ontvang?.(entry.ctx, entry.state, spelerId, b); }
-    catch (e) { this.log(`ramp ${id} ontvang: ${e.stack || e.message}`); }
+    try {
+      if (entry) entry.def.server.ontvang?.(entry.ctx, entry.state, spelerId, b);
+      // Ramp al uit: dan kan het nog over iets gaan dat naloopt (vuur uitslaan na de ramp).
+      else for (const n of this.nalopers.values()) n.ontvang?.(spelerId, b);
+    } catch (e) { this.log(`ramp ${id} ontvang: ${e.stack || e.message}`); }
   }
 
   tick() {
@@ -151,9 +156,9 @@ class ServerRampen {
         catch (e) { this.log(`ramp ${id} tick: ${e.stack || e.message}`); uit = 'klaar'; }
         if (uit === 'klaar') this.stop(id);
       }
-      for (const [k, fn] of [...this.nalopers]) {
+      for (const [k, n] of [...this.nalopers]) {
         let uit;
-        try { uit = fn(); } catch (e) { this.log(`naloop ${k} tick: ${e.stack || e.message}`); uit = 'klaar'; }
+        try { uit = n.fn(); } catch (e) { this.log(`naloop ${k} tick: ${e.stack || e.message}`); uit = 'klaar'; }
         if (uit === 'klaar') this.nalopers.delete(k);
       }
       const dt = performance.now() - t0;
@@ -184,6 +189,11 @@ class ServerRampen {
       let b = null;
       try { b = entry.def.server.toestand?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} toestand: ${e.message}`); }
       if (b) send({ t: 'ramp', id, b });
+    }
+    for (const [k, n] of this.nalopers) {
+      let b = null;
+      try { b = n.toestand?.(); } catch (e) { this.log(`naloop ${k} toestand: ${e.message}`); }
+      if (b) send({ t: 'ramp', id: k, b: { toestand: b } });
     }
   }
 }

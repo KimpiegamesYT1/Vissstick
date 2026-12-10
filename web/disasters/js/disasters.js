@@ -26,7 +26,9 @@
 //     change(lijst, { settle })     blokken veranderen; gaat naar elke browser (de ENIGE manier om blokken te veranderen)
 //     zend(bericht)                 naar ontvang() in elke browser;   zendNaar(spelerId, bericht): naar één browser
 //     zendAls(naam, bericht)        naar ctx.luister(naam, fn) in elke browser (gedeeld, leeft langer dan de ramp)
-//     naloop(sleutel, fn)           fn() tikt elke tick door tot hij 'klaar' geeft, ook na het stoppen (bijv. vuur) }
+//     naloop(sleutel, fn, { toestand?, ontvang? })   fn() tikt elke tick door tot hij 'klaar' geeft, ook na het stoppen
+//                                   (bijv. vuur); toestand() gaat naar laatkomers als ctx.luister(sleutel) → { toestand };
+//                                   ontvang(spelerId, b) krijgt naarServer-berichten voor rampen die niet meer aan staan }
 // Browser: ctx.naarServer(id, bericht) stuurt een bericht naar server.ontvang van ramp id; ctx.ikId() = id van de eigen
 // speler (zoals in spelers(); 'jij' in de oefenmodus); ctx.luister(naam, fn(bericht)) vangt zendAls-berichten;
 // ctx.online = true als het server-deel op de server draait.
@@ -68,6 +70,7 @@ export class DisasterManager {
         if (this.modus === 'online') { this.naarServerOnline?.(id, bericht); return; }
         const e = this.active.get(id);
         if (e?.sctx) e.def.server.ontvang?.(e.sctx, e.sstate, 'jij', bericht);
+        else if (!e) for (const n of this.nalopers.values()) n.ontvang?.('jij', bericht);
       },
       ikId,
       online: modus === 'online',   // draait het server-deel op de server? (anders: oefenmodus, alles hier)
@@ -108,7 +111,7 @@ export class DisasterManager {
       zend: bericht => entry.def.ontvang?.(m.ctx, entry.state, bericht),
       zendNaar: (id, bericht) => { if (id === 'jij') entry.def.ontvang?.(m.ctx, entry.state, bericht); },
       zendAls: (naam, bericht) => m.luisteraars.get(naam)?.(bericht),
-      naloop: (sleutel, fn) => { if (!m.nalopers.has(sleutel)) m.nalopers.set(sleutel, fn); },
+      naloop: (sleutel, fn, extra = {}) => { if (!m.nalopers.has(sleutel)) m.nalopers.set(sleutel, { fn, ...extra }); },
     };
   }
 
@@ -197,7 +200,7 @@ export class DisasterManager {
         const klaar = entry.def.tick?.(this.ctx, entry.state, t) === 'klaar';
         if ((sKlaar || klaar) && !(this.modus === 'online' && entry.def.server)) this.einde(id);
       }
-      for (const [k, fn] of [...this.nalopers]) if (fn() === 'klaar') this.nalopers.delete(k);   // oefenmodus, zoals de server: na de rampen
+      for (const [k, n] of [...this.nalopers]) if (n.fn() === 'klaar') this.nalopers.delete(k);   // oefenmodus, zoals de server: na de rampen
       this.balk();
     }
   }

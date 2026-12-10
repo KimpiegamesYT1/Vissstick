@@ -18,7 +18,7 @@ const { spawn, spawnSync } = require('child_process');
 const REPO = path.join(__dirname, '../../..');
 const PLAYWRIGHT = path.join(os.homedir(), '.npm/_npx/e41f203b7505f1fb/node_modules/playwright');
 const CHROMIUM = '/usr/bin/chromium-browser';
-const GROEP = 4;                 // rampen tegelijk
+const GROEP = Number(process.env.GROEP) || 4;   // rampen tegelijk (GROEP=1 om één voor één te testen)
 const KIJKTIJD = 4000;           // ms dat een groep mag draaien voor de controle
 const checks = [];
 const check = (naam, ok, uitleg = '') => checks.push([naam, !!ok, ok ? '' : String(uitleg)]);
@@ -107,27 +107,41 @@ async function main() {
   for (let i = 0; i < ids.length; i += GROEP) {
     const groep = ids.slice(i, i + GROEP);
     const naam = groep.join('+');
-    // Beheerder A (en bij de helft B) start via het menu-pad: manager.start → vraag → de server.
+    // Niemand gaat dood (anders eindigt de ronde en stoppen de pagina's met meedoen): de schade van de eigen speler uit.
+    // (De wereld wisselt pas bij een nieuwe ronde, dus de speler blijft dezelfde; voor de zekerheid elke groep opnieuw.)
+    const fase = await Promise.all(Object.values(paginas).map(p => p.evaluate(() => { const sp = window.__disasters?.player; if (sp) sp.damage = () => {}; return window.__net?.toestand?.fase; })));
+    check(`${naam}: de ronde loopt nog (fase spel)`, fase.every(f => f === 'spel'), fase.join(', '));
+    if (!fase.every(f => f === 'spel')) break;
+    // Beheerder A start via het menu-pad: manager.start → vraag → de server.
     await paginas.A.evaluate(g => g.forEach(id => window.__disasters.rampen.start(id)), groep);
-    const zichtbaar = await wachtOp(async () => { const l = await gelijkeRampen(); return l && groep.every(id => l.includes(id) || false) ? l : null; }, 10000);
-    // Een ramp mag zichzelf al beëindigd hebben (kort): dan hoeft hij niet meer zichtbaar te zijn.
+    const zichtbaar = await wachtOp(async () => { const l = await gelijkeRampen(); return l && l.length > 0; }, 10000);
+    // Een ramp mag zichzelf al beëindigd hebben (kort): dan hoeft hij niet meer zichtbaar te zijn, maar beide moeten gelijk zijn.
     const nu = await gelijkeRampen();
-    check(`${naam}: beide pagina's zien dezelfde actieve rampen`, nu !== null || zichtbaar, `A: ${await lees(paginas.A)} B: ${await lees(paginas.B)}`);
+    check(`${naam}: de rampen starten (op beide pagina's te zien)`, zichtbaar, `na 10 s niets actief of niet gelijk; A: ${await lees(paginas.A)} B: ${await lees(paginas.B)}`);
+    check(`${naam}: beide pagina's zien dezelfde actieve rampen`, nu !== null, `A: ${await lees(paginas.A)} B: ${await lees(paginas.B)}`);
+    if (nu) startte.push(...nu);
     await slaap(KIJKTIJD);
     const midden = await gelijkeRampen();
     check(`${naam}: ook na ${KIJKTIJD / 1000} s dezelfde actieve rampen`, midden !== null, `A: ${await lees(paginas.A)} B: ${await lees(paginas.B)}`);
-    if (midden) startte.push(...midden);
     // Stoppen: via de pagina (online: de server). Daarna moet alles uit zijn en moeten de blokken gelijk zijn.
     await paginas.A.evaluate(g => g.forEach(id => window.__disasters.rampen.stop(id)), groep);
     const uit = await wachtOp(async () => { const [a, b] = await Promise.all([lees(paginas.A), lees(paginas.B)]); return !a.some(x => groep.includes(x)) && !b.some(x => groep.includes(x)); }, 10000);
     check(`${naam}: gestopt op beide pagina's`, uit, `A: ${await lees(paginas.A)} B: ${await lees(paginas.B)}`);
     const gelijk = await wachtOp(async () => (await hash(paginas.A)) === (await hash(paginas.B)), 12000);
-    check(`${naam}: na het stoppen dezelfde blokken`, gelijk, `vingerafdruk A ${await hash(paginas.A)}, B ${await hash(paginas.B)}`);
+    let verschil = '';
+    if (!gelijk) {   // welke blokken verschillen? (eerst 6: index → x,y,z, blok in A, blok in B)
+      const [ba, bb, maat] = await Promise.all([paginas.A, paginas.B].map(p => p.evaluate(() => Array.from(window.__disasters.world.blocks))).concat(paginas.A.evaluate(() => window.__disasters.world.size)));
+      const d = [];
+      let n = 0;
+      for (let k = 0; k < ba.length; k++) if (ba[k] !== bb[k]) { if (d.length < 6) d.push(`${k % maat[0]},${Math.floor(k / (maat[0] * maat[2]))},${Math.floor(k / maat[0]) % maat[2]}: A=${ba[k]} B=${bb[k]}`); n++; }
+      verschil = `${n} blokken verschillen, o.a. ${d.join(' | ')}`;
+    }
+    check(`${naam}: na het stoppen dezelfde blokken`, gelijk, `vingerafdruk A ${await hash(paginas.A)}, B ${await hash(paginas.B)}; ${verschil}`);
     check(`${naam}: geen fouten in de pagina's`, !fouten.length, fouten.slice(0, 4).join('\n'));
     if (fouten.length) break;
   }
-  const fase = await Promise.all(Object.values(paginas).map(p => p.evaluate(() => window.__net?.toestand?.fase)));
-  check('beide pagina\'s nog verbonden in het spel', fase.every(f => f === 'spel'), fase.join(', '));
+  const faseEind = await Promise.all(Object.values(paginas).map(p => p.evaluate(() => window.__net?.toestand?.fase)));
+  check('beide pagina\'s nog verbonden in het spel', faseEind.every(f => f === 'spel'), faseEind.join(', '));
   check('rampen draaiden echt', startte.length > 0 || !ids.length, 'geen enkele ramp werd actief');
   return `${ids.length} rampen in groepen van ${GROEP}; pagina's klaar na ${geladen}, totaal ${sec()}`;
 }
@@ -137,7 +151,7 @@ const leeft = pid => { try { process.kill(pid, 0); return true; } catch { return
 main().then(async info => {
   clearTimeout(wachthond); await opruimen(); await slaap(300);
   const over = pids.filter(p => p && leeft(p));
-  const chromium = spawnSync('pgrep', ['-f', `--disasters-test=${MERK}`], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean).map(Number).filter(p => p !== process.pid);
+  const chromium = spawnSync('pgrep', ['-f', '--', `--disasters-test=${MERK}`], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean).map(Number).filter(p => p !== process.pid);
   for (const p of chromium) { try { process.kill(p, 'SIGKILL'); } catch { /* weg */ } }
   check('eigen server en browser opgeruimd', !over.length && !chromium.length, `nog actief: server ${over}, chromium ${chromium}`);
   eind(typeof info === 'string' ? info : ''); },

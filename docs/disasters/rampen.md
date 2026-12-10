@@ -5,6 +5,8 @@ Bron: Hypixel Wiki, pagina Disasters (zie ook `onderzoek.md` hoofdstuk 3 en 4). 
 
 Status: ⬜ nog niet · 🔨 bezig · ✅ klaar (getest) · ⏸ wacht op iets anders (staat erbij waarop)
 
+Online (multiplayer): elke ✅-ramp heeft een server-deel in `js/rampen/server/<id>.js` en draait op de server (zie `plan-rampen-server.md`); testen: `node scripts/disasters/test.js`.
+
 Aan/uit zetten: het rampenmenu, toets M in `disasters.html` (`js/rampenmenu.js`; de cijfertoetsen zijn weg). Elke ramp heeft `soort: 'primair' | 'secundair'` (voor de golven later).
 
 ## Primaire rampen (14)

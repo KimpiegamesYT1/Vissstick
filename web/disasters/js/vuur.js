@@ -110,7 +110,8 @@ export class Vuur {
     this.schadeTeller = 0;
     this.rookRest = 0; this.vonkRest = 0;
     this.ctx = ctx;
-    ctx?.luister?.('vuur', b => this.ontvang(b));
+    // { toestand } = alles wat nu brandt (laatkomer, ook als de ramp al uit is); anders aan/uit/weg.
+    ctx?.luister?.('vuur', b => (b?.toestand ? this.zetAlles(b.toestand) : this.ontvang(b)));
 
     // Beeld.
     this.t = 0;

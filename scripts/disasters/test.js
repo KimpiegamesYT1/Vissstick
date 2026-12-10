@@ -22,7 +22,11 @@
 //    het net: berichten zijn JSON, ontvang/toestand werken, de browser verandert nooit zelf blokken ("ctx.change online
 //    genegeerd"), alle wereld(en) = server, rommelberichten van een browser laten de server niet vallen;
 //  - combi: groepen rampen tegelijk, en alle rampen tegelijk, lokaal en online;
-//  - browser (alleen met --browser): devserver + Chromium, zie test/browser.cjs.
+//  - browser (alleen met --browser, 2 à 4 minuten; --alleen browser <id…> voor een paar rampen; GROEP=n = n rampen tegelijk):
+//    devserver op een vrije poort + twee Chromium-pagina's (?online&gast=A / B), wachten op fase 'spel' en de wereld, dan
+//    rampen starten via window.__disasters.rampen.start (4 tegelijk): geen pageerror/console.error, beide pagina's zien
+//    dezelfde actieve rampen en na het stoppen dezelfde blokken; eigen server en browser worden altijd opgeruimd
+//    (zie test/browser.cjs).
 // Tests met een tijdseis (server <id>, test-*.js) draaien in een tweede fase met weinig tegelijk; een gemiste tijdseis (p95)
 // wordt tot twee keer alleen opnieuw geprobeerd (andere processen op de machine, zoals een browsertest van iemand anders,
 // maken de tijd onbetrouwbaar) en dan met een melding getoond.
