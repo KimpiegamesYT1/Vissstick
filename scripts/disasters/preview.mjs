@@ -64,9 +64,15 @@ try {
     // Eerst een keer laden om de mapgrootte te lezen, daarna met de berekende camera (vliegmodus via ?cam=).
     await laad(basis + '&cam=0,0,0,0,0');
     const [sx, sy, sz] = await run(`__disasters.world.header.size`);
-    const yaw = CAM.yaw * Math.PI / 180, pitch = CAM.pitch * Math.PI / 180;
-    const mx = sx / 2, mz = sz / 2, my = sy * CAM.hoogteMidden;
-    const d = Math.max(sx, sz) * CAM.afstand / Math.cos(pitch) * 1.0;
+    // Wijde, platte maps (zoals een eiland met schepen) verdwijnen anders in de mist als je de hele
+    // kaart in één keer in beeld neemt. Voor die maps kiezen we een dichtere, lagere camera op het midden.
+    const wijd = Math.max(sx, sz) / Math.max(sy, 1) > 2.4;
+    const pitchGraden = wijd ? -30 : CAM.pitch;
+    const afstand = wijd ? 0.42 : CAM.afstand;
+    const hoogteMidden = wijd ? 0.4 : CAM.hoogteMidden;
+    const yaw = CAM.yaw * Math.PI / 180, pitch = pitchGraden * Math.PI / 180;
+    const mx = sx / 2, mz = sz / 2, my = sy * hoogteMidden;
+    const d = Math.max(sx, sz) * afstand / Math.cos(pitch) * 1.0;
     // Kijkrichting (yaw/pitch zoals in de game); camera staat d achter het midden.
     const fx = -Math.sin(yaw) * Math.cos(pitch), fy = Math.sin(pitch), fz = -Math.cos(yaw) * Math.cos(pitch);
     const cam = [mx - fx * d, my - fy * d, mz - fz * d, yaw, pitch].map(v => +v.toFixed(3)).join(',');
