@@ -14,12 +14,12 @@ import { vormen } from '../voeten.js';
 export const id = 'zinkgat';
 
 export const ZINKGAT = {
-  snelheid: 0.35,       // blok/s dat het gat aan het oppervlak breder wordt (straal 15 na ±50 s)
+  snelheid: 0.22,       // blok/s dat het gat aan het oppervlak breder wordt (straal 24 na ±2 min; was 0,35)
   start: 1.5,           // beginstraal
-  max: 35,              // grootste straal (behalve als de bol anders de bodem niet haalt)
+  max: 40,              // grootste straal (behalve als de bol anders de bodem niet haalt)
   diepte: 0.5,          // middelpunt op deze fractie van de hoogte van het oppervlak (0 = bodem, 1 = oppervlak)
-  gatBoven: 15,         // straal van het gat aan het oppervlak als de bol zijn grootste straal heeft
-  rand: 14,             // minstens zoveel kolommen van de rand van het bebouwde deel
+  gatBoven: 24,         // straal van het gat aan het oppervlak als de bol zijn grootste straal heeft (was 15)
+  rand: 24,             // minstens zoveel kolommen van de rand van het bebouwde deel (zo groot als het gat)
   emmer: 0.25,          // blok: breedte van een afstandsemmer
   waarschuwing: 2,      // blok buiten de straal waar de barsten beginnen
   cel: 12,              // blokken: zijde van de cel (kubus) waarin een ctx.change wordt gedaan

@@ -38,11 +38,11 @@ Blokkige dieren zoals in Minecraft, uit een paar boxen per soort. Nu koe, varken
   - Barrièredeeltjes: het rode bordje met een schuine streep (zoals de barrier-particle van Minecraft), billboards op elke laag van de sleepsleuf (y0 − 2 … y0 + 2) in een raster van 6 blokken rond de speler, alleen in lucht, 3 s zichtbaar.
   - Actiebalk: "STORMLOOP! Hoogte y 43 (jij: 44) · komt van ← links" met een pijl ten opzichte van waar je kijkt (elke tick bijgewerkt). Melding bij de start van de waarschuwing.
 - **De kudde:**
-  - Om de 1,5 blok een dier over de breedte (±0,3), willekeurig koe 40%, varken 30%, schaap 30%; de voorkant verspringt 0–1,5 blok, zodat het geen strak lijntje is. Bij 114 breed zijn dat ±76 dieren (hooguit 128).
+  - Per plek over de breedte (elke 1,5 blok) 3 dieren (±0,75 jitter), willekeurig koe 40%, varken 30%, schaap 30%; elk dier op een willekeurige hoogte in de 5 lagen (y0 − 2 … y0 + 2), dus geen strakke rij maar overal en nergens. De voorkant verspringt 0–1,5 blok. Bij 114 breed zijn dat ±210 dieren (hooguit 256).
   - Snelheid 0,6 blok per tick (12 blok/s, "at high speed"): sprinten (±5,6 blok/s) is te traag ("couldn't outrun"). De map over in ±9 s.
-  - Ze vliegen recht op y0 (wiki: "fly across the map", "travel horizontally"), met galopperende poten en een klein hupje.
+  - Ze vliegen in de 5 lagen rond y0 (wiki: "fly across the map", "travel horizontally"), met galopperende poten en een klein hupje.
 - **Slopen (wiki: "breaking blocks in their path"):**
-  - Elke keer dat de voorkant een nieuwe lijn passeert: een sleepsleuf van `onder` + `boven` + 1 = 5 blokken hoog rond y0 (y0 − 2 … y0 + 2) die weg mag (geen lucht, vloeistof of onbreekbaar; tabel zoals bij de Tornado). Per laag breekt een kans (`kansLaag`: midden 1, daarnaast 0,7, boven- en onderrand 0,35), zodat de randen rafelen en niet elk blok verdwijnt (10 dec 2026; was een platte laag van 2 hoog). Een plant bovenop gaat mee als de bovenste laag van die kolom weg is.
+  - Elke keer dat de voorkant een nieuwe lijn passeert: een TNT-golf. Per strook van 16 kolommen ontploffen per lijn 4 kleine explosies (straal 3,4) op willekeurige blokken in de 5 lagen rond y0 (y0 − 2 … y0 + 2); alles binnen de straal vliegt weg met een rafelige rand (geen lucht, vloeistof of onbreekbaar), dus gaten en pilaren in plaats van een platte laag (10 dec 2026; was een band met een breekkans per laag). Een plant bovenop gaat mee als de bovenste laag van die kolom weg is. De explosiepunten dicht bij een speler (binnen 40 blokken, hooguit 6 per bericht) gaan als `knal`-bericht naar de browser, die ze als echte explosie tekent (vuurbal, rook, brokstukken).
   - **Licht in kleine groepen:** de breedte is verdeeld in stroken van 16 kolommen. Elke strook verzamelt zijn lijnen; elke tick gaat hooguit **één strook** in één `ctx.change` (een wijziging kost vast ±3,5 ms, en het licht wordt gerekend van y 0 tot y0 + 17 rond het vak, dus een rij over de volle breedte in één keer kost veel). Voorrang: de strook die het langst wacht, × 4 als hij binnen 32 blokken van de speler is; een strook wacht hooguit 8 lijnen (dan gaat hij zeker). Zo verdwijnen de blokken bij jou meteen en verder weg hooguit ±0,7 s na de kudde. Lege stroken kosten niets.
   - Brokken: per wijziging een paar brokstukken (`effecten.brokken`, hooguit 6) die in de looprichting wegvliegen.
 - **Speler (wiki: "launching players ahead of them"):**
@@ -62,7 +62,7 @@ Blokkige dieren zoals in Minecraft, uit een paar boxen per soort. Nu koe, varken
 
 ## Prestaties (doel: geen gemiste frames, ramp p95 zo laag mogelijk)
 
-- Per tick: hooguit 128 dieren verplaatsen (getallen in typed arrays), een nieuwe lijn scannen (breedte × 5 cellen, met een kans per laag), hooguit één `ctx.change` (één strook van 16 × hooguit 8 × 5). Doel: ramp p95 < 5 ms tijdens een kudde, < 0,3 ms ertussen; zwaarste tick < 8 ms.
+- Per tick: hooguit 256 dieren verplaatsen (getallen in typed arrays), een nieuwe lijn scannen (per strook 4 explosiepunten zoeken en de band van 16 × 5 cellen controleren), hooguit één `ctx.change` (één strook van 16 × hooguit 8 × 5). Doel: ramp p95 < 5 ms tijdens een kudde, < 0,3 ms ertussen; zwaarste tick < 8 ms.
 - Beeld: 3 draw calls voor de dieren (shader-animatie, CPU alleen matrices), 1 voor de bordjes.
 - Pas op met het plateau (y ±43): daar is het licht per strook duurder (van y 0 tot 60). Meten op beide hoogtes; is het te duur, dan smallere stroken op hoogte.
 - Meten op de echte GPU (`--use-angle=gl`, scratchpad `serve.mjs` en `cdp.mjs`): 2 kuddes, speler buiten op de straat en op het plateau.

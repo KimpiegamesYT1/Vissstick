@@ -22,12 +22,12 @@ const { extraBlokken } = require('../../web/disasters/js/map.js');
     const speler = maakSpeler(0);
     const ramp = stormloop();
     const server = maakServer();
-    let kudde = null, y0 = null;
+    let kudde = null, y0 = null, knallen = 0;
     const bctx = { world, tps: 20, player: () => speler, melding() {}, effecten: null, wezens: { zet: (_, k) => { kudde = k; } } };
     const bs = {}; ramp.start(bctx, bs);
     const sctx = { world, tps: 20, random: Math.random,
       spelers: () => [{ id: 'jij', pos: speler.pos }],
-      change: () => {}, zend: m => { if (m.w) y0 = m.w[1]; if (m.k && hoog) speler.pos.y = y0; if (m.k && !hoog) speler.pos.y = y0 + 20; ramp.ontvang(bctx, bs, m); },
+      change: () => {}, zend: m => { if (m.w) y0 = m.w[1]; if (m.knal) knallen += m.knal.length / 3; if (m.k && hoog) speler.pos.y = y0; if (m.k && !hoog) speler.pos.y = y0 + 20; ramp.ontvang(bctx, bs, m); },
       zendNaar() {}, zendAls() {}, naloop() {} };
     const ss = {}; server.start(sctx, ss);
     let kuddes = 0, maxVerschil = 0;
@@ -43,6 +43,12 @@ const { extraBlokken } = require('../../web/disasters/js/map.js');
     }
     ok(kuddes >= 2, `${naam}: te weinig kuddes (${kuddes})`);
     ok(maxVerschil < S.snelheid + 1e-3, `${naam}: browser loopt niet gelijk (${maxVerschil})`);
+    if (kudde) {
+      const lagen = new Set();
+      for (let i = 0; i < kudde.n; i++) lagen.add(Math.round(kudde.y[i] - y0));
+      ok(lagen.size >= 4, `${naam}: kudde vult niet de 5 lagen (${lagen.size})`);
+    }
+    ok(knallen > 0, `${naam}: geen explosies (TNT-golf) naar de browser`);
     if (hoog) { ok(speler.schade >= kuddes - 1 && speler.schade <= kuddes, `${naam}: schade ${speler.schade} != kuddes ${kuddes}`); ok(speler.duw >= kuddes - 1, `${naam}: te weinig duw`); }
     else { ok(speler.schade === 0 && speler.duw === 0, `${naam}: boven de laag toch geraakt`); }
     server.stop(sctx, ss); ramp.stop(bctx, bs);

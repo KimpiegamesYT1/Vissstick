@@ -4,10 +4,13 @@
 // path and launching players ahead of them. Persistent." Zie docs/disasters/plan-stormloop.md.
 // - Ritme: 2 s na de start de eerste waarschuwing (3 s), dan loopt de kudde (±10 s over de map). De volgende waarschuwing
 //   begint 18-22 s na de vorige, nooit terwijl er nog een kudde loopt.
-// - Richting: +x, -x, +z of -z; de rij beslaat de volle breedte. Hoogte y0: 50% de voeten van de speler, anders een plek waar je kunt staan.
-// - Slopen: elke lijn die de voorkant passeert (y0 − 2 … y0 + 2, plus een plant erboven) wordt bij een strook van
-//   `strook` kolommen gezet; per laag breekt een kans, zodat de randen rafelen en niet elk blok verdwijnt. Per tick
-//   gaat hooguit één strook in één ctx.change (een wijziging kost vast ±3,5 ms, plus het licht).
+// - Richting: +x, -x, +z of -z; de kudde beslaat de volle breedte, met per plek een paar dieren op willekeurige hoogtes
+//   in de 5 lagen (y0 − 2 … y0 + 2), dus geen strakke rij maar overal en nergens. Hoogte y0: 50% de voeten van de speler,
+//   anders een plek waar je kunt staan.
+// - Slopen: een TNT-golf. Elke lijn die de voorkant passeert krijgt per strook van `strook` kolommen een paar kleine
+//   explosies op blokken in de 5 lagen; alles binnen de straal vliegt weg (rafelige rand), dus je ziet gaten ontstaan
+//   waar de dieren langskomen. Per tick gaat hooguit één strook in één ctx.change (een wijziging kost vast ±3,5 ms,
+//   plus het licht); de explosies dicht bij de spelers gaan als bericht naar de browser voor het beeld.
 // - Speler: weggeslingerd in de looprichting als de voorkant hem passeert (knockback, 1 s immuun); 2 hartjes alleen bij de
 //   eerste treffer van een kudde (wie vooruit vliegt en weer wordt ingehaald, wordt alleen nog weggeslingerd).
 // - Overal te merken: waarschuwingsstof en bordjes rond de speler, gedreun in stappen naar afstand, stofwolken achter de voorkant.
@@ -21,6 +24,7 @@
 // worden uit voor de eigen speler (wegslingeren, schade een keer per kudde, doodsoorzaak). Brokstukken zijn alleen beeld.
 
 import { STORMLOOP, RICHT, maakServer } from './server/stormloop.js';
+import { explosieBeeld } from '../explosie.js';
 
 export { STORMLOOP };
 
@@ -40,7 +44,7 @@ export function stormloop() {
 
     start(ctx, s) {
       const w = ctx.world, [sx, , sz] = w.size;
-      const maxN = 128;
+      const maxN = 256;
       // Het kudde-object voor het beeld, vooraf gemaakt.
       s.k = {
         n: 0, soort: new Uint8Array(maxN),
@@ -50,6 +54,7 @@ export function stormloop() {
       };
       s.dwars = new Float32Array(maxN);   // plek over de breedte
       s.achter = new Float32Array(maxN);  // hoever het dier achter de voorkant loopt
+      s.dy = new Float32Array(maxN);      // hoogte t.o.v. y0 (de 5 lagen)
       s.bordGezet = new Uint8Array(Math.ceil(sx / S.bordRaster + 2) * Math.ceil(sz / S.bordRaster + 2));
       s.brokLijst = Array.from({ length: S.brokken }, () => null);
       s.brokCel = Array.from({ length: S.brokken }, () => [0, 0, 0, 0]);
@@ -75,9 +80,9 @@ export function stormloop() {
         s.L = d.as === 0 ? sx : sz; s.W = d.as === 0 ? sz : sx;
         s.a = q.a; s.aVorig = q.a;
         s.golfSchade = false;
-        const n = Math.min(q.n, 128);
+        const n = Math.min(q.n, 256);
         for (let i = 0; i < n; i++) {
-          k.soort[i] = q.s[i]; s.dwars[i] = q.q[i]; s.achter[i] = q.r[i];
+          k.soort[i] = q.s[i]; s.dwars[i] = q.q[i]; s.achter[i] = q.r[i]; s.dy[i] = q.h ? q.h[i] : 0;
           k.hoek[i] = d.hoek;
           k.schaal[i] = 1 + (Math.random() * 2 - 1) * S.schaalVar;
           k.fase[i] = Math.random() * 6.2832;
@@ -87,6 +92,9 @@ export function stormloop() {
         zetDieren(s, k, true);
         ctx.wezens?.zet?.('stormloop', k);
         s.fase = 'loop';
+      } else if (m.knal) {
+        // De TNT-golf: kleine explosies waar de kudde door de blokken gaat (alleen beeld; de blokken komen van de server).
+        for (let i = 0; i < m.knal.length; i += 3) explosieBeeld(ctx, m.knal[i], m.knal[i + 1], m.knal[i + 2], S.knal);
       } else if (m.einde) {
         eind(ctx, s);
       }
@@ -208,7 +216,7 @@ function zetDieren(s, k, eerst) {
     if (!eerst) { k.px[i] = k.x[i]; k.py[i] = k.y[i]; k.pz[i] = k.z[i]; }
     const a = s.a - s.achter[i], langs = d.tek > 0 ? a : L - a, dw = s.dwars[i];
     const x = d.as === 0 ? langs : dw, z = d.as === 0 ? dw : langs;
-    const y = s.y0 + S.hup * Math.abs(Math.sin(t * 0.5 + k.fase[i]));
+    const y = s.y0 + s.dy[i] + S.hup * Math.abs(Math.sin(t * 0.5 + k.fase[i]));
     k.x[i] = x; k.y[i] = y; k.z[i] = z;
     if (eerst) { k.px[i] = x; k.py[i] = y; k.pz[i] = z; }
   }

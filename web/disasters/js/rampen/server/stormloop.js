@@ -2,11 +2,14 @@
 // Three.js: draait op de server en in de oefenmodus in de browser. Uitleg van de ramp zelf: ../stormloop.js.
 // Berichten naar de browsers (sctx.zend):
 //   { w: [richting, y0, ticks] }     waarschuwing begint (richting = index in RICHT, ticks = tot de kudde loopt)
-//   { k: { d, y, a, n, s: [soort], q: [dwars], r: [achter] } }   de kudde loopt: een keer de route en de plekken over de
-//                                    breedte. De voorkant is bij a (blokken, begint op -startVoor) en loopt 0,6 blok per
+//   { k: { d, y, a, n, s: [soort], q: [dwars], r: [achter], h: [hoogte] } }   de kudde loopt: een keer de route en de
+//                                    plekken over de breedte. De voorkant is bij a (blokken, begint op -startVoor) en loopt 0,6 blok per
 //                                    tick: de browser rekent de plek van elk dier zelf (voorspelbaar, geen berichten per tick)
+//   { knal: [x, y, z, …] }          explosies van de TNT-golf (beeld; alleen dicht bij een speler)
 //   { einde: 1 }                     de kudde is weg
 // toestand() geeft hetzelfde bericht (w of k, met de huidige a) aan wie later binnenkomt.
+
+import { bereik, EXPLOSIE } from '../../explosie.js';
 
 export const id = 'stormloop';
 
@@ -18,13 +21,17 @@ export const STORMLOOP = {
   startVoor: 3,             // blokken buiten de map waar de voorkant begint
   afstand: 1.5,             // blokken tussen de dieren over de breedte
   verspring: 1.5,           // de voorkant van een dier ligt 0-1,5 blok achter de voorste lijn
-  zijwaarts: 0.3,           // willekeurige verschuiving over de breedte
   kans: [0.4, 0.3, 0.3],    // koe, varken, schaap
   tempo: 14, schaalVar: 0.05, hup: 0.12,
   onder: 2,                 // blokken onder y0 die meedoen (y0 − 2 …)
   boven: 2,                 // blokken boven y0 die meedoen (… y0 + 2); samen 5 hoog
-  kansLaag: [0.35, 0.7, 1, 0.7, 0.35],   // kans per laag (van onder naar boven) dat een blok breekt:
-                            // het midden gaat helemaal weg, de boven- en onderrand rafelen
+  perPlek: 3,               // dieren per plek over de breedte; elk op een willekeurige hoogte in de 5 lagen
+  // Slopen als een TNT-golf: per lijn een paar kleine explosies op blokken in de 5 lagen.
+  knal: 3.4,                // straal van elke explosie (TNT is 4)
+  knalPerStrook: 4,         // explosies per lijn per strook van 16 kolommen
+  knalPogingen: 8,          // proberen een blok in de band te vinden voor het middelpunt
+  knalBereik: 40,           // alleen explosies binnen zoveel blokken van een speler naar de browser
+  knalMax: 6,               // hooguit zoveel explosies per bericht (beeld)
   kiesSpeler: 0.5,          // kans dat y0 de voeten van een speler is
   kiesPogingen: 20,
   // Slopen in stroken
@@ -70,10 +77,13 @@ export function maakServer() {
         return !b.air && !b.material?.vloeibaar && st > 0 && st !== Infinity ? 1 : 0;
       });
       s.plant = Uint8Array.from(w.info, b => b.plant ? 1 : 0);
-      const maxL = Math.max(sx, sz) + 8, maxN = 128;
+      // Hoe ver een explosie in dit materiaal komt (× de straal); 0 = lucht, vloeistof of onbreekbaar.
+      s.bereik = Float32Array.from(w.info, b => b.air || b.material?.vloeibaar ? 0 : bereik(b.material?.sterkte) || 0);
+      const maxL = Math.max(sx, sz) + 8, maxN = 256;
       s.dwars = new Float32Array(maxN);
       s.achter = new Float32Array(maxN);
       s.soort = new Uint8Array(maxN);
+      s.dy = new Float32Array(maxN);      // hoogte van elk dier t.o.v. y0 (de 5 lagen)
       s.n = 0;
       const maxStroken = Math.ceil(Math.max(sx, sz) / S.strook);
       s.sLijn = Array.from({ length: maxStroken }, () => new Uint16Array(maxL));
@@ -83,6 +93,9 @@ export function maakServer() {
       s.pool = Array.from({ length: perWijz }, () => [0, 0, 0, 0]);
       s.nPool = 0;
       s.uit = [];
+      s.centers = new Int32Array(S.knalPerStrook * 3);   // middelpunten van de explosies van deze wijziging
+      s.knalLijst = [];                                   // dezelfde punten, voor het beeldbericht
+      s.gezien = new Set();                               // blokken van deze wijziging (geen dubbele)
       s.fase = 'wacht';          // wacht, waarschuwing, loop, uitrollen
       s.tikken = 0;
       s.volgende = Math.round(S.eersteWacht * ctx.tps);
@@ -111,13 +124,21 @@ export function maakServer() {
     },
 
     stop(ctx, s) {
-      // Wachtende stroken in één keer slopen.
+      // Wachtende stroken in één keer slopen (per strook een eigen lijst: verzamel() maakt de lijst leeg).
       if (s.fase === 'loop' || s.fase === 'uitrollen') {
-        const w = ctx.world, uit = [];
+        const w = ctx.world, totaal = [];
+        s.knalLijst.length = 0;
         for (let i = 0; i < s.sN.length; i++) {
-          if (s.sN[i] > 0) verzamel(s, w, i, s.sN[i], uit, true, ctx.random);
+          if (!s.sN[i]) continue;
+          const uit = [];
+          verzamel(s, w, i, s.sN[i], uit, true, ctx.random);
+          for (const e of uit) totaal.push(e);
         }
-        if (uit.length) { s.verwijderd += uit.length; s.wijzigingen++; ctx.change(uit, { settle: S.bezinken }); }
+        if (totaal.length) {
+          stuurKnal(ctx, s);
+          s.verwijderd += totaal.length; s.wijzigingen++;
+          ctx.change(totaal, { settle: S.bezinken });
+        }
         s.sN.fill(0);
       }
       if (s.fase !== 'wacht') ctx.zend({ einde: 1 });
@@ -157,9 +178,9 @@ function kiesHoogte(ctx, w, spelers, sx, sy, sz) {
 }
 
 function kuddeBericht(s) {
-  const n = s.n, so = new Array(n), q = new Array(n), r = new Array(n);
-  for (let i = 0; i < n; i++) { so[i] = s.soort[i]; q[i] = rond(s.dwars[i]); r[i] = rond(s.achter[i]); }
-  return { k: { d: s.dirNr, y: s.y0, a: rond(s.a), n, s: so, q, r } };
+  const n = s.n, so = new Array(n), q = new Array(n), r = new Array(n), h = new Array(n);
+  for (let i = 0; i < n; i++) { so[i] = s.soort[i]; q[i] = rond(s.dwars[i]); r[i] = rond(s.achter[i]); h[i] = rond(s.dy[i]); }
+  return { k: { d: s.dirNr, y: s.y0, a: rond(s.a), n, s: so, q, r, h } };
 }
 
 function beginLoop(ctx, s) {
@@ -170,12 +191,15 @@ function beginLoop(ctx, s) {
   s.nStroken = Math.ceil(W / S.strook);
   s.sN.fill(0);
   let n = 0;
-  for (let c = S.afstand / 2; c < W && n < 128; c += S.afstand) {
-    const r = ctx.random();
-    s.soort[n] = r < S.kans[0] ? 0 : r < S.kans[0] + S.kans[1] ? 1 : 2;
-    s.dwars[n] = Math.max(0.3, Math.min(W - 0.3, c + (ctx.random() * 2 - 1) * S.zijwaarts));
-    s.achter[n] = ctx.random() * S.verspring;
-    n++;
+  for (let c = S.afstand / 2; c < W && n + S.perPlek <= 256; c += S.afstand) {
+    for (let q = 0; q < S.perPlek; q++) {
+      const r = ctx.random();
+      s.soort[n] = r < S.kans[0] ? 0 : r < S.kans[0] + S.kans[1] ? 1 : 2;
+      s.dwars[n] = Math.max(0.3, Math.min(W - 0.3, c + (ctx.random() * 2 - 1) * S.afstand * 0.5));
+      s.achter[n] = ctx.random() * S.verspring;
+      s.dy[n] = -S.onder + ctx.random() * (S.onder + S.boven);   // overal en nergens in de 5 lagen
+      n++;
+    }
   }
   s.n = n;
   s.fase = 'loop';
@@ -236,6 +260,7 @@ function sloop(ctx, s, _x, alles) {
   const n = Math.min(s.sN[beste], S.maxLijnenPerWijziging);
   const uit = s.uit;
   s.nPool = 0;
+  s.knalLijst.length = 0;
   verzamel(s, ctx.world, beste, n, uit, false, ctx.random);
   // De afgehandelde lijnen verdwijnen uit de wachtrij.
   const rij = s.sLijn[beste], over = s.sN[beste] - n;
@@ -243,6 +268,7 @@ function sloop(ctx, s, _x, alles) {
   s.sN[beste] = over;
   s.sEerste[beste] = tik;
   if (uit.length) {
+    stuurKnal(ctx, s);
     s.verwijderd += uit.length;
     s.wijzigingen++;
     ctx.change(uit, { settle: S.bezinken });
@@ -250,31 +276,75 @@ function sloop(ctx, s, _x, alles) {
   return rest || over > 0;
 }
 
-// Vult `uit` met de te slopen cellen van de eerste n lijnen van een strook. De sleepspoor is `onder` + `boven` + 1
-// blokken hoog rond y0; per laag breekt een kans (kansLaag), zodat de boven- en onderrand rafelen en niet elk blok
-// verdwijnt. Een plant bovenop gaat mee als de bovenste laag van die kolom weg is.
+// Vult `uit` met de te slopen cellen van de eerste n lijnen van een strook, als een TNT-golf: per lijn een paar
+// explosiepunten op blokken in de 5 hoge band (y0 − onder … y0 + boven), en elk blok binnen de straal van zo'n
+// explosie gaat weg (met een rafelige rand, zoals een echte explosie). De dieren vullen die band, dus je ziet de
+// gaten ontstaan waar ze langskomen. Een plant bovenop gaat mee als de bovenste laag van die kolom weg is.
 function verzamel(s, w, strook, n, uit, nieuw, rnd) {
   uit.length = 0;
-  const [sx, sy, sz] = w.size, d = s.dir, blocks = w.blocks, mag = s.mag, plant = s.plant;
+  const [sx, sy, sz] = w.size, d = s.dir, blocks = w.blocks, mag = s.mag, plant = s.plant, bereikT = s.bereik;
   const lo = strook * S.strook, hi = Math.min(s.W, lo + S.strook), rij = s.sLijn[strook];
-  const y0 = s.y0, yMin = Math.max(0, y0 - S.onder), yTop = y0 + S.boven, yEnd = Math.min(sy, yTop + 1);
-  const kans = S.kansLaag;
+  const y0 = s.y0, yMin = Math.max(0, y0 - S.onder), yTop = Math.min(sy - 1, y0 + S.boven);
+  const centers = s.centers, gezien = s.gezien;
+  gezien.clear();
   for (let j = 0; j < n; j++) {
     const cel = rij[j];
+    // Een paar explosiepunten, elk op een blok dat weg mag (anders ontploft hij in de lucht).
+    let nc = 0;
+    for (let q = 0; q < S.knalPerStrook; q++) {
+      for (let poging = 0; poging < S.knalPogingen; poging++) {
+        const dw = lo + Math.floor(rnd() * Math.max(1, hi - lo));
+        const x = d.as === 0 ? cel : dw, z = d.as === 0 ? dw : cel;
+        if (x < 0 || z < 0 || x >= sx || z >= sz) continue;
+        const y = yMin + Math.floor(rnd() * (yTop - yMin + 1));
+        if (!mag[blocks[(y * sz + z) * sx + x]]) continue;
+        centers[nc++] = x; centers[nc++] = y; centers[nc++] = z;
+        s.knalLijst.push(x, y, z);
+        break;
+      }
+    }
+    if (!nc) continue;
     for (let dw = lo; dw < hi; dw++) {
       const x = d.as === 0 ? cel : dw, z = d.as === 0 ? dw : cel;
       if (x < 0 || z < 0 || x >= sx || z >= sz) continue;
       let topWeg = false;
-      for (let y = yMin; y < yEnd; y++) {
-        const b = blocks[(y * sz + z) * sx + x];
+      for (let y = yMin; y <= yTop; y++) {
+        const i = (y * sz + z) * sx + x, b = blocks[i];
         if (!mag[b]) continue;
-        if (rnd() >= kans[y - yMin]) continue;
+        const lim = S.knal * bereikT[b];
+        if (!lim) continue;
+        const rr = lim * (1 - EXPLOSIE.rafel * rnd());
+        let weg = false;
+        for (let k = 0; k < nc; k += 3) {
+          const dx = x - centers[k], dy = y - centers[k + 1], dz = z - centers[k + 2];
+          if (dx * dx + dy * dy + dz * dz <= rr * rr) { weg = true; break; }
+        }
+        if (!weg || gezien.has(i)) continue;
+        gezien.add(i);
         zet(s, uit, x, y, z, nieuw);
         if (y === yTop) topWeg = true;
       }
-      if (topWeg && yEnd < sy && plant[blocks[(yEnd * sz + z) * sx + x]]) zet(s, uit, x, yEnd, z, nieuw);
+      if (topWeg && yTop + 1 < sy && plant[blocks[((yTop + 1) * sz + z) * sx + x]]) zet(s, uit, x, yTop + 1, z, nieuw);
     }
   }
+}
+
+// Explosies voor het beeld: alleen de punten dicht bij een speler (verder zie je ze toch niet) en hooguit `knalMax`.
+function stuurKnal(ctx, s) {
+  const l = s.knalLijst;
+  if (!l.length) return;
+  const spelers = ctx.spelers();
+  if (!spelers.length) return;
+  const uit = [];
+  for (let k = 0; k < l.length && uit.length < S.knalMax * 3; k += 3) {
+    const x = l[k], y = l[k + 1], z = l[k + 2];
+    for (const p of spelers) {
+      if (Math.abs(p.pos.x - x) <= S.knalBereik && Math.abs(p.pos.z - z) <= S.knalBereik && Math.abs(p.pos.y - y) <= S.knalBereik) {
+        uit.push(x, y, z); break;
+      }
+    }
+  }
+  if (uit.length) ctx.zend({ knal: uit });
 }
 
 function zet(s, uit, x, y, z, nieuw) {
