@@ -337,11 +337,12 @@ class Lobby {
       }
       case 'golven':
         c.golven = !!m.aan;
-        if (!c.golven) this.golven = null;
-        else if (this.fase === 'spel' && !this.golven) this.startGolven();
+        // De golven van deze ronde blijven staan als ze uit gaan (alleen gepauzeerd): zo weet de volgende golf nog
+        // welke tijdelijke rampen hij moet stoppen als de beheerder ze later weer aanzet.
+        if (c.golven && this.fase === 'spel' && !this.golven) this.startGolven();
         break;
       case 'golf':
-        if (this.fase === 'spel' && this.golven) this.golven.nuVolgende(this.nu);
+        if (this.fase === 'spel' && this.golven && c.golven) this.golven.nuVolgende(this.nu);
         else s.send?.({ t: 'fout', tekst: 'Golven alleen tijdens het spel, met automatische golven aan.' });
         break;
       case 'bot-':
@@ -468,7 +469,7 @@ class Lobby {
     if (this.fase !== 'wachten') this.controleerLeeg();
     if (this.eindigt && nu >= this.eindigt) this.volgendeFase();
     for (const s of this.spelers.values()) if (s.inhalen && s.send) { s.inhalen = false; this.rampenBijLaden(s); }
-    if (this.fase === 'spel' && this.golven) this.golven.tick(nu);
+    if (this.fase === 'spel' && this.golven && this.cfg.golven) this.golven.tick(nu);
     if (RAMP_FASES.has(this.fase)) this.rampen.tick();
     if (this.vuil) { this.vuil = false; this.stuurToestand(); }
     this.stuurPosities();
@@ -485,7 +486,7 @@ class Lobby {
       map: this.map ? { id: this.map.id, naam: this.map.naam, midden: this.map.midden } : null,
       maps: this.maps.map(k => ({ id: k.id, naam: k.naam, stemmen: stemmen.get(k.id) || 0 })),
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
-      golf: this.golven && this.fase === 'spel' ? { nr: this.golven.nr, van: this.golven.van } : null,
+      golf: this.golven && this.cfg.golven && this.fase === 'spel' ? { nr: this.golven.nr, van: this.golven.van } : null,
       golvenAan: !!this.cfg.golven,
       instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.cfg.spel, uitslag: this.cfg.uitslag },
       spelers: [...this.spelers.values()].map(s => ({

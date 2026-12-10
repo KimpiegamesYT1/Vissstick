@@ -171,6 +171,23 @@ for (const seed of [11, 22, 33, 44]) {
   check('eindfase: wereld = server', wereldHash(A.world.blocks) === wereldHash(lobby.rampen.world.blocks));
 }
 
+// Golven tussendoor uit en weer aan: geen inhaalslag (geen twee golven in dezelfde tick) en de nummering loopt door.
+{
+  let uit = false, weerAan = false;
+  const { A, lobby } = spel(8, {
+    instellingen: { spel: 160 },
+    tijdens: (l, t, begon) => {
+      if (!begon) return;
+      if (!uit && t - begon >= 20000) { uit = true; l.bericht('a', { t: 'admin', actie: 'golven', aan: false }, t); }
+      if (!weerAan && t - begon >= 90000) { weerAan = true; l.bericht('a', { t: 'admin', actie: 'golven', aan: true }, t); }
+    },
+  });
+  const g = A.golven;
+  check('golven uit/aan: nummering loopt door (1, 2, 3)', g.map(x => x.nr).join() === '1,2,3', g.map(x => `${x.nr}@${((x.t - (g[0]?.t || 0)) / 1000).toFixed(0)}s`).join(', '));
+  check('golven uit/aan: geen inhaalslag (hooguit één golf per tick)', g.every((x, i) => i === 0 || x.t - g[i - 1].t >= 1000), g.map(x => x.t).join(', '));
+  check('golven uit/aan: golf 2 komt pas na het weer aanzetten', g[1] && g[1].t >= lobby.spelBegon + 90000, g[1]?.t - lobby.spelBegon);
+}
+
 // Golven uit: dan alleen het testmenu. "Volgende golf nu".
 {
   const { A } = spel(6, { voor: lobby => lobby.bericht('a', { t: 'admin', actie: 'golven', aan: false }, lobby.nu), instellingen: { spel: 20 } });

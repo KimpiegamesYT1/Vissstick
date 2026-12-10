@@ -10,6 +10,8 @@
  *  - Nooit samen: zie NOOIT_SAMEN (Hypixel plus wat elkaar tegenspreekt).
  *  - Laatste 20 s: de eindfase (Overstroming stijgt door, rampen/server/overstroming.js).
  *  - Geen ramp twee keer in één spel.
+ *  - Zet de beheerder de golven halverwege het spel aan, dan slaan we de golven die al voorbij zijn over
+ *    (hooguit één golf per tick): geen inhaalslag van twee golven tegelijk.
  *
  * Los van de lobby en van de klok (tick(nu) in ms), zodat test-golven.js duizenden spellen snel kan doorrekenen.
  * Welke rampen primair/secundair zijn, staat maar op één plek: `soort:` in het browser-deel (js/rampen/<id>.js).
@@ -107,7 +109,12 @@ class Golven {
   nuVolgende(nu) { if (this.nr < this.van) { this.momenten[this.nr] = nu; this.tick(nu); } }
 
   tick(nu) {
-    while (this.nr < this.van && nu >= this.momenten[this.nr]) this.golf();
+    // Hooguit één golf per tick. Een golf waarvan het moment al voorbij is (de beheerder zette de golven later
+    // aan) halen we niet met terugwerkende kracht in: we schuiven op naar de laatste die nu hoort en doen die.
+    if (this.nr < this.van && nu >= this.momenten[this.nr]) {
+      while (this.nr < this.van - 1 && nu >= this.momenten[this.nr + 1]) this.nr++;
+      this.golf();
+    }
     if (!this.eindfaseGedaan && this.eind && nu >= this.eind - this.cfg.eindfase * 1000) {
       this.eindfaseGedaan = true;
       this.rampen.eindfase();

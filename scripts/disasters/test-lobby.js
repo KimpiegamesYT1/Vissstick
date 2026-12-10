@@ -187,7 +187,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
     },
     isAdmin: id => id === 'admin',
     geefPunten: (id, naam, p) => punten.push([id, p]),
-    instellingen: { stemmen: 0.3, verspreiden: 0.3, spel: 0.5, uitslag: 0.3 },
+    instellingen: { stemmen: 0.3, verspreiden: 0.3, spel: 0.5, uitslag: 0.3, golven: false },   // deze test gaat over de lobby, niet over de golven
     log: () => {},
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
