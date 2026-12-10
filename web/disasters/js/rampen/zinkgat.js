@@ -3,10 +3,12 @@
 // location. A crumbling sound and block breaking animations happen near the edge of the sinkhole to warn nearby
 // players before blocks are broken. Sinkhole is a persistent disaster and will last until the end of the game."
 // - Middelpunt: een willekeurige kolom op het bebouwde deel (niet te dicht bij de rand), op het oppervlak.
-// - Het middelpunt ligt diep (halverwege oppervlak en bodem); de bol begint net onder het oppervlak en groeit gestaag
-//   (0,35 blok/s) tot hij door de bodem van de map gaat (een gat naar de leegte) en het gat boven ±15 blokken straal is; alles binnen de bol verdwijnt, behalve onbreekbare blokken
-//   (sterkte Infinity). Water en planten gaan dus wel mee: het gat slikt alles, en een plant op een weggezakt blok
-//   zweeft niet. Daarna blijft de ramp aan (persistent), maar er verdwijnt niets meer.
+// - Het gat begint klein (straal 0,6) en wordt 0,22 blok/s breder tot ±24 (na ±1,8 min). De bol zakt daarbij mee: het
+//   middelpunt ligt k · a onder het oppervlak (a = straal van het gat boven), zodat de rand boven precies met die
+//   snelheid groeit. Aan het eind ligt het middelpunt halverwege oppervlak en bodem en gaat de bol door de bodem van
+//   de map (een gat naar de leegte). Alles binnen de bol verdwijnt, behalve onbreekbare blokken (sterkte Infinity).
+//   Water en planten gaan dus wel mee: het gat slikt alles, en een plant op een weggezakt blok zweeft niet. Daarna
+//   blijft de ramp aan (persistent), maar er verdwijnt niets meer.
 // - Waarschuwing: per kolom barst het hoogste blok dat nog staat (eerst het dak, daarna de bodem of wand van de kom)
 //   zodra het horizontaal binnen 2 blokken van de rand van het gat op zijn hoogte komt: barst 1 → 2 → 3 (dezelfde
 //   markering als Brekende grond), met elke tick een paar kruimelwolkjes. Weggezakte blokken laten een paar stukjes
@@ -14,13 +16,13 @@
 // - Geen eigen schade: je valt zelf (valschade of de leegte). oorzaak() maakt daar 'zinkgat' van als je in het gat valt.
 //
 // Server-deel (server/zinkgat.js): de plek, het groeien, de sortering, de barsten en het weghalen (ctx.change). Browser-deel
-// (hier): krijgt de plek en groei ({ start, c, d, max, a }), de barsten ({ m: [kode, …] }) en een paar vallende stukjes
-// ({ v }), en tekent die (world.markeerBlok, kruimels, stukjes); rekent de straal zelf mee, voor oorzaak() (doodsbericht)
-// en de kruimels bij blokken die bijna wegzakken.
+// (hier): krijgt de plek en de stand ({ start, x, z, y0, k, max, a }), de barsten ({ m: [kode, …] }) en een paar
+// vallende stukjes ({ v }), en tekent die (world.markeerBlok, kruimels, stukjes); rekent de groei zelf mee, voor
+// oorzaak() (doodsbericht) en de kruimels bij blokken die bijna wegzakken.
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
-// - Bij de start worden alle blokken in de grootste bol één keer op afstand gesorteerd (telsortering in emmers van
-//   0,25 blok, typed arrays); per tick hoeft alleen de nieuwe schil gelezen te worden (op de server).
+// - Bij de start worden alle blokken van de grootste bol één keer gesorteerd op het moment dat ze wegzakken (telsortering
+//   in emmers van 0,25, typed arrays); per tick hoeft alleen de nieuwe schil gelezen te worden (op de server).
 // - Het weghalen gaat per cel van cel³ blokken, elk één ctx.change, met een tijdsbudget per tick (de rest
 //   schuift door naar de volgende tick).
 // - De barsten tekent de videokaart (world.markeerBlok), hooguit één upload per tick.
@@ -43,8 +45,13 @@ export function zinkgat() {
     server: maakServer(),
 
     start(ctx, s) {
-      s.c = null;           // middelpunt { x, y, z }, van het server-deel
-      s.r = 0;              // straal van de bol (we rekenen hem mee met dezelfde formule als de server)
+      s.c = null;           // middelpunt op het oppervlak { x, z }, van het server-deel
+      s.y0 = 0;             // het oppervlak (de hoogte waar het gat begint)
+      s.k = 0;              // diepte van het middelpunt per blok straal van het gat boven (het middelpunt zakt mee)
+      s.max = 0;            // grootste straal van het gat boven
+      s.a = 0;              // straal van het gat aan het oppervlak (groeit met dezelfde formule als op de server)
+      s.r = 0;              // straal van de bol
+      s.cy = 0;             // hoogte van het middelpunt
       s.t = 0;
       s.laatstIn = -1e9;    // tick waarop de speler voor het laatst in de bol was (voor het doodsbericht)
       s.mk = new Map();     // kolom -> [x, y, z, fase 1..3]: de barsten die nu staan
@@ -56,11 +63,11 @@ export function zinkgat() {
     ontvang(ctx, s, bericht) {
       const w = ctx.world, [sx, , sz] = w.size;
       if (bericht.start) {
-        const [x, y, z] = bericht.c;
-        s.c = { x, y, z };
-        s.d = bericht.d; s.max = bericht.max; s.a = bericht.a;
-        s.r = Math.min(s.max, Math.max(ZINKGAT.start, s.a < 0 ? s.d + s.a : Math.hypot(s.d, s.a)));
-        if (bericht.nieuw) ctx.hud?.message([['Zinkgat: ', 'cyaan'], ['rond (' + Math.floor(x) + ', ' + Math.floor(z) + ') zakt de grond weg!', 'grijs']]);
+        s.c = { x: bericht.x, z: bericht.z };
+        s.y0 = bericht.y0; s.k = bericht.k; s.max = bericht.max; s.a = bericht.a;
+        s.r = s.a * Math.hypot(1, s.k);
+        s.cy = s.y0 - s.k * s.a;
+        if (bericht.nieuw) ctx.hud?.message([['Zinkgat: ', 'cyaan'], ['rond (' + Math.floor(bericht.x) + ', ' + Math.floor(bericht.z) + ') zakt de grond weg!', 'grijs']]);
       }
       if (bericht.m) for (const v of bericht.m) {
         const [i, fase] = leesKode(v);
@@ -86,10 +93,11 @@ export function zinkgat() {
       const Z = ZINKGAT;
       s.t++;
       if (!s.c) return;
-      s.a += Z.snelheid / ctx.tps;
-      s.r = Math.min(s.max, Math.max(Z.start, s.a < 0 ? s.d + s.a : Math.hypot(s.d, s.a)));
+      s.a = Math.min(s.max, s.a + Z.snelheid / ctx.tps);
+      s.r = s.a * Math.hypot(1, s.k);
+      s.cy = s.y0 - s.k * s.a;
       const p = ctx.player();
-      if (p && !p.dead && Math.hypot(p.pos.x - s.c.x, p.pos.y - s.c.y, p.pos.z - s.c.z) <= s.r + Z.marge) s.laatstIn = s.t;
+      if (p && !p.dead && Math.hypot(p.pos.x - s.c.x, p.pos.y - s.cy, p.pos.z - s.c.z) <= s.r + Z.marge) s.laatstIn = s.t;
 
       // Kruimels: elke tick een paar bij blokken die bijna wegzakken.
       if (ctx.effecten) {

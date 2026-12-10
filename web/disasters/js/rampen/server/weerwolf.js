@@ -12,13 +12,14 @@
 //
 // Berichten server -> browser (sctx.zend / sctx.zendNaar, naar ontvang() van ../weerwolf.js):
 //   { soort: 'rol', weerwolf: id, naam }        iedereen: wie is de weerwolf (ook naar een laatkomer via toestand)
-//   { soort: 'geraakt', door: id, schade, oorzaak }   alleen naar het doelwit: hoeveel schade en welke doodsreden
+//   { soort: 'geraakt', door: id, schade, oorzaak, van: [x,y,z] }   alleen naar het doelwit: schade, doodsreden en
+//                                                                    de plek van de aanvaller (voor het zetje)
 //   { dood: id }                                 iedereen: de weerwolf is dood of weg; de ramp stopt hierna
 // Van browser naar server (ctx.naarServer('weerwolf', …)):
 //   { soort: 'raak', doel: id }                 de speler zag een treffer; de server controleert afstand en cooldown
 // toestand(): { weerwolf, naam }                voor wie later binnenkomt of herlaadt.
 
-import { geldigeRaak, magSlaan } from '../pvp-hulp.js';
+import { geldigeRaak, magSlaan, positieVan } from '../pvp-hulp.js';
 
 export const id = 'weerwolf';
 
@@ -28,8 +29,9 @@ export const WEERWOLF = {
   cooldown: 500,        // ms tussen twee treffers van dezelfde aanvaller (zoals de PvP-basis)
   snelheid: 1.15,       // browser: × de versnelling van de weerwolf (player.snelheid)
   sprong: 1.2,          // browser: × de sprong van de weerwolf (player.sprong)
-  oorzaakSlachtoffer: 'weerwolf',       // doodsberichten voor wie door de weerwolf (of een andere speler) sterft
+  oorzaakSlachtoffer: 'weerwolf',       // doodsberichten voor wie door de weerwolf sterft
   oorzaakWeerwolf: 'weerwolfdood',      // doodsberichten voor de weerwolf zelf
+  oorzaakSpeler: 'pvp',                 // doodsberichten voor een gewone speler die door een andere speler sterft
 };
 
 // Kies één willekeurige levende speler en maak hem de weerwolf. Geeft false als er niemand is (dan probeert tick()
@@ -103,14 +105,17 @@ export function maakServer() {
 
       const wolfSlaat = spelerId === s.weerwolf;
       // De weerwolf is immuun voor rampen, maar PvP moet hem wel kunnen raken: de ontvanger zet zijn rampImmuun
-      // tijdelijk uit. De oorzaak vertelt de doodsberichten wie er schuldig is.
-      const oorzaak = doel === s.weerwolf ? WEERWOLF.oorzaakWeerwolf : WEERWOLF.oorzaakSlachtoffer;
+      // tijdelijk uit. De oorzaak vertelt de doodsberichten wie er schuldig is: de wolf, de wolf als slachtoffer, of
+      // een gewone speler onderling (niet de wolf).
+      const oorzaak = doel === s.weerwolf ? WEERWOLF.oorzaakWeerwolf
+        : wolfSlaat ? WEERWOLF.oorzaakSlachtoffer : WEERWOLF.oorzaakSpeler;
       sctx.zendNaar(doel, {
         soort: 'geraakt',
         doel,                       // de browser van het doelwit controleert dit (m.doel === ctx.ikId())
         door: spelerId,
         schade: wolfSlaat ? WEERWOLF.schadeWeerwolf : WEERWOLF.schadeSpeler,
         oorzaak,
+        van: positieVan(sctx, spelerId),   // voor het zetje in de browser
       });
     },
 

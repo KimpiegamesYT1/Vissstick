@@ -15,7 +15,8 @@ export const BLIKSEM = {
   elke: [0.6, 1.4],     // s tussen twee inslagen (10 dec 2026 vaker; was 0,8–1,8)
   maxTegelijk: 6,       // inslagen tegelijk in de waarschuwing
   waarschuwing: 1,      // s gele vonken voor de inslag
-  vonkenPerTick: 2,
+  vonkenPerTick: 4,     // duidelijker: meer vonken per tick
+  meldBereik: 12,       // blokken: binnen dit bereik ook een melding in de actiebalk
   toernooi: 24,         // willekeurige kolommen; de hoogste wint
   kansHoog: 0.45,       // hoog punt
   kansSpeler: 0.35,     // de speler (daarna de rest: willekeurig)

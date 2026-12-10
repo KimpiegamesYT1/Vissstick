@@ -249,6 +249,7 @@ Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
 |---|---|
 | Golven | **3**, spel **3:00**. Golf 1 **5 s** na de start (adempauze; 10 dec 2026, was meteen na het verspreiden), golf 2 op **30–60 s**, golf 3 op **100–130 s** (willekeurig binnen het venster; Hypixel volgens de spelersgids). Het moment van de volgende golf zie je niet. |
 | Per golf | Altijd **1 primaire** ramp en **75%** kans op **1 secundaire** (de vroegere Hypixel-instelling; de wiki zegt nu 50%). Geen ramp twee keer in één spel. |
+| Alleen spelen | Met minder dan **2 levende spelers** geen **PvP-rampen** (Hete aardappel, Zuivering, Wisselen, Weerwolf): die vragen om een tweede speler. De andere rampen doen gewoon mee, zodat solo spelen leuk blijft. Per golf gekeken, want spelers kunnen tussendoor weggaan of bijkomen. |
 | Duur | Precies de wiki: de meeste rampen blijven tot het einde. **Tot de volgende golf:** De vloer is lava, Zonnevlam, Black-out, Disco!, Vissstick zegt, Wisselen. **Stoppen zelf:** Atoombom, Aan de grond, Vleermuizen (60 s), Hete aardappel (na de knal), Zuivering (halve groep dood), Weerwolf (wolf dood). Rood licht blijft tot het einde. |
 | Nooit samen | Door Claude gekozen (de gebruiker liet het aan mij): Overstroming + De vloer is lava, Draken + Withers (beide Hypixel); Rood licht + Disco! (stilstaan en bewegen tegelijk); Rood licht + Vissstick zegt ("spring" tijdens rood); Rood licht + Stormloop (kritiek van spelers); De vloer is lava + Brekende grond (beide het blok onder je voeten, dezelfde markering); Zuivering + Rood licht; Weerwolf + Zuivering/Hete aardappel/Rood licht (twee PvP-modi of stilstaan); Wisselen + De vloer is lava/Zinkgat/Overstroming (te wreed of niet te overzien). |
 | Laatste 20 s | Zoals Hypixel: alleen **Overstroming** stijgt door, 1 laag per seconde tot 20 lagen boven de vloedhoogte. |
@@ -256,8 +257,10 @@ Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
 
 **Hoe het werkt**
 - `modules/disasters/golven.js`: `Golven` (momenten, golf, eindfase) en `kiesGolf` (de regels, los te testen). Tabellen
-  `GOLVEN`, `DUUR` en `NOOIT_SAMEN` staan bovenaan. Primair/secundair komt uit `soort:` in het browser-deel van elke ramp
-  (`leesSoorten`), dus maar op één plek. Een ramp zonder server-deel of soort komt nooit in een golf.
+  `GOLVEN`, `DUUR`, `NOOIT_SAMEN` en `PVP_RAMPEN` staan bovenaan. Primair/secundair komt uit `soort:` in het browser-deel
+  van elke ramp (`leesSoorten`), dus maar op één plek. Een ramp zonder server-deel of soort komt nooit in een golf.
+  De lobby geeft `pvp: () => spelers().length >= 2` mee (levend en met een positie, net als de PvP-rampen zelf);
+  `kiesGolf` slaat de PvP-rampen dan over.
 - De lobby maakt bij de start van het spel een `Golven` (als `cfg.golven` aan staat) en tikt die elke tick. Een golf kiest
   pas op zijn moment, rekening houdend met wat dan aan staat (ook rampen die de beheerder zelf aanzette). Golframpen van
   de vorige golf stoppen eerst.

@@ -47,10 +47,15 @@ const { extraBlokken } = require('../../web/disasters/js/map.js');
     for (let z = 10; z < 18; z++) for (let x = 5; x < 13; x++) roof[z * sx + x] = 20;                  // gebouw op het plateau
     for (let z = 10; z < 18; z++) for (let x = 23; x < 29; x++) roof[z * sx + x] = 8;                  // gebouw in de lage kant
     for (let z = 2; z < 6; z++) for (let x = 2; x < 6; x++) roof[z * sx + x] = 6;                       // kuil in het plateau
+    // Twee gebouwen op elkaar: het binnenste raakt nergens terrein, alleen het buitenste gebouw. De grond moet toch
+    // via het buitenste gebouw naar het plateau (12) doorlopen, anders blijft de voet op het binnenste dak staan.
+    for (let z = 21; z < 29; z++) for (let x = 2; x < 10; x++) roof[z * sx + x] = 18;
+    for (let z = 23; z < 27; z++) for (let x = 4; x < 8; x++) roof[z * sx + x] = 24;
     const g = grondKaart(roof, sx, sz, 200);
     ok(g[14 * sx + 8] === 12, `gebouw op het plateau: grond ${g[14 * sx + 8]} i.p.v. 12`);
     ok(g[14 * sx + 25] === 3, `gebouw in de lage kant: grond ${g[14 * sx + 25]} i.p.v. 3`);
     ok(g[4 * sx + 4] === 6, `kuil in het plateau: grond ${g[4 * sx + 4]} i.p.v. 6`);
+    ok(g[21 * sx + 2] === 12 && g[25 * sx + 5] === 12, `gebouw op gebouw: grond ${g[21 * sx + 2]} en ${g[25 * sx + 5]} i.p.v. 12 en 12`);
     ok(g[0] === 12 && g[25] === 3, `terrein: ${g[0]} en ${g[25]} i.p.v. 12 en 3`);
   }
   for (const f of fouten) console.log('FOUT', f);

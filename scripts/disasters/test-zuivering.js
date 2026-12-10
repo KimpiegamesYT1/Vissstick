@@ -131,7 +131,7 @@ check('geldige raak: schadebericht alleen naar het doelwit', () => {
   const { srv, s } = start(h);
   h.zend.length = 0; h.naar.length = 0;
   srv.ontvang(h.sctx, s, 'p0', { soort: 'raak', doel: 'p1' });
-  assert.deepStrictEqual(h.naar, [['p1', { soort: 'geraakt', doel: 'p1', door: 'p0', schade: 6 }]]);
+  assert.deepStrictEqual(h.naar, [['p1', { soort: 'geraakt', doel: 'p1', door: 'p0', schade: 6, van: [0, 0, 0] }]]);
   assert.strictEqual(h.zend.length, 0);       // niet naar iedereen
   assert.strictEqual(h.naar[0][0], 'p1');     // precies het doelwit
 });

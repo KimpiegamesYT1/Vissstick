@@ -42,6 +42,14 @@ export function isLevend(sctx, id) {
   return !!s && s.levend !== false;
 }
 
+/** De plek van een speler als [x, y, z] (2 decimalen, JSON-veilig), of null. Voor het zetje bij een treffer. */
+export function positieVan(sctx, id) {
+  const s = vind(sctx, id);
+  const p = s?.pos;
+  if (!p || ![p.x, p.y, p.z].every(Number.isFinite)) return null;
+  return [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100];
+}
+
 /**
  * Mag aanvallerId doelId op dit moment raken? Beide moeten leven, verschillend zijn en binnen bereik + marge staan.
  * @param {object} sctx  server-ctx van een ramp (heeft spelers())

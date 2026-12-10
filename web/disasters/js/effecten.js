@@ -27,7 +27,7 @@ export const EFFECT = {
   maxStralen: 4,        // bliksemstralen tegelijk
   stukken: 24,          // stukjes per straal (kartelig)
   stralHoogte: 60,      // blokken boven het inslagpunt waar de straal begint
-  stralDuur: 0.25,      // s zichtbaar; flikkert 2×
+  stralDuur: 0.5,       // s zichtbaar; flikkert 2× (10 dec 2026: was 0,25 s, te kort om te zien)
   stralDikte: 0.5,
   maxMeteoor: 8,        // meteoren tegelijk (Meteorenregen)
   meteoorGrootte: 1.6,  // blokken
@@ -1171,7 +1171,7 @@ export class Effecten {
       1 + Math.random() * 0.6, 0.2, 0.75 + Math.random() * 0.3, 0);
   }
 
-  // Bliksem: een kartelige straal van hoog in de lucht naar (x, y, z), 0,25 s zichtbaar en flikkert 2×.
+  // Bliksem: een kartelige straal van hoog in de lucht naar (x, y, z), 0,5 s zichtbaar en flikkert 2×.
   bliksem(x, y, z) { this.straal.add(x, y, z); }
 
   // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.

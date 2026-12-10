@@ -140,14 +140,15 @@ class Golven {
     this.nr++;
     for (const id of this.golfRampen) this.rampen.stop(id);
     this.golfRampen = [];
+    const pvp = this.pvp();
     const ids = kiesGolf({ soorten: this.soorten, actief: new Set(this.rampen.active.keys()), gehad: new Set(this.rampen.gehad),
-      random: this.random, kansSecundair: this.cfg.kansSecundair, uit: this.uit, pvp: this.pvp() });
+      random: this.random, kansSecundair: this.cfg.kansSecundair, uit: this.uit, pvp });
     this.opGolf(this.nr, this.van, ids);
     for (const id of ids) {
       if (!this.rampen.start(id)) continue;
       if (DUUR[id] === 'golf') this.golfRampen.push(id);
     }
-    this.log(`golf ${this.nr}/${this.van}: ${ids.join(', ') || 'niets'}`);
+    this.log(`golf ${this.nr}/${this.van}${pvp ? '' : ' (solo: geen PvP)'}: ${ids.join(', ') || 'niets'}`);
   }
 }
 

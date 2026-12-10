@@ -82,11 +82,12 @@ const assert = require('assert');
     eis('alleen de weerwolf krijgt die klap', X.uit.naar[0].id === 'a');
     eis('het bericht noemt de weerwolf als doelwit', X.uit.naar[0].b.doel === 'a');
 
-    // Gewone spelers onderling mogen ook slaan: 3 schade, oorzaak 'weerwolf'.
+    // Gewone spelers onderling mogen ook slaan: 3 schade, oorzaak 'pvp' (niet de weerwolf) en de plek van de aanvaller.
     s.cd.clear(); X.uit.naar.length = 0;
     srv.ontvang(X.ctx, s, 'b', { soort: 'raak', doel: 'e' });
-    eis('gewone spelers onderling: 3 schade + oorzaak weerwolf',
-      X.uit.naar.length === 1 && X.uit.naar[0].b.schade === 3 && X.uit.naar[0].b.oorzaak === 'weerwolf');
+    eis('gewone spelers onderling: 3 schade + oorzaak pvp',
+      X.uit.naar.length === 1 && X.uit.naar[0].b.schade === 3 && X.uit.naar[0].b.oorzaak === 'pvp');
+    eis('het schadebericht heeft de plek van de aanvaller', JSON.stringify(X.uit.naar[0].b.van) === '[2,0,0]');
 
     // Ongeldige berichten: niets sturen en niet gooien.
     const ongeldig = [

@@ -180,7 +180,8 @@ class Lobby {
     if (user.bot) return false;
     const gasten = [...this.spelers.values()].filter(s => s.gast);
     if (!user.gast && gasten.length) {
-      gasten.sort((a, b) => (a.verbonden !== b.verbonden ? (a.verbonden ? 1 : -1) : a.laatstActief - b.laatstActief));
+      // Eerst iemand die al weg is, dan een toeschouwer, dan de gast die het langst niets deed.
+      gasten.sort((a, b) => (a.verbonden - b.verbonden) || (a.levend - b.levend) || (a.laatstActief - b.laatstActief));
       this.verwijder(gasten[0], 4003, 'plaats gemaakt voor een ingelogde speler');
       return true;
     }
@@ -354,6 +355,17 @@ class Lobby {
 
   levenden() { let n = 0; for (const s of this.spelers.values()) if (s.levend) n++; return n; }
 
+  /** Zijn er minstens twee echte spelers die nu meedoen? Voor de PvP-rampen: alleen spelen moet ook leuk zijn.
+   *  Bots en weggevallen spelers tellen niet mee (die houden hooguit hun plek even vast). */
+  pvpMogelijk() {
+    let n = 0;
+    for (const s of this.spelers.values()) {
+      if (s.bot || !s.deelnemer || !s.levend || !s.verbonden) continue;
+      if (++n >= 2) return true;
+    }
+    return false;
+  }
+
   // ---------- Testmenu ----------
 
   admin(s, m) {
@@ -481,7 +493,11 @@ class Lobby {
     const uit = new Set(this.rampen.world?.header?.rampenUit || []);   // per map uit te zetten (zoals Hypixel)
     this.golven = new Golven({
       rampen: this.rampen, soorten: this.soorten, speltijd: (this.eindigt - this.spelBegon) / 1000, cfg: this.cfg.golfCfg, random: this.random,
-      uit: id => uit.has(id), log: this.log,
+      uit: id => uit.has(id),
+      // Alleen spelen: geen PvP-rampen (die vragen om een tweede speler). Per golf gekeken, want spelers kunnen
+      // tussendoor weggaan of bijkomen.
+      pvp: () => this.pvpMogelijk(),
+      log: this.log,
       opGolf: (nr, van, ids) => { this.stuurAlle({ t: 'golf', nr, van, rampen: ids }); this.vuil = true; },
     });
     this.golven.start(this.spelBegon);

@@ -5,8 +5,8 @@
 // Wat de browser doet:
 // - PvP aanmelden bij de gedeelde hulp (js/pvp.js): de AANVALLER ziet de treffer en meldt hem aan de server
 //   ({ soort: 'raak', doel }). De server controleert afstand/levend/cooldown (rampen/pvp-hulp.js) en stuurt de schade
-//   alleen naar de browser van het DOELWIT. Die past player.damage(6, 'zuivering') toe (3 hartjes) en meldt de dood
-//   zelf via het bestaande 'dood'-bericht; de server telt daarna de levenden.
+//   alleen naar de browser van het DOELWIT. Die past de schade toe (6 = 3 hartjes), met een zetje weg van de aanvaller
+//   en rode vonken (pvpTreffer), en meldt de dood zelf via het bestaande 'dood'-bericht; de server telt daarna de levenden.
 // - De server bepaalt wanneer PvP voorbij is (genoeg doden, of minder dan 2 spelers) en stuurt de stand
 //   { aan, levend, begin, doden }. De browser toont "nog X doden" in de actiebalk en stopt bij 'klaar'.
 // - HUD: de manager toont de titel (naam/tekst/kleur hieronder); de actiebalk toont de stand. Zodra PvP voorbij is,
@@ -18,6 +18,7 @@
 // pvp.tick() vindt nooit een doelwit; met één speler stopt de ramp meteen (geen PvP).
 
 import { ZUIVERING, maakServer } from './server/zuivering.js';
+import { pvpTreffer } from '../pvp.js';
 
 export { ZUIVERING };
 
@@ -63,7 +64,7 @@ export function zuivering() {
       if (m.aan === true) s.aan = true;
       // De server stuurt dit alleen naar het doelwit; toch checken we ons eigen id.
       if (m.soort === 'geraakt' && s.aan && m.doel === ctx.ikId?.()) {
-        ctx.player()?.damage(ZUIVERING.schade, 'zuivering');
+        pvpTreffer(ctx, ZUIVERING.schade, { van: m.van, oorzaak: 'zuivering' });
       }
     },
 

@@ -4,16 +4,17 @@
 //    nooit een verboden paar tegelijk, golframpen stoppen bij de volgende golf).
 // 2. Echte spellen in de lobby op de echte map, met twee nep-browsers die rondlopen: 3 golven op de juiste momenten,
 //    berichten golf/rampen/toestand, golframpen gestopt, einde na 3:00, wereld van de browser = server.
-// 3. De beheerder: Overstroming al aan in het verspreiden → de golven kiezen er niets bij dat ermee botst, en in de
+// 3. Alleen spelen: nooit een PvP-ramp, maar wel gewoon golven met de andere rampen.
+// 4. De beheerder: Overstroming al aan in het verspreiden → de golven kiezen er niets bij dat ermee botst, en in de
 //    eindfase stijgt het water door. Golven uit/aan en "volgende golf nu".
-// 4. Tijd per servertick (alle rampen van een spel samen): p95 < 1 ms.
+// 5. Tijd per servertick (alle rampen van een spel samen): p95 < 1 ms.
 
 const assert = require('assert');
 const path = require('path');
 const zlib = require('zlib');
 const { Lobby } = require('../../modules/disasters/lobby');
 const { testKaarten } = require('./test/kaart');
-const { kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN } = require('../../modules/disasters/golven');
+const { kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN, PVP_RAMPEN } = require('../../modules/disasters/golven');
 const { laadServerDelen } = require('../../modules/disasters/rampen');
 const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
@@ -31,6 +32,7 @@ check('elke ramp met een server-deel heeft een soort', ids.every(id => soorten[i
 const prim = ids.filter(id => soorten[id] === 'primair'), sec = ids.filter(id => soorten[id] === 'secundair');
 check('genoeg primaire en secundaire rampen', prim.length >= 3 && sec.length >= 3);
 check('DUUR en NOOIT_SAMEN noemen alleen bestaande rampen', [...Object.keys(DUUR), ...NOOIT_SAMEN.flat()].every(id => ids.includes(id)));
+check('PVP_RAMPEN noemt alleen bestaande secundaire rampen', [...PVP_RAMPEN].every(id => soorten[id] === 'secundair'), [...PVP_RAMPEN].filter(id => soorten[id] !== 'secundair').join(', '));
 check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') && botst('overstroming', 'vloerlava') && !botst('overstroming', 'bliksem'));
 
 {
@@ -63,6 +65,8 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
   const p = kiesGolf({ soorten, actief: new Set(), gehad: new Set(prim), random: r });
   check('alle primaire rampen al geweest: dan geen primaire', !p.some(id => soorten[id] === 'primair'));
   check('per map uitgezet: komt niet', !Array.from({ length: 200 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, uit: id => id === 'overstroming' })).flat().includes('overstroming'));
+  check('zonder PvP: geen PvP-ramp in 2000 golven', !Array.from({ length: 2000 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, pvp: false })).flat().some(id => PVP_RAMPEN.has(id)));
+  check('met PvP: PvP-rampen doen weer mee', Array.from({ length: 500 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, pvp: true })).flat().some(id => PVP_RAMPEN.has(id)));
 }
 
 // ---------- 2 + 3. Echte spellen in de lobby ----------
@@ -91,18 +95,19 @@ function browser(lobby, id, klok) {
 }
 
 /** Een heel spel. voor(lobby) draait in het verspreiden. Geeft de metingen terug. */
-function spel(seed, { voor = () => {}, tijdens = () => {}, instellingen = {} } = {}) {
+function spel(seed, { voor = () => {}, tijdens = () => {}, instellingen = {}, alleen = false } = {}) {
   let t = 1000;
   const lobby = new Lobby({ maps, isAdmin: id => id === 'a', random: zaad(seed), instellingen: { verspreiden: 2, ...instellingen } });
   const klok = () => t;
-  const A = browser(lobby, 'a', klok), B = browser(lobby, 'b', klok);
-  for (const [b, naam] of [[A, 'Admin'], [B, 'Bee']]) lobby.join({ id: b.id, username: naam }, b.send, t).sendBlok = b.sendBlok;
+  const A = browser(lobby, 'a', klok), B = alleen ? null : browser(lobby, 'b', klok);
+  const browsers = alleen ? [[A, 'Admin']] : [[A, 'Admin'], [B, 'Bee']];
+  for (const [b, naam] of browsers) lobby.join({ id: b.id, username: naam }, b.send, t).sendBlok = b.sendBlok;
   lobby.tick(t);
   // Deterministisch de eerste map kiezen: anders pakt de lobby een willekeurige kaart en meten we de ene keer
   // op een zwaardere kaart dan de andere (en klopt de vingerafdrukvergelijking niet meer met de testkaart).
   lobby.bericht(A.id, { t: 'stem', map: kaart.id }, t);
   lobby.volgendeFase();   // laden
-  for (const b of [A, B]) { b.world = verse(lobby.map); b.orig = b.world.blocks.slice(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
+  for (const [b] of browsers) { b.world = verse(lobby.map); b.orig = b.world.blocks.slice(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
   const [mx, my, mz] = lobby.map.midden;
   // Lopen in een rondje rond het midden (Disco!, Rood licht en de jagers hebben iets te doen).
   const loop = i => {
@@ -149,6 +154,22 @@ for (const seed of [11, 22, 33, 44]) {
   check(`spel ${seed}: toestand kende de golf`, A.json.some(m => m.t === 'toestand' && m.golf?.nr === 3 && m.golf.van === 3));
   check(`spel ${seed}: wereld A = server`, wereldHash(A.world.blocks) === wereldHash(lobby.rampen.world.blocks));
   check(`spel ${seed}: wereld B = server`, wereldHash(B.world.blocks) === wereldHash(lobby.rampen.world.blocks));
+}
+
+// Alleen spelen: geen PvP-rampen, maar wel gewoon golven met de andere rampen.
+{
+  const { A, lobby } = spel(9, { alleen: true });
+  const gekozen = A.golven.flatMap(g => g.rampen);
+  check('solo: 3 golven', A.golven.length === 3, A.golven.length);
+  check('solo: elke golf een primaire ramp', A.golven.every(g => g.rampen.some(id => soorten[id] === 'primair')), gekozen.join());
+  check('solo: nooit een PvP-ramp', !gekozen.some(id => PVP_RAMPEN.has(id)), gekozen.join());
+  check('solo: pvpMogelijk() is false', !lobby.pvpMogelijk());
+}
+{
+  // Een bot is geen tweede speler: met één mens + bots blijven PvP-rampen weg.
+  const { A, lobby } = spel(10, { alleen: true, voor: l => l.bericht('a', { t: 'admin', actie: 'bot+', aantal: 1 }, l.nu) });
+  check('solo met bot: geen PvP-ramp', !A.golven.flatMap(g => g.rampen).some(id => PVP_RAMPEN.has(id)), A.golven.flatMap(g => g.rampen).join());
+  check('solo met bot: pvpMogelijk() is false', !lobby.pvpMogelijk());
 }
 
 // Beheerder: Overstroming al aan in het verspreiden; daarna eindfase.

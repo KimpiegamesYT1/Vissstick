@@ -11,13 +11,15 @@
 // - Immuniteit blokkeert in player.js ALLE schade behalve val, void en test, dus ook PvP. Daarom zet de ontvanger-
 //   handler zijn `rampImmuun` heel even uit, past de klap toe en zet hem daarna terug. Alleen het doelwit past schade
 //   toe (`m.doel === ctx.ikId()`); de server stuurt het bericht ook alleen naar het doelwit.
-// - Alle spelers mogen elkaar slaan (ctx.pvp, één detectie per klik). De server controleert met geldigeRaak + magSlaan.
+// - Alle spelers mogen elkaar slaan (ctx.pvp, één detectie per klik, niet door muren). De server controleert met
+//   geldigeRaak + magSlaan en stuurt ook de plek van de aanvaller mee, zodat de klap een zetje geeft.
 // - De actiebalk toont voor iedereen de rol; de weerwolf ziet in plaats daarvan een klein kompas naar de dichtstbijzijnde
 //   levende speler (afstand + pijl voor/achter/links/rechts). Zonder ctx.andere (oefenmodus, Node-test) is er geen doel.
 // - Oefenmodus: de enige speler wordt weerwolf, heeft geen doelwitten en de ramp blijft tot hij stopt.
 // - Kleine treffereffecten: een paar rode vonken bij de eigen speler. Geen eigen tekenwerk of allocaties per tick.
 
 import { WEERWOLF, maakServer } from './server/weerwolf.js';
+import { pvpTreffer } from '../pvp.js';
 
 export { WEERWOLF };
 
@@ -150,17 +152,15 @@ export function weerwolf() {
       if (!p || p.dead) return;
 
       // De weerwolf is immuun voor rampen, maar een klap van een speler moet er wél door: zet rampImmuun heel even
-      // uit. Bij een dodelijke klap blijft hij uit (de ramp stopt en de speler is dood).
+      // uit. Bij een dodelijke klap blijft hij uit (de ramp stopt en de speler is dood). pvpTreffer doet de schade,
+      // het zetje weg van de aanvaller en de rode vonken.
       const was = p.rampImmuun;
       if (was) p.rampImmuun = false;
-      p.damage(schade, typeof m.oorzaak === 'string' && m.oorzaak ? m.oorzaak : W.oorzaakSlachtoffer);
+      pvpTreffer(ctx, schade, { van: m.van, oorzaak: typeof m.oorzaak === 'string' && m.oorzaak ? m.oorzaak : W.oorzaakSlachtoffer });
       if (p.dead) {
         haalBuff(p, s);
         if (s.wolf === ctx.ikId?.()) s.aan = false;   // de rol is voorbij; de server stuurt zo { dood }
       } else if (was) p.rampImmuun = true;
-
-      // Klein treffereffect: een paar rode vonken bij de eigen voeten.
-      ctx.effecten?.vonken?.(p.pos.x, p.pos.y + 1, p.pos.z, 4, 0xff3b30);
     },
 
     tick(ctx, s) {

@@ -8,7 +8,7 @@ const assert = require('assert');
 const { Lobby } = require('../../modules/disasters/lobby');
 const { testKaarten } = require('./test/kaart');
 const { afstand, isLevend, geldigeRaak, magSlaan, PVP } = require('../../web/disasters/js/rampen/pvp-hulp.js');
-const { Pvp } = require('../../web/disasters/js/pvp.js');
+const { Pvp, zichtVrij, pvpTreffer, TREFFER } = require('../../web/disasters/js/pvp.js');
 
 let ok = 0;
 const check = (naam, v) => { assert.ok(v, naam); ok++; };
@@ -164,6 +164,43 @@ check('haken zijn opgeruimd', lobby.rampen.eindeHaken.length === 0);
   console.warn = () => {};   // de fout wordt gemeld, maar hoort de testuitvoer niet te vervuilen
   try { pvp.tick(ctx); } finally { console.warn = oudeWarn; }
   check('kapotte callback stopt de rest niet', hits === 4);
+}
+
+// ---------- 4b. Zichtlijn: niet door muren slaan ----------
+{
+  const pvp = new Pvp();
+  let hits = 0;
+  pvp.registreer('test', () => hits++);
+  const player = { pos: { x: 0, y: 0, z: 0 }, invoer: { yaw: 0 }, pitch: 0, kliks: 1, dead: false, sneaking: false };
+  const doel = { id: 'b', levend: true, zicht: { x: 0, y: 0, z: -2, geest: false } };
+  const andere = { spelers: new Map([['b', doel]]) };
+  const ctx = { player: () => player, andere, ikId: () => 'a',
+    world: { isSolidFull: Uint8Array.from([0, 1]), getBlock: (x, y, z) => (z === -1 ? 1 : 0) } };
+  pvp.tick(ctx);   // eerste klik: alleen de teller onthouden
+  player.kliks++;
+  check('muur tussen speler en doel: geen treffer', pvp.tick(ctx) === null && hits === 0);
+  ctx.world = { isSolidFull: Uint8Array.from([0, 1]), getBlock: () => 0 };
+  player.kliks++;
+  check('vrije zichtlijn: wel een treffer', pvp.tick(ctx) === 'b' && hits === 1);
+  check('zichtVrij zonder wereld is altijd vrij', zichtVrij(null, 0, 0, 0, 10, 0, 0));
+}
+
+// ---------- 4c. Treffereffect: schade, zetje en vonken ----------
+{
+  const schades = [], knocks = [], vonken = [];
+  const p = { pos: { x: 0, y: 0, z: 0 }, dead: false, health: 20,
+    damage(n, c) { schades.push([n, c]); this.health -= n; if (this.health <= 0) this.dead = true; return n; },
+    knockback(x, y, z) { knocks.push([x, y, z]); } };
+  const ctx = { player: () => p, effecten: { vonken: (...a) => vonken.push(a) } };
+  check('pvpTreffer: schade met oorzaak', pvpTreffer(ctx, 6, { van: [0, 0, -1], oorzaak: 'zuivering' }) === 6
+    && schades.length === 1 && schades[0][0] === 6 && schades[0][1] === 'zuivering');
+  check('pvpTreffer: zetje weg van de aanvaller', knocks.length === 1 && knocks[0][2] > 0 && knocks[0][1] === TREFFER.duwOmhoog);
+  check('pvpTreffer: rode vonken', vonken.length === 1 && vonken[0][3] === TREFFER.vonken && vonken[0][4] === TREFFER.kleur);
+  // Onkwetsbaar (damage geeft 0): dan geen zetje en geen vonken.
+  const p2 = { pos: { x: 0, y: 0, z: 0 }, dead: false, damage: () => 0, knockback: () => knocks.push('fout') };
+  const ctx2 = { player: () => p2, effecten: { vonken: () => vonken.push('fout') } };
+  check('pvpTreffer: zonder schade geen effect', pvpTreffer(ctx2, 6, { van: [0, 0, 1] }) === 0
+    && knocks.length === 1 && vonken.length === 1);
 }
 
 // ---------- 5. Speler-modifiers ----------

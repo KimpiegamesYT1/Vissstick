@@ -28,8 +28,13 @@ pvp.tick(ctx);   // doet DisasterManager.update() één keer per ramp-tick, vó�
 - `registreer(id, fn)` / `weg(id)`: een ramp meldt een callback `fn(doelId, ctx)` en haalt hem in `stop()` weer weg.
 - `tick(ctx)`: kijkt of `ctx.player().kliks` sinds de vorige tick veranderd is. Zo ja, dan zoekt hij het dichtstbijzijnde
   **levende** speler-lichaam in de kijkrichting (straal tegen een box van 0,6 × 1,8, voeten op `zicht.y`) binnen
-  `PVP.bereik` (3,5 blok) en roept **alle** callbacks één keer aan met hetzelfde doelwit-id. Eén detectie per klik,
-  dus niet blijven herhalen als de muis ingedrukt blijft. Geeft het doelwit-id terug (of `null`).
+  `PVP.bereik` (3,5 blok) en roept **alle** callbacks één keer aan met hetzelfde doelwit-id. Een vol blok tussen het oog
+  en het raakpunt blokkeert de treffer (`zichtVrij`), dus je slaat niet door muren. Eén detectie per klik, dus niet
+  blijven herhalen als de muis ingedrukt blijft. Geeft het doelwit-id terug (of `null`).
+- `pvpTreffer(ctx, schade, { van, oorzaak })`: het gedeelde treffereffect voor de browser van het doelwit. Past de
+  schade toe (`player.damage`), geeft een zetje weg van `van = [x, y, z]` (de aanvaller) en tekent rode vonken. Geeft
+  de echte schade terug; bij 0 schade (bijv. onkwetsbaar) gebeurt er niets. `TREFFER` bevat `duw`, `duwOmhoog`,
+  `vonken` en `kleur`.
 - Bronnen: `ctx.andere.spelers` (Map van `AndereSpelers`), `speler.zicht = { x, y, z, … }`, `speler.levend`,
   `speler.id`. Toeschouwers (`zicht.geest`) en dode spelers worden overgeslagen.
 - Zonder `ctx.andere` (oefenmodus, Node-test) of zonder andere spelers doet `tick()` niets. `DisasterManager.update`
@@ -91,6 +96,7 @@ Alles is gewone JSON; een ramp hoeft niets om te zetten.
 | browser → server | `{ t: 'ramp', id, b }` (via `ctx.naarServer(id, b)`) |
 | server → iedereen | `{ t: 'ramp', id, b }` (via `sctx.zend(b)`) |
 | server → één browser | `{ t: 'ramp', id, b }` (via `sctx.zendNaar(spelerId, b)`) |
+| server → één browser | schadebericht van een ramp, bijv. `{ soort: 'geraakt', doel, door, schade, oorzaak, van: [x,y,z] }` |
 | server → iedereen | `{ t: 'dood', id, naam, oorzaak }` (via `sctx.dood`) |
 | server → één browser | `{ t: 'terug', x, y, z }` (via `sctx.teleporteer`) |
 
@@ -163,6 +169,8 @@ export function maakServer() {
 - **Weerwolf:** de server kiest één speler en stuurt hem een rolbericht. Die browser zet `player.snelheid`,
   `player.sprong` en `player.rampImmuun = true`; bij dood, stoppen of een nieuwe rol zet hij ze terug (of laat
   `resetHealth()`/`spawn()` dat doen). `rampImmuun` blokkeert alle schade behalve `val`, `void` en `test`.
+  Een klap van de weerwolf heeft oorzaak `weerwolf`, een klap op de weerwolf `weerwolfdood` en een gevecht tussen twee
+  gewone spelers `pvp` (met eigen doodsberichten in `disasters.html`).
 
 ## Speler-modifiers (`web/disasters/js/player.js`)
 

@@ -1,24 +1,30 @@
 // Zinkgat, server-deel (plan-multiplayer.md stap 6). Zonder Three.js: draait op de server en in de oefenmodus in de
 // browser. Uitleg van de ramp zelf: ../zinkgat.js.
-// Hier: de plek (toeval via ctx.random), het groeien van de bol, de sortering van alle blokken op afstand, de barsten per
-// kolom en het weghalen per cel (ctx.change). Naar de browser (beeld, vóór de blokwijziging, zodat de kleuren van de
-// blokken nog kloppen):
-//   { start: 1, c: [x, y, z], d, max, a, nieuw: 1 }   de plek en de groei (de browser rekent de straal zelf mee, voor het
-//                                                    doodsbericht en de kruimels); nieuw alleen bij de start
+// Hier: de plek (toeval via ctx.random), het groeien van de bol, de sortering van alle blokken op het moment dat ze
+// aan de beurt zijn, de barsten per kolom en het weghalen per cel (ctx.change). Naar de browser (beeld, vóór de
+// blokwijziging, zodat de kleuren van de blokken nog kloppen):
+//   { start: 1, x, z, y0, k, max, a, m, nieuw: 1 }  de plek en de stand (de browser rekent de groei zelf mee, voor het
+//                                                   doodsbericht en de kruimels); nieuw alleen bij de start
 //   { m: [kode, …] }       barsten die veranderden: kode = blokindex × 8 + 0 weg | 1..3 barst 1..3 (zoals in voeten.js)
 //   { v: [x, y, z, …] }    een paar weggezakte blokken om stukjes bij te laten vallen (≤ 3 per cel, om de vallenElke ticks)
 // toestand(): de plek, de groei en alle barsten die nu staan (laatkomer, herladen).
+//
+// De bol zakt mee: het middelpunt ligt op k · a onder het oppervlak (a = straal van het gat aan het oppervlak). Met een
+// vast, diep middelpunt raakt de bol het oppervlak bijna plat aan: het gat slaat dan in één keer een veel te grote
+// schijf weg (op een kaart met hoogteverschillen zelfs 20+ blokken ver) en de barsten hebben geen tijd meer. Nu groeit
+// de rand boven met precies ZINKGAT.snelheid en lopen de barsten (de waarschuwing) altijd voor op het weghalen. Aan het
+// eind haalt de bol de bodem van de map (een gat naar de leegte) en is hij op zijn breedst in het midden.
 
 import { vormen } from '../voeten.js';
 
 export const id = 'zinkgat';
 
 export const ZINKGAT = {
-  snelheid: 0.22,       // blok/s dat het gat aan het oppervlak breder wordt (straal 24 na ±2 min; was 0,35)
-  start: 1.5,           // beginstraal
-  max: 40,              // grootste straal (behalve als de bol anders de bodem niet haalt)
-  diepte: 0.5,          // middelpunt op deze fractie van de hoogte van het oppervlak (0 = bodem, 1 = oppervlak)
-  gatBoven: 24,         // straal van het gat aan het oppervlak als de bol zijn grootste straal heeft (was 15)
+  snelheid: 0.22,       // blok/s dat de straal van het gat aan het oppervlak groeit (24 na ±1,8 min)
+  start: 0.6,           // beginstraal van het gat aan het oppervlak
+  gatBoven: 24,         // grootste straal van het gat aan het oppervlak als de bol zijn grootste straal heeft
+  diepte: 0.5,          // op het eind ligt het middelpunt op deze fractie van de hoogte onder het oppervlak
+  bolMax: 40,           // grootste straal van de bol (behalve als de bol anders de bodem niet haalt)
   rand: 24,             // minstens zoveel kolommen van de rand van het bebouwde deel (zo groot als het gat)
   emmer: 0.25,          // blok: breedte van een afstandsemmer
   waarschuwing: 2,      // blok buiten de straal waar de barsten beginnen
@@ -44,30 +50,35 @@ export function maakServer() {
         const x = x0 + m + Math.floor(rnd() * Math.max(1, x1 - x0 - 2 * m)), z = z0 + m + Math.floor(rnd() * Math.max(1, z1 - z0 - 2 * m));
         if (w.roof[z * sx + x]) { cx = x; cz = z; break; }
       }
-      // Het middelpunt ligt diep, halverwege tussen het oppervlak en de bodem: dan komt de bol zowel boven door het
-      // oppervlak als onder door de bodem (een gat naar de leegte) zonder de hele map op te slokken.
-      const top = Math.max(0, w.roof[cz * sx + cx] - 1), cy = Math.floor(top * Z.diepte);
-      s.c = { x: cx + 0.5, y: cy + 0.5, z: cz + 0.5 };
-      // Grootste straal: het gat aan het oppervlak wordt `gatBoven` breed (straal), en de bol moet door de bodem.
-      s.max = Math.max(cy + 2, Math.min(Z.max, Math.hypot(top - cy, Z.gatBoven)));
-      // Onder de grond zie je niets: begin net onder het oppervlak, zodat de barsten er snel zijn.
-      // De groei geldt voor wat je ziet: s.a = straal van het gat aan het oppervlak (negatief: nog zoveel eronder).
-      s.d = top - cy;
-      s.a = -(Z.waarschuwing + 1);
-      s.r = Math.max(Z.start, s.d + s.a);
+      // Het oppervlak (de bovenkant van het hoogste blok) en hoe diep het middelpunt aan het eind ligt: halverwege het
+      // oppervlak en de bodem. De bol moet dan door de bodem van de map gaan (een gat naar de leegte).
+      const top = Math.max(0, w.roof[cz * sx + cx] - 1), y0 = top + 1;
+      const diep = Math.max(2, Math.floor(y0 * Z.diepte));
+      const rEind = Math.max(diep + 2, Math.min(Z.bolMax, Math.hypot(diep, Z.gatBoven)));
+      s.c = { x: cx + 0.5, z: cz + 0.5 };
+      s.y0 = y0;                                                              // het oppervlak
+      s.max = Math.max(Z.start, Math.sqrt(Math.max(0, rEind * rEind - diep * diep)));   // grootste straal van het gat boven
+      s.k = diep / s.max;                                                     // diepte van het middelpunt per blok straal
+      s.a = Z.start;                                                          // straal van het gat aan het oppervlak
+      s.r = s.a * Math.hypot(1, s.k);                                         // straal van de bol
+      s.cy = s.y0 - s.k * s.a;                                                // hoogte van het middelpunt
       s.t = 0;
       s.gem = 2;
       s.vorm = vormen(w);
       s.kan = Uint8Array.from(w.info, b => b.material?.sterkte === Infinity ? 0 : 1);   // alleen onbreekbaar blijft staan
 
-      // Alle blokken in de grootste bol, gesorteerd op afstand (telsortering, emmers van `emmer` blok).
-      const R = s.max, E = Z.emmer, nE = Math.ceil(R / E) + 1, b = w.blocks;
-      const xa = Math.max(0, Math.floor(s.c.x - R)), xb = Math.min(sx - 1, Math.ceil(s.c.x + R));
-      const ya = Math.max(0, Math.floor(s.c.y - R)), yb = Math.min(sy - 1, Math.ceil(s.c.y + R));
-      const za = Math.max(0, Math.floor(s.c.z - R)), zb = Math.min(sz - 1, Math.ceil(s.c.z + R));
+      // Alle blokken die ooit wegzakken (in de bol als hij op zijn grootst is), gesorteerd op het moment dat ze aan de
+      // beurt zijn: aMin = de straal van het gat boven waarbij het blok in de bol komt. Omdat het middelpunt meezakt is
+      // dat één vaste waarde per blok, dus de volgorde hoeft maar één keer berekend te worden (telsortering, emmers
+      // van `emmer`): aMin = √(v²(1+k²) + h²) − v·k, met v = diepte onder het oppervlak en h = horizontale afstand.
+      const K = s.k, opp = y0, E = Z.emmer, nE = Math.ceil(s.max / E) + 1, b = w.blocks;
+      const xa = Math.max(0, Math.floor(s.c.x - rEind)), xb = Math.min(sx - 1, Math.ceil(s.c.x + rEind));
+      const ya = Math.max(0, Math.floor(y0 - diep - rEind)), yb = Math.min(sy - 1, Math.ceil(y0 - diep + rEind));
+      const za = Math.max(0, Math.floor(s.c.z - rEind)), zb = Math.min(sz - 1, Math.ceil(s.c.z + rEind));
       const emmerVan = (x, y, z) => {
-        const dx = x + 0.5 - s.c.x, dy = y + 0.5 - s.c.y, dz = z + 0.5 - s.c.z, d2 = dx * dx + dy * dy + dz * dz;
-        return d2 > R * R ? -1 : Math.floor(Math.sqrt(d2) / E);
+        const v = opp - (y + 0.5), h = Math.hypot(x + 0.5 - s.c.x, z + 0.5 - s.c.z);
+        const aMin = Math.sqrt(v * v * (1 + K * K) + h * h) - v * K;
+        return aMin > s.max ? -1 : Math.floor(aMin / E);
       };
       const tel = new Uint32Array(nE + 1);
       for (let y = ya; y <= yb; y++) for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
@@ -79,7 +90,7 @@ export function maakServer() {
       for (let e = 0; e < nE; e++) tel[e + 1] += tel[e];
       s.emmerStart = tel.slice();            // emmerStart[e] = eerste plek van emmer e in s.orde
       const vul = tel.slice(0, nE);
-      s.orde = new Uint32Array(tel[nE]);     // blokindexen, op afstand
+      s.orde = new Uint32Array(tel[nE]);     // blokindexen, op het moment dat ze wegzakken
       for (let y = ya; y <= yb; y++) for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
         const i = (y * sz + z) * sx + x, id = b[i];
         if (!id || !s.kan[id]) continue;
@@ -91,7 +102,7 @@ export function maakServer() {
 
       // Kolommen voor de waarschuwing, op horizontale afstand gesorteerd. Per kolom volgen we het hoogste blok dat er
       // nog staat (kolTop): eerst het dak, daarna de bodem of wand van de kom. Dat blok barst als het bijna aan de beurt is.
-      const RW = R + Z.waarschuwing, kol = [];
+      const RW = rEind + Z.waarschuwing, kol = [];
       for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
         const h = Math.hypot(x + 0.5 - s.c.x, z + 0.5 - s.c.z);
         if (h <= RW) kol.push([h, x, z]);
@@ -112,8 +123,9 @@ export function maakServer() {
     tick(ctx, s) {
       const w = ctx.world, Z = ZINKGAT, [sx, , sz] = w.size, rnd = ctx.random;
       s.t++;
-      s.a += Z.snelheid / ctx.tps;
-      s.r = Math.min(s.max, Math.max(Z.start, s.a < 0 ? s.d + s.a : Math.hypot(s.d, s.a)));
+      s.a = Math.min(s.max, s.a + Z.snelheid / ctx.tps);
+      s.r = s.a * Math.hypot(1, s.k);
+      s.cy = s.y0 - s.k * s.a;
 
       // Barsten (de waarschuwing): per kolom binnen r + waarschuwing het hoogste blok dat nog staat. Het barst als het
       // horizontaal binnen `waarschuwing` van de rand van het gat op zijn hoogte ligt (de bol snijdt dat vlak in een
@@ -122,7 +134,7 @@ export function maakServer() {
       // maar is het nog niet weg (het weghalen loopt achter), dan stap 3.
       const b0 = w.blocks, n = s.kolH.length, W = Z.waarschuwing, plaat = sx * sz;
       while (s.nKol < n && s.kolH[s.nKol] <= s.r + W) s.nKol++;
-      if (s.r >= s.max && !s.wacht.size) s.rustig = true;
+      if (s.a >= s.max && !s.wacht.size) s.rustig = true;
       const m = s.m;
       m.length = 0;
       for (let k = 0; k < s.nKol; k++) {
@@ -135,7 +147,7 @@ export function maakServer() {
           // Horizontale afstand tot de rand van het gat op de hoogte van dit blok: de bol snijdt het vlak van het
           // blok in een cirkel met straal √(r² − dy²). Ligt de bol nog onder dit blok (r ≤ dy), dan is er op deze
           // hoogte nog geen rand.
-          const dy = y + 0.5 - s.c.y;
+          const dy = y + 0.5 - s.cy;
           if (s.r > dy) {
             const e = s.kolH[k] - Math.sqrt(s.r * s.r - dy * dy);
             fase = e < W / 3 ? 3 : e < 2 * W / 3 ? 2 : e < W ? 1 : 0;
@@ -151,8 +163,10 @@ export function maakServer() {
 
       // Weghalen: de nieuwe schil (alle emmers tot de straal) wordt in cellen van cel³ blokken verdeeld; per cel één
       // ctx.change (een schil is wijd, één change om de hele schil zou het licht in de hele bol herberekenen).
-      // Zoveel cellen als in het budget passen (minstens één); de rest wacht tot de volgende tick.
-      const lim = s.emmerStart[Math.min(s.emmerStart.length - 1, Math.floor(s.r / Z.emmer) + 1)], b = w.blocks;
+      // Zoveel cellen als in het budget passen (minstens één); de rest wacht tot de volgende tick. Nooit een emmer
+      // vooruit: anders verdwijnt een blok soms vóór zijn derde barst in beeld is geweest.
+      const nE = s.emmerStart.length - 1;
+      const lim = s.emmerStart[s.a >= s.max ? nE : Math.min(nE, Math.floor(s.a / Z.emmer))], b = w.blocks;
       const sy = w.size[1], C = Z.cel, nx = Math.ceil(sx / C), nz = Math.ceil(sz / C);
       for (let k = s.pos; k < lim; k++) {
         const i = s.orde[k], x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
@@ -186,8 +200,7 @@ export function maakServer() {
       const [sx, , sz] = ctx.world.size, m = [];
       for (let k = 0; k < s.nKol; k++)
         if (s.kolFase[k]) m.push((s.kolY[k] * sx * sz + s.kolZ[k] * sx + s.kolX[k]) * 8 + s.kolFase[k]);
-      return { start: 1, c: [s.c.x, s.c.y, s.c.z], d: s.d, max: Math.round(s.max * 100) / 100, a: Math.round(s.a * 100) / 100, m };
+      return { start: 1, x: s.c.x, z: s.c.z, y0: s.y0, k: Math.round(s.k * 1000) / 1000, max: Math.round(s.max * 100) / 100, a: Math.round(s.a * 100) / 100, m };
     },
   };
 }
-

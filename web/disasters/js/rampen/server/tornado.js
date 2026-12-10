@@ -193,9 +193,10 @@ function zuig(sctx, s, t, w, sx, sy, sz) {
 // simpele "laagste dak binnen r kolommen" ziet op brede gebouwen alleen dat gebouw, en dan blijft de voet op het dak
 // staan en zuigt hij alleen de bovenste laagjes op. Daarom eerst de aaneengesloten dakvlakken (buren met een
 // hoogteverschil van hooguit 2). De grote vlakken zijn het terrein (straat, plateau); die houden hun eigen hoogte,
-// zodat de voet terrassen en hellingen volgt. Elk gebouw (een klein vlak) krijgt de meest voorkomende terreinhoogte
-// op zijn rand: de grond waar het op staat. Ligt het gebouw lager dan die grond (een kuil in het plateau), dan is
-// zijn eigen dak de grond.
+// zodat de voet terrassen en hellingen volgt. Elk gebouw (een klein vlak) krijgt de hoogte van het dichtstbijzijnde
+// terrein: de grond waar het op staat. Dat gaat via de buren tussen de vlakken, zodat een gebouw dat aan een ander
+// gebouw vastzit (en nergens direct aan de straat) dezelfde grond krijgt. Ligt het gebouw lager dan die grond (een
+// kuil in het plateau), dan is zijn eigen dak de grond.
 export function grondKaart(roof, sx, sz, drempel) {
   const N = sx * sz, comp = new Int32Array(N).fill(-1), grootte = [], hoogte = [];
   const stack = new Int32Array(N);
@@ -222,30 +223,31 @@ export function grondKaart(roof, sx, sz, drempel) {
     for (let i = 1; i < grootte.length; i++) if (grootte[i] > grootte[grootste]) grootste = i;
     terrein[grootste] = true;
   }
-  const uit = new Uint16Array(N);
-  // Terrein: eigen hoogte.
-  for (let c = 0; c < N; c++) if (roof[c] && comp[c] >= 0 && terrein[comp[c]]) uit[c] = roof[c];
-  // Gebouwen: de meest voorkomende terreinhoogte op de rand, niet boven het gebouw zelf.
-  const grens = new Map();
+  // Welke vlakken raken elkaar? (alleen horizontale buren; een dakvlak is een bovenkant, geen 3D-volume)
+  const buren = Array.from({ length: grootte.length }, () => []);
+  const koppel = (a, b) => { buren[a].push(b); buren[b].push(a); };
   for (let c = 0; c < N; c++) {
-    if (!roof[c] || comp[c] < 0 || terrein[comp[c]]) continue;
+    if (!roof[c] || comp[c] < 0) continue;
     const id = comp[c], x = c % sx, z = (c / sx) | 0;
-    let m = grens.get(id); if (!m) grens.set(id, m = new Map());
-    const buur = nc => { const g = roof[nc]; if (g && comp[nc] >= 0 && terrein[comp[nc]] && g <= hoogte[id]) m.set(g, (m.get(g) || 0) + 1); };
-    if (x > 0) buur(c - 1);
-    if (x < sx - 1) buur(c + 1);
-    if (z > 0) buur(c - sx);
-    if (z < sz - 1) buur(c + sx);
+    if (x < sx - 1 && roof[c + 1] && comp[c + 1] !== id) koppel(id, comp[c + 1]);
+    if (z < sz - 1 && roof[c + sx] && comp[c + sx] !== id) koppel(id, comp[c + sx]);
   }
-  const gekozen = new Map();
-  for (const [id, m] of grens) {
-    let bh = hoogte[id], bn = -1;
-    for (const [h, k] of m) if (k > bn || (k === bn && h < bh)) { bh = h; bn = k; }
-    gekozen.set(id, bh);
+  // De grond van elk vlak: terrein = eigen hoogte; daarna van buiten naar binnen via de buren (BFS). Zo komt een
+  // gebouw dat aan een ander gebouw vastzit ook op de grond uit, in plaats van op zijn eigen dak te blijven.
+  const grond = new Int32Array(grootte.length).fill(-1), wacht = new Int32Array(grootte.length);
+  let kop = 0, staart = 0;
+  for (let id = 0; id < grootte.length; id++) if (terrein[id]) { grond[id] = hoogte[id]; wacht[staart++] = id; }
+  while (kop < staart) {
+    const id = wacht[kop++];
+    for (const nb of buren[id]) if (grond[nb] === -1) { grond[nb] = grond[id]; wacht[staart++] = nb; }
   }
+  const uit = new Uint16Array(N);
   for (let c = 0; c < N; c++) {
-    if (!roof[c] || comp[c] < 0 || terrein[comp[c]]) continue;
-    uit[c] = Math.min(gekozen.get(comp[c]) ?? hoogte[comp[c]], roof[c]);
+    if (!roof[c] || comp[c] < 0) continue;
+    const id = comp[c];
+    // Terrein volgt zijn eigen hoogte (terrassen/hellingen); een gebouw zakt naar de grond eronder, maar nooit
+    // onder zijn eigen dak (een kuil in het plateau houdt zijn eigen bodem).
+    uit[c] = terrein[id] ? roof[c] : Math.min(grond[id] >= 0 ? grond[id] : hoogte[id], roof[c]);
   }
   return uit;
 }

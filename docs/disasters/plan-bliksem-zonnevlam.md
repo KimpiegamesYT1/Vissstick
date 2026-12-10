@@ -14,8 +14,8 @@ Wiki: de inslag sloopt blokken en slingert ze weg (de gids, prototypeversie, zei
   - Stilstaan: heeft de speler zich 3 s lang minder dan 1 blok verplaatst, dan is de volgende inslag zeker op hem.
   - Rest: willekeurige kolom met blokken.
   - Altijd op het hoogste blok van die kolom (`world.roof`): wie onder een dak staat, wordt dus niet geraakt (het dak wel).
-- **Waarschuwing:** 1 s gele vonken die opstijgen op het inslagpunt (nieuw `ctx.effecten.vonken`).
-- **Inslag:** `explodeer(ctx, x, y, z, { straal: 2, schade: 10, kracht: 1.0, oorzaak: 'bliksem' })`: vlakbij ±5 hartjes, wegslingeren, een muur ertussen beschermt. Plus de flits (nieuw `ctx.effecten.bliksem(x, y, z)`): een kartelige straal uit de lucht, 0,25 s, flikkert 2×. Geen schermflits (keuze van de gebruiker).
+- **Waarschuwing:** 1 s gele vonken die opstijgen op het inslagpunt (nieuw `ctx.effecten.vonken`), en binnen 12 blokken ook "BLIKSEM! Blijf bewegen!" in de actiebalk (10 dec 2026).
+- **Inslag:** `explodeer(ctx, x, y, z, { straal: 2, schade: 10, kracht: 1.0, oorzaak: 'bliksem' })`: vlakbij ±5 hartjes, wegslingeren, een muur ertussen beschermt. Plus de flits (nieuw `ctx.effecten.bliksem(x, y, z)`): een kartelige straal uit de lucht, 0,5 s, flikkert 2× (10 dec 2026 langer gemaakt, was 0,25 s). Geen schermflits (keuze van de gebruiker).
 - **Lucht:** iets donkerder grijs (`ctx.lucht.tint(0x50566a, 0.5)`).
 - **Doodsberichten (wiki):** "ontdekte elektriciteit tijdens het Bliksemonweer" / "speelde te lang in de Bliksem" / "werd geraakt door de Bliksem".
 

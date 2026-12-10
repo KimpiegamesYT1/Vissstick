@@ -1,5 +1,6 @@
 // Bliksem (Lightning): "slaat in op hoge punten en direct op spelers; de inslag vernietigt en slingert blokken weg.
-// Willekeurige spelers en spelers die niet bewegen worden gericht geraakt; ~1 s van tevoren gele deeltjes."
+// Willekeurige spelers en spelers die niet bewegen worden gericht geraakt; ~1 s van tevoren gele deeltjes, en
+// binnen 12 blokken ook 'BLIKSEM! Blijf bewegen!' in de actiebalk."
 // Blijft tot het einde van het potje.
 // - Elke 0,6-1,4 s een nieuwe inslag (hooguit 6 tegelijk in de waarschuwing). Het doel ligt vast zodra de waarschuwing begint:
 //   wie op tijd wegloopt (of onder dak komt), ontloopt hem.
@@ -39,6 +40,7 @@ export function bliksem() {
       const k = BLIKSEM.maxTegelijk;
       s.qx = new Int32Array(k); s.qz = new Int32Array(k);
       s.qt = new Int32Array(k);     // ticks tot de inslag
+      s.qgemeld = new Uint8Array(k); // al een melding voor deze inslag gegeven?
       s.n = 0;                      // inslagen in de waarschuwing
       ctx.lucht?.tint(BLIKSEM.lucht, 0.7);
     },
@@ -58,21 +60,28 @@ export function bliksem() {
     zet(s, [x, z, t]) {
       if (s.n >= BLIKSEM.maxTegelijk) return;
       const i = s.n++;
-      s.qx[i] = x; s.qz[i] = z; s.qt[i] = t;
+      s.qx[i] = x; s.qz[i] = z; s.qt[i] = t; s.qgemeld[i] = 0;
     },
 
     tick(ctx, s) {
       // Waarschuwing: vonken op het hoogste blok; wie af is, wordt uit de rij gehaald (de server doet de inslag zelf).
       const w = ctx.world;
       const sx = w.size[0];
+      const p = ctx.player?.();
+      const px = p && !p.dead ? p.pos?.x : NaN, pz = p && !p.dead ? p.pos?.z : NaN;
       for (let i = 0; i < s.n; i++) {
         const x = s.qx[i], z = s.qz[i];
         if (--s.qt[i] > 0) {
           ctx.effecten?.vonken(x + 0.5, w.roof[z * sx + x], z + 0.5, BLIKSEM.vonkenPerTick, BLIKSEM.vonkKleur);
+          // Dichtbij ook een melding in de actiebalk: de vonken op het dak zie je niet als je binnen staat.
+          if (!s.qgemeld[i] && Math.hypot(x + 0.5 - px, z + 0.5 - pz) <= BLIKSEM.meldBereik) {
+            s.qgemeld[i] = 1;
+            ctx.melding?.([['BLIKSEM! ', 'geel'], ['Blijf bewegen!', 'wit']], 1);
+          }
           continue;
         }
         s.n--;
-        for (let j = i; j < s.n; j++) { s.qx[j] = s.qx[j + 1]; s.qz[j] = s.qz[j + 1]; s.qt[j] = s.qt[j + 1]; }
+        for (let j = i; j < s.n; j++) { s.qx[j] = s.qx[j + 1]; s.qz[j] = s.qz[j + 1]; s.qt[j] = s.qt[j + 1]; s.qgemeld[j] = s.qgemeld[j + 1]; }
         i--;
       }
     },

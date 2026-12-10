@@ -11,14 +11,14 @@
 //   { aan, levend, begin, doden } (en toestand() voor een laatkomer); bij het stoppen { aan: false } en 'klaar'.
 // - Een treffer komt van de browser van de AANVALLER (js/pvp.js): { soort: 'raak', doel }. Hier controleren we met
 //   geldigeRaak (beide levend, niet zichzelf, dichtbij genoeg) en magSlaan (500 ms per aanvaller). Alleen de browser
-//   van het DOELWIT krijgt { soort: 'geraakt', doel, door, schade } en past de schade toe; de server vertrouwt geen
-//   schade of positie van de browser (docs/disasters/pvp.md).
+//   van het DOELWIT krijgt { soort: 'geraakt', doel, door, schade, van: [x,y,z] } en past de schade toe, met een zetje
+//   weg van de aanvaller; de server vertrouwt geen schade of positie van de browser (docs/disasters/pvp.md).
 // - bijEinde: eindigt het potje terwijl de ramp nog loopt en is de drempel niet gehaald, dan sterft iedereen
 //   (sctx.dood(id, 'zuivering'), zoals de wiki). De haak verdwijnt vanzelf als de ramp eerder stopt. We tellen daar
 //   opnieuw: tussen de laatste tick en het einde kan er nog iemand doodgegaan zijn.
 // - Zuinig: geen extra objecten per tick; pas bij een gewijzigde stand gaat er een bericht uit.
 
-import { geldigeRaak, magSlaan } from '../pvp-hulp.js';
+import { geldigeRaak, magSlaan, positieVan } from '../pvp-hulp.js';
 
 export const id = 'zuivering';
 
@@ -78,7 +78,7 @@ export function maakServer() {
       if (!geldigeRaak(sctx, spelerId, doel)) return;                  // levend, niet zichzelf, dichtbij genoeg
       if (!magSlaan(s.cooldowns, spelerId, ZUIVERING.cooldown)) return; // niet sneller dan twee keer per seconde
       // Alleen het doelwit krijgt dit; zijn browser past de schade toe (health is client-side).
-      sctx.zendNaar(doel, { soort: 'geraakt', doel, door: spelerId, schade: ZUIVERING.schade });
+      sctx.zendNaar(doel, { soort: 'geraakt', doel, door: spelerId, schade: ZUIVERING.schade, van: positieVan(sctx, spelerId) });
     },
 
     toestand(sctx, s) {
