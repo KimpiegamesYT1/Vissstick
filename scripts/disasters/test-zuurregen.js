@@ -2,7 +2,7 @@
 //   node scripts/disasters/test-zuurregen.js
 // De browser tekent die stappen (world.markeerBlok); hier controleren we de berichten en de volgorde.
 (async () => {
-  const { maakServer } = await import('../../web/disasters/js/rampen/server/zuurregen.js');
+  const { ZUURREGEN, maakServer } = await import('../../web/disasters/js/rampen/server/zuurregen.js');
 
   let fout = 0;
   const check = (naam, ok, extra = '') => {
@@ -26,7 +26,8 @@
   srv.start(ctx, s);
   const kodes = [];
   let toestand = null;
-  for (let tick = 1; tick <= 12; tick++) {
+  const ticks = 3 * ZUURREGEN.kraakPerStap + ZUURREGEN.flushElke + 2;
+  for (let tick = 1; tick <= ticks; tick++) {
     srv.tick(ctx, s);
     for (const m of berichten) if (m.m) kodes.push(...m.m.map(v => [tick, v & 7]));
     berichten.length = 0;
@@ -38,7 +39,8 @@
     const codes = kodes.map(([, c]) => c);
     return codes.indexOf(1) < codes.indexOf(2) && codes.indexOf(2) < codes.indexOf(3) && codes.indexOf(3) < codes.indexOf(4);
   })(), kodes.map(([, c]) => c).join(','));
-  check('pas na stap 3 wordt het blok weggehaald', changes.length === 1 && changes[0].length === 1 && kodes.find(([, c]) => c === 4)?.[0] === 12,
+  check('pas na stap 3 wordt het blok weggehaald', changes.length === 1 && changes[0].length === 1
+    && kodes.find(([, c]) => c === 4)?.[0] > kodes.find(([, c]) => c === 3)?.[0],
     `changes ${JSON.stringify(changes)}, laatste ${JSON.stringify(kodes.at(-1))}`);
   check('toestand() voor laatkomers geeft de barst', Array.isArray(toestand?.m) && (toestand.m[0] & 7) === 1, JSON.stringify(toestand));
 

@@ -2,7 +2,7 @@
 // oefenmodus in de browser. Uitleg: ../zuurregen.js. De browser tekent de regen, de barsten en de kruimels; de blokken
 // komen van de server (ctx.change) en de barsten van de korte berichten { m: [kode, …] } (zoals Brekende grond).
 // - Per tick krijgt een klein deel van de kolommen een willekeurige dosis zuur (alleen getallen optellen).
-// - Als een blok genoeg zuur heeft, barst het eerst 3 stappen (0,6 s) en verdwijnt dan per tegel van 16×16, hooguit één
+// - Als een blok genoeg zuur heeft, barst het eerst 3 stappen (0,9 s) en verdwijnt dan per tegel van 16×16, hooguit één
 //   tegel per `flushElke` ticks: zo wordt het licht steeds in een klein gebied herberekend en een chunk na een tijdje
 //   (bezinken) één keer herbouwd.
 
@@ -14,7 +14,8 @@ export const ZUURREGEN = {
   raak: 0.05,           // deel van de kolommen dat per tick zuur krijgt
   seconden: 35,         // zo lang houdt sterkte 1 het gemiddeld vol (hout); wol/glas ±18 s, steen ±1¾ min, metaal ±3½ min
   tegel: 16,
-  kraakPerStap: 4,      // ticks per barststap (0,2 s): 3 stappen = 0,6 s voor het blok weg is
+  kraakPerStap: 6,      // ticks per barststap (0,3 s): 3 stappen = 0,9 s voor het blok weg is
+  kruimelBereik: 24,    // blokken: binnen dit bereik valt er bij de eerste barst al een stukje af (browser)
   flushElke: 4,         // ticks tussen het weghalen van twee tegels
   bezinken: 1200,       // ms: chunks pas herbouwen als er even niets meer in verandert
   schade: 2,            // een heel hartje, meteen als je in het zuur komt ...

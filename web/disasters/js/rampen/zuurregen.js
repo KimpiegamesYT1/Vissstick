@@ -9,7 +9,7 @@
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
 // - Per tick krijgt een klein deel van de kolommen een willekeurige dosis zuur (alleen getallen optellen).
-// - Een blok barst eerst 3 stappen (0,6 s) en wordt daarna pas per tegel van 16×16 weggehaald, hooguit één tegel per
+// - Een blok barst eerst 3 stappen (0,9 s) en wordt daarna pas per tegel van 16×16 weggehaald, hooguit één tegel per
 //   `flushElke` ticks: zo wordt het licht steeds in een klein gebied herberekend en een chunk na een tijdje (bezinken)
 //   één keer herbouwd.
 // - De regen zelf tekent de pagina (ctx.lucht.regen, zie js/regen.js), helemaal op de videokaart.
@@ -43,6 +43,8 @@ export function zuurregen() {
     ontvang(ctx, s, bericht) {
       const w = ctx.world, [sx, , sz] = w.size;
       if (!Array.isArray(bericht.m)) return;
+      const p = ctx.player?.();
+      const px = p && !p.dead ? p.pos?.x : NaN, pz = p && !p.dead ? p.pos?.z : NaN;
       for (const v of bericht.m) {
         const [i, kode] = leesKode(v);
         const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / (sx * sz));
@@ -50,7 +52,12 @@ export function zuurregen() {
           s.aan.delete(i);
           w.markeerBlok(x, y, z, -1, MARK.barst);
           if (kode === 4) ctx.effecten?.kruimels(x, y, z);   // het blok staat er nog (de wijziging komt erna)
-        } else { s.aan.add(i); w.markeerBlok(x, y, z, kode - 1, MARK.barst); }
+        } else {
+          s.aan.add(i);
+          w.markeerBlok(x, y, z, kode - 1, MARK.barst);
+          // Dichtbij meteen een stukje zien vallen: zo valt de barst ook op als de bloktextuur donker is.
+          if (kode === 1 && Math.hypot(x + 0.5 - px, z + 0.5 - pz) <= ZUURREGEN.kruimelBereik) ctx.effecten?.kruimels(x, y, z, 1);
+        }
       }
     },
 
