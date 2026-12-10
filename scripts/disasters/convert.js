@@ -9,6 +9,7 @@
 //   --spawns auto         command-blokken negeren en zelf spawnpunten zoeken
 //   --spawns-vanaf <y>    wereld-y waar de zoektocht naar spawnpunten begint
 //   --vloed <y>           wereld-y van de vloedhoogte (anders uit barriers of standaard 26)
+//   --midden x,y,z        wereld-coördinaten van het centrale spawnpunt (voeten op dat blok)
 //
 // Markeerblokken (zie scripts/disasters/markers.js): speciale blokken in Minecraft die de converter
 // uit de map haalt (ze worden lucht en komen niet in de blokken) en in de header zet:
@@ -73,6 +74,8 @@ const behoudBarriers = args.barriers === 'behouden';
 const spawnsAuto = args.spawns === 'auto';
 const spawnsVanaf = Number(args['spawns-vanaf']);
 const vloedY = Number(args.vloed);
+const middenArg = (args.midden || '').split(',').map(Number);
+const midden = middenArg.length === 3 && middenArg.every(Number.isFinite) ? middenArg : null;
 
 console.log('Wereld inlezen…');
 const chunks = readWorld(worldDir);
@@ -277,7 +280,8 @@ const header = {
 if (Number.isFinite(vloedY)) header.markers.vloed = Math.max(1, Math.round(vloedY - lo[1]));
 else if (markers.vloed !== undefined) header.markers.vloed = markers.vloed;
 if (markers.powerups.length) header.markers.powerups = markers.powerups;
-if (markers.midden) header.markers.midden = markers.midden;
+if (midden) header.markers.midden = [midden[0] - lo[0] + 0.5, midden[1] - lo[1], midden[2] - lo[2] + 0.5];
+else if (markers.midden) header.markers.midden = markers.midden;
 if (decoraties.length) header.decoraties = decoraties;
 
 const outDir = path.join(__dirname, '../../web/disasters/maps');
