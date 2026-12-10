@@ -199,6 +199,12 @@ function shapeOf(name, p) {
 // Onbekende blokken worden steen en komen in `unknown` terecht.
 function translate(fullName, props = {}, unknown) {
   const name = fullName.replace(/^minecraft:/, '');
+  // Waterplanten (kelp, seagrass, koraalfans, sea pickle) zitten in Minecraft in hetzelfde blok als het
+  // water (waterlogged). Ons palet kan dat niet, en als we de plant weglaten valt er een gat in het
+  // wateroppervlak. Daarom wordt zo'n blok water; de plant zelf is alleen decoratie.
+  if (/^(kelp|kelp_plant|seagrass|tall_seagrass|sea_pickle|bubble_column|.*_coral_fan|.*_coral_wall_fan)$/.test(name)) {
+    return { material: M.water, color: 0x3a66d0, shape: 'vol', tex: 'water' };
+  }
   if (DROP.test(name)) return null;
 
   const potted = name.startsWith('potted_');
