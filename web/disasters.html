@@ -207,6 +207,9 @@ scene.add(sun, sun.target);
   };
   const dome = new THREE.Mesh(geo, domeMat);
   dome.renderOrder = -1;
+  // De lucht en de wolken horen niet in de diepte voor GTAO: ze zijn (bijna) doorzichtig en geven anders
+  // schaduw in hoeken rond hun randen. De zonneschijf zit ín de koepel en gaat mee.
+  dome.userData.noAO = true;
   scene.add(dome);
   const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false }));
   sunDisk.position.copy(SUN_DIR).multiplyScalar(420);
@@ -227,8 +230,10 @@ composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 // Klein bereik en weinig 'dikte': alleen een contactschaduw vlak bij de hoek. Een groter bereik gaf een zwarte halo
 // onder richels die verder doorliep dan de echte hoek.
-gtao.updateGtaoMaterial({ radius: AO_RADIUS, distanceExponent: 1.6, thickness: AO_THICKNESS, distanceFallOff: 1, scale: AO_SCALE, samples: 16 });
-gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: AO_DEPTHPHI, normalPhi: 3, radius: PD_RADIUS, rings: 2, samples: 16 });
+// 8 samples en één denoise-ring (was 16 en twee): de AO is toch zacht en half-res, het verschil is nauwelijks te zien,
+// maar het scheelt op 1440p ruim een derde van de AO-tijd. Zie ook de afstandsgrens bij de dieptepass hieronder.
+gtao.updateGtaoMaterial({ radius: AO_RADIUS, distanceExponent: 1.6, thickness: AO_THICKNESS, distanceFallOff: 1, scale: AO_SCALE, samples: 8 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: AO_DEPTHPHI, normalPhi: 3, radius: PD_RADIUS, rings: 1, samples: 8 });
 // Halve resolutie voor GTAO (Middel): de pass rekent dan op aoScale × de schermgrootte, het resultaat wordt opgeschaald.
 let aoScale = 1;
 {
@@ -244,11 +249,37 @@ function updateAoForFov() {
 gtao.blendIntensity = 1;
 // Glas, water en planten niet meenemen in de diepte voor GTAO (anders vlekken op ruiten).
 // _overrideVisibility is intern in GTAOPass; we verbergen er hier ook onze eigen objecten mee.
+// Glas heeft een onzichtbare dubbelganger (userData.gtaoOnly, zie world.js): die is alleen tijdens de dieptepass
+// van GTAO zichtbaar, zodat de schaduw in hoeken niet door de ruit heen in de kamer erachter wordt uitgerekend.
+// Chunks verder dan AO_AFSTAND doen niet mee: AO reikt maar ±1 blok, dus verre blokken kunnen niets toevoegen.
+// Dat scheelt honderden draw calls per frame in de dieptepass (vooral met de hele map in beeld).
+const AO_AFSTAND = 40;
 {
   const hide = gtao._overrideVisibility.bind(gtao);
+  const toon = gtao._restoreVisibility.bind(gtao);
+  const p = new THREE.Vector3(), getoond = [];
+  const dichtbij = o => {
+    const s = o.geometry?.boundingSphere;
+    if (!s) return true;
+    p.copy(s.center).applyMatrix4(o.matrixWorld);
+    return p.distanceTo(camera.position) - s.radius <= AO_AFSTAND;
+  };
   gtao._overrideVisibility = () => {
     hide();
-    scene.traverse(o => { if (o.userData.noAO && o.visible) { o.visible = false; gtao._visibilityCache.push(o); } });
+    scene.traverse(o => {
+      if (o.userData.gtaoOnly) {          // dubbelganger van glas: alleen in deze dieptepass zichtbaar
+        o.visible = dichtbij(o);
+        if (o.visible) getoond.push(o);
+        return;
+      }
+      if (o.userData.chunk && !dichtbij(o)) { o.visible = false; gtao._visibilityCache.push(o); return; }
+      if (o.userData.noAO && o.visible) { o.visible = false; gtao._visibilityCache.push(o); }
+    });
+  };
+  gtao._restoreVisibility = () => {
+    toon();
+    for (const o of getoond) o.visible = false;   // _restoreVisibility zet alles weer aan; deze horen daarna uit
+    getoond.length = 0;
   };
 }
 composer.addPass(gtao);
@@ -580,18 +611,25 @@ if (KWALITEITEN.includes(qParam)) settings.kwaliteit = qParam;
 // Geluid (js/geluid.js): de browser staat het pas toe na een klik, toets of aanraking.
 const geluid = new Geluid(settings.volume);
 for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, () => geluid.start(), { capture: true, passive: true });
-const auto = new AutoKwaliteit(l => { if (settings.kwaliteit === 'auto') applyLevel(l); });
+const auto = new AutoKwaliteit(l => {
+  if (settings.kwaliteit !== 'auto') return;
+  settings.autoTrap = auto.trap;   // volgende keer meteen op deze stand beginnen
+  saveSettings(settings);
+  applyLevel(l);
+}, settings.autoTrap);
 let level = NIVEAUS.hoog;
 
 function applyLevel(l) {
   level = l;
   const pr = Math.min(devicePixelRatio, 2) * l.schaal;
-  renderer.setPixelRatio(pr);
-  composer.setPixelRatio(pr);
+  const oudPr = renderer.getPixelRatio(), oudAo = aoScale;
   aoScale = l.ao || 1;
+  // Alleen de buffers opnieuw maken als de resolutie of de AO-resolutie echt verandert. Elke setSize() gooit alle
+  // render targets weg (scene, AO, uitvoer); dat kost bij een kwaliteitswissel tientallen ms en laat het beeld hikken.
+  if (pr !== oudPr) { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); }   // setPixelRatio() resizet de composer al
   zetMsaa(l.msaa || 0);
   gtao.enabled = aoOn && l.ao > 0;
-  resize();
+  if (pr === oudPr && aoScale !== oudAo) resize(); else updateAoForFov();
   setShadow(Math.min(l.schaduw, renderer.capabilities.maxTextureSize), l.straal);
   if (clouds) clouds.visible = l.wolken;
   renderer.shadowMap.needsUpdate = true;
@@ -602,7 +640,11 @@ function currentLevel() {
 function setSetting(key, value) {
   settings[key] = value;
   saveSettings(settings);
-  if (key === 'kwaliteit') { auto.trap = 0; auto.reset(); }
+  if (key === 'kwaliteit') {
+    // Terug naar Auto: begin op de stand waar Auto de vorige keer uitkwam (niet meteen op Hoog).
+    if (value === 'auto') auto.trap = settings.autoTrap;
+    auto.reset(); auto.proef = -1;
+  }
   if (key === 'volume') { geluid.zetVolume(value); geluid.start(); geluid.stap('steen', 0.6); }   // meteen horen hoe hard
   applyLevel(currentLevel());
   buildSettings();
@@ -916,6 +958,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
     clouds.add(cloud);
   }
   clouds.userData.center = center;
+  clouds.userData.noAO = true;   // doorzichtig: niet in de diepte voor GTAO (en scheelt ~90 draw calls per frame)
   clouds.visible = level.wolken;
   scene.add(clouds);
 

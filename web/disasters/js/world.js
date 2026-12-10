@@ -280,7 +280,7 @@ export class VoxelWorld {
   // Alles van deze wereld van de videokaart halen (bij wisselen van map of een nieuwe ronde). Daarna niet meer gebruiken.
   dispose() {
     this.group.removeFromParent();
-    for (const meshes of this.chunks.values()) for (const m of meshes) m.geometry.dispose();
+    for (const meshes of this.chunks.values()) for (const m of meshes) if (!m.userData.gtaoOnly) m.geometry.dispose();
     this.chunks.clear();
     this.dirty.clear();
     this.group.clear();
@@ -478,7 +478,8 @@ export class VoxelWorld {
   buildChunk(key, cx, cy, cz) {
     const old = this.chunks.get(key);
     if (old) {
-      for (const mesh of old) { this.group.remove(mesh); mesh.geometry.dispose(); }
+      // De GTAO-dubbelganger van glas deelt zijn geometry met de glas-mesh: één keer opruimen is genoeg.
+      for (const mesh of old) { this.group.remove(mesh); if (!mesh.userData.gtaoOnly) mesh.geometry.dispose(); }
       this.chunks.delete(key);
     }
 
@@ -614,6 +615,7 @@ export class VoxelWorld {
       mesh.receiveShadow = kind !== 'glow';
       // Chunks staan op hun plek (geen verplaatsing): scheelt per frame het doorrekenen van honderden matrices.
       mesh.matrixAutoUpdate = false;
+      mesh.userData.chunk = true;   // blokwereld: mag in de dieptepass van GTAO ver weg vallen (zie disasters.html)
       if (kind === 'leaves') mesh.customDepthMaterial = this.leafDepth;
       // Doorzichtig spul telt niet mee voor de schaduw in hoeken (GTAO), anders worden ruiten en water vlekkerig.
       mesh.userData.noAO = kind === 'glass' || kind === 'water' || kind === 'plant';
@@ -621,6 +623,19 @@ export class VoxelWorld {
       if (kind === 'water') mesh.renderOrder = 2;
       this.group.add(mesh);
       meshes.push(mesh);
+      // Glas moet de schaduw in hoeken (GTAO) erachter wél tegenhouden: anders rekent GTAO de hoeken van de kamer
+      // achter de ruit uit en die schaduw zie je dan op de ruit. Deze onzichtbare dubbelganger (zelfde geometry,
+      // geen eigen tekenwerk) is alleen zichtbaar in de dieptepass van GTAO (zie de haak in disasters.html) en
+      // krijgt dus zelf geen AO.
+      if (kind === 'glass') {
+        const occluder = new THREE.Mesh(geo, this.materials.glass);
+        occluder.visible = false;
+        occluder.matrixAutoUpdate = false;   // staat net als de glas-mesh op zijn plek (geometry in wereldcoördinaten)
+        occluder.userData.gtaoOnly = true;
+        occluder.userData.chunk = true;
+        this.group.add(occluder);
+        meshes.push(occluder);
+      }
     }
     if (meshes.length) this.chunks.set(key, meshes);
   }
@@ -645,7 +660,10 @@ export class VoxelWorld {
 
   stats() {
     let triangles = 0, meshes = 0;
-    for (const list of this.chunks.values()) for (const m of list) { meshes++; triangles += m.geometry.index.count / 3; }
+    for (const list of this.chunks.values()) for (const m of list) {
+      if (m.userData.gtaoOnly) continue;   // dubbelganger van glas voor GTAO, telt niet als mesh
+      meshes++; triangles += m.geometry.index.count / 3;
+    }
     return { triangles, meshes };
   }
 }

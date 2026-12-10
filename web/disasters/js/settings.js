@@ -8,7 +8,7 @@ const KEY = 'disasters.settings';
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
 export const KWALITEITEN = ['laag', 'middel', 'hoog', 'auto'];
 export const VOLUMES = [0, 0.25, 0.5, 0.75, 1];              // geluid: 0 = uit
-export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25 };
+export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25, autoTrap: 2 };
 
 // Wat elk niveau verandert:
 //  schaal  = beeldpunten ten opzichte van het scherm (1 = één pixel per schermpixel, max. 2×)
@@ -21,10 +21,13 @@ export const NIVEAUS = {
   middel: { naam: 'Middel', schaal: 1,    schaduw: 2048, straal: 64, ao: 0.5, wolken: true,  msaa: 2 },
   hoog:   { naam: 'Hoog',   schaal: 1,    schaduw: 4096, straal: 64, ao: 1,   wolken: true,  msaa: 4 },
 };
-// Trappen van Auto, van mooi naar zuinig. Elke stap is iets lichter dan de vorige.
+// Trappen van Auto, van mooi naar zuinig. Elke stap is echt lichter dan de vorige: de sprong van Hoog naar Middel
+// was te groot (vooral MSAA 4× en AO op volle resolutie kosten veel), dus zit er een tussenstap in met halve
+// schaduwkaart en 2× MSAA. Auto begint op Middel (niet op Hoog), zodat een nieuwe speler nooit met de zwaarste
+// stand begint; een snelle machine klimt vanzelf omhoog (zie AutoKwaliteit).
 export const AUTO_TRAPPEN = [
   { ...NIVEAUS.hoog, naam: 'Hoog' },
-  { ...NIVEAUS.hoog, naam: 'Hoog (lichter)', schaal: 0.85, ao: 0.5, msaa: 2 },
+  { ...NIVEAUS.hoog, naam: 'Hoog (lichter)', schaduw: 2048, msaa: 2 },
   { ...NIVEAUS.middel, naam: 'Middel' },
   { ...NIVEAUS.middel, naam: 'Middel (lichter)', schaal: 0.8, msaa: 0 },
   { ...NIVEAUS.laag, naam: 'Laag' },
@@ -37,6 +40,9 @@ export function loadSettings() {
       maxFps: FPS_OPTIES.includes(s.maxFps) ? s.maxFps : DEFAULTS.maxFps,
       kwaliteit: KWALITEITEN.includes(s.kwaliteit) ? s.kwaliteit : DEFAULTS.kwaliteit,
       volume: VOLUMES.includes(s.volume) ? s.volume : DEFAULTS.volume,
+      // Waar Auto de vorige keer op uitkwam (0 = Hoog ... 4 = Laag): dan begint een nieuwe sessie daar meteen,
+      // in plaats van eerst een paar seconden op de zwaarste stand te draaien.
+      autoTrap: Number.isInteger(s.autoTrap) && s.autoTrap >= 0 && s.autoTrap < AUTO_TRAPPEN.length ? s.autoTrap : DEFAULTS.autoTrap,
     };
   } catch { return { ...DEFAULTS }; }
 }
@@ -47,29 +53,35 @@ export function saveSettings(s) {
 
 // Automatische kwaliteit. Krijgt elke getekende frame de duur (ms) en beslist eens per seconde:
 //  - 3 seconden achter elkaar duidelijk onder het doel (of 2 s ver eronder): een stap lichter.
-//  - lang genoeg stabiel op het doel: een stap mooier proberen. Valt dat meteen weer terug, dan wordt de
-//    wachttijd voor een volgende poging verdubbeld (tot 4 minuten), zodat het niet heen en weer springt.
+//  - lang genoeg stabiel op het doel: een stap mooier proberen. Valt die proef binnen een minuut weer terug, dan
+//    gaat de wachttijd voor de volgende poging omhoog (tot 4 minuten) en na twee mislukte pogingen wordt die trap
+//    niet meer geprobeerd. Zo blijft Auto niet elke minuut even terugvallen.
 export class AutoKwaliteit {
-  constructor(onChange) {
+  constructor(onChange, trap = DEFAULTS.autoTrap) {
     this.onChange = onChange;
-    this.trap = 0;                 // 0 = mooiste
+    this.trap = trap;              // 0 = mooiste
     this.doelFps = 60;
     this.deltas = []; this.vorige = 0; this.meting = 0;
-    this.verversMs = 1000 / 60;    // gaat alleen omlaag: een traag scherm of trage GPU mag het doel niet verlagen
+    this.verversMs = 1000 / 60;    // gaat alleen omlaag: de snelste schermvernieuwing die we gezien hebben
     this.reset();
     this.wacht = 20;               // seconden stabiel voordat we een stap omhoog proberen
     this.laatsteOmhoog = -Infinity;
+    this.proef = -1;               // trap die we als laatste omhoog probeerden (-1 = geen)
+    this.mislukt = new Map();      // trap -> aantal mislukte proeven (na 2 niet meer proberen)
   }
 
-  // Elke rAF-aanroep (ook overgeslagen frames): schat de schermvernieuwing (kleinste mediaan van het interval per seconde),
+  // Elke rAF-aanroep (ook overgeslagen frames): schat de schermvernieuwing (snelste intervallen per seconde),
   // zodat het doel nooit boven wat het scherm kan tonen ligt.
   tik(now) {
     if (this.vorige) this.deltas.push(now - this.vorige);
     this.vorige = now;
     if (this.deltas.length >= 30 && now - this.meting > 1000) {
       this.deltas.sort((a, b) => a - b);
-      const mediaan = this.deltas[this.deltas.length >> 1];
-      if (mediaan > 3) this.verversMs = Math.min(this.verversMs, mediaan);
+      // Niet de mediaan maar het 12,5e percentiel: op een 120Hz-scherm mist een zware stand vaak de helft van de
+      // frames, waardoor de mediaan 16,7 ms zegt en we het scherm voor 60Hz aanzien. De snelste intervallen verraden
+      // de echte vernieuwing. (Een enkel raar kort interval doet zo niet mee.)
+      const snel = this.deltas[this.deltas.length >> 3];
+      if (snel > 3) this.verversMs = Math.min(this.verversMs, snel);
       this.deltas.length = 0; this.meting = now;
     }
   }
@@ -82,8 +94,11 @@ export class AutoKwaliteit {
 
   // dt in ms van een getekende frame. Frames van meer dan 400 ms (tabblad op de achtergrond) tellen niet mee.
   frame(dt, maxFps) {
-    // Doel: de max fps (maar niet meer dan het scherm kan), bij onbeperkt 60.
-    this.doelFps = maxFps ? Math.min(maxFps, 1000 / this.verversMs) : 60;
+    // Doel: wat het scherm kan tonen (hooguit 120, zodat een 240Hz-scherm Auto niet meteen naar Laag jaagt),
+    // en niet meer dan de gekozen max fps. Onbeperkt betekent dus niet "60 is genoeg": op een 120Hz-scherm
+    // wil je 120, anders blijft Auto op een zware stand hangen die net 60-80 haalt terwijl een lichtere 120 haalt.
+    this.doelFps = Math.min(120, 1000 / this.verversMs);
+    if (maxFps) this.doelFps = Math.min(maxFps, this.doelFps);
     if (dt > 400) return;
     this.t += dt / 1000;
     if (this.negeer > 0) { this.negeer -= dt / 1000; this.t = 0; this.frames = 0; this.som = 0; return; }
@@ -100,13 +115,23 @@ export class AutoKwaliteit {
     this.zwaar = fps < this.doelFps * 0.6 ? this.zwaar + 1 : 0;
     this.goed = fps >= this.doelFps * 0.95 ? this.goed + 1 : 0;
     if ((this.slecht >= 3 || this.zwaar >= 2) && this.trap < AUTO_TRAPPEN.length - 1) {
-      if (nu - this.laatsteOmhoog < 25) this.wacht = Math.min(240, this.wacht * 2);   // proef mislukt
+      if (this.trap === this.proef && nu - this.laatsteOmhoog < 60) {
+        // De laatste klim hield geen minuut stand: onthouden en langer wachten met opnieuw proberen.
+        this.mislukt.set(this.trap, (this.mislukt.get(this.trap) || 0) + 1);
+        this.wacht = Math.min(240, this.wacht * 2);
+        this.proef = -1;
+      }
       this.zet(this.trap + 1);
-    } else if (this.goed >= this.wacht && this.trap > 0) {
+    } else if (this.trap === this.proef && this.goed >= 60) {
+      // De klim hield een minuut stand: die trap mag, dus de wachttijd weer omlaag.
+      this.wacht = Math.max(20, this.wacht / 2);
+      this.mislukt.delete(this.trap);
+      this.proef = -1;
+    } else if (this.goed >= this.wacht && this.trap > 0 && (this.mislukt.get(this.trap - 1) || 0) < 2) {
       this.laatsteOmhoog = nu;
-      this.zet(this.trap - 1);
-      // Hield de vorige proef stand, dan mag de wachttijd weer korter.
-    } else if (this.goed >= 60) this.wacht = Math.max(20, this.wacht / 2);
+      this.proef = this.trap - 1;
+      this.zet(this.proef);
+    }
   }
 
   zet(trap) {
