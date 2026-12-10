@@ -894,6 +894,7 @@ function koppelSysteem() {
 function ruimWereldOp() {
   if (!world) return;
   rampen?.stopAll();
+  if (rampen?.ctx.vuur) { rampen.ctx.vuur.dispose(); rampen.ctx.vuur = null; }   // vlambeeld van deze wereld weg
   wezens?.kuddes.clear();
   if (weer.regen) { weer.regen.mesh.removeFromParent(); weer.regen.dispose(); weer.regen = null; }
   if (spawnGroup) { spawnGroup.removeFromParent(); spawnGroup.children[0]?.geometry.dispose(); spawnGroup = null; }

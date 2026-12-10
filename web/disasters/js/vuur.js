@@ -137,6 +137,17 @@ export class Vuur {
     if (effecten?.group) effecten.group.add(this.mesh);
   }
 
+  // De wereld gaat weg (nieuwe ronde/map): het vlambeeld uit de scène halen. Anders blijft de oude InstancedMesh met de
+  // brandende blokken van de vorige map staan (die wordt niet meer getikt) en zie je op de verse map overal vuur.
+  dispose() {
+    this.n = 0; this.aantal = 0;
+    this.mesh.removeFromParent();
+    this.mesh.dispose();
+    this.mesh.geometry.dispose();
+    this.mat.dispose();
+    this.mat.uniforms.uMap.value?.dispose();
+  }
+
   // ---------- Wat brandt (van het server-deel) ----------
 
   oorzaakIndex(o) {
