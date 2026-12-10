@@ -98,6 +98,9 @@ function spel(seed, { voor = () => {}, tijdens = () => {}, instellingen = {} } =
   const A = browser(lobby, 'a', klok), B = browser(lobby, 'b', klok);
   for (const [b, naam] of [[A, 'Admin'], [B, 'Bee']]) lobby.join({ id: b.id, username: naam }, b.send, t).sendBlok = b.sendBlok;
   lobby.tick(t);
+  // Deterministisch de eerste map kiezen: anders pakt de lobby een willekeurige kaart en meten we de ene keer
+  // op een zwaardere kaart dan de andere (en klopt de vingerafdrukvergelijking niet meer met maps[0]).
+  lobby.bericht(A.id, { t: 'stem', map: maps[0].id }, t);
   lobby.volgendeFase();   // laden
   for (const b of [A, B]) { b.world = verse(lobby.map); b.orig = b.world.blocks.slice(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
   const [mx, my, mz] = lobby.map.midden;
