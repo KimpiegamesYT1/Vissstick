@@ -28,7 +28,10 @@
 //     zendAls(naam, bericht)        naar ctx.luister(naam, fn) in elke browser (gedeeld, leeft langer dan de ramp)
 //     naloop(sleutel, fn, { toestand?, ontvang? })   fn() tikt elke tick door tot hij 'klaar' geeft, ook na het stoppen
 //                                   (bijv. vuur); toestand() gaat naar laatkomers als ctx.luister(sleutel) → { toestand };
-//                                   ontvang(spelerId, b) krijgt naarServer-berichten voor rampen die niet meer aan staan }
+//                                   ontvang(spelerId, b) krijgt naarServer-berichten voor rampen die niet meer aan staan
+//     dood(spelerId, oorzaak)       speler laten sterven (alleen in het spel; de lobby stuurt het doodsbericht)
+//     teleporteer(spelerId, x, y, z)  speler verplaatsen (alleen levend in het spel) met { t: 'terug' } naar die browser
+//     bijEinde(fn)                  fn() vóór de uitslag (naarUitslag), nog in het spel; bijv. Zuivering en Weerwolf }
 // Browser: ctx.naarServer(id, bericht) stuurt een bericht naar server.ontvang van ramp id; ctx.ikId() = id van de eigen
 // speler (zoals in spelers(); 'jij' in de oefenmodus); ctx.luister(naam, fn(bericht)) vangt zendAls-berichten;
 // ctx.online = true als het server-deel op de server draait.
@@ -38,8 +41,9 @@
 // zonder server-deel kunnen online niet aan.
 // De actiebalk is gedeeld: de manager zet de balk()-teksten van alle actieve rampen naast elkaar. Een korte melding
 // (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden) en gaat dan even voor.
-// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur }. vuur: het beeld van brand die zich verspreidt
+// ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur, pvp, andere }. vuur: het beeld van brand die zich verspreidt
 // (js/vuur.js, alleen in de browser; tikt alleen de eigen speler en het beeld). De logica: js/vuurlogica.js, als server-deel.
+// pvp: klikken op andere spelers (js/pvp.js, alleen in de browser); andere: AndereSpelers als die er is (online).
 // ctx: lucht (alleen in de browser, kan ontbreken):
 // { regen(kleur | null), tint(kleur | null, mate) } voor regen en de kleur van lucht en mist. effecten (ook alleen in de browser):
 // { explosie(x, y, z, straal), brokken(...) } voor vuurbal, vonken, rook, brokstukken, flits en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
@@ -81,6 +85,7 @@ export class DisasterManager {
     this.gehad = [];           // online: rampen die dit spel al aan stonden (van de server, voor het scoreboard)
     this.stilTot = 0;          // tot dan geen losse rampentitel (golfTitel toont er één voor de hele golf)
     this.nalopers = new Map();      // oefenmodus: sleutel -> fn() (sctx.naloop)
+    this.eindeHaken = [];           // oefenmodus: [{ id, fn }] (sctx.bijEinde); er is lokaal geen automatisch ronde-einde
     this.meldingTicks = 0;
     this.balkSleutel = '';   // wat er nu in de actiebalk staat (om niet elke tick dezelfde tekst te schrijven)
   }
@@ -114,6 +119,22 @@ export class DisasterManager {
       zendNaar: (id, bericht) => { if (id === 'jij') entry.def.ontvang?.(m.ctx, entry.state, bericht); },
       zendAls: (naam, bericht) => m.luisteraars.get(naam)?.(bericht),
       naloop: (sleutel, fn, extra = {}) => { if (!m.nalopers.has(sleutel)) m.nalopers.set(sleutel, { fn, ...extra }); },
+      // PvP-hulp in de oefenmodus: er is één speler ('jij'). Dood = de eigen speler oneindig veel schade geven
+      // (de browser meldt dat via zijn gewone doodsafhandeling), teleporteren = Player.teleport. De einde-haak
+      // wordt bewaard maar niet automatisch aangeroepen: lokaal is er geen ronde-einde (wel draaiEindeHaken()).
+      dood(spelerId, oorzaak = 'onbekend') {
+        const p = m.ctx.player();
+        if (spelerId !== 'jij' || !p || p.dead) return false;
+        p.damage(Infinity, typeof oorzaak === 'string' && oorzaak ? oorzaak : 'onbekend');
+        return p.dead;
+      },
+      teleporteer(spelerId, x, y, z) {
+        const p = m.ctx.player();
+        if (spelerId !== 'jij' || !p || p.dead || ![x, y, z].every(Number.isFinite)) return false;
+        p.teleport(x, y, z);
+        return true;
+      },
+      bijEinde: fn => { if (typeof fn === 'function') m.eindeHaken.push({ id: entry.def.id, fn }); },
     };
   }
 
@@ -157,6 +178,7 @@ export class DisasterManager {
     const entry = this.active.get(id);
     if (!entry) return false;
     this.active.delete(id);
+    this.eindeHaken = this.eindeHaken.filter(h => h.id !== id);
     if (entry.sctx) entry.def.server.stop?.(entry.sctx, entry.sstate);
     entry.def.stop?.(this.ctx, entry.state);
     this.balk();
@@ -168,7 +190,18 @@ export class DisasterManager {
   toggle(id) { return this.isActive(id) ? this.stop(id) : this.start(id); }
 
   // Alles uit, ook online (zonder de server te vragen): bij een nieuwe wereld of het einde van de ronde.
-  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); this.nalopers.clear(); this.gehad = []; }
+  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); this.nalopers.clear(); this.eindeHaken = []; this.gehad = []; }
+
+  // Oefenmodus: de bijEinde-haken één keer uitvoeren (een test of een ramp die het spel lokaal beëindigt). Online
+  // doet de lobby dit vóór de uitslag; hier is er geen automatisch ronde-einde, dus dit is een veilige no-op als er
+  // niets hangt.
+  draaiEindeHaken() {
+    const haken = this.eindeHaken;
+    this.eindeHaken = [];
+    for (const { id, fn } of haken) {
+      try { fn(); } catch (e) { console.warn(`einde-haak van ${id}:`, e); }
+    }
+  }
 
   // Online: de server zegt welke rampen (met server-deel) aan staan. Rampen die alleen bij jou draaien blijven staan.
   // gehad: wat dit spel al aan stond (voor het scoreboard: afgelopen rampen doorgestreept).
@@ -197,6 +230,8 @@ export class DisasterManager {
     while (this.acc >= 1 / TPS) {
       this.acc -= 1 / TPS;
       vuur?.tick(this.ctx);
+      // PvP: één detectie per klik, vóór de rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf).
+      this.ctx.pvp?.tick(this.ctx);
       if (this.active.size) this.ctx.slaan?.tick(this.ctx);   // klikken op wezens (js/slaan.js), vóór de rampen zelf
       for (const [id, entry] of [...this.active]) {
         entry.ticks++;

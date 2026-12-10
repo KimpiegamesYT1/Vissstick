@@ -12,7 +12,7 @@ const assert = require('assert');
 const path = require('path');
 const zlib = require('zlib');
 const { Lobby } = require('../../modules/disasters/lobby');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN } = require('../../modules/disasters/golven');
 const { laadServerDelen } = require('../../modules/disasters/rampen');
 const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
@@ -66,8 +66,8 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
 }
 
 // ---------- 2 + 3. Echte spellen in de lobby ----------
-const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps'));
-const verse = (kaart = maps[0]) => { const k = kaart.laad(); extraBlokken(k.header); return new BlokWereld(k); };
+const { maps, kaart } = testKaarten();
+const verse = (k = kaart) => { const m = k.laad(); extraBlokken(m.header); return new BlokWereld(m); };
 
 function browser(lobby, id, klok) {
   const b = { id, world: null, orig: null, json: [], golven: [], actief: [], gehad: [] };
@@ -99,8 +99,8 @@ function spel(seed, { voor = () => {}, tijdens = () => {}, instellingen = {} } =
   for (const [b, naam] of [[A, 'Admin'], [B, 'Bee']]) lobby.join({ id: b.id, username: naam }, b.send, t).sendBlok = b.sendBlok;
   lobby.tick(t);
   // Deterministisch de eerste map kiezen: anders pakt de lobby een willekeurige kaart en meten we de ene keer
-  // op een zwaardere kaart dan de andere (en klopt de vingerafdrukvergelijking niet meer met maps[0]).
-  lobby.bericht(A.id, { t: 'stem', map: maps[0].id }, t);
+  // op een zwaardere kaart dan de andere (en klopt de vingerafdrukvergelijking niet meer met de testkaart).
+  lobby.bericht(A.id, { t: 'stem', map: kaart.id }, t);
   lobby.volgendeFase();   // laden
   for (const b of [A, B]) { b.world = verse(lobby.map); b.orig = b.world.blocks.slice(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
   const [mx, my, mz] = lobby.map.midden;

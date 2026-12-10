@@ -97,6 +97,7 @@ class Lobby {
     this.spelers = new Map();        // id -> speler
     this.fase = 'wachten';
     this.eindigt = 0;                // ms (servertijd) waarop de fase afloopt, 0 = geen timer
+    this.uitslagBezig = false;       // naarUitslag() is bezig (voorkomt recursie als een einde-haak iemand doodt)
     this.nu = 0;
     this.map = null;                 // gekozen map (object uit maps)
     this.ronde = 0;
@@ -117,6 +118,10 @@ class Lobby {
         }
         return uit;
       },
+      // PvP-rampen: dezelfde dood als het 'dood'-bericht van de browser, en teleporteren met een 'terug'-bericht
+      // zodat de anti-cheat de sprong niet terugdraait (zie Lobby.dood en Lobby.teleporteer).
+      dood: (id, oorzaak) => { const s = this.spelers.get(id); return s ? this.dood(s, oorzaak) : false; },
+      teleporteer: (id, x, y, z) => this.teleporteer(id, x, y, z),
       random, log,
     });
     this.soorten = leesSoorten(this.rampen.ids());
@@ -292,12 +297,28 @@ class Lobby {
     }
   }
 
+  /** Speler verplaatsen (PvP-rampen: Wisselen, Hete aardappel). Alleen levend in het spel. De serverpositie gaat
+   *  meteen mee en de browser krijgt { t: 'terug' }, zodat de anti-cheat (MAX_STAP) de sprong niet terugdraait.
+   *  Geeft true als het gelukt is. */
+  teleporteer(id, x, y, z) {
+    const s = this.spelers.get(id);
+    if (this.fase !== 'spel' || !s || !s.levend) return false;
+    if (![x, y, z].every(Number.isFinite)) return false;
+    if (s.pos) Object.assign(s.pos, { x, y, z });
+    else s.pos = { x, y, z, yaw: 0, pitch: 0, vlag: 0 };
+    s.terugTot = this.nu + 250;   // de eerstvolgende 'te snel'-controle niet meteen opnieuw sturen
+    s.send?.({ t: 'terug', x, y, z });
+    return true;
+  }
+
   dood(s, oorzaak) {
-    if (this.fase !== 'spel' || !s.levend) return;   // buiten het spel (verspreiden) respawnt de browser zelf
+    if (this.fase !== 'spel' || !s.levend) return false;   // buiten het spel (verspreiden) respawnt de browser zelf
     s.levend = false; s.rol = 'toeschouwer';
-    this.stuurAlle({ t: 'dood', id: s.id, naam: s.naam, oorzaak });
+    this.stuurAlle({ t: 'dood', id: s.id, naam: s.naam,
+      oorzaak: typeof oorzaak === 'string' && oorzaak ? oorzaak.slice(0, OORZAAK_MAX) : 'onbekend' });
     this.vuil = true;
     if (!this.levenden()) this.naarUitslag();
+    return true;
   }
 
   levenden() { let n = 0; for (const s of this.spelers.values()) if (s.levend) n++; return n; }
@@ -436,21 +457,28 @@ class Lobby {
   }
 
   naarUitslag() {
-    if (this.fase === 'uitslag') return;
-    const overlevers = [];
-    for (const s of this.spelers.values()) {
-      if (!s.deelnemer || !s.levend) continue;
-      const punten = this.puntenRonde && !s.bot && !s.gast ? this.cfg.punten : 0;
-      if (punten) {
-        try { this.geefPunten(s.id, s.naam, punten); } catch (e) { this.log(`punten voor ${s.naam} mislukt: ${e.message}`); }
+    if (this.fase === 'uitslag' || this.uitslagBezig) return;
+    this.uitslagBezig = true;
+    try {
+      // Eerst de rampen die het einde beïnvloeden (Zuivering, Weerwolf): zij mogen hier nog spelers doden via
+      // sctx.dood. Dat roept soms opnieuw naarUitslag() aan (als de laatste speler sterft); de guard hierboven
+      // vangt dat af, waarna we gewoon doorgaan met de uitslag die nu al klopt.
+      this.rampen.draaiEindeHaken();
+      const overlevers = [];
+      for (const s of this.spelers.values()) {
+        if (!s.deelnemer || !s.levend) continue;
+        const punten = this.puntenRonde && !s.bot && !s.gast ? this.cfg.punten : 0;
+        if (punten) {
+          try { this.geefPunten(s.id, s.naam, punten); } catch (e) { this.log(`punten voor ${s.naam} mislukt: ${e.message}`); }
+        }
+        overlevers.push({ id: s.id, naam: s.naam, punten });
       }
-      overlevers.push({ id: s.id, naam: s.naam, punten });
-    }
-    this.fase = 'uitslag'; this.zetTimer(this.cfg.uitslag);
-    this.golven = null;
-    this.rampen.stopAlles();   // de wereld blijft zoals hij is tot de volgende ronde
-    this.stuurAlle({ t: 'uitslag', overlevers, deelnemers: this.deelnemers || 0, puntenAan: !!this.puntenRonde });
-    this.vuil = true;
+      this.fase = 'uitslag'; this.zetTimer(this.cfg.uitslag);
+      this.golven = null;
+      this.rampen.stopAlles();   // de wereld blijft zoals hij is tot de volgende ronde
+      this.stuurAlle({ t: 'uitslag', overlevers, deelnemers: this.deelnemers || 0, puntenAan: !!this.puntenRonde });
+      this.vuil = true;
+    } finally { this.uitslagBezig = false; }
   }
 
   // ---------- Klok ----------

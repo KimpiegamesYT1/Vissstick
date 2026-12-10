@@ -6,9 +6,31 @@ import { shapeBoxes } from '../shapes.js';
 // Soorten markering per blok (world.markeerBlok): kleur (De vloer is lava) of barst (Brekende grond).
 export const MARK = { kleur: 0, barst: 1 };
 
+// Alle blokken die de speler dragen: onder zijn midden en onder de vier hoeken van zijn kader (zonder dubbelen).
+// Binnen één blok is dat er één; sta je op een rand, dan twee (op een hoekpunt vier). Tapijt telt ook.
+// Geeft [{ i, x, y, z, id }] (i = blokindex), leeg in de lucht of als niets hem draagt.
+export function blokkenOnderVoeten(w, p) {
+  const vorm = vormen(w);
+  // Tot de rand van het kader (halve breedte 0,3), met een kleine marge zodat afronden net binnen een blok goed gaat.
+  const [sx, , sz] = w.size, h = 0.3 - 0.001, y = Math.floor(p.pos.y - 0.01), voet = p.pos.y - y;
+  const uit = [], gezien = new Set();
+  for (const [dx, dz] of HOEKEN) {
+    const x = Math.floor(p.pos.x + dx * h), z = Math.floor(p.pos.z + dz * h);
+    if (!w.inside(x, y, z)) continue;
+    const i = (y * sz + z) * sx + x;
+    if (gezien.has(i)) continue;
+    const id = w.blocks[i];
+    // Draagt dit blok de speler (de bovenkant van een van zijn vormen raakt de voeten)?
+    if (!vorm[id].some(b => Math.abs(b[4] - voet) < 0.05)) continue;
+    gezien.add(i);
+    uit.push({ i, x, y, z, id });
+  }
+  return uit;
+}
+
 // Het ene blok waar de speler op staat: direct onder zijn midden, of (op een rand) het steunende blok onder zijn
-// voeten dat het dichtst bij zijn midden ligt. Altijd maar één blok tegelijk; tapijt telt ook.
-// Geeft { i, x, y, z, id } (i = blokindex) of null (in de lucht, of niets dat hem draagt).
+// voeten dat het dichtst bij zijn midden ligt. Geeft { i, x, y, z, id } (i = blokindex) of null (in de lucht, of niets
+// dat hem draagt). Geen lijst: dit draait elke tick per speler (Brekende grond), dus zonder allocaties.
 export function blokOnderVoeten(w, p) {
   const vorm = vormen(w);
   const [sx, , sz] = w.size, h = 0.3 - 0.02, y = Math.floor(p.pos.y - 0.01), voet = p.pos.y - y;

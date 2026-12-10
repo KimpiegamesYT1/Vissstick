@@ -140,7 +140,12 @@ import { draken } from '/disasters/js/rampen/draken.js';
 import { withers } from '/disasters/js/rampen/withers.js';
 import { zombies } from '/disasters/js/rampen/zombies.js';
 import { vleermuizen } from '/disasters/js/rampen/vleermuizen.js';
+import { heteaardappel } from '/disasters/js/rampen/heteaardappel.js';
+import { zuivering } from '/disasters/js/rampen/zuivering.js';
+import { wisselen } from '/disasters/js/rampen/wisselen.js';
+import { weerwolf } from '/disasters/js/rampen/weerwolf.js';
 import { Slaan } from '/disasters/js/slaan.js';
+import { Pvp } from '/disasters/js/pvp.js';
 import { Wezens } from '/disasters/js/wezens.js';
 import { AndereSpelers, maakPositie, VLAG } from '/disasters/js/spelers.js';
 import { Vuur } from '/disasters/js/vuur.js';
@@ -480,6 +485,15 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   // Nog in aanbouw (de agents van deze rampen vullen de teksten in):
   draken: 'werd gepakt door een Draak', withers: 'werd neergeschoten door een Wither', wither: 'verdorde',
   zombies: 'werd opgegeten door een Zombie', vleermuizen: 'werd leeggezogen door de Vleermuizen',
+  // PvP-rampen (multiplayer): Hete aardappel, Zuivering, Wisselen en Weerwolf.
+  heteaardappel: ['hield de hete aardappel te lang vast', 'dacht dat de hete aardappel al was afgekoeld',
+    'speelde te lang tikkertje met de hete aardappel'],
+  zuivering: ['werd uitgeschakeld tijdens de Zuivering', 'verloor het gevecht in de Zuivering',
+    'dacht dat de Zuivering een rustige ramp was'],
+  wisselen: ['wisselde van plek en viel in de leegte', 'werd geruild en maakte een te diepe val',
+    'kwam door het Wisselen op de verkeerde plek terecht'],
+  weerwolf: ['werd verscheurd door de Weerwolf', 'werd verrast door de Weerwolf', 'kon de Weerwolf niet ontlopen'],
+  weerwolfdood: ['werd verslagen door de jagers', 'werd als Weerwolf geveld', 'kon de jagers niet aan'],
   vuur: ['ging in vlammen op', 'verbrandde'] };
 // Spetters als de speler in water of lava valt of springt (opspattende druppels, meer bij een snellere val).
 let spetterInVloeistof = false;
@@ -848,6 +862,7 @@ function maakSysteem() {
   rampen.ctx.vuur = new Vuur(world, effecten, rampen.ctx);
   rampen.ctx.wezens = wezens;
   rampen.ctx.slaan = new Slaan();   // klikken op wezens (js/slaan.js)
+  rampen.ctx.pvp = new Pvp();       // klikken op andere spelers (js/pvp.js); ctx.andere komt online zodra die bestaat
   // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
   rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
@@ -872,6 +887,11 @@ function maakSysteem() {
   rampen.register(withers());
   rampen.register(zombies());
   rampen.register(vleermuizen());
+  // PvP-rampen (multiplayer): de gedeelde detectie/hulp zit in js/pvp.js en js/rampen/pvp-hulp.js.
+  rampen.register(heteaardappel());
+  rampen.register(zuivering());
+  rampen.register(wisselen());
+  rampen.register(weerwolf());
   // Tijdens het spelen houdt het menu de muis vast en tekent het zelf een cursor (js/muis.js): na het sluiten speel je
   // meteen verder, zonder het scherm "Klik om te spelen".
   rampenMenu = new RampenMenu({
@@ -1113,6 +1133,7 @@ function onlineToestand(t) {
   sch.toestand(t, net.resterend());
   if (t.admin && Testpaneel && !testpaneel) testpaneel = new Testpaneel(net);
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
+  if (andere && rampen) rampen.ctx.andere = andere;   // PvP (js/pvp.js): dezelfde AndereSpelers als het beeld
   andere?.lijst(t);
   const jij = jijVan(t);
   if (t.fase === 'wachten' || t.fase === 'stemmen') { orbit = true; toeschouwer = false; if (player) player.dead = true; }

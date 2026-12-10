@@ -1,7 +1,8 @@
 // Lokale testserver voor Disasters: website + WebSocket, iedereen is beheerder (ALLEEN lokaal testen; maakt bot.db aan
 // in de repo, net als scripts/perf/server.js: niet naast de echte bot draaien). Korte timers. Inloggen: ?gast=Naam.
 //   PORT=8793 node scripts/disasters/devserver.js   →   http://localhost:8793/disasters?online&gast=A
-// Env: SPEL=<s> speltijd (standaard 600), GOLVEN=0 zonder automatische golven (alleen het rampenmenu).
+// Env: SPEL=<s> speltijd (standaard 600), STEM=<s> en VERSPREIDEN=<s> seconden voor die fases (standaard 20 en 2),
+// GOLVEN=0 zonder automatische golven (alleen het rampenmenu).
 const path = require('path');
 const REPO = path.join(__dirname, "..", "..");
 const http = require('http');
@@ -14,6 +15,6 @@ const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (!handler(req, res, u)) { res.statusCode = 404; res.end('nf'); }
 });
-const d = attachDisasters(server, { getUser: () => null, isAdmin: () => true, geefPunten() {}, instellingen: { stemmen: 2, verspreiden: 2, spel: Number(process.env.SPEL) || 600, golven: process.env.GOLVEN !== '0' } });
+const d = attachDisasters(server, { getUser: () => null, isAdmin: () => true, geefPunten() {}, instellingen: { stemmen: Number(process.env.STEM) || 20, verspreiden: Number(process.env.VERSPREIDEN) || 2, spel: Number(process.env.SPEL) || 600, golven: process.env.GOLVEN !== '0' } });
 globalThis.lobby = d.lobby;
 server.listen(Number(process.env.PORT), () => console.log('ready'));

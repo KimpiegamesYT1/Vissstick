@@ -20,7 +20,8 @@ const CSS = `
 .sch-s { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: .6em; box-sizing: border-box; }
 .sch-dim { background: radial-gradient(ellipse at center, rgba(8,10,18,.5), rgba(5,6,12,.78)); animation: ds-fade .3s both; }
 .sch-dim.donker { background: radial-gradient(ellipse at center, rgba(8,10,18,.78), rgba(5,6,12,.95)); }
-.sch-stem { width: min(46em, 96%); max-height: calc(100% - .4em); display: flex; }
+.sch-stem { width: min(54em, 96%); max-height: calc(100% - .4em); display: flex; }
+.sch-stem .ds-raster:not(.een) { grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); }
 .sch-stem.ds-paneel { flex-direction: column; }
 .sch-stem .sch-scroll { overflow-y: auto; overflow-x: hidden; padding: .5em .4em .6em; margin: -.5em -.4em -.6em; min-height: 0; scrollbar-width: thin; }
 .sch-stem .ds-paneel-kop, .sch-uitslag .ds-paneel-kop { justify-content: center; }

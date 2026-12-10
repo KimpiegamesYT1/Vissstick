@@ -10,15 +10,14 @@
 const path = require('path');
 const zlib = require('zlib');
 const { ServerRampen, TPS } = require('../../modules/disasters/rampen');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 
 const [id, sec = '30', aantal = '4'] = process.argv.slice(2);
 if (!id) { console.error('gebruik: node scripts/disasters/test-ramp.js <id> [seconden] [spelers]'); process.exit(2); }
 
-const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps'));
-const kaart = maps[0];
+const { kaart } = testKaarten();
 const verse = () => { const k = kaart.laad(); extraBlokken(k.header); return new BlokWereld(k); };
 
 const fouten = [];
@@ -44,7 +43,12 @@ const r = new ServerRampen({
 r.nieuweWereld(kaart.laad());
 const W = r.world;
 const [sx, , sz] = W.size;
-const [mx, , mz] = kaart.midden;
+// Benchmark-route: rond het spawnpunt dat het dichtst bij het midden ligt. Bewust niet markers.midden:
+// dat verschuift per kaart (bijv. naar een centrale binnenplaats) en daarmee de zwaarte van deze tijdsmeting.
+const [mx, , mz] = W.header.spawns.reduce((beste, p) => {
+  const d = (p[0] - sx / 2) ** 2 + (p[2] - sz / 2) ** 2;
+  return d < beste.d ? { p, d } : beste;
+}, { p: [sx / 2, 0, sz / 2], d: Infinity }).p;
 const spelers = Array.from({ length: Number(aantal) }, (_, i) => {
   const a = (i / Number(aantal)) * Math.PI * 2;
   return { id: `p${i}`, naam: `P${i}`, levend: true, hoek: a, pos: { x: mx + Math.cos(a) * 8, y: 0, z: mz + Math.sin(a) * 8, yaw: 0, pitch: 0, grond: true, sluip: false } };

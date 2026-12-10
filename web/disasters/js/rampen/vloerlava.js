@@ -1,8 +1,9 @@
 // De vloer is lava (The Floor is Lava), zoals bij Hypixel: "blocks the player stands on will turn to lava over time.
 // Upon first stepping on a block, it will quickly change from yellow wool to orange wool to red wool, then convert to a
 // lava source which does not flow". Naast water wordt het obsidiaan. Tijdelijk: duurt één golf.
-// - Het blok waar je op staat (één tegelijk: onder je midden, of op een rand het dichtstbijzijnde) begint te kleuren en
-//   loopt daarna door tot lava, ook als je er al af bent.
+// - Alle blokken waar je op staat (onder je midden en onder de hoeken van je kader; op een rand dus twee, op een
+//   hoekpunt vier) beginnen te kleuren en lopen daarna door tot lava, ook als je er al af bent. Zo kun je niet op de
+//   rand van een blok blijven staan terwijl alleen het blok onder je midden lava wordt.
 // - Grenst het blok aan water (opzij, erboven of eronder), dan wordt het obsidiaan in plaats van lava.
 // - Onbreekbare blokken (en dus obsidiaan) veranderen niet; lucht, water, lava en planten ook niet.
 // - Lava stroomt niet. Schade en brand doet de speler zelf (player.js: in lava 2 hartjes per 0,5 s, daarna 15 s

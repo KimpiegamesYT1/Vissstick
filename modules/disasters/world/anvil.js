@@ -91,9 +91,16 @@ function readChunk(nbt) {
   return { x: level.xPos, z: level.zPos, sections };
 }
 
+// De overworld van een wereldmap: sinds Minecraft 26.1 in dimensions/minecraft/overworld,
+// daarvoor gewoon in de hoofdmap van de wereld.
+function overworldDir(worldDir) {
+  if (fs.existsSync(path.join(worldDir, 'region'))) return worldDir;
+  return path.join(worldDir, 'dimensions/minecraft/overworld');
+}
+
 // Alle chunks van de overworld van een wereldmap.
 function readWorld(worldDir) {
-  const regionDir = path.join(worldDir, 'region');
+  const regionDir = path.join(overworldDir(worldDir), 'region');
   const chunks = [];
   for (const f of fs.readdirSync(regionDir)) {
     if (f.endsWith('.mca')) chunks.push(...readRegionFile(path.join(regionDir, f)));
@@ -111,7 +118,7 @@ function readEntityChunk(nbt) {
 // Alle entiteiten van de overworld (entities/*.mca), als platte lijst van NBT-compounds.
 // Ontbreekt de map entities, dan zijn er geen entiteiten.
 function readEntities(worldDir) {
-  const entitiesDir = path.join(worldDir, 'entities');
+  const entitiesDir = path.join(overworldDir(worldDir), 'entities');
   if (!fs.existsSync(entitiesDir)) return [];
   const entities = [];
   for (const f of fs.readdirSync(entitiesDir)) {

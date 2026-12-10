@@ -86,6 +86,11 @@ export class Player {
     this.maxHealth = PLAYER.maxHealth;   // rampen kunnen dit verlagen (Half leven: 10)
     this.springenUit = false;            // Aan de grond: niet springen (ladders, zwemmen en opstappen werken wel)
     this.sprintenUit = false;            // Black-out: niet sprinten (blindheid, zoals Minecraft)
+    // Per-speler modifiers voor de PvP-rampen (Weerwolf, Hete aardappel, Zuivering, Wisselen). Ze staan ook in
+    // resetHealth(), zodat een respawn of spawn() weer met de gewone speler begint.
+    this.snelheid = 1;                   // × de versnelling in tick() (lopen, sprinten, lucht; ook zwemmen/lava)
+    this.sprong = 1;                     // × PLAYER.jump (de extra sprintzet vooruit, PLAYER.sprintJump, blijft gelijk)
+    this.rampImmuun = false;             // geen schade door een ramp; val, void en test gaan er altijd door
     // Invoer voor rampen als Vissstick zegt: de invoer van de laatste tick, het aantal muisklikken (alleen optellen,
     // gezet door de pagina) en de kijkhoek omhoog/omlaag (radialen, + = omhoog, gezet door de pagina).
     this.invoer = { forward: 0, right: 0, yaw: 0, jump: false, sprint: false, sneak: false };
@@ -112,11 +117,17 @@ export class Player {
     this.burning = 0;          // ticks nog in brand
     this.brandOorzaak = 'lava'; // wat de brand aanstak: de oorzaak die de brandschade meekrijgt
     this.sinceDamage = 1e9;    // ticks sinds de laatste schade
+    // Ramp-modifiers terug naar gewoon (zie de constructor). Een respawn begint dus zonder Weerwolf-immuniteit.
+    this.snelheid = 1;
+    this.sprong = 1;
+    this.rampImmuun = false;
   }
 
   // Schade oplopen. cause: 'val', 'void', of later de naam van een ramp. Geeft de echte schade terug.
   damage(amount, cause) {
     if (this.dead || amount <= 0) return 0;
+    // Weerwolf: geen schade door rampen of PvP, maar vallen, de leegte en de testtoets blijven werken.
+    if (this.rampImmuun && cause !== 'val' && cause !== 'void' && cause !== 'test') return 0;
     if (this.hurtTicks > 0 && amount !== Infinity) return 0;   // void en atoombom (Infinity) doden altijd
     const taken = Math.min(this.health, amount);
     this.health -= taken;
@@ -403,11 +414,11 @@ export class Player {
     // Op de grond altijd gewoon springen, ook als je kader net water raakt (rand van een vijver of fontein);
     // alleen zwevend in het water zwem je omhoog.
     if (jump && this.onGround && !this.springenUit) {
-      v.y = PLAYER.jump;
+      v.y = PLAYER.jump * this.sprong;
       if (this.sprinting) { v.x += -Math.sin(yaw) * PLAYER.sprintJump; v.z += -Math.cos(yaw) * PLAYER.sprintJump; }
     }
     else if (jump && this.inLiquid) v.y += 0.04;
-    accel *= PLAYER.speedScale;
+    accel *= PLAYER.speedScale * this.snelheid;
     v.x += mx * accel;
     v.z += mz * accel;
 
@@ -417,7 +428,7 @@ export class Player {
       v.y = Math.max(v.y, sneak ? 0 : -PLAYER.ladderFall);
       if (jump || (this.pushing && len > 0)) v.y = Math.max(v.y, PLAYER.climb);   // een gewone sprong blijft een sprong
       // Bovenaan de ladder (erboven geen ladder meer): nog één sprong om eroverheen/erop te komen.
-      if (jump && v.y <= PLAYER.climb && !this.touches('climb', 0.05, 1)) v.y = PLAYER.jump;
+      if (jump && v.y <= PLAYER.climb && !this.touches('climb', 0.05, 1)) v.y = PLAYER.jump * this.sprong;
     }
 
     // Bewegen in stukjes van hoogstens 0,25 blok, elk met een eigen opstap: met sprintspringen ga je
@@ -501,6 +512,12 @@ export class Player {
       this.fallDistance = 0;
     }
     if (this.pos.y < PLAYER.voidY && !this.dead) this.damage(Infinity, 'void');
+    // Water dat op deze kaart als de leegte werkt (bijv. de zee onder de Oil Rig): markers.doodWater is de
+    // bovenste laag daarvan (mapcoördinaten). Alleen dat lage water doodt; water hoger op de kaart blijft zwemwater.
+    const doodWater = this.world.header?.markers?.doodWater;
+    if (doodWater !== undefined && this.inLiquid && !this.inLava && !this.dead && this.pos.y < doodWater + 1) {
+      this.damage(Infinity, 'void');
+    }
     this.updateBurn();
     this.updateAir();
   }

@@ -10,7 +10,7 @@ const assert = require('assert');
 const path = require('path');
 const zlib = require('zlib');
 const { Lobby } = require('../../modules/disasters/lobby');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 const { DisasterManager } = require('../../web/disasters/js/disasters.js');
@@ -19,8 +19,8 @@ const { overstroming } = require('../../web/disasters/js/rampen/overstroming.js'
 let ok = 0;
 const check = (naam, v) => { assert.ok(v, naam); ok++; };
 
-const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps'));
-const verse = () => { const k = maps[0].laad(); extraBlokken(k.header); return new BlokWereld(k); };
+const { maps, kaart } = testKaarten();
+const verse = () => { const k = kaart.laad(); extraBlokken(k.header); return new BlokWereld(k); };
 
 // Een nep-browser: houdt zijn eigen kopie van de wereld bij uit de berichten van de server, zoals disasters.html:
 // type 3 = origineel + veranderingen, type 4 = controle (klopt die niet, dan 'herstel').
@@ -62,6 +62,8 @@ const meld = (b, naam) => {
   return s;
 };
 meld(A, 'Admin'); meld(B, 'Bee');
+// Stem op de testkaart, anders kiest de lobby bij gelijke stand een andere kaart dan de nep-browsers laden.
+lobby.bericht('a', { t: 'stem', map: kaart.id }, t);
 tik(1);
 lobby.volgendeFase();   // naar laden
 check('laden met wereld op de server', lobby.fase === 'laden' && lobby.rampen.world);

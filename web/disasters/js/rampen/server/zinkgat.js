@@ -115,9 +115,11 @@ export function maakServer() {
       s.a += Z.snelheid / ctx.tps;
       s.r = Math.min(s.max, Math.max(Z.start, s.a < 0 ? s.d + s.a : Math.hypot(s.d, s.a)));
 
-      // Barsten (de waarschuwing): per kolom binnen r + waarschuwing het hoogste blok dat nog staat. Ligt het op
-      // afstand (r, r + waarschuwing], dan barst het (stap 1 → 2 → 3 naarmate de rand nadert); ligt het al binnen de
-      // straal maar is het nog niet weg (het weghalen loopt achter), dan stap 3.
+      // Barsten (de waarschuwing): per kolom binnen r + waarschuwing het hoogste blok dat nog staat. Het barst als het
+      // horizontaal binnen `waarschuwing` van de rand van het gat op zijn hoogte ligt (de bol snijdt dat vlak in een
+      // cirkel; zo is de rand bij een diep middelpunt niet een veel te brede schijf: vlak bij het middelpunt raakt de
+      // bol het oppervlak eerst bijna plat aan). Stap 1 → 2 → 3 naarmate de rand nadert; ligt het al binnen de straal
+      // maar is het nog niet weg (het weghalen loopt achter), dan stap 3.
       const b0 = w.blocks, n = s.kolH.length, W = Z.waarschuwing, plaat = sx * sz;
       while (s.nKol < n && s.kolH[s.nKol] <= s.r + W) s.nKol++;
       if (s.r >= s.max && !s.wacht.size) s.rustig = true;
@@ -130,8 +132,14 @@ export function maakServer() {
         s.kolTop[k] = y;
         let fase = 0;
         if (y >= 0 && !s.rustig && s.kan[b0[y * plaat + z * sx + x]]) {
-          const dx = x + 0.5 - s.c.x, dy = y + 0.5 - s.c.y, dz = z + 0.5 - s.c.z, e = Math.hypot(dx, dy, dz) - s.r;
-          fase = e < W / 3 ? 3 : e < 2 * W / 3 ? 2 : e < W ? 1 : 0;
+          // Horizontale afstand tot de rand van het gat op de hoogte van dit blok: de bol snijdt het vlak van het
+          // blok in een cirkel met straal √(r² − dy²). Ligt de bol nog onder dit blok (r ≤ dy), dan is er op deze
+          // hoogte nog geen rand.
+          const dy = y + 0.5 - s.c.y;
+          if (s.r > dy) {
+            const e = s.kolH[k] - Math.sqrt(s.r * s.r - dy * dy);
+            fase = e < W / 3 ? 3 : e < 2 * W / 3 ? 2 : e < W ? 1 : 0;
+          }
         }
         if (fase === s.kolFase[k] && (fase === 0 || y === s.kolY[k])) continue;
         if (s.kolFase[k] && (s.kolY[k] !== y || !fase)) m.push((s.kolY[k] * plaat + z * sx + x) * 8);   // oude barst weg

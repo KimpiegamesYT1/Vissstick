@@ -3,14 +3,14 @@
 // y0 midden in de route wordt één keer per kudde beschadigd en weggeslingerd, een speler ver boven de laag niet.
 //   node scripts/disasters/test-stormloop.js
 const path = require('path');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 
 (async () => {
   const { maakServer, STORMLOOP: S } = await import('../../web/disasters/js/rampen/server/stormloop.js');
   const { stormloop } = await import('../../web/disasters/js/rampen/stormloop.js');
-  const kaart = laadMaps(path.join(__dirname, '../../web/disasters/maps'))[0];
+  const { kaart } = testKaarten();
   const k0 = kaart.laad(); extraBlokken(k0.header);
   const world = new BlokWereld(k0);
   const [mx, , mz] = kaart.midden;

@@ -1,12 +1,12 @@
 // Test Withers (server-deel): met twee spelers kiezen de withers verschillende doelwitten, schedels slaan in met
 // eerst een knal-bericht en dan de blokken, en zonder spelers gebeurt er niets.
 const path = require('path');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 const { maakServer, WITHERS } = require('../../web/disasters/js/rampen/server/withers.js');
 
-const kaart = laadMaps(path.join(__dirname, '../../web/disasters/maps'))[0];
+const { kaart } = testKaarten();
 const k = kaart.laad(); extraBlokken(k.header);
 const world = new BlokWereld(k);
 const [mx, , mz] = kaart.midden;

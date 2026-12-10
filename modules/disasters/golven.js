@@ -30,6 +30,7 @@ const GOLVEN = {
 const DUUR = {
   vloerlava: 'golf', zonnevlam: 'golf', blackout: 'golf', disco: 'golf', vissstickzegt: 'golf',
   atoombom: 'zelf', aandegrond: 'zelf', vleermuizen: 'zelf',
+  heteaardappel: 'zelf', zuivering: 'zelf', wisselen: 'golf', weerwolf: 'zelf',
 };
 
 // Paren die nooit tegelijk aan staan.
@@ -40,6 +41,14 @@ const NOOIT_SAMEN = [
   ['roodlicht', 'vissstickzegt'],  // "spring" of "draai een rondje" tijdens rood licht
   ['roodlicht', 'stormloop'],      // spelers: stilstaan terwijl een kudde op je af komt
   ['vloerlava', 'brekendegrond'],  // allebei het blok onder je voeten (en dezelfde markering)
+  // PvP-rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf).
+  ['zuivering', 'roodlicht'],      // PvP vraagt om bewegen/slaan; rood licht straft bewegen
+  ['weerwolf', 'zuivering'],       // twee PvP-modi door elkaar (de wolf is immuun voor Zuivering-schade)
+  ['weerwolf', 'heteaardappel'],   // twee PvP-modi; de aardappel komt niet door rampImmuun
+  ['weerwolf', 'roodlicht'],       // de wolf moet jagen; rood licht straft bewegen
+  ['wisselen', 'vloerlava'],       // onderzoek 7b: je wordt op een blok gezet dat lava wordt
+  ['wisselen', 'zinkgat'],         // wisselen bij/boven een gat geeft val- of leegtedoden
+  ['wisselen', 'overstroming'],    // wisselen in diep/stijgend water is niet te overzien
 ];
 
 const RAMPEN_DIR = path.join(__dirname, '../../web/disasters/js/rampen');

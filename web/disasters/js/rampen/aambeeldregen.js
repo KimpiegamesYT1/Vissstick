@@ -9,10 +9,13 @@
 //   `max` tegelijk. Vallen zoals TNT-regen (zwaartekracht 0,04, demping 0,98); in water zakt hij langzaam.
 // - Raakt een aambeeld de speler (overlap met de speler, ook tussen twee ticks door): meteen dood (player.damage(Infinity)).
 //   TODO Hard Hat (powerup): met helm overleeft hij de treffer (komt met de powerups).
-// - Landt het op een breekbaar blok, dan breekt dat ene blok (de wiki: "break the blocks they land on"); een plant
-//   erbovenop gaat mee. Materiaalblokken breken niet: sterkte >= `materiaal` (klei/terracotta 4, kwarts 5, metaal 6) of
-//   onbreekbaar (Infinity). Steen en baksteen (3) en alles zwakkers breken dus wel. Water breekt niet maar remt.
-//   Valt hij de kaart uit (y < -20), dan is hij weg.
+// - Landt het op een breekbaar blok, dan slaat het een klein kratervlak: het landingblok plus 2-3 buren en de blokken
+//   direct eronder, in een halve bol met straal ±1,5 (alleen hetzelfde niveau en één laag eronder, nooit omhoog),
+//   samen ±4-7 blokken en hard begrensd op 7. Planten boven weggehaalde blokken gaan mee. Materiaalblokken breken niet:
+//   sterkte >= `materiaal` (klei/terracotta 4, kwarts 5, metaal 6) of onbreekbaar (Infinity). Steen en baksteen (3) en
+//   alles zwakkers breken dus wel. Water breekt niet maar remt. Valt hij de kaart uit (y < -20), dan is hij weg. Hij
+//   landt altijd op het eerste vaste blok onder zich (ook in een gat/overhang en bij de hoogste valsnelheid); zit hij al
+//   in een blok, dan gaat hij naar de bovenkant. Nooit dieper dan één laag onder de landing en geen gang door de kaart.
 // - Een aambeeld dat landt, verdwijnt (het palet van de kaart heeft geen aambeeld-blok dat we mogen neerzetten, en een
 //   stapel liggende aambeelden zou de kaart dichtstoppen en de hit-detectie ingewikkeld maken).
 //
@@ -67,15 +70,17 @@ export function aambeeldregen() {
         if (t.plons) ctx.effecten?.spetters(t.x, t.y + 0.5, t.z, 14);   // plons
 
         // Treffer: de speler zit tussen de oude en de nieuwe hoogte van het aambeeld (en ervoor 1 hoog).
+        // Hooguit één treffer per aambeeld: anders blijft een aambeeld die langs je blijft hangen elke tick schade doen.
         const ny = t.ny;
-        if (p && !p.dead && Math.abs(p.pos.x - t.x) < A.breed + 0.3 && Math.abs(p.pos.z - t.z) < A.breed + 0.3
+        if (!t.geraakt && p && !p.dead && Math.abs(p.pos.x - t.x) < A.breed + 0.3 && Math.abs(p.pos.z - t.z) < A.breed + 0.3
           && p.pos.y < Math.max(t.py, ny) + A.hoog && p.pos.y + 1.8 > Math.min(t.py, ny)) {
+          t.geraakt = true;
           p.damage(Infinity, 'aambeeld');
         }
 
         if (t.ly >= 0) { t.y = t.ly + t.lh; t.geland = true; }
         else t.y = ny;
-        if (t.y < -20) s.lijst.splice(i, 1);
+        if (!(t.y >= -20)) s.lijst.splice(i, 1);   // onder de kaart (of een kapotte y): weg
       }
       s.beeld?.nieuweTick();
     },

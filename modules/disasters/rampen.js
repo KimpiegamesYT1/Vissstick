@@ -46,14 +46,18 @@ class ServerRampen {
    * @param {(id, obj) => void} o.stuurNaar         JSON naar één speler
    * @param {(buf: Buffer) => void} o.stuurBlokken  binair naar iedereen die geladen is (mag niet wegvallen)
    * @param {() => object[]} o.spelers              levende spelers met positie (zie disasters.js, sctx.spelers)
+   * @param {(id, oorzaak) => boolean} [o.dood]      speler laten sterven (Lobby.dood: alleen tijdens het spel)
+   * @param {(id, x, y, z) => boolean} [o.teleporteer]  speler verplaatsen (Lobby.teleporteer: alleen levend in het spel)
    * @param {() => number} [o.random]
    * @param {(...a) => void} [o.log]
    */
-  constructor({ stuurAlle, stuurNaar = () => {}, stuurBlokken, spelers, random = Math.random, log = () => {} }) {
+  constructor({ stuurAlle, stuurNaar = () => {}, stuurBlokken, spelers, dood = () => false, teleporteer = () => false, random = Math.random, log = () => {} }) {
     this.stuurAlle = stuurAlle;
     this.stuurNaar = stuurNaar;
     this.stuurBlokken = stuurBlokken;
     this.spelers = spelers;
+    this.opDood = dood;
+    this.opTeleporteer = teleporteer;
     this.random = random;
     this.log = log;
     this.defs = laadServerDelen(log).map(d => ({ id: d.id, server: d.maak() }));
@@ -61,6 +65,7 @@ class ServerRampen {
     this.active = new Map();   // id -> { def, state, ticks, ctx }
     this.gehad = [];           // ids die deze ronde aan stonden, in volgorde (golven.js: geen ramp twee keer)
     this.nalopers = new Map(); // sleutel -> { fn, toestand?, ontvang? }: tikt door tot fn 'klaar' geeft, ook na de ramp (vuur)
+    this.eindeHaken = [];      // [{ id, fn }]: vóór de uitslag (naarUitslag) uitgevoerd, bijv. Zuivering en Weerwolf
     this.ticks = 0;
     this.hash = { versie: -1, waarde: 0 };
     this.tickMs = 0;           // gemiddelde tijd per tick met rampen (alle rampen samen), voor de belastingtest
@@ -73,6 +78,7 @@ class ServerRampen {
   nieuweWereld(kaart) {
     this.stopAlles(false);
     this.nalopers.clear();
+    this.eindeHaken = [];
     this.gehad = [];
     this.hash = { versie: -1, waarde: 0 };
     if (!kaart) { this.world = null; return; }
@@ -102,6 +108,15 @@ class ServerRampen {
       // extra.toestand(): bericht voor laatkomers (komt in de browser bij ctx.luister(sleutel) als { toestand: … });
       // extra.ontvang(spelerId, b): berichten van browsers voor een ramp die niet (meer) aan staat.
       naloop(sleutel, fn, extra = {}) { if (!r.nalopers.has(sleutel)) r.nalopers.set(sleutel, { fn, ...extra }); },
+      // PvP-hulp: een speler laten sterven (alleen in het spel; de lobby stuurt het doodsbericht en de uitslag klopt).
+      dood(spelerId, oorzaak = 'onbekend') { return r.opDood(spelerId, oorzaak); },
+      // PvP-hulp: een speler verplaatsen (alleen levend in het spel) en hem meteen { t: 'terug' } sturen, zodat de
+      // anti-cheat (MAX_STAP) de sprong niet terugdraait. De serverpositie is daarna meteen de nieuwe plek.
+      teleporteer(spelerId, x, y, z) { return r.opTeleporteer(spelerId, x, y, z); },
+      // fn() vóór het verzamelen van de overlevers in naarUitslag(), nog in de fase 'spel'. Zo kan een ramp eerst
+      // spelers doden (Zuivering: meer dan de helft over → iedereen dood; Weerwolf: de laatste dood) en daarna de
+      // gewone uitslag laten lopen. De haak hoort bij deze ramp en verdwijnt als de ramp stopt.
+      bijEinde(fn) { if (typeof fn === 'function') r.eindeHaken.push({ id: entry.def.id, fn }); },
     };
   }
 
@@ -123,9 +138,20 @@ class ServerRampen {
     const entry = this.active.get(id);
     if (!entry) return false;
     this.active.delete(id);
+    // De einde-haak van deze ramp hoort bij dit exemplaar: weg ermee, ook als de ramp voortijdig stopt.
+    this.eindeHaken = this.eindeHaken.filter(h => h.id !== id);
     try { entry.def.server.stop?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} stop: ${e.message}`); }
     if (sturen) this.stuurLijst();
     return true;
+  }
+
+  /** Draai de bijEinde-haken vóór de uitslag (Lobby.naarUitslag). Eén keer: de lijst is daarna leeg. */
+  draaiEindeHaken() {
+    const haken = this.eindeHaken;
+    this.eindeHaken = [];
+    for (const { id, fn } of haken) {
+      try { fn(); } catch (e) { this.log(`einde-haak van ${id}: ${e.stack || e.message}`); }
+    }
   }
 
   stopAlles(sturen = true) {

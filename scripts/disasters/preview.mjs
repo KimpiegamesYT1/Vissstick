@@ -14,7 +14,14 @@ const THREE = path.join(ROOT, 'node_modules/three');
 const PORT = Number(process.env.PORT) || 9340, WEB = PORT + 1;
 const B = 640, H = 360, KWALITEIT = 80;
 // Cameraknoppen: hoek rond de map (graden, 0 = kijkt naar -z), kijkhoek omlaag, afstand t.o.v. de mapgrootte.
-const CAM = { yaw: 35, pitch: -35, afstand: 0.8, fov: 60, hoogteMidden: 0.3 };
+// Via de omgeving te overschrijven (CAM_YAW, CAM_PITCH, CAM_AFSTAND, CAM_FOV, CAM_HOOGTE), bijv. voor een blik van boven.
+const CAM = {
+  yaw: Number(process.env.CAM_YAW ?? 35),
+  pitch: Number(process.env.CAM_PITCH ?? -35),
+  afstand: Number(process.env.CAM_AFSTAND ?? 0.8),
+  fov: Number(process.env.CAM_FOV ?? 60),
+  hoogteMidden: Number(process.env.CAM_HOOGTE ?? 0.3),
+};
 
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html' };
 const server = http.createServer((req, res) => {

@@ -95,7 +95,7 @@ function mix(a, b, t) {
 
 // Blokken die we weglaten: klein, niet vast of puur decoratie. Deuren en hekpoorten laten we weg,
 // zodat doorgangen open zijn.
-const DROP = /(button|pressure_plate|sign|banner|torch|^(soul_)?lantern$|rail|lever|tripwire|cobweb|_head$|_skull$|_door$|fence_gate|cake|brewing_stand|^redstone(_wire)?$|repeater|comparator|^snow$|sugar_cane|kelp|seagrass|^string$|^light$|structure_void|daylight_detector|hopper|cauldron|candle|chain$|end_rod|vine)/;
+const DROP = /(button|pressure_plate|sign|banner|torch|^(soul_)?lantern$|^(soul_)?fire$|rail|lever|tripwire|cobweb|_head$|_skull$|_door$|fence_gate|cake|brewing_stand|^redstone(_wire)?$|repeater|comparator|^snow$|sugar_cane|kelp|seagrass|^string$|^light$|structure_void|daylight_detector|hopper|cauldron|candle|chain$|end_rod|vine)/;
 
 // Planten: kruisvormig, met bloemkleur.
 const FLOWERS = [
@@ -104,7 +104,7 @@ const FLOWERS = [
   [/azure_bluet|oxeye_daisy|white_tulip|lily_of_the_valley/, 'bloem_wit'], [/orange_tulip/, 'bloem_geel'],
 ];
 const TALL_FLOWER = /^(rose_bush|peony|lilac|sunflower)$/;
-const PLANT = /^(short_grass|tall_grass|grass|fern|large_fern|dead_bush|bamboo|.*_sapling|bush|brown_mushroom|red_mushroom|lily_pad|small_dripleaf|azalea|flowering_azalea|spore_blossom|glow_lichen|sea_pickle)$/;
+const PLANT = /^(short_grass|tall_grass|grass|fern|large_fern|dead_bush|bamboo|.*_sapling|bush|brown_mushroom|red_mushroom|lily_pad|small_dripleaf|azalea|flowering_azalea|spore_blossom|glow_lichen|sea_pickle|wheat|carrots|potatoes|beetroots)$/;
 
 // Vaste blokken: [patroon, materiaal, kleur, texture]
 const SPECIFIC = [
@@ -122,6 +122,7 @@ const SPECIFIC = [
   [/deepslate|tuff|blackstone|basalt/, M.steen, 0x4f4f52, 'steen'],
   [/end_stone/, M.steen, 0xdbde9e, 'steen'],
   [/nether_brick/, M.baksteen, 0x3a1d20, 'baksteen'],
+  [/^netherrack$/, M.steen, 0x6e3634, 'steen'],
   [/^brick/, M.baksteen, 0xa05a48, 'baksteen'],
   [/^terracotta$/, M.klei, 0x985e43, 'klei'],
   [/^clay$/, M.klei, 0xa0a6b4, 'klei'],
@@ -141,14 +142,17 @@ const SPECIFIC = [
   [/^emerald_block$/, M.metaal, 0x3ec65f, 'metaal'],
   [/copper/, M.metaal, 0xc06a4e, 'metaal'],
   [/^coal_block$/, M.steen, 0x1d1d1d, 'steen'],
+  [/^lapis_block$/, M.steen, 0x1d4a8c, 'steen'],
   [/^(obsidian|crying_obsidian|bedrock|barrier)$/, M.onbreekbaar, 0x241a33, 'steen'],
   [/^sea_lantern$/, M.licht, 0xd6ece4, 'licht'],
+  [/^beacon$/, M.licht, 0x9fe6db, 'licht'],
   [/glowstone|shroomlight|froglight|redstone_lamp/, M.licht, 0xf2d48a, 'licht'],
   [/^glass(_pane)?$|^tinted_glass$/, M.glas, 0xf2fbff, 'glas'],
   [/packed_ice|blue_ice|^ice$/, M.ijs, 0x9ec0f4, 'ijs'],
   [/^snow_block$|powder_snow/, M.ijs, 0xf8fafa, 'glad'],
   [/^(dirt|coarse_dirt|rooted_dirt|mud|farmland|dirt_path)$/, M.aarde, 0x8a6244, 'aarde'],
   [/^(grass_block|podzol|mycelium|moss_block)$/, M.gras, 0x7fae55, 'gras'],
+  [/^cactus$/, M.gras, 0x4f7d35, 'steen'],
   [/^(sand|suspicious_sand)$/, M.zand, 0xdbcfa3, 'zand'],
   [/^red_sand$/, M.zand, 0xb86d3a, 'zand'],
   [/^gravel$/, M.zand, 0x857f7c, 'cobble'],
@@ -163,6 +167,7 @@ const SPECIFIC = [
   [/^hay_block$/, M.zacht, 0xbf9d30, 'hooi'],
   [/^melon$/, M.zacht, 0x6f9022, 'pilaar'],
   [/pumpkin/, M.zacht, 0xc07a1e, 'pilaar'],
+  [/^jack_o_lantern$/, M.licht, 0xd98a2b, 'pilaar'],
   [/^slime_block$|honey_block/, M.slijm, 0x78b568, 'slijm'],
   [/bookshelf/, M.hout, 0xb8945f, 'boekenkast'],
   [/^(note_block|jukebox|crafting_table|chest|trapped_chest|barrel|loom|cartography_table|fletching_table|smithing_table|composter)$/, M.hout, 0x8a6440, 'planken'],

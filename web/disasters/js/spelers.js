@@ -8,7 +8,7 @@
 //   maakPositie(x, y, z, yaw, pitch, vlag)  // het bericht dat de browser zelf ±20× per seconde stuurt
 //
 // Beeld: het lijf (armen en benen die lopen) is soort 'speler' in js/wezens.js (één InstancedMesh voor iedereen). De kop
-// is per speler een eigen box: voorop de Discord-profielfoto als 16 x 16 pixels, en hij kijkt omhoog/omlaag (pitch).
+// is per speler een eigen box: voorop de Discord-profielfoto als 32 x 32 pixels, en hij kijkt omhoog/omlaag (pitch).
 // Toeschouwers (vlag 8) zijn alleen een doorzichtige zwevende kop, zoals in Minecraft; de server stuurt ze alleen naar
 // andere toeschouwers. Naamkaartjes zijn door muren heen te zien, behalve als die speler sluipt.
 // Elke speler wordt VERTRAGING ms in het verleden getekend, tussen twee ontvangen posities in.
@@ -39,13 +39,16 @@ export function maakPositie(x, y, z, yaw, pitch, vlag = 0) {
 // ---------- Kop: gedeelde texturen + gezicht per speler ----------
 
 const HUID = '#d6a680', HAAR = '#4a3426', HAAR2 = '#3a281d';
+// Het hoofd is 0,5 blok; 32 x 32 houdt de profielfoto herkenbaar zonder dat de blokkige huidlook verdwijnt
+// (de tekening hieronder blijft op een 8 x 8-rooster staan, elk blokje wordt 4 x 4 pixels).
+const KOP_N = 32;
 function tex(cv) {
   const t = new THREE.CanvasTexture(cv);
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-function doek(teken, n = 8) {
+function doek(teken, n = KOP_N) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = n;
   teken(cv.getContext('2d'), n);
@@ -54,26 +57,34 @@ function doek(teken, n = 8) {
 let kopTex = null;
 function kopTexturen() {
   if (kopTex) return kopTex;
-  const haarRuis = (g, n, y0 = 0, y1 = n) => {
-    for (let y = y0; y < y1; y++) for (let x = 0; x < n; x++) { g.fillStyle = (x * 7 + y * 13) % 5 ? HAAR : HAAR2; g.fillRect(x, y, 1, 1); }
+  // De huidige kop is 8 x 8 "Minecraft-pixels"; die tekenen we op KOP_N x KOP_N.
+  const s = KOP_N / 8;
+  const haarRuis = (g, y0 = 0, y1 = 8) => {
+    for (let y = y0; y < y1; y++) for (let x = 0; x < 8; x++) {
+      g.fillStyle = (x * 7 + y * 13) % 5 ? HAAR : HAAR2;
+      g.fillRect(x * s, y * s, s, s);
+    }
   };
+  const vlak = (g, x, y, w, h, kleur) => { g.fillStyle = kleur; g.fillRect(x * s, y * s, w * s, h * s); };
   kopTex = {
-    boven: tex(doek((g, n) => haarRuis(g, n))),
-    achter: tex(doek((g, n) => { haarRuis(g, n, 0, 6); g.fillStyle = HUID; g.fillRect(0, 6, n, 2); })),
-    zij: tex(doek((g, n) => { g.fillStyle = HUID; g.fillRect(0, 0, n, n); haarRuis(g, n, 0, 2); g.fillStyle = HAAR; g.fillRect(6, 2, 2, 2); })),
-    onder: tex(doek((g, n) => { g.fillStyle = HUID; g.fillRect(0, 0, n, n); })),
+    boven: tex(doek((g) => haarRuis(g))),
+    achter: tex(doek((g) => { haarRuis(g, 0, 6); vlak(g, 0, 6, 8, 2, HUID); })),
+    zij: tex(doek((g) => { vlak(g, 0, 0, 8, 8, HUID); haarRuis(g, 0, 2); vlak(g, 6, 2, 2, 2, HAAR); })),
+    onder: tex(doek((g) => vlak(g, 0, 0, 8, 8, HUID))),
   };
   return kopTex;
 }
-// Standaardgezicht (geen of geen bruikbare profielfoto).
+// Standaardgezicht (geen of geen bruikbare profielfoto), op hetzelfde 8 x 8-rooster.
 function standaardGezicht() {
-  return doek((g, n) => {
-    g.fillStyle = HUID; g.fillRect(0, 0, n, n);
-    g.fillStyle = HAAR; g.fillRect(0, 0, n, 2); g.fillRect(0, 2, 1, 1); g.fillRect(7, 2, 1, 1);
-    g.fillStyle = '#fff'; g.fillRect(1, 4, 2, 1); g.fillRect(5, 4, 2, 1);
-    g.fillStyle = '#3b3f8f'; g.fillRect(2, 4, 1, 1); g.fillRect(5, 4, 1, 1);
-    g.fillStyle = '#9a6a50'; g.fillRect(3, 5, 2, 1);
-    g.fillStyle = '#7a4434'; g.fillRect(2, 6, 4, 1);
+  return doek((g) => {
+    const s = KOP_N / 8;
+    const vlak = (x, y, w, h, kleur) => { g.fillStyle = kleur; g.fillRect(x * s, y * s, w * s, h * s); };
+    vlak(0, 0, 8, 8, HUID);
+    vlak(0, 0, 8, 2, HAAR); vlak(0, 2, 1, 1, HAAR); vlak(7, 2, 1, 1, HAAR);
+    vlak(1, 4, 2, 1, '#fff'); vlak(5, 4, 2, 1, '#fff');
+    vlak(2, 4, 1, 1, '#3b3f8f'); vlak(5, 4, 1, 1, '#3b3f8f');
+    vlak(3, 5, 2, 1, '#9a6a50');
+    vlak(2, 6, 4, 1, '#7a4434');
   });
 }
 const AVATAR_OK = /^https:\/\/cdn\.discordapp\.com\//i;   // de enige andere bron die de CSP toestaat (img-src)
@@ -152,13 +163,13 @@ export class AndereSpelers {
     kaartje.visible = false;
     this.groep.add(kop, kaartje);
     const sp = { id: s.id, naam: s.naam, avatar: s.avatar, kop, mats, gezicht, kaartje, monsters: [], fase: s.nr * 1.7, geest: false, zicht: null };
-    // Profielfoto als gezicht: verkleind tot 16 x 16 pixels (blokkig, zoals een Minecraft-skin).
+    // Profielfoto als gezicht, op KOP_N x KOP_N (32 x 32): meer detail dan de oude 16 x 16, nog steeds blokkig.
     if (s.avatar && AVATAR_OK.test(s.avatar)) {
       const im = new Image();
       im.crossOrigin = 'anonymous';
       im.onload = () => {
         if (this.spelers.get(s.nr) !== sp) return;
-        const cv = doek(g => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, 16, 16); }, 16);
+        const cv = doek(g => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, KOP_N, KOP_N); }, KOP_N);
         const nieuw = tex(cv);
         sp.gezicht.dispose();
         sp.gezicht = nieuw; mats[5].map = nieuw; mats[5].needsUpdate = true;

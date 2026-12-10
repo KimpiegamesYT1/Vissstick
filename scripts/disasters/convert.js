@@ -10,6 +10,8 @@
 //   --spawns open         alleen spawnpunten met vrije lucht erboven (geen holen/tunnels)
 //   --spawns-vanaf <y>    wereld-y waar de zoektocht naar spawnpunten begint
 //   --vloed <y>           wereld-y van de vloedhoogte (anders uit barriers of standaard 26)
+//   --dood-water <y>      wereld-y van de bovenste waterlaag die doodt (bijv. de zee onder de Oil Rig);
+//                         alleen dat lage water doodt, water hoger op de kaart blijft gewoon zwemwater
 //   --midden x,y,z        wereld-coördinaten van het centrale spawnpunt (voeten op dat blok)
 //
 // Markeerblokken (zie scripts/disasters/markers.js): speciale blokken in Minecraft die de converter
@@ -76,6 +78,7 @@ const spawnsAuto = args.spawns === 'auto' || args.spawns === 'open';
 const spawnsOpen = args.spawns === 'open';
 const spawnsVanaf = Number(args['spawns-vanaf']);
 const vloedY = Number(args.vloed);
+const doodWaterY = Number(args['dood-water']);
 const middenArg = (args.midden || '').split(',').map(Number);
 const midden = middenArg.length === 3 && middenArg.every(Number.isFinite) ? middenArg : null;
 
@@ -240,10 +243,15 @@ function leesDecoraties(worldDir, lo, size) {
       if (!bp) continue;
       const x = bp[0] - lo[0], y = bp[1] - lo[1], z = bp[2] - lo[2];
       if (!binnen(x, y, z)) continue;
-      const facing = e.facing !== undefined ? e.facing : e.Facing;
+      // Itemframes bewaren de richting als Facing met de Minecraft-richtingen (2=noord, 3=zuid, 4=west, 5=oost);
+      // wij gebruiken 0=zuid, 1=west, 2=noord, 3=oost (net als schilderijen met facing 0..3).
+      const RICHTING = { 2: 2, 3: 0, 4: 1, 5: 3, north: 2, south: 0, west: 1, east: 3 };
+      let facing = 0;
+      if (e.Facing !== undefined) facing = RICHTING[e.Facing] ?? 0;
+      else if (e.facing !== undefined) facing = typeof e.facing === 'string' ? (RICHTING[e.facing] ?? 0) : e.facing;
       out.push({
         soort: 'itemframe', x, y, z,
-        facing: facing ?? 0,
+        facing,
         item: e.Item && e.Item.id ? zonderNamespace(e.Item.id) : null,
         // Moderne Minecraft zet de itemrotatie in ItemRotation; oudere werelden in Rotation[0].
         rot: (e.ItemRotation ?? Math.round((e.Rotation && e.Rotation[0]) || 0)) & 7,
@@ -268,10 +276,21 @@ function leesDecoraties(worldDir, lo, size) {
   return out;
 }
 
+// Een schilderij of itemframe hoort tegen een vaste muur; die muur ligt tegenover de kijkrichting. Zonder muur
+// (een oud entity-bestand in een hergebruikte save, of een blok dat niet is meegekomen) zou hij in de lucht hangen.
+const MUUR = { 0: [0, 0, -1], 1: [1, 0, 0], 2: [0, 0, 1], 3: [-1, 0, 0] };
+function heeftMuur(d) {
+  const o = MUUR[((Number(d.facing) | 0) % 4 + 4) % 4];
+  const x = Math.floor(d.x) + o[0], y = Math.floor(d.y) + o[1], z = Math.floor(d.z) + o[2];
+  if (x < 0 || y < 0 || z < 0 || x >= size[0] || y >= size[1] || z >= size[2]) return false;
+  const p = palette[blocks[blockIndex(size, x, y, z)]];
+  return !!(p && MATERIALS[p.material]?.vast);
+}
+
 (async () => {
 const markers = resolveMarkers(found);
 const lamps = args['geen-lampen'] !== undefined ? 0 : await placeLamps();
-const decoraties = leesDecoraties(worldDir, lo, size);
+const decoraties = leesDecoraties(worldDir, lo, size).filter(d => d.soort === 'harnasstandaard' || heeftMuur(d));
 const autoSpawns = findSpawns(16, Number.isFinite(spawnsVanaf) ? Math.max(1, spawnsVanaf - lo[1]) : 1, spawnsOpen);
 
 const header = {
@@ -287,6 +306,7 @@ const header = {
 };
 if (Number.isFinite(vloedY)) header.markers.vloed = Math.max(1, Math.round(vloedY - lo[1]));
 else if (markers.vloed !== undefined) header.markers.vloed = markers.vloed;
+if (Number.isFinite(doodWaterY)) header.markers.doodWater = Math.max(0, Math.round(doodWaterY - lo[1]));
 if (markers.powerups.length) header.markers.powerups = markers.powerups;
 if (midden) header.markers.midden = [midden[0] - lo[0] + 0.5, midden[1] - lo[1], midden[2] - lo[2] + 0.5];
 else if (markers.midden) header.markers.midden = markers.midden;
@@ -309,7 +329,7 @@ console.log(`Map '${header.naam}' (${args.id}): ${size.join('×')}, ${kept} blok
 console.log(`Bestand: ${outFile} (${(data.length / 1024).toFixed(0)} KB)`);
 console.log(`Weggelaten (${[...dropped.values()].reduce((a, b) => a + b, 0)}): ${top(dropped, 20)}`);
 if (unknown.size) console.log(`Onbekend, als steen ingevuld (${unknown.size} soorten): ${top(unknown, 40)}`);
-console.log(`Markeringen: vloed ${header.markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${header.markers.vloed}`}, spawns ${header.spawns.length} ${markers.spawns.length ? 'uit markeerblokken' : (spawnsOpen ? 'open plekken' : 'findSpawns')}, powerups ${header.markers.powerups?.length || 0}, midden ${header.markers.midden ? header.markers.midden.join(',') : 'geen (spawnpunt dichtst bij het midden)'}`);
+console.log(`Markeringen: vloed ${header.markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${header.markers.vloed}`}, dood water ${header.markers.doodWater === undefined ? 'geen' : `tot y=${header.markers.doodWater}`}, spawns ${header.spawns.length} ${markers.spawns.length ? 'uit markeerblokken' : (spawnsOpen ? 'open plekken' : 'findSpawns')}, powerups ${header.markers.powerups?.length || 0}, midden ${header.markers.midden ? header.markers.midden.join(',') : 'geen (spawnpunt dichtst bij het midden)'}`);
 const aantal = soort => decoraties.filter(d => d.soort === soort).length;
 console.log(`Decoraties: ${aantal('schilderij')} schilderijen, ${aantal('itemframe')} itemframes, ${aantal('harnasstandaard')} harnasstandaards`);
 console.log(`Lampen geplaatst op donkere plekken: ${lamps}`);

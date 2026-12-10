@@ -29,6 +29,7 @@ const { Effecten } = await import('/disasters/js/effecten.js');
 const { Wezens } = await import('/disasters/js/wezens.js');
 const { Vuur } = await import('/disasters/js/vuur.js');
 const { Slaan } = await import('/disasters/js/slaan.js');
+const { Pvp } = await import('/disasters/js/pvp.js');
 // Soorten (wezens) melden zich bij het laden aan: vóór new Wezens(), zoals disasters.html ze via de rampen laadt.
 for (const f of fs.readdirSync(path.join(JS, 'soorten')).filter(n => n.endsWith('.js'))) await import(`/disasters/js/soorten/${f}`);
 
@@ -53,8 +54,8 @@ export function vangMeldingen() {
 let kaartCache = null;
 export function laadKaart() {
   if (kaartCache) return kaartCache;
-  const { laadMaps } = require(path.join(REPO, 'modules/disasters/server'));
-  kaartCache = laadMaps(path.join(REPO, 'web/disasters/maps'))[0];
+  const { testKaarten } = require(path.join(REPO, 'scripts/disasters/test/kaart.js'));
+  kaartCache = testKaarten().kaart;
   return kaartCache;
 }
 export function verseKaart() { const k = laadKaart().laad(); extraBlokken(k.header); return k; }
@@ -145,6 +146,7 @@ export function maakBrowser({ kaart = verseKaart(), modus = 'lokaal', vraag = nu
   manager.ctx.vuur = new Vuur(world, effecten, manager.ctx);
   manager.ctx.wezens = wezens;
   manager.ctx.slaan = new Slaan();
+  manager.ctx.pvp = new Pvp();   // zoals disasters.html; zonder ctx.andere (nep-browser heeft geen AndereSpelers)
   for (const r of BROWSER_RAMPEN) manager.register(r.maak());   // in de volgorde van de bestanden (disasters.html: menuvolgorde)
   effecten.klaar = true; wezens.klaar = true;
   const wandelaar = maakWandelaar(speler, laadKaart().midden, random);

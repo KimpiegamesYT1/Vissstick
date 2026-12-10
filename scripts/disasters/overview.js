@@ -25,7 +25,7 @@ function colorOf(name) {
     [/lime|green/, [90, 160, 60]], [/cyan/, [40, 140, 150]], [/light_blue/, [110, 170, 220]],
     [/blue/, [50, 70, 170]], [/purple|magenta/, [130, 60, 170]], [/pink/, [230, 140, 170]],
     [/black/, [30, 30, 35]], [/gray|andesite|cobble|stone|deepslate|tuff/, [125, 125, 125]],
-    [/brown|terracotta/, [150, 95, 70]], [/prismarine/, [80, 160, 140]],
+    [/brown|terracotta/, [150, 95, 70]], [/prismarine/, [80, 160, 140]], [/netherrack/, [110, 55, 52]],
   ];
   for (const [re, c] of colors) if (re.test(n)) return c;
   return [255, 0, 255];

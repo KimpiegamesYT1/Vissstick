@@ -2,8 +2,8 @@
 //   node scripts/disasters/test-draken.js
 const path = require('path');
 const { ServerRampen, TPS } = require('../../modules/disasters/rampen');
-const { laadMaps } = require('../../modules/disasters/server');
-const kaart = laadMaps(path.join(__dirname, '../../web/disasters/maps'))[0];
+const { testKaarten } = require('./test/kaart');
+const { kaart } = testKaarten();
 const { DRAKEN } = require('../../web/disasters/js/rampen/server/draken.js');
 
 const spelers = [{ id: 'a', naam: 'A', levend: true, pos: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, grond: true, sluip: false } }];

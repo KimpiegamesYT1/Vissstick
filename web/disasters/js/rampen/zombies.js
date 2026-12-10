@@ -1,7 +1,11 @@
 // Zombie-apocalyps (#14), zoals bij Hypixel: "Zombies spawn and chase players, breaking blocks in their way. Players who die
 // during this disaster become zombies themselves." Zie docs/disasters/plan-zombies.md.
 // - Ritme: een startgroep, daarna elke `golfTussen` s een nieuwe golf die telkens iets groter is, tot het plafond `max`.
-//   Zombies verschijnen op `spawnAfstand` blokken van een (willekeurige) speler op een plek om te staan.
+//   Een deel van elke golf verschijnt verspreid over de kaart, de rest op `spawnAfstand` blokken van een (willekeurige)
+//   speler, steeds op een plek om te staan.
+// - Typen: gewone zombie, baby, chicken jockey, vuur (steekt je aan), knockback (hardere duw), TNT (knalt bij zijn dood),
+//   speler (een gestorven speler) en de zeer zeldzame reus. Het type zit in het positiebericht; de modellen staan in
+//   js/soorten/zombie.js (de kip van de jockey is een eigen model).
 // - Beweging: padvinden met één gedeeld stroomveld (js/zombieveld.js): Dijkstra vanaf alle spelers tegelijk, gespreid over
 //   meerdere ticks, met opstappen (1 blok), vallen (tot 3) en slopen als dure stap. Elke zombie kiest bij elke nieuwe cel de
 //   beste buurcel uit dat veld (zo loopt hij naar de dichtstbijzijnde speler). Dichtbij (< `nabij` blokken, op gelijke
@@ -10,10 +14,11 @@
 //   één blok tegelijk per zombie, elk blok duurt `sloopTijd` ticks. Voltooide blokken worden verzameld en elke `sloopRaster`
 //   ticks in één change gezet.
 // - Klap: de zombie licht ~0,4 s rood op, vliegt terug en is even verdoofd; na `hp` klappen valt hij om (~0,6 s, rood) en
-//   verdwijnt dan in een rookwolkje.
+//   verdwijnt dan in een rookwolkje. Een TNT-zombie knalt meteen bij zijn dood.
 // - Botsing: een doos van 0,6 x 1,95 op een blokrooster (solide = niet lucht, niet vloeibaar, geen plant); zwaartekracht
-//   zoals de speler. Zombies duwen elkaar licht uit elkaar (O(n²) maar n <= max).
+//   zoals de speler. De doos schaalt mee met het type (baby, reus). Zombies duwen elkaar licht uit elkaar (O(n²) maar n <= max).
 // - Speler: raakt een zombie je dan schade (`schade`, doodsoorzaak 'zombies') en een zetje; per zombie `aanvalWacht` ticks pauze.
+//   Een vuurzombie steekt je ook aan, een knockback-zombie duwt harder. Wie tijdens de ramp sterft, wordt zelf een zombie.
 //
 // Wat draait waar (plan-rampen-server.md):
 // - Server-deel (./server/zombies.js, zonder Three.js): golven, spawnen, het stroomveld, lopen, springen, slopen (blokken via
@@ -22,15 +27,16 @@
 //   tussen twee berichten in; rood bij een klap, omvallen en het rookwolkje; kruimels bij slopen; de golfmelding en de balk.
 //   Slaan: ctx.slaan merkt welke zombie je raakt en stuurt { sla: nr } naar de server (die controleert de afstand).
 //   Raakt een zombie jou ({ raak, wie }), dan rekent deze browser de schade en het zetje voor de eigen speler.
-// - Het beeld: ctx.wezens.zet('zombies', k) met het kudde-object k (vooraf gemaakt); soort uit js/soorten/zombie.js.
+// - Het beeld: ctx.wezens.zet('zombies', k) met het kudde-object k (vooraf gemaakt); de chicken jockeys zitten als
+//   tweede kudde ('zombies-rijders') bovenop hun kip. Soorten uit js/soorten/zombie.js.
 // - Geen allocaties in het gewone pad van tick: typed arrays (behalve het decoderen van een bericht).
-// MULTIPLAYER (nog niet gebouwd): "wie doodgaat wordt zelf een zombie". Aansluiten kan in het server-deel:
-//   nieuweZombie(sctx, s, x, y, z) is de plek waar een zombie ontstaat; roep die aan bij de dood van een speler terwijl deze
-//   ramp loopt (bijv. via een bericht { dood: true } van zijn browser, of een dood-event van de server).
+// - Wie doodgaat wordt zelf een zombie: het server-deel ziet een speler uit de lijst van levenden verdwijnen en maakt op
+//   zijn laatste plek een zombie van het type 'speler'.
 
-import { ZOMBIE } from '../soorten/zombie.js';
+import { ZOMBIE, SPELERZOMBIE, VUURZOMBIE, KNOCKBACKZOMBIE, TNTZOMBIE, KIP } from '../soorten/zombie.js';
 import { straalBox } from '../slaan.js';
-import { ZOMBIES, PAK, maakServer } from './server/zombies.js';
+import { explosieSpeler, explosieBeeld } from '../explosie.js';
+import { ZOMBIES, TYPEN, TYPE, PAK, maakServer } from './server/zombies.js';
 
 export { ZOMBIES };
 
@@ -38,6 +44,9 @@ const S = ZOMBIES;
 const VERTRAGING = 2;    // ticks (100 ms) achter de server tekenen: dan liggen er bijna altijd twee berichten om tussen te zitten
 const SNAPS = 6;         // bewaarde positieberichten
 const TWEEPI = 6.2832;
+const KIP_RUG = 0.72;    // hoogte waarop de kleine ruiter op de kip zit (blokken)
+// Welk model bij welk type hoort (de volgorde is TYPE in het server-deel). Baby en reus zijn de gewone zombie op schaal.
+const SOORT_VAN_TYPE = [ZOMBIE, ZOMBIE, KIP, VUURZOMBIE, KNOCKBACKZOMBIE, TNTZOMBIE, SPELERZOMBIE, ZOMBIE];
 
 export function zombies() {
   return {
@@ -58,6 +67,16 @@ export function zombies() {
         hoek: new Float32Array(n), schaal: new Float32Array(n).fill(1), fase: new Float32Array(n), tempo: new Float32Array(n),
         rood: new Float32Array(n), rol: new Float32Array(n),
       };
+      // De kleine ruiter op een chicken jockey zit als tweede wezen op dezelfde plek (de kip is het hoofdwezen).
+      s.k2 = {
+        n: 0, soort: new Uint8Array(n).fill(ZOMBIE),
+        x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n),
+        px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
+        hoek: new Float32Array(n), schaal: new Float32Array(n).fill(0.55), fase: new Float32Array(n), tempo: new Float32Array(n),
+        rood: new Float32Array(n), rol: new Float32Array(n),
+      };
+      s.rvorige = new Float32Array(n * 3);      // vorige plek van de ruiter (voor vloeiend tekenen)
+      s.rvorigeKlaar = new Uint8Array(n);
       s.slotNr = new Uint8Array(n);             // nummer van de zombie in elk kudde-vak
       s.dood = new Uint8Array(n);               // ligt de zombie in dat vak (voor slaan)
       // Ontvangen positieberichten (ring): tick van de server, aantal, de bytes.
@@ -77,6 +96,7 @@ export function zombies() {
       s.levend = 0;
       s.geslagen = -1;
       ctx.wezens?.zet?.('zombies', s.k);
+      ctx.wezens?.zet?.('zombies-rijders', s.k2);
       // Slaan: het dichtstbijzijnde zombielijf in de kijkrichting (zoals je het ziet); de server beslist.
       ctx.slaan?.registreer('zombies', {
         raak(ox, oy, oz, dx, dy, dz) {
@@ -84,7 +104,8 @@ export function zombies() {
           let beste = Infinity; s.geslagen = -1;
           for (let j = 0; j < k.n; j++) {
             if (s.dood[j]) continue;
-            const a = straalBox(ox, oy, oz, dx, dy, dz, k.x[j], k.y[j] + S.hoog / 2, k.z[j], 0.4, S.hoog / 2, 0.4);
+            const sc = k.schaal[j], h = S.hoog * sc;
+            const a = straalBox(ox, oy, oz, dx, dy, dz, k.x[j], k.y[j] + h / 2, k.z[j], 0.4 * sc, h / 2, 0.4 * sc);
             if (a < beste) { beste = a; s.geslagen = s.slotNr[j]; }
           }
           return beste;
@@ -108,11 +129,24 @@ export function zombies() {
       // Een zombie slaat iemand: alleen de eigen speler krijgt schade en een zetje (weg van de zombie).
       if (m.raak !== undefined && String(m.wie) === String(ctx.ikId?.() ?? 'jij')) {
         const p = ctx.player();
-        if (!p || p.dead) return;
-        const taken = p.damage(S.schade, 'zombies');
-        if (taken > 0) {
-          const dx = p.pos.x - m.x, dz = p.pos.z - m.z, d = Math.hypot(dx, dz) || 1;
-          p.knockback(dx / d * S.duw, S.duwOmhoog, dz / d * S.duw);
+        if (p && !p.dead) {
+          const schade = Number.isFinite(m.schade) ? m.schade : S.schade;
+          const duw = Number.isFinite(m.duw) ? m.duw : S.duw;
+          const omhoog = Number.isFinite(m.duwOmhoog) ? m.duwOmhoog : S.duwOmhoog;
+          const taken = p.damage(schade, 'zombies');
+          if (taken > 0) {
+            const dx = p.pos.x - m.x, dz = p.pos.z - m.z, d = Math.hypot(dx, dz) || 1;
+            p.knockback(dx / d * duw, omhoog, dz / d * duw);
+          }
+          if (m.brand > 0 && !p.dead) p.ontsteek(m.brand, 'zombies');   // vuurzombie: je staat in brand
+        }
+      }
+      // TNT-zombie: de server heeft de blokken al weggehaald; hier de knal en de eigen schade.
+      if (Array.isArray(m.knal)) {
+        for (let j = 0; j + 3 < m.knal.length; j += 4) {
+          const x = m.knal[j], y = m.knal[j + 1], z = m.knal[j + 2], r = m.knal[j + 3];
+          explosieSpeler(ctx, x, y, z, { straal: r, schade: S.tntSchade, kracht: S.tntKracht, oorzaak: 'zombies' });
+          explosieBeeld(ctx, x, y, z, r, false);
         }
       }
     },
@@ -129,8 +163,10 @@ export function zombies() {
 
     stop(ctx, s) {
       ctx.wezens?.zet?.('zombies', null);
+      ctx.wezens?.zet?.('zombies-rijders', null);
       ctx.slaan?.weg('zombies');
       if (s.k) s.k.n = 0;
+      if (s.k2) s.k2.n = 0;
     },
   };
 }
@@ -151,7 +187,8 @@ const u16 = (b, o) => b[o] | (b[o + 1] << 8);
 
 // De zombies op het moment `VERTRAGING` ticks geleden, tussen de twee berichten eromheen in.
 function teken(ctx, s) {
-  const k = s.k;
+  const k = s.k, k2 = s.k2;
+  k2.n = 0;
   if (s.verschil === null) { k.n = 0; return; }
   const nu = s.lokaal + s.verschil - VERTRAGING;
   let A = null, B = null;
@@ -169,12 +206,12 @@ function teken(ctx, s) {
   for (let j = 0; j < A.n; j++) idxA[da[j * PAK.bytes]] = j;
   let n = 0, levend = 0;
   for (let j = 0; j < B.n && n < S.max; j++) {
-    const o = j * PAK.bytes, nr = db[o], vl = db[o + 7];
+    const o = j * PAK.bytes, nr = db[o], type = db[o + 7], vl = db[o + 8];
     let x = u16(db, o + 1) / sc, y = u16(db, o + 3) / sc - yo, z = u16(db, o + 5) / sc, h = (vl & 63) / 64 * TWEEPI;
     const ia = idxA[nr];
     if (ia >= 0 && f < 1) {
       const oa = ia * PAK.bytes;
-      const ax = u16(da, oa + 1) / sc, ay = u16(da, oa + 3) / sc - yo, az = u16(da, oa + 5) / sc, ah = (da[oa + 7] & 63) / 64 * TWEEPI;
+      const ax = u16(da, oa + 1) / sc, ay = u16(da, oa + 3) / sc - yo, az = u16(da, oa + 5) / sc, ah = (da[oa + 8] & 63) / 64 * TWEEPI;
       x = ax + (x - ax) * f; y = ay + (y - ay) * f; z = az + (z - az) * f;
       let dh = h - ah; dh -= Math.round(dh / TWEEPI) * TWEEPI;
       h = ah + dh * f;
@@ -199,12 +236,26 @@ function teken(ctx, s) {
     y += rol !== 0 ? Math.abs(Math.sin(rol)) * 0.5 : 0;   // liggend: niet in de grond
     k.px[n] = s.zicht[nr] ? s.lx[nr] : x; k.py[n] = s.zicht[nr] ? s.ly[nr] : y; k.pz[n] = s.zicht[nr] ? s.lz[nr] : z;
     k.x[n] = x; k.y[n] = y; k.z[n] = z;
+    const t = TYPEN[type] || TYPEN[0];
     k.hoek[n] = h; k.fase[n] = s.fase[nr]; k.tempo[n] = !dood && (vl & 64) ? S.loopTempo : 0;
-    k.rood[n] = rood; k.rol[n] = rol;
+    k.rood[n] = rood; k.rol[n] = rol; k.soort[n] = SOORT_VAN_TYPE[type] || ZOMBIE; k.schaal[n] = t.schaal;
     s.slotNr[n] = nr; s.dood[n] = dood ? 1 : 0;
     s.lx[nr] = x; s.ly[nr] = y; s.lz[nr] = z;
     s.zichtNu[nr] = 1;
     n++;
+    // Chicken jockey: de kip is het hoofdwezen, de kleine zombie zit erbovenop.
+    if (type === TYPE.jockey && k2.n < S.max) {
+      const r = k2, rn = r.n++;
+      const o3 = rn * 3, ry = y + KIP_RUG;
+      r.px[rn] = s.rvorigeKlaar[rn] ? s.rvorige[o3] : x;
+      r.py[rn] = s.rvorigeKlaar[rn] ? s.rvorige[o3 + 1] : ry;
+      r.pz[rn] = s.rvorigeKlaar[rn] ? s.rvorige[o3 + 2] : z;
+      r.x[rn] = x; r.y[rn] = ry; r.z[rn] = z;
+      r.hoek[rn] = h; r.schaal[rn] = 0.55; r.fase[rn] = s.fase[nr] + 0.5;
+      r.tempo[rn] = !dood && (vl & 64) ? S.loopTempo : 0;
+      r.rood[rn] = rood; r.rol[rn] = rol;
+      s.rvorige[o3] = x; s.rvorige[o3 + 1] = ry; s.rvorige[o3 + 2] = z; s.rvorigeKlaar[rn] = 1;
+    }
   }
   for (let j = 0; j < A.n; j++) idxA[da[j * PAK.bytes]] = -1;
   k.n = n;

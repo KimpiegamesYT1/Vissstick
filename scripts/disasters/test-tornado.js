@@ -3,14 +3,14 @@
 // Controleert: elk weggehaald blok wordt een rondvliegend blok (of kruimels), de trechter in de browser volgt het pad van de
 // server, en de browser verandert zelf geen blokken (server-deel doet sctx.change).
 const path = require('path');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 
 (async () => {
   const { tornado } = await import('../../web/disasters/js/rampen/tornado.js');
   const { grondKaart } = await import('../../web/disasters/js/rampen/server/tornado.js');
-  const k = laadMaps(path.join(__dirname, '../../web/disasters/maps'))[0].laad();
+  const k = testKaarten().kaart.laad();
   extraBlokken(k.header);
   const world = new BlokWereld(k);
   const def = tornado(), state = {};

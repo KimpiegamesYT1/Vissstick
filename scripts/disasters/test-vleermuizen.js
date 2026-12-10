@@ -1,12 +1,12 @@
 // Test voor Vleermuizen (server-deel): doelwit = eigen speler (verdeeld over de spelers), grijpen per speler, slaan met
 // afstandscontrole.   node scripts/disasters/test-vleermuizen.js
 const path = require('path');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 const { maakServer, VLEERMUIZEN: V } = require('../../web/disasters/js/rampen/server/vleermuizen.js');
 
-const kaart = laadMaps(path.join(__dirname, '../../web/disasters/maps'))[0];
+const { kaart } = testKaarten();
 const k = kaart.laad(); extraBlokken(k.header);
 const world = new BlokWereld(k);
 const [mx, , mz] = kaart.midden;

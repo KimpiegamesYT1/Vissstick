@@ -4,8 +4,14 @@
 // Wat draait waar:
 // - Server: kiest waar en wanneer een aambeeld valt (om de 4-8 ticks, hooguit `max`), rekent elke tick de val, beslist het
 //   landen en breekt het blok (sctx.change). De val zelf is voorspelbaar, dus er gaat maar één bericht per aambeeld heen.
+//   Een aambeeld landt op het eerste vaste blok onder zich, ook in een gat of onder een overhang en bij de hoogste
+//   valsnelheid. Het slaat een klein kratervlak: het landingblok plus 2-3 buren en de blokken direct eronder, in een
+//   halve bol met straal ±1,5 (alleen hetzelfde niveau en één laag eronder, nooit omhoog), samen ±4-7 breekbare blokken
+//   en hard begrensd op 7. Planten boven weggehaalde blokken gaan mee; materiaal- en onbreekbare blokken blijven heel
+//   (dan verdwijnt het aambeeld). Zit het al in een blok, dan gaat het naar de bovenkant in plaats van erdoorheen; is
+//   er niets om op te landen, dan verdwijnt het onderaan.
 // - Browser: rekent met dezelfde `val()` de val na voor het beeld (en voor de treffer op de eigen speler: schade blijft
-//   daar), en haalt het aambeeld weg als de server zegt dat het geland is.
+//   daar), en haalt het aambeeld weg als de server zegt dat het geland is. Een treffer telt één keer per aambeeld.
 //
 // Berichten (server -> browser, naar ontvang(); alles in arrays, getallen afgerond):
 //   { a: [[nr, x, y, z, draai, vy], …] }   nieuwe aambeelden (hooguit één per 4-8 ticks); ook de toestand voor laatkomers
@@ -45,10 +51,30 @@ export function maakTabellen(w) {
   return { top, sterk, nat, vormloos };
 }
 
+// Klein kratervlak: het landingblok plus buren in een halve bol met straal ±1,5. Alleen op hetzelfde niveau (dy 0) en
+// één laag eronder (dy −1), dus nooit omhoog de lucht in en nooit dieper dan één laag. De volgorde is van dichtbij naar
+// verder weg; op volle grond blijven de kandidaat-buren onder de landing over (samen ±6 blokken), in een wand vult de
+// zelfde lijst aan tot de harde grens van 7. Lucht, planten, vloeistoffen, materiaalblokken en onbreekbare blokken
+// vallen af. Planten boven een weggehaald blok gaan apart mee (tab.vormloos).
+const KRATER = [
+  [0, 0, 0],                                                    // het landingblok zelf
+  [0, -1, 0],                                                   // er direct onder
+  [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],                // zelfde niveau, naast
+  [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1],             // één laag eronder, naast
+  [1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1],              // zelfde niveau, schuin
+];
+const KRATER_MAX = 7;
+
 // Eén tick van de val van aambeeld t (server en browser rekenen hetzelfde). Zet t.px/py/pz (vorige plek), t.vyOud,
 // t.nat, t.plons (net in het water gevallen), t.vy en t.ny (de hoogte als er niets in de weg zit). Landt hij, dan is
 // t.ly het blok (y) waarop, t.lid het blok-id en t.lh de hoogte van de bovenkant (anders t.ly = -1). t.y verandert
 // hier niet: de aanroeper zet het op t.ny of op t.ly + t.lh (of laat het staan als hij nog moet wachten).
+//
+// Landen is bewust streng: we beginnen in de cel waar de onderkant van het aambeeld nu zit en zakken tot de nieuwe
+// hoogte. Het eerste vaste blok met een bovenkant in dat stuk is de landing; verder kijken we niet. Zit het aambeeld
+// al (diep) in een vast blok, dan gaat het naar de bovenkant van dat blok in plaats van erdoorheen. Zo kan één
+// aambeeld nooit door een blok zakken of een blok onder zijn landing overslaan, ook niet bij de hoogste valsnelheid
+// (ongeveer 2 blokken per tick) of in een gat/overhang.
 export function val(t, w, tab) {
   const [sx, sy, sz] = w.size;
   t.vyOud = t.vy;
@@ -61,10 +87,14 @@ export function val(t, w, tab) {
   t.vy = nat ? Math.max(t.vy - 0.02, -0.12) * 0.9 : (t.vy - 0.04) * 0.98;
   const ny = t.ny = t.y + t.vy;
   t.ly = -1;
-  // Landen: het eerste blok met een bovenkant tussen de oude en de nieuwe hoogte.
-  for (let y = Math.floor(t.y - 1e-4); y >= Math.floor(ny) && y >= 0; y--) {
+  // Landen: het eerste vaste blok onder de onderkant (de bovenkant ligt tussen de oude en de nieuwe hoogte).
+  const y0 = Math.floor(t.y), yEind = Math.floor(ny);
+  for (let y = y0; y >= yEind && y >= 0; y--) {
     const id = blok(y), h = tab.top[id];
-    if (h && ny <= y + h && t.y >= y + h - 0.6) { t.ly = y; t.lid = id; t.lh = h; break; }
+    if (!h) continue;
+    const boven = y + h;
+    if (y === y0 && t.y < boven) { t.ly = y; t.lid = id; t.lh = h; break; }   // zit er al in: naar de bovenkant
+    if (boven <= t.y + 1e-6 && ny <= boven) { t.ly = y; t.lid = id; t.lh = h; break; }
   }
 }
 
@@ -99,10 +129,11 @@ export function maakServer() {
       }
       if (nieuw) ctx.zend({ a: nieuw });   // de browser begint met dezelfde val (y, vy = 0) en rekent hem zelf na
 
-      let breek = null, weg = null, wegBer = null;
+      let breek = null, weg = null, wegBer = null, gebroken = null;
       const n = s.lijst.length, start = n ? s.rot++ % n : 0;   // elke tick een andere eerste: eerlijk bij wachten
       for (let k = 0; k < n; k++) {
         const t = s.lijst[(start + k) % n];
+        if (t.weg || t.gebroken) continue;   // harde grens: een aambeeld breekt hooguit één keer (en is dan weg)
         val(t, w, tab);
         let wacht = false;
         if (t.ly >= 0) {
@@ -114,16 +145,33 @@ export function maakServer() {
             t.y = y + t.lh;
             if (sterk) (wegBer ||= []).push([t.nr, bx, y, bz, 1]);   // materiaal: heel, aambeeld weg
             else {
+              t.gebroken = true;   // één breek-actie per aambeeld: een klein kratervlak rond het landingblok
               (wegBer ||= []).push([t.nr, bx, y, bz, 0]);
-              (breek ||= []).push([bx, y, bz, 0]);
-              // Een plant of iets anders zonder vorm erbovenop gaat mee (anders zweeft hij).
-              const boven = y + 1 < sy ? w.blocks[((y + 1) * sz + bz) * sx + bx] : 0;
-              if (boven && tab.vormloos[boven]) breek.push([bx, y + 1, bz, 0]);
+              gebroken ||= new Set();
+              // Landing + buren in een halve bol (zelfde niveau en één laag eronder), hard begrensd op 7 breekbare
+              // blokken. Meerdere aambeelden die in dezelfde tick op hetzelfde blok landen, voegen het blok maar één keer toe.
+              let aantal = 0;
+              for (let o = 0; o < KRATER.length && aantal < KRATER_MAX; o++) {
+                const dx = KRATER[o][0], dy = KRATER[o][1], dz = KRATER[o][2];
+                const kx = bx + dx, ky = y + dy, kz = bz + dz;
+                if (kx < 0 || kx >= sx || kz < 0 || kz >= sz || ky < 0 || ky >= sy) continue;
+                const id = w.blocks[(ky * sz + kz) * sx + kx];
+                if (!tab.top[id] || tab.sterk[id] || tab.nat[id]) continue;   // alleen vaste, breekbare, droge blokken
+                aantal++;
+                const ki = (ky * sz + kz) * sx + kx;
+                if (!gebroken.has(ki)) { gebroken.add(ki); (breek ||= []).push([kx, ky, kz, 0]); }
+                // Een plant of iets anders zonder vorm boven een weggehaald blok gaat mee (anders zweeft hij).
+                const boven = ky + 1 < sy ? w.blocks[((ky + 1) * sz + kz) * sx + kx] : 0;
+                if (boven && tab.vormloos[boven]) {
+                  const pi = ((ky + 1) * sz + kz) * sx + kx;
+                  if (!gebroken.has(pi)) { gebroken.add(pi); (breek ||= []).push([kx, ky + 1, kz, 0]); }
+                }
+              }
             }
             t.weg = true; weg = true;   // de wiki: het breekt het blok waar het op landt, en is dan weg
           }
         } else t.y = t.ny;
-        if (!wacht && !t.weg && t.y < -20) { t.weg = weg = true; (wegBer ||= []).push([t.nr, Math.floor(t.x), 0, Math.floor(t.z), -1]); }
+        if (!wacht && !t.weg && !(t.y >= -20)) { t.weg = weg = true; (wegBer ||= []).push([t.nr, Math.floor(t.x), 0, Math.floor(t.z), -1]); }
       }
 
       if (breek) ctx.change(breek, { settle: A.bezinken });

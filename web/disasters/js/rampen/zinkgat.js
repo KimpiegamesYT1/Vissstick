@@ -8,8 +8,9 @@
 //   (sterkte Infinity). Water en planten gaan dus wel mee: het gat slikt alles, en een plant op een weggezakt blok
 //   zweeft niet. Daarna blijft de ramp aan (persistent), maar er verdwijnt niets meer.
 // - Waarschuwing: per kolom barst het hoogste blok dat nog staat (eerst het dak, daarna de bodem of wand van de kom)
-//   zodra het binnen 2 blokken van de rand komt: barst 1 → 2 → 3 (dezelfde markering als Brekende grond), met elke
-//   tick een paar kruimelwolkjes. Weggezakte blokken laten een paar stukjes naar beneden vallen.
+//   zodra het horizontaal binnen 2 blokken van de rand van het gat op zijn hoogte komt: barst 1 → 2 → 3 (dezelfde
+//   markering als Brekende grond), met elke tick een paar kruimelwolkjes. Weggezakte blokken laten een paar stukjes
+//   naar beneden vallen.
 // - Geen eigen schade: je valt zelf (valschade of de leegte). oorzaak() maakt daar 'zinkgat' van als je in het gat valt.
 //
 // Server-deel (server/zinkgat.js): de plek, het groeien, de sortering, de barsten en het weghalen (ctx.change). Browser-deel

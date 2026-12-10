@@ -10,7 +10,7 @@
 const assert = require('assert');
 const path = require('path');
 const { ServerRampen } = require('../../modules/disasters/rampen');
-const { laadMaps } = require('../../modules/disasters/server');
+const { testKaarten } = require('./test/kaart');
 const { BlokWereld } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
 const { DisasterManager } = require('../../web/disasters/js/disasters.js');
@@ -21,8 +21,7 @@ const { zonnevlam } = require('../../web/disasters/js/rampen/zonnevlam.js');
 let ok = 0;
 const check = (naam, v) => { assert.ok(v, naam); ok++; };
 
-const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps'));
-const kaart = maps[0];
+const { kaart } = testKaarten();
 
 // Nep-browser: de verzameling brandende blokken uit de berichten.
 const brand = new Set();
