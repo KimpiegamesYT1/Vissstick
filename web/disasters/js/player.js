@@ -86,6 +86,7 @@ export class Player {
     this.maxHealth = PLAYER.maxHealth;   // rampen kunnen dit verlagen (Half leven: 10)
     this.springenUit = false;            // Aan de grond: niet springen (ladders, zwemmen en opstappen werken wel)
     this.sprintenUit = false;            // Black-out: niet sprinten (blindheid, zoals Minecraft)
+    this.valUit = false;                 // Geen valschade (tijdens het verspreiden: je valt daar alleen van je spawnpunt)
     // Per-speler modifiers voor de PvP-rampen (Weerwolf, Hete aardappel, Zuivering, Wisselen). Ze staan ook in
     // resetHealth(), zodat een respawn of spawn() weer met de gewone speler begint.
     this.snelheid = 1;                   // × de versnelling in tick() (lopen, sprinten, lucht; ook zwemmen/lava)
@@ -502,8 +503,9 @@ export class Player {
   updateHealth(fell) {
     if (this.hurtTicks > 0) this.hurtTicks--;
     this.sinceDamage++;
-    // Ladder en water vangen je val op (ook landen in water: geen schade).
-    if (this.onLadder || this.inLiquid || this.touches('liquid')) this.fallDistance = 0;
+    // Ladder en water vangen je val op (ook landen in water: geen schade). Tijdens het verspreiden telt een val
+    // helemaal niet mee (valUit): je valt daar alleen van je spawnpunt naar de grond.
+    if (this.onLadder || this.inLiquid || this.touches('liquid') || this.valUit) this.fallDistance = 0;
     else if (fell < 0) this.fallDistance -= fell;
     if (this.onGround) {
       if (!this.wasGround && !this.dead) this.events.push({ type: 'land', val: this.fallDistance, mat: this.matOnder() });

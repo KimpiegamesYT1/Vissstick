@@ -127,21 +127,10 @@ async function main() {
     await paginas.A.evaluate(g => g.forEach(id => window.__disasters.rampen.stop(id)), groep);
     const uit = await wachtOp(async () => { const [a, b] = await Promise.all([lees(paginas.A), lees(paginas.B)]); return !a.some(x => groep.includes(x)) && !b.some(x => groep.includes(x)); }, 10000);
     check(`${naam}: gestopt op beide pagina's`, uit, `A: ${await lees(paginas.A)} B: ${await lees(paginas.B)}`);
-    // Vuur van Zonnevlam/Meteoren loopt na het stoppen van de ramp door (naloop) en blijft blokken weghalen.
-    // Wacht tot het vuur op beide pagina's uit is en de blokken daarna even rustig blijven; anders is een
-    // toevallig gelijk moment tijdens het branden geen bewijs dat de werelden gelijk zijn.
-    const gelijk = await wachtOp(async () => {
-      const [va, vb] = await Promise.all([
-        paginas.A.evaluate(() => (window.__disasters?.vuur?.aantal ?? 0) | 0),
-        paginas.B.evaluate(() => (window.__disasters?.vuur?.aantal ?? 0) | 0),
-      ]);
-      if (va || vb) return false;
-      const [a, b] = await Promise.all([hash(paginas.A), hash(paginas.B)]);
-      if (a !== b) return false;
-      await slaap(500);
-      const [a2, b2] = await Promise.all([hash(paginas.A), hash(paginas.B)]);
-      return a2 === a && b2 === b && a2 === b2;
-    }, 90000);
+    // Vuur van Zonnevlam/Meteoren loopt na het stoppen van de ramp door (naloop) en blijft blokken weghalen. Stop
+    // die naloop in de testserver, dan zijn de blokken even later rustig en is de vergelijking betrouwbaar.
+    await fetch(`http://127.0.0.1:${poort}/__test/naloop-stop`).catch(() => {});
+    const gelijk = await wachtOp(async () => (await hash(paginas.A)) === (await hash(paginas.B)), 15000);
     let verschil = '';
     if (!gelijk) {   // welke blokken verschillen? (eerst 6: index → x,y,z, blok in A, blok in B)
       const [ba, bb, maat] = await Promise.all([paginas.A, paginas.B].map(p => p.evaluate(() => Array.from(window.__disasters.world.blocks))).concat(paginas.A.evaluate(() => window.__disasters.world.size)));

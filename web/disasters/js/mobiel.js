@@ -3,7 +3,7 @@
 //   ook de schuine pijltjes. Twee keer snel vooruit = sprinten.
 // - rechts onder een ruit om te springen (vasthouden = blijven springen / klimmen / omhoog vliegen).
 // - ergens anders op het scherm slepen = rondkijken; kort tikken telt als klik (voor rampen als Vissstick zegt).
-// - linksboven pauze en het rampenmenu.
+// - linksboven een pauzeknop.
 // Alleen actief als isMobiel() (aanraakscherm, of ?mobiel=1 om op de computer te testen).
 // Start gaat via de knop Launch: die zet het scherm op volledig scherm en draait het naar liggend
 // (screen.orientation.lock; lukt dat niet, zoals op een iPhone, dan vraagt een melding om de telefoon te draaien).
@@ -61,9 +61,8 @@ const PAD = { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], ul:
 export class MobielBesturing {
   // keys: de Set met ingedrukte toetscodes. look(dx, dy): rondkijken in pixels. tik(): korte tik op het scherm.
   // sprint(aan): twee keer snel vooruit. start(): spel begint (na Launch). pauze(): pauzeknop of volledig scherm verlaten.
-  // menu(): rampenmenu openen.
-  constructor({ keys, look, tik, sprint, start, pauze, menu }) {
-    Object.assign(this, { keys, cb: { look, tik, sprint, start, pauze, menu } });
+  constructor({ keys, look, tik, sprint, start, pauze }) {
+    Object.assign(this, { keys, cb: { look, tik, sprint, start, pauze } });
     this.speelt = false;
     this.sluipen = false;
     this.vingers = new Map();   // pointerId -> { soort: 'kijk'|'pad'|'spring', ... }
@@ -91,7 +90,6 @@ export class MobielBesturing {
       <div class="mb-knop mb-spring" data-k="jump">${ruit}</div>
       <div class="mb-boven">
         <div class="mb-knop" data-k="pauze"><span>II</span></div>
-        <div class="mb-knop" data-k="menu"><span>M</span></div>
       </div>`;
     document.body.append(this.el);
     this.pad = this.el.querySelector('.mb-pad');
@@ -140,21 +138,13 @@ export class MobielBesturing {
     this.cb.pauze();
   }
 
-  // Alle knoppen los (bij pauze of als het rampenmenu opengaat).
+  // Alle knoppen los (bij pauze).
   loslaten() {
     for (const v of this.vingers.values()) if (v.soort === 'pad') this._zetPad(v, null);
     this.vingers.clear();
     this.keys.delete('Space');
     this.cb.sprint(false);
     for (const k of this.el.querySelectorAll('.aan')) if (k.dataset.k !== 'sneak') k.classList.remove('aan');
-  }
-
-  // Knoppen tonen of verbergen (verborgen tijdens het rampenmenu), zonder het spel te pauzeren.
-  zichtbaar(aan) {
-    aan = aan && this.speelt;
-    if (this.el.hidden === !aan) return;
-    this.el.hidden = !aan;
-    if (!aan) this.loslaten();
   }
 
   _knop(x, y) {
@@ -166,7 +156,6 @@ export class MobielBesturing {
     e.preventDefault();
     const k = this._knop(e.clientX, e.clientY);
     if (k === 'pauze') return this.pauzeer();
-    if (k === 'menu') { this.loslaten(); return this.cb.menu(); }
     if (k === 'sneak') {
       this.sluipen = !this.sluipen;
       this.keys[this.sluipen ? 'add' : 'delete']('ControlLeft');

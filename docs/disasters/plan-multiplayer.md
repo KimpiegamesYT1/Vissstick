@@ -15,9 +15,10 @@ fases met een **testmenu**.
 - **Onzichtbare muur** rond de map, ook voor toeschouwers: niemand komt ver uit de wereld.
 - **Verloop:** site openen → (mobiel: "Start mobiele weergave" = volledig scherm + liggend) → **map stemmen (20 s)**, tegels met
   een preview in de stijl van een server-navigator (zie hieronder) → iedereen op **één centrale plek** in de map → **10 s
-  verspreiden** (joinen mag nog) → **spel** (wie dan joint wordt toeschouwer en wacht op de volgende ronde).
+  verspreiden** (joinen mag nog; valschade staat dan uit, zodat een val van je spawnpunt je niet doodt — dat staat nergens
+  op het scherm) → **spel** (wie dan joint wordt toeschouwer en wacht op de volgende ronde).
 - **Taakverdeling:** de **server bepaalt de wereld en de rampen**. De browser mag zelf dingen uitrekenen waar dat goed kan.
-- Het testmenu is er nu om het spel te bedienen. De UI wordt later mooi gemaakt, maar het stemmenu krijgt nu al de navigator-stijl.
+- Het testmenu was er om het spel te bedienen. Het is inmiddels weg; de golven kiezen de rampen automatisch.
 
 ## 2. Wie rekent wat uit
 
@@ -118,10 +119,8 @@ schermen:
 6. **Uitslag:** de bestaande `hud.demoResults()` met echte data.
 7. **Chat:** de bestaande casino-chat, in het spel te openen met **T** zoals in Minecraft (Enter verstuurt, Escape sluit).
    Spelers en toeschouwers praten gewoon met elkaar.
-8. **Testmenu** (alleen de super admin, als extra tabblad in het rampenmenu op M): fase overslaan/forceren, timers aanpassen (stemmen,
-   verspreiden, speltijd), punten aan/uit voor tests, een ramp starten/stoppen voor iedereen, jezelf doden, iemand naar
-   toeschouwer zetten, en **nep-spelers** toevoegen (bots op de server die rondlopen), zodat je met 1 persoon toch met "20
-   spelers" kunt testen.
+8. **Testmenu (vervallen):** dit was een extra tabblad in het rampenmenu op M. Het menu is inmiddels weg; de server
+   kiest de rampen via de golven. Voor tests blijven de admin-berichten bestaan (fase, timers, ramp starten/stoppen, bots).
 
 **Map-previews:** een script maakt per map een screenshot met headless Chromium (vaste camera, mooie hoek) en slaat het op als
 `web/disasters/maps/<id>.webp`. Zo hoeft het stemmenu geen 3D-wereld te laden.
@@ -178,7 +177,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   `node scripts/disasters/test-lobby.js` (43 controles). In de browser: `/disasters` was toen nog een testpagina
   (`js/net.js`: verbinding, opnieuw verbinden, servertijd). Het oude testpaneel is inmiddels weg.
   Nog te doen bij de eerste echte start: controleren dat de WebSocket door de Cloudflare-tunnel komt.
-- **Stap 2 klaar:** stijl B als basis (`js/stijl.js`; HUD, rampenmenu en instellingen in die stijl, `hud.bossbar`),
+- **Stap 2 klaar:** stijl B als basis (`js/stijl.js`; HUD en instellingen in die stijl, `hud.bossbar`; het rampenmenu is later verwijderd),
   `js/schermen.js` (startscherm pc/mobiel, mapstemmen met preview, laadscherm, verspreiden, spel-bossbar,
   toeschouwer-balk en -hotbar, uitslag, verbindingsmeldingen; testpagina `schermen.html`), previews
   (`scripts/disasters/preview.mjs` → `maps/<id>.webp`), en in `disasters.html` `bouwWereld`/`ruimWereldOp`
@@ -278,7 +277,7 @@ Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
 - Eindfase: `ServerRampen.eindfase()` roept `server.eindfase?.(ctx, state)` aan bij elke ramp die aan staat (afspraak in
   `plan-rampen-server.md`). Overstroming: `max += 20`, een laag per seconde (meerdere tegels per tick) en een melding.
 - Berichten: `golf { nr, van, rampen }` (vlak voor de rampen zelf), `rampen { actief, gehad }`, toestand `golf { nr, van }`
-  en `golvenAan`. Beheer (testpaneel): **Golven aan/uit** (uit = gepauzeerd, alleen het rampenmenu) en **Volgende golf**.
+  en `golvenAan`. Beheer (alleen via server-berichten, geen UI meer): **Golven aan/uit** (uit = gepauzeerd) en **Volgende golf**.
   Devserver: `GOLVEN=0` en `SPEL=<s>`; de browsertest draait zonder golven (die zet zelf rampen aan).
 - **Gemeten:** test-golven speelt 4 hele spellen op de echte map met 2 lopende spelers: servertick p95 ±0,55 ms (alle
   rampen van een spel samen), zwaarste losse tick ±25 ms (het begin van een zware ramp, Zinkgat/Overstroming). Eindfase van

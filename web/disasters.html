@@ -149,8 +149,6 @@ import { Pvp } from '/disasters/js/pvp.js';
 import { Wezens } from '/disasters/js/wezens.js';
 import { AndereSpelers, maakPositie, VLAG } from '/disasters/js/spelers.js';
 import { Vuur } from '/disasters/js/vuur.js';
-import { RampenMenu } from '/disasters/js/rampenmenu.js';
-import { ZachteMuis } from '/disasters/js/muis.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
@@ -368,14 +366,9 @@ function followShadow() {
 // ---------- Besturing ----------
 const keys = new Set();
 let yaw = 0, pitch = -0.35, speed = 14, locked = false;
-let flying = false, player = null, benBeheerder = false;
+let flying = false, player = null;
 let loading = true;   // laadscherm staat nog: klikken start het spel nog niet
 addEventListener('keydown', e => {
-  // Rampenmenu open: geen beweging of andere toetsen (Escape en pijltjes doet het menu zelf).
-  if (rampenMenu?.isOpen) {
-    if (e.code === 'KeyM' && !e.repeat) rampenMenu.close();
-    return;
-  }
   keys.add(e.code);
   if (locked && (e.code === 'Space' || e.ctrlKey)) e.preventDefault();
   // Twee keer snel W = sprinten, zoals in Minecraft.
@@ -387,11 +380,6 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyK' && player && !flying) player.damage(4, 'test');           // debug: schade testen
     if (e.code === 'KeyO') { aoOn = !aoOn; gtao.enabled = aoOn && level.ao > 0; }
   }
-  // M: rampenmenu. Online alleen voor de beheerder; in de oefenmodus (eigen machine) mag het altijd.
-  if (e.code === 'KeyM' && rampenMenu && !e.repeat) {
-    if (online && !benBeheerder) { hud.actionBar('Alleen de beheerder kan rampen starten', 2); return; }
-    rampenMenu.open();
-  }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyW') tapSprint = false; });
 let lastW = 0, tapSprint = false;
@@ -401,15 +389,13 @@ addEventListener('blur', () => keys.clear());
 // Een klik waar dan ook (ook op het bericht "Klik om te spelen") start het spel, behalve op de knop Instellingen en in het menu zelf.
 document.addEventListener('click', e => {
   if (mobiel) return;   // mobiel start alleen via de knop Launch (js/mobiel.js)
-  if (!$('settings').hidden || rampenMenu?.isOpen || e.target.closest('#settingsBtn, #settings, #rampenmenu')) return;
+  if (!$('settings').hidden || e.target.closest('#settingsBtn, #settings')) return;
   if (loading) return;
   if (online && (!sch?.gestart || sch.blokkeertInvoer)) return;
   renderer.domElement.requestPointerLock()?.catch?.(() => {});   // geweigerd (bijv. te snel na Esc): gewoon opnieuw klikken
 });
-const zachteMuis = new ZachteMuis();
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
-  if (!locked) zachteMuis.uit();   // lock kwijt (Esc) met het menu open: dan gewoon de echte muis
   $('cross').hidden = !locked;
   zetKlikBox();
   if (!locked) $('msg').innerHTML = 'Klik om te spelen';
@@ -424,9 +410,9 @@ function zetKlikBox() {
   if (el.hidden !== verberg) el.hidden = verberg;
 }
 // Muisklikken tellen (spelers slopen niets; alleen voor rampen als Vissstick zegt).
-document.addEventListener('mousedown', e => { if (locked && !zachteMuis.actief && e.button === 0 && player && !flying) player.kliks++; });
+document.addEventListener('mousedown', e => { if (locked && e.button === 0 && player && !flying) player.kliks++; });
 document.addEventListener('mousemove', e => {
-  if (!locked || zachteMuis.actief) return;
+  if (!locked) return;
   yaw -= e.movementX * 0.0022;
   pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
 });
@@ -442,7 +428,6 @@ const mobiel = isMobiel() ? new MobielBesturing({
   sprint(aan) { tapSprint = aan; },
   start() { locked = true; $('cross').hidden = false; $('msg').parentElement.parentElement.hidden = true; },
   pauze() { locked = false; keys.clear(); $('cross').hidden = true; $('msg').parentElement.parentElement.hidden = false; $('msg').textContent = 'Gepauzeerd'; },
-  menu() { rampenMenu?.open(); },
 }) : null;
 addEventListener('wheel', e => { speed = Math.max(2, Math.min(80, speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); });
 
@@ -539,6 +524,8 @@ function setFov(target, dt) {
 }
 
 function walk(dt) {
+  // Tijdens het verspreiden geen valschade: je valt dan alleen van je spawnpunt naar de grond. Daarna gewoon weer.
+  player.valUit = laatsteToestand?.fase === 'verspreiden';
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
   player.pitch = pitch;
   const input = locked ? {
@@ -615,7 +602,7 @@ function toggleSpawns() { if (spawnGroup) spawnGroup.visible = !spawnGroup.visib
 
 let wezens = null;    // blokkige dieren en later andere wezens (js/wezens.js), ctx.wezens
 let effecten = null;   // vuurbal, rook en schudden voor explosies (js/effecten.js)
-let world, clouds, rampen, rampenMenu, hudStatic = '', hudHelp = '';
+let world, clouds, rampen, hudStatic = '', hudHelp = '';
 
 // ---------- Instellingen en kwaliteit ----------
 const settings = loadSettings();
@@ -891,13 +878,6 @@ function maakSysteem() {
   rampen.register(zuivering());
   rampen.register(wisselen());
   rampen.register(weerwolf());
-  // Tijdens het spelen houdt het menu de muis vast en tekent het zelf een cursor (js/muis.js): na het sluiten speel je
-  // meteen verder, zonder het scherm "Klik om te spelen".
-  rampenMenu = new RampenMenu({
-    rampen,
-    onOpen: () => { keys.clear(); if (!locked || mobiel) return false; zachteMuis.aan(); return true; },
-    onClose: () => { keys.clear(); zachteMuis.uit(); },
-  });
   maakRegen();
 }
 
@@ -999,7 +979,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   const s = world.stats();
   if (DEBUG) {
     window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
-    window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+    window.__disasters = { world, player, hud, geluid, rampen, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   }
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
@@ -1131,7 +1111,6 @@ function ontvangBlokken(buf) {
 
 function onlineToestand(t) {
   laatsteToestand = t;
-  if (Boolean(t.admin) !== benBeheerder) { benBeheerder = Boolean(t.admin); updateHelp(); }
   sch.toestand(t, net.resterend());
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
   if (andere && rampen) rampen.ctx.andere = andere;   // PvP (js/pvp.js): dezelfde AndereSpelers als het beeld
@@ -1323,10 +1302,9 @@ if (online) {
 }
 
 function updateHelp() {
-  const beheer = online && benBeheerder ? ' · M rampen (beheer)' : '';
   hudHelp = flying
     ? '<b>Toeschouwer</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid</span>'
-    : `<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen${beheer}</span>`;
+    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen</span>';
   $('hud').innerHTML = hudStatic + hudHelp;
   // Het bericht "Klik om te spelen" is alleen een box met die tekst, zonder toetsenlijst.
   $('keysHelp').textContent = '';
@@ -1347,13 +1325,13 @@ function setUnderwater(on) {
 // Frame limiter: frames die te vroeg komen worden overgeslagen; dt bij het tekenen is de echte tijd sinds de vorige getekende frame.
 let last = performance.now(), nextFrame = 0, frames = 0, fpsTime = last, fps = 0;
 // Rustig aan als niemand speelt: staat "Klik om te spelen" (of het online startscherm) open, dan 15 fps, en 10 fps als
-// het venster ook geen focus heeft. Niet tijdens het laden of in de instellingen/het rampenmenu. Zodra je klikt
+// het venster ook geen focus heeft. Niet tijdens het laden of in de instellingen. Zodra je klikt
 // (pointer lock) is de volgende frame weer op volle snelheid: de lus loopt gewoon door, hij slaat alleen frames over.
 // 10 fps is precies de dt-grens van 0,1 s, dus de wereld en de rampen lopen niet trager.
 const klikBox = $('msg').parentElement.parentElement;
 let rustig = false;
 function rustFps() {
-  if (loading || warmup || locked || !$('settings').hidden || rampenMenu?.isOpen) return 0;
+  if (loading || warmup || locked || !$('settings').hidden) return 0;
   const startOpen = online && sch && !sch.gestart && !sch.terminaal;
   if (!startOpen && klikBox.hidden) return 0;
   return document.hasFocus() ? 15 : 10;
@@ -1394,7 +1372,6 @@ renderer.setAnimationLoop(now => {
     world.waterUniforms.uTime.value = now / 1000;
     setUnderwater(world.info[world.getBlock(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z))].water);
   }
-  mobiel?.zichtbaar(!rampenMenu?.isOpen);
   followShadow();
   composer.render(dt);
   frames++;
