@@ -46,7 +46,10 @@ function laadMaps(dir) {
   const maps = [];
   for (const f of fs.readdirSync(dir).filter(n => /^[a-z0-9-]+\.vdm$/.test(n)).sort()) {
     const { header } = decodeMap(fs.readFileSync(path.join(dir, f)));
-    maps.push({ id: f.slice(0, -4), naam: header.naam || f.slice(0, -4), size: header.size, midden: middenVan(header) });
+    const bestand = path.join(dir, f);
+    // laad(): de hele map voor de rampen op de server (bij elke ronde opnieuw van schijf, klein en snel).
+    maps.push({ id: f.slice(0, -4), naam: header.naam || f.slice(0, -4), size: header.size, midden: middenVan(header),
+      laad: () => decodeMap(fs.readFileSync(bestand)) });
   }
   return maps;
 }
@@ -91,6 +94,8 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
     if (!s) { ws.close(4001, 'vol'); return; }
     // Posities (binair): achterblijvers (volle buffer) slaan een update over in plaats van op te stapelen.
     s.sendBin = buf => { if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 64 * 1024) ws.send(buf); };
+    // Blokwijzigingen (binair) mogen nooit wegvallen, anders loopt de wereld uit de pas.
+    s.sendBlok = buf => { if (ws.readyState === WebSocket.OPEN) ws.send(buf); };
     ws.levend = true;
     ws.on('pong', () => { ws.levend = true; });
     let venster = Date.now(), aantal = 0;

@@ -10,7 +10,19 @@
 //     stop(ctx, state)             // opruimen (deeltjes weg, ...); blokken blijven zoals ze zijn
 //     balk(ctx, state)             // optioneel: tekst voor de actiebalk onderin zolang de ramp loopt (of null)
 //     oorzaak(ctx, state, cause, pos) // optioneel: maakt van een dood door 'val'/'void' een dood door deze ramp
+//     server: {                      // optioneel: het deel dat online op de SERVER draait (plan-multiplayer.md stap 6)
+//       start(sctx, sstate), tick(sctx, sstate, t), stop?(sctx, sstate),
+//       toestand?(sctx, sstate)      // bericht voor wie later binnenkomt (gaat naar ontvang), of null
+//     }
+//     ontvang(ctx, state, bericht)   // optioneel: een bericht van het server-deel (sctx.zend)
 //   }
+// Rampen met een server-deel: dat deel bepaalt wat er met de wereld gebeurt (welke blokken, wanneer, waar); het
+// browser-deel tekent, speelt geluid en rekent de schade voor de eigen speler uit. sctx (zonder Three.js, ook in Node):
+//   { world (BlokWereld of VoxelWorld), tps, spelers() → [{ id, pos: { x, y, z }, levend }], change(lijst, { settle }),
+//     zend(bericht) → naar ontvang() in elke browser, random() }
+// Modus 'lokaal' (oefenmodus): beide delen draaien hier, zend gaat meteen naar ontvang. Modus 'online': het server-deel
+// draait op de server (modules/disasters/rampen.js); de pagina geeft starten/stoppen, berichten en blokken door via
+// synchroniseer() en ontvang(). Rampen zonder server-deel draaien online alleen bij jou (het menu zegt dat erbij).
 // De actiebalk is gedeeld: de manager zet de balk()-teksten van alle actieve rampen naast elkaar. Een korte melding
 // (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden) en gaat dan even voor.
 // ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur }. vuur: brand die zich verspreidt (js/vuur.js, alleen in de browser).
@@ -22,7 +34,9 @@
 export const TPS = 20;
 
 export class DisasterManager {
-  constructor({ world, player, hud, lucht = null, effecten = null, onChange = () => {} }) {
+  constructor({ world, player, hud, lucht = null, effecten = null, onChange = () => {}, modus = 'lokaal', vraag = null }) {
+    this.modus = modus;        // 'lokaal' of 'online' (zie boven)
+    this.vraag = vraag;        // online: (id, aan) => vraag de server om een ramp met server-deel te starten/stoppen
     this.defs = [];            // geregistreerde rampen, in volgorde (debugtoetsen 1..9)
     this.active = new Map();   // id -> { def, state, ticks }
     this.acc = 0;
@@ -46,9 +60,32 @@ export class DisasterManager {
 
   isActive(id) { return this.active.has(id); }
 
+  // Draait deze ramp online alleen bij jou (geen server-deel)? Voor het menu.
+  alleenLokaal(def) { return this.modus === 'online' && !def.server; }
+
+  // Wat het server-deel ziet. In de oefenmodus: de eigen speler en zend() meteen naar ontvang().
+  serverCtx(entry) {
+    const m = this;
+    return {
+      get world() { return m.ctx.world; },
+      tps: TPS,
+      random: Math.random,
+      spelers() { const p = m.ctx.player(); return p ? [{ id: 'jij', pos: p.pos, levend: !p.dead }] : []; },
+      change: (list, opts) => m.ctx.change(list, opts),
+      zend: bericht => entry.def.ontvang?.(m.ctx, entry.state, bericht),
+    };
+  }
+
+  // Menu/toets: online vragen we de server om rampen met een server-deel (die stuurt het naar iedereen).
   start(id) {
     const def = this.defs.find(d => d.id === id);
     if (!def || this.active.has(id)) return false;
+    if (this.modus === 'online' && def.server) { this.vraag?.(id, true); return false; }
+    return this.begin(def);
+  }
+
+  begin(def, { zonderServer = false } = {}) {
+    const id = def.id;
     const entry = { def, state: {}, ticks: 0 };
     this.active.set(id, entry);
     const { hud } = this.ctx;
@@ -57,6 +94,11 @@ export class DisasterManager {
       hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
     }
     def.start?.(this.ctx, entry.state);
+    // Oefenmodus: het server-deel draait hier ook (na het browser-deel, zodat ontvang() een klaar state heeft).
+    if (def.server && !zonderServer && this.modus === 'lokaal') {
+      entry.sctx = this.serverCtx(entry); entry.sstate = {};
+      def.server.start?.(entry.sctx, entry.sstate);
+    }
     this.onChange();
     return true;
   }
@@ -64,7 +106,15 @@ export class DisasterManager {
   stop(id) {
     const entry = this.active.get(id);
     if (!entry) return false;
+    if (this.modus === 'online' && entry.def.server) { this.vraag?.(id, false); return false; }
+    return this.einde(id);
+  }
+
+  einde(id) {
+    const entry = this.active.get(id);
+    if (!entry) return false;
     this.active.delete(id);
+    if (entry.sctx) entry.def.server.stop?.(entry.sctx, entry.sstate);
     entry.def.stop?.(this.ctx, entry.state);
     this.balk();
     this.ctx.hud?.message([['Ramp voorbij: ', 'grijs'], [entry.def.naam, entry.def.kleur || 'wit']], 5);
@@ -74,7 +124,24 @@ export class DisasterManager {
 
   toggle(id) { return this.isActive(id) ? this.stop(id) : this.start(id); }
 
-  stopAll() { for (const id of [...this.active.keys()]) this.stop(id); }
+  // Alles uit, ook online (zonder de server te vragen): bij een nieuwe wereld of het einde van de ronde.
+  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); }
+
+  // Online: de server zegt welke rampen (met server-deel) aan staan. Rampen die alleen bij jou draaien blijven staan.
+  synchroniseer(ids) {
+    const aan = new Set(ids);
+    for (const [id, entry] of [...this.active]) if (entry.def.server && !aan.has(id)) this.einde(id);
+    for (const id of aan) {
+      const def = this.defs.find(d => d.id === id);
+      if (def && !this.active.has(id)) this.begin(def, { zonderServer: true });
+    }
+  }
+
+  // Online: een bericht van het server-deel van ramp id.
+  ontvang(id, bericht) {
+    const entry = this.active.get(id);
+    if (entry) entry.def.ontvang?.(this.ctx, entry.state, bericht);
+  }
 
   // Elke frame aanroepen; tikt in vaste stappen van 1/20 s (net als de speler).
   update(dt) {
@@ -87,7 +154,11 @@ export class DisasterManager {
       if (this.active.size) this.ctx.slaan?.tick(this.ctx);   // klikken op wezens (js/slaan.js), vóór de rampen zelf
       for (const [id, entry] of [...this.active]) {
         entry.ticks++;
-        if (entry.def.tick?.(this.ctx, entry.state, entry.ticks / TPS) === 'klaar') this.stop(id);
+        const t = entry.ticks / TPS;
+        // Online stopt de server een ramp (via synchroniseer); hier alleen in de oefenmodus of zonder server-deel.
+        const sKlaar = entry.sctx && entry.def.server.tick?.(entry.sctx, entry.sstate, t) === 'klaar';
+        const klaar = entry.def.tick?.(this.ctx, entry.state, t) === 'klaar';
+        if ((sKlaar || klaar) && !(this.modus === 'online' && entry.def.server)) this.einde(id);
       }
       this.balk();
     }

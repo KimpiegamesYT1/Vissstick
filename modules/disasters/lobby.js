@@ -13,13 +13,15 @@
  *   stem { map }          tijdens stemmen
  *   geladen { map }       de map staat klaar in de browser
  *   dood { oorzaak }      eigen speler gestorven (de browser rekent de eigen schade uit)
- *   admin { actie, ... }  alleen de super admin: volgende, timers, punten, toeschouwer, bot+, bot-
+ *   admin { actie, ... }  alleen de super admin: volgende, timers, punten, toeschouwer, bot+, bot-,
+ *                         ramp { id, aan } (ramp starten/stoppen; alleen in verspreiden en spel)
  * Berichten naar de browser:
  *   toestand { ... }      na elke verandering (zie snapshot()), met servertijd voor de klok
  *   dood { id, naam, oorzaak }
  *   uitslag { overlevers: [{ id, naam, punten }], deelnemers, puntenAan }
  *   fout { tekst }
  *   terug { x, y, z }     je positie is afgekeurd (buiten de muur of te snel): de browser zet je hier terug
+ *   rampen / ramp / binaire blokken: zie rampen.js (de server rekent de rampen, plan stap 6)
  *
  * Posities (binair, little-endian; plan stap 3). Elke speler heeft een nummer `nr` (1..255, in de toestand), zodat een
  * positie maar 18 bytes kost.
@@ -30,6 +32,8 @@
  *   Vlaggen: 1 sluipen · 2 sprinten · 4 op de grond · 8 toeschouwer (zet de server zelf).
  *   Zichtbaarheid: levende spelers ziet iedereen; toeschouwers zien alleen andere toeschouwers (niet de levenden).
  */
+
+const { ServerRampen } = require('./rampen');
 
 const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
 
@@ -53,6 +57,7 @@ const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
 const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
 const MUUR = { rand: 4, boven: 24 };   // onzichtbare muur: de map plus 4 blokken opzij en 24 boven de map
 const MAX_STAP = 10;                   // blokken per bericht voor levende spelers in het spel (sprinten ±0,3/tick)
+const RAMP_FASES = new Set(['verspreiden', 'spel']);   // alleen dan tikken rampen (en kunnen ze aan)
 
 /** Leest een positiebericht van de browser; null als het niet klopt. */
 function leesPositie(buf) {
@@ -66,7 +71,8 @@ function leesPositie(buf) {
 class Lobby {
   /**
    * @param {object} o
-   * @param {{ id, naam, midden: [x,y,z] }[]} o.maps   beschikbare maps
+   * @param {{ id, naam, midden: [x,y,z], laad?: () => { header, blocks } }[]} o.maps   beschikbare maps
+   *        (zonder laad() heeft de server geen wereld en kunnen er geen rampen aan, zoals in de lobbytest)
    * @param {(id, naam, punten) => void} [o.geefPunten]
    * @param {(id) => boolean} [o.isAdmin]
    * @param {() => number} [o.random]
@@ -89,6 +95,17 @@ class Lobby {
     this.ronde = 0;
     this.botTeller = 0;
     this.vuil = false;               // toestand veranderd → na de tick naar iedereen sturen
+    this.rampen = new ServerRampen({
+      stuurAlle: obj => { for (const s of this.spelers.values()) if (s.geladen) s.send?.(obj); },
+      stuurBlokken: buf => { for (const s of this.spelers.values()) if (s.geladen) s.sendBlok?.(buf); },
+      spelers: () => [...this.spelers.values()].filter(s => s.levend && s.pos).map(s => ({ id: s.id, pos: s.pos, levend: true })),
+      random, log,
+    });
+  }
+
+  /** Alles wat de rampen al deden naar één speler die net (opnieuw) geladen heeft. */
+  rampenBijLaden(s) {
+    if (s.send) this.rampen.bijLaden(s.send, buf => s.sendBlok?.(buf));
   }
 
   // ---------- Verbindingen ----------
@@ -104,6 +121,9 @@ class Lobby {
       oud.send = send; oud.sluit = sluit; oud.verbonden = true; oud.wegSinds = 0;
       Object.assign(oud, { naam: user.username, avatar: user.avatar || null, skin: user.skin || null });
       this.vuil = true;
+      // Teruggekomen met de wereld nog in de browser: de gemiste blokken en rampen. (Herladen: dat komt bij 'geladen'.)
+      // (Pas bij de volgende tick: de verbindingslaag zet sendBlok na join.)
+      if (oud.geladen && this.map) oud.inhalen = true;
       return oud;
     }
     if (this.spelers.size >= this.cfg.max) {
@@ -141,7 +161,7 @@ class Lobby {
     this.nu = nu;
     const s = this.spelers.get(id);
     if (!s || (send !== undefined && s.send !== send)) return;
-    s.verbonden = false; s.send = null; s.sendBin = null;
+    s.verbonden = false; s.send = null; s.sendBin = null; s.sendBlok = null;
     if (this.fase === 'spel' && s.deelnemer && s.levend) s.wegSinds = nu;
     else this.spelers.delete(id);
     this.log(`${s.naam} ging weg`);
@@ -154,6 +174,7 @@ class Lobby {
     // Niemand (behalve bots) meer verbonden: alles stil.
     this.spelers.clear();
     this.fase = 'wachten'; this.eindigt = 0; this.map = null;
+    this.rampen.nieuweWereld(null);
     this.vuil = true;
   }
 
@@ -168,8 +189,11 @@ class Lobby {
         if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; }
         break;
       case 'geladen':
-        if (this.map && m.map === this.map.id && !s.geladen) {
+        // Al geladen (pagina herladen tijdens de ronde): alleen de rampen en blokken opnieuw sturen.
+        if (this.map && m.map === this.map.id && s.geladen) this.rampenBijLaden(s);
+        else if (this.map && m.map === this.map.id) {
           s.geladen = true; this.vuil = true;
+          this.rampenBijLaden(s);
           // Laat klaar met laden tijdens het verspreiden: alsnog op het spawnpunt.
           if (this.fase === 'verspreiden' && s.rol === 'speler') s.levend = true;
           if (this.fase === 'laden') this.controleerGeladen();
@@ -274,6 +298,13 @@ class Lobby {
         }
         break;
       }
+      case 'ramp': {
+        if (!RAMP_FASES.has(this.fase)) { s.send?.({ t: 'fout', tekst: 'Rampen alleen tijdens het verspreiden en het spel.' }); return; }
+        const id = String(m.id);
+        if (m.aan) { if (!this.rampen.start(id)) s.send?.({ t: 'fout', tekst: `Ramp ${id} kan niet (geen wereld of onbekend).` }); }
+        else this.rampen.stop(id);
+        return;
+      }
       case 'bot-':
         for (const b of [...this.spelers.values()]) if (b.bot) this.spelers.delete(b.id);
         if (this.fase === 'spel' && !this.levenden()) this.naarUitslag();
@@ -299,6 +330,7 @@ class Lobby {
 
   naarStemmen() {
     this.fase = 'stemmen'; this.zetTimer(this.cfg.stemmen); this.map = null;
+    this.rampen.nieuweWereld(null);
     for (const s of this.spelers.values()) {
       s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null; s.pos = null;
     }
@@ -313,6 +345,8 @@ class Lobby {
     const besten = this.maps.filter(k => tel.get(k.id) === hoogst);
     this.map = besten[Math.floor(this.random() * besten.length)];
     this.ronde++;
+    try { this.rampen.nieuweWereld(this.map.laad?.() || null); }
+    catch (e) { this.log(`map ${this.map.id} laden op de server mislukt: ${e.message}`); this.rampen.nieuweWereld(null); }
     this.fase = 'laden'; this.zetTimer(this.cfg.laden);
     for (const s of this.spelers.values()) s.geladen = !!s.bot;   // bots "laden" meteen
     this.log(`ronde ${this.ronde}: map ${this.map.id}`);
@@ -360,6 +394,7 @@ class Lobby {
       overlevers.push({ id: s.id, naam: s.naam, punten });
     }
     this.fase = 'uitslag'; this.zetTimer(this.cfg.uitslag);
+    this.rampen.stopAlles();   // de wereld blijft zoals hij is tot de volgende ronde
     this.stuurAlle({ t: 'uitslag', overlevers, deelnemers: this.deelnemers || 0, puntenAan: !!this.puntenRonde });
     this.vuil = true;
   }
@@ -379,6 +414,8 @@ class Lobby {
     }
     if (this.fase !== 'wachten') this.controleerLeeg();
     if (this.eindigt && nu >= this.eindigt) this.volgendeFase();
+    for (const s of this.spelers.values()) if (s.inhalen && s.send) { s.inhalen = false; this.rampenBijLaden(s); }
+    if (RAMP_FASES.has(this.fase)) this.rampen.tick();
     if (this.vuil) { this.vuil = false; this.stuurToestand(); }
     this.stuurPosities();
   }

@@ -116,6 +116,7 @@ import { VoxelWorld } from '/disasters/js/world.js';
 import { Player, PLAYER, collisionTable } from '/disasters/js/player.js';
 import { Hud } from '/disasters/js/hud.js';
 import { DisasterManager } from '/disasters/js/disasters.js';
+import { leesBlokken, BLOK } from '/disasters/js/blokwereld.js';
 import { overstroming } from '/disasters/js/rampen/overstroming.js';
 import { zuurregen } from '/disasters/js/rampen/zuurregen.js';
 import { Regen } from '/disasters/js/regen.js';
@@ -792,7 +793,9 @@ function maakSysteem() {
   scene.add(effecten.group);
   wezens = new Wezens({ max: 128 });
   scene.add(wezens.group);
-  rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard });
+  // Online rekent de server de rampen (plan-multiplayer.md stap 6): het menu vraagt de server, die stuurt het naar iedereen.
+  rampen = new DisasterManager({ world, player: () => player, hud, lucht, effecten, onChange: showScoreboard,
+    modus: online ? 'online' : 'lokaal', vraag: (id, aan) => net?.stuur({ t: 'admin', actie: 'ramp', id, aan }) });
   // Vuur dat zich verspreidt (js/vuur.js): gedeeld door rampen (Meteorenregen, later Zonnevlam). Tikt mee met de rampen,
   // ook als er geen ramp meer aan is, zodat brand uitbrandt.
   rampen.ctx.vuur = new Vuur(world, effecten);
@@ -1016,6 +1019,30 @@ const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
 
 function jijVan(t) { return t?.spelers.find(s => s.id === t.jij); }
 
+// Staat de wereld van deze ronde klaar? Alleen dan gelden berichten van de rampen (anders stuurt de server alles
+// opnieuw zodra we 'geladen' melden).
+function rondeKlaar() {
+  const t = laatsteToestand;
+  return !!(t?.map && world && rampen && !ladenBezig && geladenRonde === t.ronde && wereldId === t.map.id);
+}
+
+// Blokwijzigingen van de server (js/blokwereld.js), op volgorde: type 3 (alles sinds het laden) is ingepakt en wordt
+// eerst uitgepakt; wat erna komt wacht daarop.
+let blokRij = Promise.resolve();
+function ontvangBlokken(buf) {
+  blokRij = blokRij.then(async () => {
+    if (!rondeKlaar()) return;
+    const w = world;
+    const alles = new Uint8Array(buf, 0, 1)[0] === BLOK.alles;
+    const data = alles
+      ? await new Response(new Blob([new Uint8Array(buf, BLOK.kop)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      : buf;
+    if (w !== world) return;   // intussen een andere wereld
+    const { lijst, settle } = leesBlokken(w.size, data, alles);
+    if (lijst.length) w.applyChanges(lijst, settle ? { settle } : undefined);
+  }).catch(e => console.error('blokken van de server', e));
+}
+
 function onlineToestand(t) {
   laatsteToestand = t;
   sch.toestand(t, net.resterend());
@@ -1174,6 +1201,10 @@ if (online) {
     net.on('toestand', onlineToestand);
     net.on('uitslag', m => sch.uitslag(m));
     net.on('posities', buf => andere?.ontvang(buf));
+    // Rampen van de server: welke aan staan, hun berichten en de blokken die ze veranderen.
+    net.on('rampen', m => { if (rondeKlaar()) rampen.synchroniseer(m.actief || []); });
+    net.on('ramp', m => { if (rondeKlaar()) rampen.ontvang(m.id, m.b || {}); });
+    net.on('blokken', ontvangBlokken);
     net.on('terug', onlineTerug);
     net.on('dood', m => {
       if (m.id === laatsteToestand?.jij) return;
@@ -1221,15 +1252,29 @@ function setUnderwater(on) {
 // ---------- Lus ----------
 // Frame limiter: frames die te vroeg komen worden overgeslagen; dt bij het tekenen is de echte tijd sinds de vorige getekende frame.
 let last = performance.now(), nextFrame = 0, frames = 0, fpsTime = last, fps = 0;
+// Rustig aan als niemand speelt: staat "Klik om te spelen" (of het online startscherm) open, dan 15 fps, en 10 fps als
+// het venster ook geen focus heeft. Niet tijdens het laden of in de instellingen/het rampenmenu. Zodra je klikt
+// (pointer lock) is de volgende frame weer op volle snelheid: de lus loopt gewoon door, hij slaat alleen frames over.
+// 10 fps is precies de dt-grens van 0,1 s, dus de wereld en de rampen lopen niet trager.
+const klikBox = $('msg').parentElement.parentElement;
+let rustig = false;
+function rustFps() {
+  if (loading || warmup || locked || !$('settings').hidden || rampenMenu?.isOpen) return 0;
+  const startOpen = online && sch && !sch.gestart && !sch.terminaal;
+  if (!startOpen && klikBox.hidden) return 0;
+  return document.hasFocus() ? 15 : 10;
+}
 renderer.setAnimationLoop(now => {
   auto.tik(now);
-  const interval = settings.maxFps ? 1000 / settings.maxFps : 0;
+  const rust = rustFps();
+  if (rust !== 0 !== rustig) { rustig = rust !== 0; if (!rustig) auto.reset(); }   // na de rust niet meteen kwaliteit meten
+  const interval = rust ? 1000 / rust : settings.maxFps ? 1000 / settings.maxFps : 0;
   if (interval) {
     if (now < nextFrame - 2) return;   // 2 ms speling: de schermvernieuwing komt nooit precies op tijd
     nextFrame = now - nextFrame > interval ? now + interval : nextFrame + interval;
   }
   const dt = Math.min(0.1, (now - last) / 1000);
-  if (settings.kwaliteit === 'auto') auto.frame(now - last, settings.maxFps);
+  if (settings.kwaliteit === 'auto' && !rustig) auto.frame(now - last, settings.maxFps);
   last = now;
   if ((loading || orbit) && mapCenter && !params.has('cam')) orbitCamera(now);
   else if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }

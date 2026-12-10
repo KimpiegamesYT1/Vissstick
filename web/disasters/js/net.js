@@ -5,7 +5,8 @@
 // - Klok: net.servertijd() ≈ de tijd op de server (ms), voor aftellen tot toestand.eindigt.
 // - Geen login (401): status 'login'; de pagina laat dan zien hoe je inlogt.
 // - ?gast of ?gast=Naam in de pagina-URL: verbinden als gast (zonder inloggen, geen punten), om multiplayer te testen.
-// - Binair: net.on('posities', arrayBuffer) voor de posities van anderen; net.stuurBin(arrayBuffer) voor je eigen
+// - Binair: net.on('posities', arrayBuffer) voor de posities van anderen, net.on('blokken', arrayBuffer) voor de
+//   blokken die rampen op de server veranderen; net.stuurBin(arrayBuffer) voor je eigen
 //   (formaat: modules/disasters/lobby.js en js/spelers.js).
 // Stap 1 heeft alleen een klein testpaneel (Testpaneel hieronder); de echte menu's komen in stap 2.
 
@@ -40,7 +41,8 @@ export class Verbinding {
     let geopend = false;
     ws.onopen = () => { geopend = true; this.wachttijd = 1000; this.zetStatus('open'); };
     ws.onmessage = e => {
-      if (typeof e.data !== 'string') return this.emit('posities', e.data);
+      // Binair: eerste byte 1 = posities, 2/3 = blokwijzigingen van de rampen (js/blokwereld.js).
+      if (typeof e.data !== 'string') return this.emit(new Uint8Array(e.data, 0, 1)[0] === 1 ? 'posities' : 'blokken', e.data);
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'toestand') {
         // Klok: het kleinste verschil telt (een bericht kan alleen te laat komen, nooit te vroeg).

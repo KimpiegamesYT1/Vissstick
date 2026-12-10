@@ -62,7 +62,7 @@ export class RampenMenu {
     this.el.hidden = true;
     this.count = document.createElement('span'); this.count.className = 'rm-count';
     const sub = this.sub = document.createElement('p'); sub.className = 'rm-sub'; sub.textContent = 'Klik op een ramp om hem aan of uit te zetten. M of Esc sluit het menu.';
-    this.alleenUit = ds.knop({ tekst: 'Alles uit', soort: 'secundair', onKlik: () => { this.rampen.stopAll(); this.verversen(); } });
+    this.alleenUit = ds.knop({ tekst: 'Alles uit', soort: 'secundair', onKlik: () => { for (const id of [...this.rampen.active.keys()]) this.rampen.stop(id); this.verversen(); } });
     this.sluitKnop = ds.knop({ tekst: 'Sluiten', soort: 'secundair', onKlik: () => this.close() });
     const voet = document.createElement('div'); voet.className = 'rm-foot';
     const kn = document.createElement('span'); kn.className = 'rm-knoppen'; kn.append(this.alleenUit, this.sluitKnop);
@@ -137,7 +137,9 @@ export class RampenMenu {
         const t = document.createElement('span'); t.className = 'rm-t';
         const n = document.createElement('span'); n.className = 'rm-n'; n.textContent = d.naam;
         n.style.color = ds.KLEUREN[d.kleur] || d.kleur || ds.KLEUREN.geel;
-        const x = document.createElement('span'); x.className = 'rm-x'; x.textContent = d.tekst || '';
+        const x = document.createElement('span'); x.className = 'rm-x';
+        // Online zonder server-deel: draait alleen bij jou (andere spelers zien het niet).
+        x.textContent = (d.tekst || '') + (this.rampen.alleenLokaal?.(d) ? ' (alleen bij jou)' : '');
         t.append(n, x);
         const sw = document.createElement('span'); sw.className = 'ds-schakelaar'; sw.setAttribute('aria-checked', 'false');
         b.append(t, sw);
