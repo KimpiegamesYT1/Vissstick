@@ -613,7 +613,7 @@ const geluid = new Geluid(settings.volume);
 for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, () => geluid.start(), { capture: true, passive: true });
 const auto = new AutoKwaliteit(l => {
   if (settings.kwaliteit !== 'auto') return;
-  settings.autoTrap = auto.trap;   // volgende keer meteen op deze stand beginnen
+  settings.autoTrap = auto.trap;   // volgende keer meteen op deze stand beginnen (autoVersie zit al in settings)
   saveSettings(settings);
   applyLevel(l);
 }, settings.autoTrap);
@@ -979,7 +979,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   if (!rampen) maakSysteem(); else koppelSysteem();
   const s = world.stats();
   window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
-  window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
@@ -1391,7 +1391,13 @@ renderer.setAnimationLoop(now => {
     $('fps').textContent = `${fps} fps`;
     $('fps').className = `fps ${fps >= 55 ? 'ok' : fps >= 30 ? 'mid' : 'low'}`;
     const p = camera.position;
-    $('hud').innerHTML = `${hudStatic}${hudHelp}<br><span class="dim">x ${p.x.toFixed(0)} y ${p.y.toFixed(0)} z ${p.z.toFixed(0)}</span>`;
+    // F3-regel: bij Auto ook laten zien welke stand hij koos, met welk doel en hoeveel frames er haperen.
+    // Zo is te zien of Auto te laag zit en waarom (haperingen of echt te weinig fps).
+    const autoInfo = settings.kwaliteit === 'auto'
+      ? `<br><span class="dim">Auto: ${currentLevel().naam} · doel ${Math.round(auto.doelFps)} fps` +
+        (auto.laatDeel === undefined ? '' : ` · hapert ${Math.round(auto.laatDeel * 100)}%`) + '</span>'
+      : '';
+    $('hud').innerHTML = `${hudStatic}${hudHelp}${autoInfo}<br><span class="dim">x ${p.x.toFixed(0)} y ${p.y.toFixed(0)} z ${p.z.toFixed(0)}</span>`;
   }
 });
 </script>

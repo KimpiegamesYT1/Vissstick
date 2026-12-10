@@ -5,6 +5,9 @@
 import * as ds from './stijl.js';
 
 const KEY = 'disasters.settings';
+// Ophogen als de automaat anders gaat rekenen: dan begint Auto één keer weer op Middel in plaats van op de stand
+// die de oude (te strenge) automaat had onthouden.
+const AUTO_VERSIE = 1;
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
 export const KWALITEITEN = ['laag', 'middel', 'hoog', 'auto'];
 export const VOLUMES = [0, 0.25, 0.5, 0.75, 1];              // geluid: 0 = uit
@@ -41,7 +44,8 @@ export function loadSettings() {
       volume: VOLUMES.includes(s.volume) ? s.volume : DEFAULTS.volume,
       // Waar Auto de vorige keer op uitkwam (0 = Hoog ... 4 = Laag): dan begint een nieuwe sessie daar meteen,
       // in plaats van eerst een paar seconden op de zwaarste stand te draaien.
-      autoTrap: Number.isInteger(s.autoTrap) && s.autoTrap >= 0 && s.autoTrap < AUTO_TRAPPEN.length ? s.autoTrap : DEFAULTS.autoTrap,
+      autoTrap: s.autoVersie === AUTO_VERSIE && Number.isInteger(s.autoTrap) && s.autoTrap >= 0 && s.autoTrap < AUTO_TRAPPEN.length ? s.autoTrap : DEFAULTS.autoTrap,
+      autoVersie: AUTO_VERSIE,
     };
   } catch { return { ...DEFAULTS }; }
 }
@@ -51,10 +55,11 @@ export function saveSettings(s) {
 }
 
 // Automatische kwaliteit. Krijgt elke getekende frame de duur (ms) en beslist eens per seconde:
-//  - 3 seconden achter elkaar duidelijk onder het doel (of 2 s ver eronder): een stap lichter. Die trap wordt
-//    onthouden; na twee keer zakt Auto er niet meer naartoe (anders springt het elke minuut heen en weer).
-//  - lang genoeg stabiel op het doel: een stap mooier proberen. Mislukt zo'n klim, dan gaat de wachttijd voor de
-//    volgende poging omhoog (tot 4 minuten). Het doel is de schermvernieuwing (60 of 120 Hz), niet altijd 60.
+//  - meet hoeveel frames de schermvernieuwing misten (haperingen). Meer dan 20%: na 3 s een stap lichter.
+//    Een enkele uitschieter telt zo niet mee (1 van 120 frames), in tegenstelling tot een gemiddelde fps.
+//  - bijna alles op tijd: na genoeg stabiele seconden een stap mooier proberen. Mislukt zo'n klim, dan gaat de
+//    wachttijd voor de volgende poging omhoog (tot 4 minuten) en na twee keer wordt die trap niet meer geprobeerd.
+//    Het doel is de schermvernieuwing (60 of 120 Hz), niet altijd 60.
 export class AutoKwaliteit {
   constructor(onChange, trap = DEFAULTS.autoTrap) {
     this.onChange = onChange;
@@ -85,7 +90,7 @@ export class AutoKwaliteit {
   }
 
   reset() {
-    this.t = 0; this.frames = 0; this.som = 0;
+    this.t = 0; this.frames = 0; this.som = 0; this.laat = 0;
     this.slecht = 0; this.zwaar = 0; this.goed = 0;
     this.negeer = 2;               // seconden na een wissel niet meten (shaders, nieuwe render targets)
   }
@@ -95,37 +100,48 @@ export class AutoKwaliteit {
     // Doel: wat het scherm kan tonen (hooguit 120, zodat een 240Hz-scherm Auto niet meteen naar Laag jaagt),
     // en niet meer dan de gekozen max fps. Onbeperkt betekent dus niet "60 is genoeg": op een 120Hz-scherm
     // wil je 120, anders blijft Auto op een zware stand hangen die net 60-80 haalt terwijl een lichtere 120 haalt.
-    this.doelFps = Math.min(120, 1000 / this.verversMs);
-    if (maxFps) this.doelFps = Math.min(maxFps, this.doelFps);
+    const scherm = Math.min(120, 1000 / this.verversMs);
+    this.doelFps = maxFps ? Math.min(maxFps, scherm) : scherm;
+    // Hoe lang een frame mag duren: één schermvernieuwing, of de ingestelde max fps als die lager is.
+    const verwacht = Math.max(1000 / this.verversMs, maxFps ? 1000 / maxFps : 0);
     if (dt > 400) return;
     this.t += dt / 1000;
-    if (this.negeer > 0) { this.negeer -= dt / 1000; this.t = 0; this.frames = 0; this.som = 0; return; }
+    if (this.negeer > 0) { this.negeer -= dt / 1000; this.t = 0; this.frames = 0; this.som = 0; this.laat = 0; return; }
     this.frames++; this.som += dt;
+    if (dt > verwacht * 1.6) this.laat++;   // deze frame miste de schermvernieuwing (hapering)
     if (this.t < 1) return;
     const fps = this.frames * 1000 / this.som;
-    this.t = 0; this.frames = 0; this.som = 0;
-    this.beoordeel(fps);
+    const laatDeel = this.laat / this.frames;
+    this.t = 0; this.frames = 0; this.som = 0; this.laat = 0;
+    this.beoordeel(fps, laatDeel);
   }
 
-  beoordeel(fps) {
-    this.slecht = fps < this.doelFps * 0.88 ? this.slecht + 1 : 0;
-    this.zwaar = fps < this.doelFps * 0.6 ? this.zwaar + 1 : 0;
-    this.goed = fps >= this.doelFps * 0.95 ? this.goed + 1 : 0;
+  // fps = gemiddelde van deze seconde, laatDeel = deel van de frames dat de schermvernieuwing miste.
+  // De beslissing hangt aan laatDeel, niet aan het gemiddelde: één uitschieter (vuilnisophaling, browser,
+  // ander programma) haalt het gemiddelde omlaag maar is maar 1 van de 120 frames. Zo zakt Auto niet
+  // meteen een stand (en uiteindelijk naar Laag) door een enkele hapering.
+  beoordeel(fps, laatDeel) {
+    this.laatDeel = laatDeel;   // laatste meting (voor de F3-regel en om te kunnen debuggen)
+    this.zwaar = fps < this.doelFps * 0.6 ? this.zwaar + 1 : 0;   // minder dan 60% van het doel: echt te zwaar
+    this.slecht = laatDeel > 0.2 ? this.slecht + 1 : 0;           // meer dan 20% van de frames hapert
+    this.goed = laatDeel < 0.05 ? this.goed + 1 : 0;              // (bijna) alles op tijd: stabiel
     if ((this.slecht >= 3 || this.zwaar >= 2) && this.trap < AUTO_TRAPPEN.length - 1) {
-      // Deze trap is te zwaar: onthouden, zodat we hem niet elke minuut opnieuw proberen. Was het een klim die we
-      // net deden, dan ook langer wachten met de volgende poging.
-      this.mislukt.set(this.trap, (this.mislukt.get(this.trap) || 0) + 1);
-      if (this.trap === this.proef) this.wacht = Math.min(240, this.wacht * 2);
-      this.proef = -1;
+      // Deze trap is te zwaar. Was het een klim die we net deden, dan onthouden we dat (en wachten langer);
+      // zakt een niveau weg tijdens een ramp, dan mag Auto daarna gewoon weer omhoog proberen.
+      if (this.trap === this.proef) {
+        this.mislukt.set(this.trap, (this.mislukt.get(this.trap) || 0) + 1);
+        this.wacht = Math.min(240, this.wacht * 2);
+        this.proef = -1;
+      }
       this.zet(this.trap + 1);
-    } else if (this.trap === this.proef && this.goed >= 60) {
-      // De klim hield een minuut stand: die trap mag, dus de wachttijd weer omlaag.
-      this.wacht = Math.max(20, this.wacht / 2);
-      this.mislukt.delete(this.trap);
-      this.proef = -1;
     } else if (this.goed >= this.wacht && this.trap > 0 && (this.mislukt.get(this.trap - 1) || 0) < 2) {
       this.proef = this.trap - 1;
       this.zet(this.proef);
+    } else if (this.goed >= 30) {
+      // Al 30 seconden stabiel: de machine heeft het duidelijk naar zijn zin. De wachttijd weer normaal, zodat
+      // Auto na een zware ramp (die tijdelijk naar Laag dwong) niet minutenlang laag blijft hangen.
+      this.wacht = 20;
+      if (this.trap === this.proef) { this.mislukt.delete(this.trap); this.proef = -1; }
     }
   }
 
