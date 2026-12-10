@@ -35,7 +35,7 @@ Blokkige dieren zoals in Minecraft, uit een paar boxen per soort. Nu koe, varken
 - **Hoogte** (`y0` = onderkant van de dieren, waar je zou staan): 50% de hoogte van de voeten van de speler (als die leeft), anders een hoogte waarop je kunt staan: een willekeurige kolom, een willekeurige y met een vast blok eronder en lucht erin (zo kiest hij de straat (y ±12), het plateau (y ±43) of een verdieping, niet alleen de daken).
 - **Waarschuwing (3 s, wiki: "red dust and barrier particles ... around the y-level"):**
   - Rood stof (vonken-pool, rood, niet opstijgend maar langzaam in de looprichting drijvend) in de sleepsleuf (y0 − 2 … y0 + 2): rond de speler binnen ±24 blokken (±30 per tick) en langs de rand waar hij vandaan komt.
-  - Barrièredeeltjes: het rode bordje met een schuine streep (zoals de barrier-particle van Minecraft), billboards op y0 + 1 in een raster van 6 blokken rond de speler, alleen in lucht, 3 s zichtbaar.
+  - Barrièredeeltjes: het rode bordje met een schuine streep (zoals de barrier-particle van Minecraft), billboards op elke laag van de sleepsleuf (y0 − 2 … y0 + 2) in een raster van 6 blokken rond de speler, alleen in lucht, 3 s zichtbaar.
   - Actiebalk: "STORMLOOP! Hoogte y 43 (jij: 44) · komt van ← links" met een pijl ten opzichte van waar je kijkt (elke tick bijgewerkt). Melding bij de start van de waarschuwing.
 - **De kudde:**
   - Om de 1,5 blok een dier over de breedte (±0,3), willekeurig koe 40%, varken 30%, schaap 30%; de voorkant verspringt 0–1,5 blok, zodat het geen strak lijntje is. Bij 114 breed zijn dat ±76 dieren (hooguit 128).
@@ -56,7 +56,7 @@ Blokkige dieren zoals in Minecraft, uit een paar boxen per soort. Nu koe, varken
 
 ## Effecten (`js/effecten.js`, nieuw)
 
-- `barriere(x, y, z, duur)`: een billboard (vlak, altijd naar de camera) van 0,8 blok met een pixeltextuur van het barrier-bordje (rood rondje met een schuine streep, 16 × 16), eigen InstancedMesh, hooguit 160, licht pulserend, 0 draw calls zonder.
+- `barriere(x, y, z, duur)`: een billboard (vlak, altijd naar de camera) van 0,8 blok met een pixeltextuur van het barrier-bordje (rood rondje met een schuine streep, 16 × 16), eigen InstancedMesh, hooguit 512 (een stapel van 5 per rasterpunt, over de hele sleepsleuf), licht pulserend, 0 draw calls zonder.
 - `stofRood(x, y, z, vx, vz)`: rood stof (de vonken-pool met rode kleur, nauwelijks opstijgend, drijft met vx/vz, ±1 s).
 - `stofwolk(x, y, z, vx, vz)`: een bruine stofwolk (rook-pool, iets bruiner via een kleur per instantie als dat goedkoop kan, anders gewone rook) die laag blijft en in de looprichting meedrijft.
 

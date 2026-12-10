@@ -40,7 +40,7 @@ export const EFFECT = {
   stofDeeltjes: 300,    // stofdeeltjes in de trechter (baan in de shader)
   trechterSegmenten: [40, 24],   // rond, omhoog (genoeg om te buigen)
   voetStofPerSec: 16,   // rookpluimen per seconde rond de voet van de tornado (uit de rook-pool)
-  maxBarriere: 160,     // barrièredeeltjes (waarschuwing van de Stormloop)
+  maxBarriere: 512,     // barrièredeeltjes (waarschuwing van de Stormloop): de hele sleepsleuf, 5 hoog
   barriereGrootte: 0.8, // blokken
   stofRoodMax: 0.6,     // rood stof neemt hooguit dit deel van de vonken-pool in
   maxWind: 160,         // stofstreepjes en blaadjes rond de camera

@@ -173,7 +173,7 @@ function waarschuwen(ctx, s, p, levend) {
       const x = px + (Math.random() * 2 - 1) * R, z = pz + (Math.random() * 2 - 1) * R, y = y0 - S.onder + Math.random() * yLaag;
       if (isLucht(w, Math.floor(x), Math.floor(y), Math.floor(z))) fx.stofRood?.(x, y, z, vx, vz);
     }
-    // Bordjes in een raster rond de speler, één keer per rasterpunt.
+    // Bordjes: per rasterpunt een stapel over de hele sleepsleuf, alleen in luchtcellen.
     const g = S.bordRaster, gb = Math.ceil(sx / g + 2);
     const g0x = Math.ceil((px - S.bordStraal) / g), g1x = Math.floor((px + S.bordStraal) / g);
     const g0z = Math.ceil((pz - S.bordStraal) / g), g1z = Math.floor((pz + S.bordStraal) / g);
@@ -184,7 +184,10 @@ function waarschuwen(ctx, s, p, levend) {
       s.bordGezet[sl] = 1;
       const x = gx * g, z = gz * g;
       if (x >= sx || z >= sz) continue;
-      if (isLucht(w, x, y0, z) && isLucht(w, x, y0 + 1, z)) fx.barriere?.(x + 0.5, y0 + 1, z + 0.5, S.waarschuwing);
+      // Bordjes in de hele sleepsleuf (y0 − onder … y0 + boven), per laag alleen waar lucht is.
+      for (let y = y0 - S.onder; y <= y0 + S.boven; y++) {
+        if (isLucht(w, x, y, z)) fx.barriere?.(x + 0.5, y + 0.5, z + 0.5, S.waarschuwing);
+      }
     }
   }
   // Een lijn rood stof langs de startrand.
