@@ -141,27 +141,9 @@ if (Number.isFinite(oever) && oever > 0 && Number.isFinite(waterY)) {
 }
 
 // 5. Spawnpunten opnieuw zoeken: een barrier-vloer is geen vloer meer, dus een spawnpunt dat daarop
-//    stond hangt nu boven het water. Zoekt net als de converter (findSpawns) verspreid over de kaart het
-//    laagste vrije plekje met vaste grond eronder, maar alleen op plekken die je vanaf de hemel kunt
-//    bereiken (geen holletje in de grond of onder een bladerdak).
+//    stond hangt nu boven het water. Zoekt net als de converter (--spawns open) verspreid over de kaart
+//    het laagste vrije plekje met vaste grond eronder en vrije lucht tot de hemel (geen hokje of holletje).
 if (args.spawns) {
-  const open = new Uint8Array(blocks.length);
-  const rij = [];
-  for (let z = 0; z < sz; z++) for (let x = 0; x < sx; x++) {
-    const n = blockIndex(size, x, sy - 1, z);
-    if (blocks[n] === 0) { open[n] = 1; rij.push(n); }
-  }
-  for (let k = 0; k < rij.length; k++) {
-    const n = rij[k];
-    const x = n % sx, z = Math.floor(n / sx) % sz, y = Math.floor(n / (sx * sz));
-    for (const [nx, ny, nz] of [[x - 1, y, z], [x + 1, y, z], [x, y, z - 1], [x, y, z + 1], [x, y - 1, z], [x, y + 1, z]]) {
-      if (nx < 0 || ny < 0 || nz < 0 || nx >= sx || ny >= sy || nz >= sz) continue;
-      const m = blockIndex(size, nx, ny, nz);
-      if (open[m] || blocks[m] !== 0) continue;
-      open[m] = 1;
-      rij.push(m);
-    }
-  }
   const spawns = [];
   const count = Math.max(16, header.spawns.length || 0);
   const step = Math.max(4, Math.floor(Math.sqrt(sx * sz / count)));
@@ -170,12 +152,13 @@ if (args.spawns) {
       for (let y = 1; y < sy - 2; y++) {
         const p = header.palette[at(x, y - 1, z)];
         const vast = MATERIALS[p[0]];
-        const voeten = blockIndex(size, x, y, z);
-        const hoofd = blockIndex(size, x, y + 1, z);
-        if (vast.vast && !vast.vloeibaar && p[2] === 'vol' && open[voeten] && open[hoofd]) {
-          spawns.push([x + 0.5, y, z + 0.5]);
-          break;
-        }
+        if (!vast.vast || vast.vloeibaar || p[2] !== 'vol') continue;
+        if (at(x, y, z) || at(x, y + 1, z)) continue;
+        let yy = y + 2;
+        while (yy < sy && !at(x, yy, z)) yy++;
+        if (yy < sy) continue;                       // ergens boven het hoofd nog een blok: geen open plek
+        spawns.push([x + 0.5, y, z + 0.5]);
+        break;
       }
     }
   }
