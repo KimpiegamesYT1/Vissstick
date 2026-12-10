@@ -12,7 +12,7 @@ import { explosieBlokken } from '../../explosie.js';
 export const id = 'bliksem';
 
 export const BLIKSEM = {
-  elke: [0.8, 1.8],     // s tussen twee inslagen
+  elke: [0.6, 1.4],     // s tussen twee inslagen (10 dec 2026 vaker; was 0,8–1,8)
   maxTegelijk: 6,       // inslagen tegelijk in de waarschuwing
   waarschuwing: 1,      // s gele vonken voor de inslag
   vonkenPerTick: 2,
@@ -22,9 +22,14 @@ export const BLIKSEM = {
   spelerSpreiding: 3,   // blokken: de kolom van de speler of eentje hiernaast
   stilTijd: 3,          // s zonder je te verplaatsen ...
   stilAfstand: 1,       // ... minder dan zoveel blokken: dan is de volgende inslag zeker op jou
-  straal: 2,
+  straal: 2,            // schade en wegslingeren (de krater in de map is groter; zie sloopStraal hieronder)
   schade: 14,           // ±7 hartjes vlakbij
   kracht: 1.0,
+  // De inslag in de map: een krater met een schacht eronder die tot sloopDiepte blokken diep smaller wordt.
+  // Apart van `straal`, zodat de schade hetzelfde blijft. 10 dec 2026 groter gemaakt (was alleen een bol met straal 2).
+  sloopStraal: 3,
+  sloopDiepte: 6,
+  sloopDiepteStraal: 1.2,
   bezinken: 40,         // ms, zoals een gewone explosie
   vonkKleur: 0xffe14a,
   lucht: 0x50566a,      // iets donkerder grijs
@@ -110,7 +115,10 @@ export function maakServer() {
         if (top) {
           if (!lijst) lijst = [];
           ctx.zend({ slag: [x, top, z], soort: s.qsoort[i] });   // eerst het bericht, de blokken zijn nog heel
-          explosieBlokken(w, x + 0.5, top, z + 0.5, { straal: BLIKSEM.straal, verzamel: lijst, random: rnd });
+          explosieBlokken(w, x + 0.5, top, z + 0.5, {
+            straal: BLIKSEM.sloopStraal, diepte: BLIKSEM.sloopDiepte, diepteStraal: BLIKSEM.sloopDiepteStraal,
+            verzamel: lijst, random: rnd,
+          });
           s.laatsteDoel = s.qsoort[i];
         }
         s.n--;

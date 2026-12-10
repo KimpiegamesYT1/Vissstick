@@ -66,6 +66,7 @@ const assert = require('assert');
     eis('weerwolf slaat: 7 schade', X.uit.naar.length === 1 && X.uit.naar[0].b.schade === 7);
     eis('weerwolf slaat: oorzaak weerwolf', X.uit.naar[0].b.oorzaak === 'weerwolf' && X.uit.naar[0].b.door === 'a');
     eis('alleen naar het doelwit', X.uit.naar[0].id === 'b');
+    eis('het bericht noemt het doelwit (anders negeert de browser het)', X.uit.naar[0].b.doel === 'b');
     eis('geen bericht naar iedereen', X.uit.alle.length === 0);
     jsonVeilig('geraakt', X.uit.naar[0].b);
 
@@ -79,6 +80,7 @@ const assert = require('assert');
     eis('gewone speler raakt de weerwolf: 3 schade', X.uit.naar.length === 1 && X.uit.naar[0].b.schade === 3);
     eis('doodsbericht van de weerwolf: weerwolfdood', X.uit.naar[0].b.oorzaak === 'weerwolfdood');
     eis('alleen de weerwolf krijgt die klap', X.uit.naar[0].id === 'a');
+    eis('het bericht noemt de weerwolf als doelwit', X.uit.naar[0].b.doel === 'a');
 
     // Gewone spelers onderling mogen ook slaan: 3 schade, oorzaak 'weerwolf'.
     s.cd.clear(); X.uit.naar.length = 0;

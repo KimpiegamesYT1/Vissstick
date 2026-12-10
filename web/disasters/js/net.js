@@ -1,23 +1,25 @@
 // Verbinding met de Disasters-server (WebSocket /disasters/ws, zie modules/disasters/server.js en plan-multiplayer.md).
 //
 // const net = new Verbinding();  net.on('toestand', t => …);  net.stuur({ t: 'stem', map: 'complex' });
-// - Verbindt opnieuw na wegvallen (1, 2, 4 … tot 10 s), behalve bij 'elders' (4000: tweede tabblad) of 'vol' (4001).
+// - Verbindt opnieuw na wegvallen (1, 2, 4 … tot 10 s), behalve bij 'elders' (4000: tweede tabblad), 'vol' (4001),
+//   'vervangen' (4003: een ingelogde speler kreeg voorrang) of 'inactief' (4004: te lang niets gedaan als gast).
 // - Klok: net.servertijd() ≈ de tijd op de server (ms), voor aftellen tot toestand.eindigt.
-// - Geen login (401): status 'login'; de pagina laat dan zien hoe je inlogt.
-// - ?gast of ?gast=Naam in de pagina-URL: verbinden als gast (zonder inloggen, geen punten), om multiplayer te testen.
+// - Zonder login speel je als gast (geen punten); de server maakt dan automatisch een gastspeler aan. De pagina hoeft
+//   dus nooit om een login te vragen.
+// - ?gast of ?gast=Naam in de pagina-URL: verbinden als gast met een eigen naam (ook naast je eigen account).
 // - Binair: net.on('posities', arrayBuffer) voor de posities van anderen, net.on('blokken', arrayBuffer) voor de
 //   blokken die rampen op de server veranderen; net.stuurBin(arrayBuffer) voor je eigen
 //   (formaat: modules/disasters/lobby.js en js/spelers.js).
-// Stap 1 heeft alleen een klein testpaneel (Testpaneel hieronder); de echte menu's komen in stap 2.
 
 export class Verbinding {
   constructor(url = Verbinding.standaardUrl()) {
     this.url = url;
-    this.status = 'verbinden';   // verbinden | open | weg | login | elders | vol
+    this.status = 'verbinden';   // verbinden | open | weg | elders | vol | vervangen | inactief
     this.toestand = null;
     this.verschil = 0;           // servertijd - lokale tijd (ms)
     this.luisteraars = new Map();
     this.wachttijd = 1000;
+    this.ooitOpen = false;       // al eens verbonden: bij het opnieuw verbinden blijft 'weg' staan (geen knippertje)
     this.verbind();
   }
 
@@ -35,11 +37,11 @@ export class Verbinding {
   resterend() { const e = this.toestand?.eindigt; return e ? Math.max(0, (e - this.servertijd()) / 1000) : 0; }
 
   verbind() {
-    this.zetStatus('verbinden');
+    // Bij een herverbinding 'weg' laten staan (met de melding en de spinner); alleen de eerste keer 'verbinden'.
+    if (!this.ooitOpen) this.zetStatus('verbinden');
     const ws = this.ws = new WebSocket(this.url);
     ws.binaryType = 'arraybuffer';
-    let geopend = false;
-    ws.onopen = () => { geopend = true; this.wachttijd = 1000; this.zetStatus('open'); };
+    ws.onopen = () => { this.ooitOpen = true; this.wachttijd = 1000; this.zetStatus('open'); };
     ws.onmessage = e => {
       // Binair: eerste byte 1 = posities, 2/3 = blokwijzigingen van de rampen (js/blokwereld.js).
       if (typeof e.data !== 'string') return this.emit(new Uint8Array(e.data, 0, 1)[0] === 1 ? 'posities' : 'blokken', e.data);
@@ -55,19 +57,12 @@ export class Verbinding {
     ws.onclose = e => {
       if (e.code === 4000) return this.zetStatus('elders');
       if (e.code === 4001) return this.zetStatus('vol');
-      // Geweigerd vóór het openen: bijna altijd geen login (de browser geeft de 401 niet door).
-      if (!geopend) return this.inlogCheck();
+      if (e.code === 4003) return this.zetStatus('vervangen');
+      if (e.code === 4004) return this.zetStatus('inactief');
+      // Geweigerd of weggevallen vóór het openen (server even niet bereikbaar): gewoon opnieuw proberen. Zonder
+      // login speel je als gast, dus een login is nooit nodig.
       this.opnieuw();
     };
-  }
-
-  async inlogCheck() {
-    try {
-      const r = await fetch('/api/me', { credentials: 'same-origin' });
-      const j = r.ok ? await r.json() : null;
-      if (!j?.user) return this.zetStatus('login');
-    } catch { /* server weg: gewoon opnieuw proberen */ }
-    this.opnieuw();
   }
 
   opnieuw() {
@@ -80,69 +75,4 @@ export class Verbinding {
   stuur(obj) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(obj)); }
   // Achterstand (trage verbinding): dan een positie overslaan in plaats van op te stapelen.
   stuurBin(buf) { if (this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 16 * 1024) this.ws.send(buf); }
-}
-
-// Klein testpaneel (stap 1): fase, aftellen, spelers, en voor de beheerder knoppen om het verloop te sturen.
-// Tijdelijk; het echte testmenu komt als tabblad in het rampenmenu (stap 5).
-export class Testpaneel {
-  constructor(net) {
-    this.net = net;
-    const el = this.el = document.createElement('div');
-    el.id = 'net-paneel';
-    el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50;background:rgba(0,0,0,.72);color:#fff;font:12px/1.45 ui-monospace,monospace;' +
-      'padding:8px 10px;border-radius:6px;max-width:320px;pointer-events:auto;user-select:none';
-    document.body.appendChild(el);
-    el.addEventListener('click', e => this.klik(e));
-    el.addEventListener('mousedown', e => e.stopPropagation());
-    net.on('status', () => this.teken()).on('toestand', () => this.teken());
-    net.on('dood', m => this.regel(`☠ ${m.naam}: ${m.oorzaak}`));
-    net.on('uitslag', m => this.regel(`Uitslag: ${m.overlevers.map(o => o.naam + (o.punten ? ` +${o.punten}` : '')).join(', ') || 'niemand'} overleefde`));
-    net.on('fout', m => this.regel(`Fout: ${m.tekst}`));
-    this.log = [];
-    setInterval(() => this.teken(), 250);
-    this.teken();
-  }
-
-  regel(t) { this.log.push(t); if (this.log.length > 4) this.log.shift(); this.teken(); }
-
-  klik(e) {
-    const b = e.target.closest('button');
-    if (!b) return;
-    e.stopPropagation();
-    const [soort, waarde] = b.dataset.a.split(':');
-    if (soort === 'stem') this.net.stuur({ t: 'stem', map: waarde });
-    else if (soort === 'geladen') this.net.stuur({ t: 'geladen', map: this.net.toestand?.map?.id });
-    else if (soort === 'dood') this.net.stuur({ t: 'dood', oorzaak: 'test' });
-    else if (soort === 'punten') this.net.stuur({ t: 'admin', actie: 'punten', aan: waarde === 'aan' });
-    else if (soort === 'golven') this.net.stuur({ t: 'admin', actie: 'golven', aan: waarde === 'aan' });
-    else if (soort === 'bot+') this.net.stuur({ t: 'admin', actie: 'bot+', aantal: Number(waarde) });
-    else this.net.stuur({ t: 'admin', actie: soort });
-  }
-
-  teken() {
-    const n = this.net, t = n.toestand;
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const knop = (a, tekst) => `<button data-a="${a}" style="margin:2px 2px 0 0;font:inherit;padding:1px 6px">${tekst}</button>`;
-    let h = `<b>Online</b>: ${n.status === 'login' ? 'niet ingelogd (log in via de casino-site)' : n.status === 'elders' ? 'elders geopend' : n.status}`;
-    if (t && n.status === 'open') {
-      const jij = t.spelers.find(s => s.id === t.jij);
-      h += `<br>Fase: <b>${t.fase}</b>${t.eindigt ? ` · ${n.resterend().toFixed(0)} s` : ''} · ronde ${t.ronde}`;
-      if (t.map) h += ` · map ${esc(t.map.naam)}`;
-      h += `<br>Punten: ${t.puntenAan ? 'aan' : 'uit'}${t.puntenRonde ? ' (deze ronde)' : ''}`;
-      h += `<br>Jij: ${jij ? `${jij.rol}${jij.levend ? ', levend' : ''}${jij.geladen ? ', geladen' : ''}` : '?'}`;
-      h += `<br>Spelers (${t.spelers.length}): ${t.spelers.map(s => `${esc(s.naam)}${s.levend ? '' : s.rol === 'toeschouwer' ? ' 👁' : ''}${s.verbonden ? '' : ' (weg)'}`).join(', ')}`;
-      if (t.fase === 'stemmen') h += '<br>' + t.maps.map(m => knop(`stem:${m.id}`, `${esc(m.naam)} (${m.stemmen})${jij?.stem === m.id ? ' ✓' : ''}`)).join('');
-      if (t.fase === 'laden' || (t.fase === 'verspreiden' && !jij?.geladen)) h += '<br>' + knop('geladen', 'Ik ben geladen');
-      if (t.fase === 'spel' && jij?.levend) h += '<br>' + knop('dood', 'Dood gaan (test)');
-      if (t.admin) {
-        h += '<br><b>Beheer</b><br>' + knop('volgende', 'Volgende fase') + knop('bot+:1', '+1 bot') + knop('bot+:5', '+5 bots') + knop('bot-', 'Bots weg') +
-          knop(`punten:${t.puntenAan ? 'uit' : 'aan'}`, `Punten ${t.puntenAan ? 'uit' : 'aan'}`) +
-          knop(`golven:${t.golvenAan ? 'uit' : 'aan'}`, `Golven ${t.golvenAan ? 'uit' : 'aan'}`) +
-          (t.fase === 'spel' && t.golf && t.golf.nr < t.golf.van ? knop('golf', 'Volgende golf') : '');
-        if (t.golf) h += `<br>Golf ${t.golf.nr}/${t.golf.van}`;
-      }
-    }
-    if (this.log.length) h += '<br>' + this.log.map(esc).join('<br>');
-    if (h !== this.vorige) { this.vorige = h; this.el.innerHTML = h; }
-  }
 }

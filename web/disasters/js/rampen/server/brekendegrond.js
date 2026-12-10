@@ -1,12 +1,13 @@
 // Brekende grond, server-deel (plan-multiplayer.md stap 6). Zonder Three.js: draait op de server en in de oefenmodus in
 // de browser. Uitleg van de ramp zelf: ../brekendegrond.js.
-// Hier: per levende speler op de grond het blok onder zijn voeten (één per speler tegelijk), de tijd per blok en het
-// weghalen via ctx.change. De barsten zijn beeld: de browser krijgt per tick één bericht { m: [kode, …] } met alleen wat
-// veranderde (kode = blokindex × 8 + 0 weg | 1..3 barst 1..3 | 4 breekt nu: kruimels, dan weg; zie voeten.js).
+// Hier: per levende speler op de grond alle blokken die hem dragen (binnen één blok één; op een rand twee, op een
+// hoekpunt vier), de tijd per blok en het weghalen via ctx.change. De barsten zijn beeld: de browser krijgt per tick
+// één bericht { m: [kode, …] } met alleen wat veranderde (kode = blokindex × 8 + 0 weg | 1..3 barst 1..3 | 4 breekt
+// nu: kruimels, dan weg; zie voeten.js).
 // Dat bericht gaat vóór de blokwijziging, zodat de browser de kruimels nog in de kleur van het blok kan maken.
 // toestand() geeft de lijst van alle blokken die nu barsten (laatkomer, herladen).
 
-import { blokOnderVoeten, veranderbaar, vormen, maakKode } from '../voeten.js';
+import { blokkenOnderVoeten, veranderbaar, vormen, maakKode } from '../voeten.js';
 
 export const id = 'brekendegrond';
 
@@ -28,12 +29,15 @@ export function maakServer() {
       const w = ctx.world, P = BREKENDEGROND.perStap;
       let m = null;   // wat er deze tick te melden valt (alleen aanmaken als er iets is)
 
+      // Alle blokken die de speler dragen (sta je op een rand, dan twee; op een hoekpunt vier), zodat je niet op de
+      // rand kunt blijven staan terwijl er maar één barst (net als De vloer is lava).
       for (const sp of ctx.spelers()) {
         if (!sp.pos.grond) continue;
-        const b = blokOnderVoeten(w, sp);
-        if (!b || s.blokken.has(b.i) || !s.kan[b.id]) continue;
-        s.blokken.set(b.i, { x: b.x, y: b.y, z: b.z, id: b.id, t: 0 });
-        (m ||= []).push(maakKode(b.i, 1));
+        for (const b of blokkenOnderVoeten(w, sp)) {
+          if (s.blokken.has(b.i) || !s.kan[b.id]) continue;
+          s.blokken.set(b.i, { x: b.x, y: b.y, z: b.z, id: b.id, t: 0 });
+          (m ||= []).push(maakKode(b.i, 1));
+        }
       }
 
       const lijst = [];

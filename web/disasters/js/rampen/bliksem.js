@@ -1,13 +1,14 @@
 // Bliksem (Lightning): "slaat in op hoge punten en direct op spelers; de inslag vernietigt en slingert blokken weg.
 // Willekeurige spelers en spelers die niet bewegen worden gericht geraakt; ~1 s van tevoren gele deeltjes."
 // Blijft tot het einde van het potje.
-// - Elke 1,5-3 s een nieuwe inslag (hooguit 4 tegelijk in de waarschuwing). Het doel ligt vast zodra de waarschuwing begint:
+// - Elke 0,6-1,4 s een nieuwe inslag (hooguit 6 tegelijk in de waarschuwing). Het doel ligt vast zodra de waarschuwing begint:
 //   wie op tijd wegloopt (of onder dak komt), ontloopt hem.
 // - Doel: 50% hoog punt (toernooi: de hoogste van 24 willekeurige kolommen), 30% een willekeurige levende speler (zijn
 //   kolom of een kolom binnen 3 blokken), de rest een willekeurige kolom met blokken. Heeft een speler zich 3 s lang minder
 //   dan 1 blok verplaatst, dan is de volgende inslag zeker op hem. Altijd op het hoogste blok van de kolom (world.roof):
 //   wie onder een dak staat, wordt dus niet geraakt (het dak wel).
-// - Inslag: kleine explosie (straal 2) met schade en wegslingeren, en een paar blokken die wegvliegen; geen vuur.
+// - Inslag: schade en wegslingeren als een kleine explosie (straal 2), en in de map een grotere krater (straal 3) met
+//   een taps toelopende schacht tot 6 blokken diep; geen vuur.
 //
 // Online (plan-multiplayer.md stap 6): het server-deel (server/bliksem.js) kiest het doel en de tijd en verandert de
 // blokken; berichten "plan" (nieuwe waarschuwing) en "slag" (inslag, vóór de blokwijziging), zie dat bestand. Dit
@@ -49,7 +50,8 @@ export function bliksem() {
         const [x, y, z] = m.slag;
         ctx.effecten?.bliksem(x + 0.5, y, z + 0.5);
         explosieSpeler(ctx, x + 0.5, y, z + 0.5, { straal: BLIKSEM.straal, schade: BLIKSEM.schade, kracht: BLIKSEM.kracht, oorzaak: 'bliksem' });
-        explosieBeeld(ctx, x + 0.5, y, z + 0.5, BLIKSEM.straal, true);
+        explosieBeeld(ctx, x + 0.5, y, z + 0.5, BLIKSEM.sloopStraal, true,
+          { diepte: BLIKSEM.sloopDiepte, diepteStraal: BLIKSEM.sloopDiepteStraal });
       }
     },
 

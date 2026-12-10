@@ -113,7 +113,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
 // ---------- Deel 1b: gasten ----------
 {
   const punten = [];
-  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], geefPunten: (id, naam, p) => punten.push([id, p]), random: () => 0 });
+  // Inactieve gasten uitzetten: deze test wacht minutenlang zonder berichten (de inactieve gast heeft een eigen test).
+  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], geefPunten: (id, naam, p) => punten.push([id, p]), random: () => 0, instellingen: { gastInactief: 0 } });
   let t = 1000;
   const niets = () => {};
   lobby.join({ id: 'p1', username: 'Een' }, niets, t);
@@ -130,6 +131,54 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   check('twee spelers + gast: punten aan', lobby.fase === 'spel' && lobby.deelnemers === 3 && lobby.puntenRonde);
   t += 300000; lobby.tick(t);
   check('gast krijgt geen punten', punten.length === 2 && punten.every(([id]) => !id.startsWith('gast')));
+}
+
+// ---------- Deel 1c: speelregels (maximum, gasten, voorrang, inactief) ----------
+{
+  const maak = instellingen => new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], instellingen, random: () => 0 });
+  let t = 1000;
+  const dicht = [];
+  const verbind = (lobby, id, extra = {}) => lobby.join({ id, username: id, ...extra }, () => {}, t, (reden, code) => dicht.push([id, reden, code]));
+
+  // Vol met ingelogde spelers: niemand maakt plaats.
+  const vol = maak({ max: 3 });
+  for (const id of ['p1', 'p2', 'p3']) verbind(vol, id);
+  check('maximum van 3 ingelogde spelers', vol.spelers.size === 3);
+  check('vol met alleen ingelogde spelers: nieuwe speler geweigerd', verbind(vol, 'p4') === null);
+
+  // Vol met gasten: een ingelogde speler neemt de plek van de minst actieve gast over.
+  dicht.length = 0;
+  const gasten = maak({ max: 3 });
+  verbind(gasten, 'g1', { gast: true });
+  t += 1000;
+  verbind(gasten, 'g2', { gast: true });
+  t += 1000;
+  verbind(gasten, 'p1');
+  check('lobby vol met gasten + speler', gasten.spelers.size === 3);
+  check('ingelogde speler heeft voorrang', verbind(gasten, 'p2') && !gasten.spelers.has('g1') && gasten.spelers.has('p2'));
+  check('de minst actieve gast kreeg sluitcode 4003', dicht.some(([id, , code]) => id === 'g1' && code === 4003));
+
+  // Gasten onderling: de een maakt geen plaats voor de ander.
+  const gasten2 = maak({ max: 2 });
+  verbind(gasten2, 'ga', { gast: true }); t += 1000; verbind(gasten2, 'gb', { gast: true });
+  check('gast maakt geen plaats voor een gast', verbind(gasten2, 'gc', { gast: true }) === null);
+
+  // Inactief: gasten eruit na gastInactief seconden, ingelogde spelers blijven altijd.
+  dicht.length = 0;
+  const inact = maak({ max: 5, gastInactief: 60 });
+  verbind(inact, 'g1', { gast: true }); verbind(inact, 'p1');
+  t += 30000; inact.tick(t);
+  check('gast na 30 s nog binnen', inact.spelers.has('g1') && inact.spelers.has('p1'));
+  t += 31000; inact.tick(t);
+  check('inactieve gast eruit, ingelogde speler blijft', !inact.spelers.has('g1') && inact.spelers.has('p1'));
+  check('inactieve gast kreeg sluitcode 4004', dicht.some(([id, , code]) => id === 'g1' && code === 4004));
+  // Een gast die iets doet blijft; daarna niets doen = eruit.
+  verbind(inact, 'g2', { gast: true });
+  inact.bericht('g2', { t: 'stem', map: 'a' });
+  t += 50000; inact.tick(t);
+  check('actieve gast blijft na 50 s', inact.spelers.has('g2'));
+  t += 11000; inact.tick(t);
+  check('gast die daarna niets doet gaat eruit', !inact.spelers.has('g2'));
 }
 
 // Posities: nummers, zichtbaarheid (toeschouwers onzichtbaar voor levenden), muur en snelheid.
@@ -210,7 +259,11 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
     return false;
   };
 
-  check('zonder login geweigerd (401)', (await verbind(null)).geweigerd === 401);
+  const anon = await verbind(null);
+  await wacht(100);
+  check('zonder login speel je als gast', anon.readyState === WebSocket.OPEN && [...dis.lobby.spelers.values()].some(s => s.gast && s.verbonden));
+  anon.close();
+  await wacht(50);
   check('andere site geweigerd (403)', (await verbind('a', 'https://kwaad.example')).geweigerd === 403);
   const a = await verbind('a'), b = await verbind('b');
   check('toestand ontvangen met jij', await totFase(a, 'stemmen') && a.post.at(-1).jij === 'a');

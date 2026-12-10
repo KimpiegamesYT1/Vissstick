@@ -135,7 +135,7 @@ for (const seed of [11, 22, 33, 44]) {
   const g = A.golven;
   check(`spel ${seed}: 3 golven`, g.length === 3 && g.map(x => x.nr).join() === '1,2,3', g.map(x => x.nr).join());
   const s = g.map(x => (x.t - begon) / 1000);
-  check(`spel ${seed}: golven op het goede moment`, s[0] <= 0.05 && s[1] >= 30 && s[1] <= 60.05 && s[2] >= 100 && s[2] <= 130.05, s.map(x => x.toFixed(1)).join(', '));
+  check(`spel ${seed}: golven op het goede moment`, s[0] >= 4.95 && s[0] <= 5.05 && s[1] >= 30 && s[1] <= 60.05 && s[2] >= 100 && s[2] <= 130.05, s.map(x => x.toFixed(1)).join(', '));
   check(`spel ${seed}: elke golf een primaire ramp`, g.every(x => x.rampen.some(id => soorten[id] === 'primair')));
   check(`spel ${seed}: beide spelers horen de golven`, B.golven.length === 3);
   check(`spel ${seed}: einde na 3:00`, Math.abs((t - begon) / 1000 - 180) < 0.1 && lobby.fase === 'uitslag', ((t - begon) / 1000).toFixed(1));
@@ -199,8 +199,8 @@ for (const seed of [11, 22, 33, 44]) {
   const { A: A2 } = spel(7, {
     instellingen: { spel: 20 },
     tijdens: (lobby, t, begon) => {
-      if (!gevraagd && begon && t - begon >= 2000) { gevraagd = true; lobby.bericht('a', { t: 'admin', actie: 'golf' }, t); rond = lobby.golven?.nr; }
-      if (gevraagd && begon && t - begon === 3000) lobby.bericht('b', { t: 'admin', actie: 'golf' }, t);   // geen beheerder
+      if (!gevraagd && begon && t - begon >= 6000) { gevraagd = true; lobby.bericht('a', { t: 'admin', actie: 'golf' }, t); rond = lobby.golven?.nr; }
+      if (gevraagd && begon && t - begon === 7000) lobby.bericht('b', { t: 'admin', actie: 'golf' }, t);   // geen beheerder
     },
   });
   check('volgende golf nu (beheerder)', rond === 2 && A2.golven.length === 2, `golf ${rond}, ${A2.golven.length} golven`);

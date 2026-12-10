@@ -77,17 +77,46 @@ function vrij(world, ax, ay, az, bx, by, bz) {
 //                             explosieBeeld(ctx, x, y, z, straal);                                  // vuurbal, brokken
 
 // Welke blokken een explosie weghaalt (zonder iets te veranderen). verzamel: lijst om aan toe te voegen.
-export function explosieBlokken(w, x, y, z, { straal = EXPLOSIE.straal, sloop = true, verzamel = null, random = Math.random } = {}) {
+// diepte/diepteStraal: extra schacht onder het midden, taps toelopend van `straal` naar `diepteStraal` (0 = geen
+// schacht). De bliksem gebruikt dat om diep in de map te slaan; een gewone explosie laat ze weg.
+export function explosieBlokken(w, x, y, z, { straal = EXPLOSIE.straal, sloop = true, verzamel = null, random = Math.random, diepte = 0, diepteStraal = 0 } = {}) {
   const [sx, sy, sz] = w.size;
   const tab = bereikTabel(w), { off, dist } = bol(straal * 1.15);
   const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
   const lijst = verzamel || [];
+  const begin = lijst.length;
   for (let i = 0, j = 0; sloop && i < dist.length; i++, j += 3) {
     const bx = cx + off[j], by = cy + off[j + 1], bz = cz + off[j + 2];
     if (bx < 0 || by < 0 || bz < 0 || bx >= sx || by >= sy || bz >= sz) continue;
     const r = tab[w.blocks[(by * sz + bz) * sx + bx]];
     if (!r) continue;
     if (dist[i] <= straal * r * (1 - EXPLOSIE.rafel * random())) lijst.push([bx, by, bz, 0]);
+  }
+  // De schacht: per laag onder het midden een platte schijf die smaller wordt, met dezelfde materiaalregels als de bol.
+  // Wat de bol al weghaalt, komt er niet dubbel in (dat scheelt bytes en werk in ctx.change).
+  if (sloop && diepte > 0) {
+    const eind = diepteStraal > 0 ? diepteStraal : straal * 0.5;
+    const gezien = new Set();
+    for (let i = begin; i < lijst.length; i++) { const [bx, by, bz] = lijst[i]; gezien.add((by * sz + bz) * sx + bx); }
+    for (let d = 1; d <= diepte; d++) {
+      const by = cy - d;
+      if (by < 0) break;
+      const rad = straal + (eind - straal) * (d / diepte);
+      const rad2 = rad * rad, n = Math.ceil(rad);
+      for (let dx = -n; dx <= n; dx++) {
+        for (let dz = -n; dz <= n; dz++) {
+          const h = dx * dx + dz * dz;
+          if (h > rad2) continue;
+          const bx = cx + dx, bz = cz + dz;
+          if (bx < 0 || bz < 0 || bx >= sx || bz >= sz) continue;
+          const i = (by * sz + bz) * sx + bx;
+          if (gezien.has(i)) continue;
+          const r = tab[w.blocks[i]];
+          if (!r) continue;
+          if (Math.sqrt(h) <= rad * r * (1 - EXPLOSIE.rafel * random())) { lijst.push([bx, by, bz, 0]); gezien.add(i); }
+        }
+      }
+    }
   }
   return lijst;
 }
@@ -109,10 +138,11 @@ export function explosieSpeler(ctx, x, y, z, { straal = EXPLOSIE.straal, schade 
 }
 
 // Het beeld: vuurbal, rook en brokstukken (die van een eigen, benaderde lijst: de echte komt van de server).
-export function explosieBeeld(ctx, x, y, z, straal = EXPLOSIE.straal, sloop = true) {
+// vorm: extra opties voor explosieBlokken ({ diepte, diepteStraal }), zodat de brokstukken bij de krater passen.
+export function explosieBeeld(ctx, x, y, z, straal = EXPLOSIE.straal, sloop = true, vorm = {}) {
   if (!ctx.effecten) return;
   if (sloop) {
-    const lijst = explosieBlokken(ctx.world, x, y, z, { straal });
+    const lijst = explosieBlokken(ctx.world, x, y, z, { straal, ...vorm });
     if (lijst.length) ctx.effecten.brokken(x, y, z, straal, lijst, 0);
   }
   ctx.effecten.explosie(x, y, z, straal);

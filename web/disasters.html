@@ -395,7 +395,7 @@ document.addEventListener('click', e => {
   if (mobiel) return;   // mobiel start alleen via de knop Launch (js/mobiel.js)
   if (!$('settings').hidden || rampenMenu?.isOpen || e.target.closest('#settingsBtn, #settings, #rampenmenu')) return;
   if (loading) return;
-  if (online && (!sch?.gestart || sch.blokkeertInvoer || e.target.closest('#net-paneel'))) return;
+  if (online && (!sch?.gestart || sch.blokkeertInvoer)) return;
   renderer.domElement.requestPointerLock()?.catch?.(() => {});   // geweigerd (bijv. te snel na Esc): gewoon opnieuw klikken
 });
 const zachteMuis = new ZachteMuis();
@@ -1081,7 +1081,7 @@ if (!online) try {
 // De server bepaalt de fase (stemmen, laden, verspreiden, spel, uitslag); de pagina laadt per ronde de gekozen map
 // (bouwWereld), meldt 'geladen', zet je bij het verspreiden op het midden van de kaart, en maakt je toeschouwer als je
 // doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
-let net = null, sch = null, Testpaneel = null, testpaneel = null, laatsteToestand = null;
+let net = null, sch = null, laatsteToestand = null;
 let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = false, orbit = false, scoreTekst = '';
 let andere = null, posVolgende = 0;   // andere spelers (js/spelers.js); tijd van de volgende eigen positie
 const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
@@ -1131,7 +1131,6 @@ function ontvangBlokken(buf) {
 function onlineToestand(t) {
   laatsteToestand = t;
   sch.toestand(t, net.resterend());
-  if (t.admin && Testpaneel && !testpaneel) testpaneel = new Testpaneel(net);
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
   if (andere && rampen) rampen.ctx.andere = andere;   // PvP (js/pvp.js): dezelfde AndereSpelers als het beeld
   andere?.lijst(t);
@@ -1279,7 +1278,6 @@ if (online) {
   loading = false; orbit = true;
   try {
     const [netMod, { Schermen }] = await Promise.all([import('/disasters/js/net.js'), import('/disasters/js/schermen.js')]);
-    Testpaneel = netMod.Testpaneel;
     net = new netMod.Verbinding();
     sch = new Schermen({
       mobiel: !!mobiel,

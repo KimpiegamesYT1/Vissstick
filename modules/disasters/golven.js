@@ -2,12 +2,13 @@
  * Disasters: de golven tijdens het spel, zoals Hypixel (plan-multiplayer.md §11; onderzoek.md hoofdstuk 2, 4b en 7b).
  *
  * Keuzes van de gebruiker (10 dec 2026):
- *  - 3 golven, spel 3:00. Golf 1 meteen na het verspreiden, golf 2 tussen 30 en 60 s, golf 3 tussen 100 en 130 s
- *    (willekeurig binnen het venster; Hypixel volgens de spelersgids).
+ *  - 3 golven, spel 3:00. Golf 1 5 s na de start (adempauze, anders slaat de ramp meteen in), golf 2 tussen 30 en
+ *    60 s, golf 3 tussen 100 en 130 s (willekeurig binnen het venster; Hypixel volgens de spelersgids).
  *  - Per golf altijd 1 primaire ramp en 75% kans op 1 secundaire.
  *  - Duur zoals de wiki: de meeste rampen blijven tot het einde; De vloer is lava, Zonnevlam, Black-out, Disco! en
  *    Vissstick zegt alleen tot de volgende golf; Atoombom, Aan de grond en Vleermuizen stoppen zelf.
  *  - Nooit samen: zie NOOIT_SAMEN (Hypixel plus wat elkaar tegenspreekt).
+ *  - PvP-rampen (PVP_RAMPEN) alleen met minstens 2 levende spelers: alleen spelen moet ook leuk zijn.
  *  - Laatste 20 s: de eindfase (Overstroming stijgt door, rampen/server/overstroming.js).
  *  - Geen ramp twee keer in één spel.
  *  - Zet de beheerder de golven halverwege het spel aan, dan slaan we de golven die al voorbij zijn over
@@ -21,7 +22,7 @@ const fs = require('fs');
 const path = require('path');
 
 const GOLVEN = {
-  momenten: [[0, 0], [30, 60], [100, 130]],   // s na de start van het spel: [vroegst, laatst] per golf
+  momenten: [[5, 5], [30, 60], [100, 130]],   // s na de start van het spel: [vroegst, laatst] per golf
   kansSecundair: 0.75,
   eindfase: 20,                               // s voor het einde
 };
@@ -34,6 +35,9 @@ const DUUR = {
 };
 
 // Paren die nooit tegelijk aan staan.
+// Rampen die om andere spelers vragen (PvP). Alleen spelen: die komen niet (zie kiesGolf).
+const PVP_RAMPEN = new Set(['heteaardappel', 'zuivering', 'wisselen', 'weerwolf']);
+
 const NOOIT_SAMEN = [
   ['overstroming', 'vloerlava'],   // Hypixel: lava in water wordt obsidiaan, dan werken ze allebei niet
   ['draken', 'withers'],           // Hypixel: twee vliegende jagers
@@ -73,11 +77,12 @@ function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) 
  * @param {Record<string, 'primair'|'secundair'>} o.soorten
  * @param {Set<string>} o.actief   wat nu aan staat (de golframpen van de vorige golf zijn al gestopt)
  * @param {Set<string>} o.gehad    wat dit spel al aan stond (komt niet terug)
+ * @param {boolean} [o.pvp]        false: geen PvP-rampen (te weinig spelers)
  * @returns {string[]}
  */
-function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false }) {
+function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false, pvp = true }) {
   const gekozen = [];
-  const mag = id => !gehad.has(id) && !actief.has(id) && !uit(id) &&
+  const mag = id => !gehad.has(id) && !actief.has(id) && !uit(id) && (pvp || !PVP_RAMPEN.has(id)) &&
     ![...actief, ...gekozen].some(a => botst(a, id));
   const trek = soort => {
     const lijst = Object.keys(soorten).filter(id => soorten[id] === soort && mag(id));
@@ -98,10 +103,11 @@ class Golven {
    * @param {object} [o.cfg]      overschrijft GOLVEN
    * @param {(nr, van, ids) => void} [o.opGolf]
    * @param {(id) => boolean} [o.uit]   ramp kan niet op deze map
+   * @param {() => boolean} [o.pvp]     mag er nu een PvP-ramp komen? (minstens 2 levende spelers)
    */
-  constructor({ rampen, soorten, speltijd, cfg = {}, random = Math.random, opGolf = () => {}, uit = () => false, log = () => {} }) {
+  constructor({ rampen, soorten, speltijd, cfg = {}, random = Math.random, opGolf = () => {}, uit = () => false, pvp = () => true, log = () => {} }) {
     this.rampen = rampen; this.soorten = soorten; this.speltijd = speltijd;
-    this.cfg = { ...GOLVEN, ...cfg }; this.random = random; this.opGolf = opGolf; this.uit = uit; this.log = log;
+    this.cfg = { ...GOLVEN, ...cfg }; this.random = random; this.opGolf = opGolf; this.uit = uit; this.pvp = pvp; this.log = log;
     this.nr = 0; this.momenten = []; this.eind = 0; this.eindfaseGedaan = false;
     this.golfRampen = [];   // rampen met duur 'golf' van de huidige golf
   }
@@ -135,7 +141,7 @@ class Golven {
     for (const id of this.golfRampen) this.rampen.stop(id);
     this.golfRampen = [];
     const ids = kiesGolf({ soorten: this.soorten, actief: new Set(this.rampen.active.keys()), gehad: new Set(this.rampen.gehad),
-      random: this.random, kansSecundair: this.cfg.kansSecundair, uit: this.uit });
+      random: this.random, kansSecundair: this.cfg.kansSecundair, uit: this.uit, pvp: this.pvp() });
     this.opGolf(this.nr, this.van, ids);
     for (const id of ids) {
       if (!this.rampen.start(id)) continue;
@@ -145,4 +151,4 @@ class Golven {
   }
 }
 
-module.exports = { Golven, kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN };
+module.exports = { Golven, kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN, PVP_RAMPEN };

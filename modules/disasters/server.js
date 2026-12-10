@@ -1,15 +1,16 @@
 /**
  * Disasters: de WebSocket op /disasters/ws (plan: docs/disasters/plan-multiplayer.md, stap 1).
  *
- * Hangt aan de bestaande http-server van de bot (bot.js). Inloggen gaat met de casino-cookie (getUser van casinoWeb):
- * zonder geldige sessie geen verbinding. Een tweede verbinding van dezelfde speler sluit de oude (code 4000).
- * De lobby (lobby.js) tikt 20 keer per seconde; dat kost niets zolang er niemand is.
+ * Hangt aan de bestaande http-server van de bot (bot.js). Met de casino-cookie (getUser van casinoWeb) speel je als je
+ * account; zonder geldige sessie speel je automatisch als gast (id gast-…). Een tweede verbinding van dezelfde speler
+ * sluit de oude (code 4000). De lobby (lobby.js) tikt 20 keer per seconde; dat kost niets zolang er niemand is.
  *
- * Gasten (testen zonder inloggen): /disasters/ws?gast=Naam geeft een tijdelijke speler (id gast-…), ook als je wel
- * ingelogd bent; zo kun je met twee tabbladen in één browser spelen. Gasten krijgen nooit punten en tellen niet mee
- * voor het minimum aantal deelnemers voor punten (anders kun je met een gasttabblad zelf punten verdienen).
+ * Gasten: /disasters/ws?gast=Naam geeft een gast met een eigen naam, ook als je wel ingelogd bent; zo kun je met twee
+ * tabbladen in één browser spelen. Zonder ?gast krijg je een gastnaam "Gast 1234". Gasten krijgen nooit punten en tellen
+ * niet mee voor het minimum aantal deelnemers voor punten. Ze hebben geen voorrang: is de lobby vol, dan maakt een gast
+ * plaats voor een ingelogde speler (code 4003). Gasten die cfg.gastInactief seconden niets doen, gaan eruit (code 4004).
  *
- * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten
+ * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten · 4003 plaats gemaakt · 4004 inactief
  */
 
 const fs = require('fs');
@@ -83,13 +84,15 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
     let user = null;
     if (url.searchParams.has('gast')) user = maakGast(url.searchParams.get('gast'));
     else try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
-    if (!user) return weiger(401, 'Unauthorized');
+    // De gamemode is openbaar: zonder login speel je als gast (geen punten, geen voorrang).
+    if (!user) user = maakGast();
     wss.handleUpgrade(req, socket, head, ws => verbonden(ws, user));
   }
 
   function verbonden(ws, user) {
     const send = obj => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); };
-    const sluit = reden => ws.close(4000, reden);
+    // De lobby geeft de code mee (4000 elders, 4003 plaats gemaakt, 4004 inactief).
+    const sluit = (reden, code = 4000) => ws.close(code, reden);
     const s = lobby.join(user, send, Date.now(), sluit);
     if (!s) { ws.close(4001, 'vol'); return; }
     // Posities (binair): achterblijvers (volle buffer) slaan een update over in plaats van op te stapelen.

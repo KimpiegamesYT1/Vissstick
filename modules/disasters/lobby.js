@@ -9,6 +9,10 @@
  * Rollen: 'speler' (doet mee aan de volgende/huidige ronde) of 'toeschouwer' (dood, of binnengekomen tijdens het spel).
  *   deelnemer = was er bij de start van het spel; alleen deelnemers kunnen punten krijgen.
  *
+ * Speelregels: maximaal cfg.max (20) spelers. Iedereen mag meedoen; zonder login speel je als gast (geen punten).
+ *   Ingelogde spelers hebben altijd voorrang: is de lobby vol, dan maakt een gast (of anders een bot) plaats.
+ *   Gasten blijven alleen zolang ze iets doen; na cfg.gastInactief seconden zonder bericht gaan ze eruit.
+ *
  * Berichten van de browser ({ t, ... }):
  *   stem { map }          tijdens stemmen
  *   geladen { map }       de map staat klaar in de browser
@@ -52,6 +56,7 @@ const STANDAARD = {
   golfCfg: {},          // overschrijft GOLVEN uit golven.js (momenten, kansSecundair, eindfase)
   uitslag: 8,           // s
   terugkomen: 10,       // s dat een weggevallen deelnemer zijn plek houdt
+  gastInactief: 300,    // s zonder bericht waarna een gast (niet ingelogd) de lobby verlaat
   punten: 200,          // per overlever
   minDeelnemers: 2,     // pas vanaf zoveel deelnemers worden punten verdiend
 };
@@ -135,15 +140,16 @@ class Lobby {
 
   // ---------- Verbindingen ----------
 
-  /** Een (ingelogde) speler verbindt. Geeft false als de lobby vol is. */
-  // sluit(reden): sluit deze verbinding (als dezelfde speler elders opnieuw verbindt).
+  /** Een speler verbindt. Geeft false als de lobby vol is en er niemand weg kan.
+   *  Een ingelogde speler krijgt voorrang: dan maakt een gast (of anders een bot) plaats. */
+  // sluit(reden, code): sluit deze verbinding (als dezelfde speler elders opnieuw verbindt).
   join(user, send, nu = this.nu, sluit = null) {
     this.nu = nu;
     const oud = this.spelers.get(user.id);
     if (oud) {
       // Terugkomen (of een tweede tabblad): de nieuwe verbinding neemt het over, de toestand blijft.
-      if (oud.send && oud.sluit) oud.sluit('elders');
-      oud.send = send; oud.sluit = sluit; oud.verbonden = true; oud.wegSinds = 0;
+      if (oud.send && oud.sluit) oud.sluit('elders', 4000);
+      oud.send = send; oud.sluit = sluit; oud.verbonden = true; oud.wegSinds = 0; oud.laatstActief = nu;
       Object.assign(oud, { naam: user.username, avatar: user.avatar || null, skin: user.skin || null });
       this.vuil = true;
       // Teruggekomen met de wereld nog in de browser: de gemiste blokken en rampen. (Herladen: dat komt bij 'geladen'.)
@@ -151,15 +157,10 @@ class Lobby {
       if (oud.geladen && this.map) oud.inhalen = true;
       return oud;
     }
-    if (this.spelers.size >= this.cfg.max) {
-      // Vol: een bot maakt plaats voor een echte speler.
-      const bot = user.bot ? null : [...this.spelers.values()].find(b => b.bot);
-      if (!bot) return null;
-      this.spelers.delete(bot.id);
-    }
+    if (this.spelers.size >= this.cfg.max && !this.maakPlaats(user)) return null;
     const s = {
       id: user.id, nr: this.vrijNummer(), pos: null, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot, gast: !!user.gast,
-      send, sluit, verbonden: true, wegSinds: 0,
+      send, sluit, verbonden: true, wegSinds: 0, laatstActief: nu,
       // Bots hoeven niets te laden; tijdens het verspreiden staan ze meteen op het spawnpunt.
       rol: 'speler', levend: !!user.bot && this.fase === 'verspreiden', deelnemer: false, geladen: !!user.bot, stem: null,
     };
@@ -170,6 +171,33 @@ class Lobby {
     if (this.fase === 'wachten') this.naarStemmen();
     this.vuil = true;
     return s;
+  }
+
+  /** Maakt plaats in een volle lobby. Ingelogde spelers gaan voor een gast; iedereen gaat voor een bot.
+   *  Van de gasten gaat diegene weg die het langst niets deed (of al niet meer verbonden is).
+   *  Geeft false als er niemand weg kan. */
+  maakPlaats(user) {
+    if (user.bot) return false;
+    const gasten = [...this.spelers.values()].filter(s => s.gast);
+    if (!user.gast && gasten.length) {
+      gasten.sort((a, b) => (a.verbonden !== b.verbonden ? (a.verbonden ? 1 : -1) : a.laatstActief - b.laatstActief));
+      this.verwijder(gasten[0], 4003, 'plaats gemaakt voor een ingelogde speler');
+      return true;
+    }
+    const bot = [...this.spelers.values()].find(s => s.bot);
+    if (bot) { this.verwijder(bot, 4003, 'plaats gemaakt voor een speler'); return true; }
+    return false;
+  }
+
+  /** Haalt een speler uit de lobby en sluit de verbinding. In het spel telt het als dood, zodat de ronde goed afloopt. */
+  verwijder(s, code, reden) {
+    if (this.spelers.get(s.id) !== s) return;
+    if (this.fase === 'spel' && s.deelnemer && s.levend) this.dood(s, reden);
+    try { s.sluit?.(reden, code); } catch { /* verbinding was al weg */ }
+    s.verbonden = false; s.send = null; s.sendBin = null; s.sendBlok = null;
+    this.spelers.delete(s.id);
+    this.log(`${s.naam} verwijderd (${reden})`);
+    this.vuil = true;
   }
 
   /** Kleinste vrije spelernummer (1..255) voor de binaire posities. */
@@ -209,6 +237,7 @@ class Lobby {
     this.nu = nu;
     const s = this.spelers.get(id);
     if (!s || !m || typeof m.t !== 'string') return;
+    s.laatstActief = nu;
     switch (m.t) {
       case 'stem':
         if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; }
@@ -248,7 +277,9 @@ class Lobby {
   positie(id, buf, nu = this.nu) {
     this.nu = nu;
     const s = this.spelers.get(id);
-    if (!s || !s.geladen || !this.map || !POS_FASES.has(this.fase)) return;
+    if (!s) return;
+    s.laatstActief = nu;
+    if (!s.geladen || !this.map || !POS_FASES.has(this.fase)) return;
     const p = leesPositie(buf);
     if (!p) return;
     const [sx, sy, sz] = this.map.size || [1e4, 1e4, 1e4];
@@ -485,6 +516,14 @@ class Lobby {
 
   tick(nu) {
     this.nu = nu;
+    // Gasten (niet ingelogd) die niets meer doen verlaten de lobby. Ingelogde spelers blijven altijd staan.
+    if (this.cfg.gastInactief > 0) {
+      for (const s of [...this.spelers.values()]) {
+        if (s.gast && s.verbonden && nu - (s.laatstActief ?? nu) >= this.cfg.gastInactief * 1000) {
+          this.verwijder(s, 4004, 'inactief');
+        }
+      }
+    }
     // Weggevallen deelnemers die niet op tijd terugkomen tellen als dood.
     for (const s of [...this.spelers.values()]) {
       if (s.verbonden || s.bot) continue;

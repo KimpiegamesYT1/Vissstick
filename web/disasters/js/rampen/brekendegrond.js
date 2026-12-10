@@ -1,17 +1,17 @@
 // Brekende grond (Fragile Ground), zoals bij Hypixel: "blocks the player stands on will slowly crumble and break.
 // If a player stands on a block, it will go through three stages of cracking, playing a sound and displaying a crack
 // texture, before breaking completely." Blijft tot het einde van het potje.
-// - Het blok waar je op staat (één tegelijk: onder je midden, of op een rand het dichtstbijzijnde; tapijt telt ook)
-//   krijgt barst 1 → 2 → 3 en valt dan weg, ook als je er al af bent (net als De vloer is lava).
+// - De blokken waar je op staat (onder je midden en onder de hoeken van je kader: op een rand twee, op een hoekpunt
+//   vier; tapijt telt ook) krijgen barst 1 → 2 → 3 en vallen dan weg, ook als je er al af bent (net als De vloer is lava).
 // - Een plant of iets anders zonder vorm erbovenop gaat mee (anders zweeft hij).
 // - Onbreekbare blokken, lucht, vloeistoffen en planten breken niet.
 // - Geen eigen schade: je valt (valschade doet de speler zelf).
 //
-// Server-deel (server/brekendegrond.js): kijkt onder de voeten van elke levende speler (pos.grond), telt de tijd per blok
-// en haalt het weg (ctx.change). Browser-deel (hier): krijgt { m: [kode, …] } (blokindex × 8 + 0 weg | 1..3 barst |
-// 4 breekt nu) en tekent de barsten met world.markeerBlok en de kruimels. Markeringen zijn één blok per kolom: staan twee
-// spelers in dezelfde kolom op verschillende hoogte, dan wint het laatst gemelde blok in beeld (het breken zelf komt
-// gewoon voor beide).
+// Server-deel (server/brekendegrond.js): kijkt onder de voeten van elke levende speler (pos.grond) naar alle blokken
+// die hem dragen, telt de tijd per blok en haalt het weg (ctx.change). Browser-deel (hier): krijgt { m: [kode, …] }
+// (blokindex × 8 + 0 weg | 1..3 barst | 4 breekt nu) en tekent de barsten met world.markeerBlok en de kruimels.
+// Markeringen zijn één blok per kolom: staan twee spelers in dezelfde kolom op verschillende hoogte, dan wint het
+// laatst gemelde blok in beeld (het breken zelf komt gewoon voor beide).
 //
 // Zuinig met rekenwerk (zie docs/disasters/rampen.md):
 // - De barsten tekent de videokaart (world.markeerBlok met MARK.barst, dezelfde textuur als De vloer is lava),

@@ -28,25 +28,6 @@ export function blokkenOnderVoeten(w, p) {
   return uit;
 }
 
-// Het ene blok waar de speler op staat: direct onder zijn midden, of (op een rand) het steunende blok onder zijn
-// voeten dat het dichtst bij zijn midden ligt. Geeft { i, x, y, z, id } (i = blokindex) of null (in de lucht, of niets
-// dat hem draagt). Geen lijst: dit draait elke tick per speler (Brekende grond), dus zonder allocaties.
-export function blokOnderVoeten(w, p) {
-  const vorm = vormen(w);
-  const [sx, , sz] = w.size, h = 0.3 - 0.02, y = Math.floor(p.pos.y - 0.01), voet = p.pos.y - y;
-  let best = null, bestD = Infinity;
-  for (const [dx, dz] of HOEKEN) {
-    const x = Math.floor(p.pos.x + dx * h), z = Math.floor(p.pos.z + dz * h);
-    if (!w.inside(x, y, z)) continue;
-    const i = (y * sz + z) * sx + x, id = w.blocks[i];
-    // Draagt dit blok de speler (de bovenkant van een van zijn vormen raakt de voeten)?
-    if (!vorm[id].some(b => Math.abs(b[4] - voet) < 0.05)) continue;
-    const d = Math.hypot(x + 0.5 - p.pos.x, z + 0.5 - p.pos.z);
-    if (d < bestD) { bestD = d; best = { i, x, y, z, id }; }
-  }
-  return best;
-}
-
 const HOEKEN = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 
 // Botsingskaders per paletnummer. VoxelWorld (browser) heeft ze in info[].boxes; een BlokWereld (server) niet, die

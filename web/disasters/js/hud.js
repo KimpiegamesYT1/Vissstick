@@ -30,10 +30,10 @@ const CSS = `
 .dh-count.pop { animation: dh-pop .9s ease-out forwards; }
 @keyframes dh-pop { 0% { opacity: 0; transform: scale(1.6); } 15% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(.9); } }
 .dh-action { position: absolute; left: 0; right: 0; bottom: 78px; text-align: center; font-size: 17px; font-weight: 700;
-             opacity: 0; transition: opacity .4s; }
+             opacity: 0; transition: opacity .4s; z-index: 2; }
 .dh-action.on { opacity: 1; }
 .dh-health { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center;
-              filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); }
+              filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); z-index: 2; }
 .dh-health .heart { position: relative; width: 30px; height: 27px; }
 .dh-health .heart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dh-health .heart .full { clip-path: inset(0 100% 0 0); transition: clip-path .2s; }
@@ -43,7 +43,7 @@ const CSS = `
 .dh-health.hit { animation: dh-hit .35s; }
 @keyframes dh-hit { 0%, 100% { transform: translateX(-50%); } 25% { transform: translateX(calc(-50% - 4px)); } 75% { transform: translateX(calc(-50% + 4px)); } }
 .dh-air { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; gap: 6px; height: 24px;
-           filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); transition: opacity .4s; }
+           filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); transition: opacity .4s; z-index: 2; }
 .dh-air.off { opacity: 0; }
 .dh-air .bub { width: 24px; height: 24px; transition: opacity .15s, transform .15s; }
 .dh-air .bub.leeg { opacity: 0; transform: scale(.4); }
@@ -79,10 +79,16 @@ const CSS = `
 .dh-results .row { display: flex; justify-content: space-between; gap: 20px; padding: 5px 2px; border-top: 1px solid rgba(255,255,255,.07); font-size: 15px; }
 .dh-results .row:first-of-type { border-top: 0; }
 .dh-results .row .v { font-weight: 700; }
-.dh-feed { position: absolute; left: 12px; bottom: 120px; width: min(460px, 45vw); display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-.dh-feed div { background: rgba(12,16,22,.55); padding: 4px 9px; border-radius: 6px; width: fit-content; max-width: 100%;
-               transition: opacity .6s; text-shadow: none; }
+/* Chat/berichten linksonder, zoals in Minecraft: nieuwe regels komen van onderen en schuiven de oude omhoog. */
+.dh-feed { position: absolute; left: 12px; bottom: 14px; width: min(520px, 36vw); display: flex; flex-direction: column; gap: 5px;
+           font-size: 16px; line-height: 1.3; z-index: 1; }
+.dh-feed div { background: rgba(12,16,22,.62); padding: 5px 11px; border-radius: 7px; width: fit-content; max-width: 100%;
+               transition: opacity .6s; text-shadow: none; animation: dh-feed-in .22s ease-out; }
 .dh-feed div.out { opacity: 0; }
+@keyframes dh-feed-in { from { opacity: 0; transform: translateY(10px); } }
+/* Op een smal scherm of met touch-bediening blijft de chat boven de hartjes en de bediening. */
+@media (max-width: 1100px) { .dh-feed { bottom: 104px; width: min(520px, 60vw); } }
+@media (pointer: coarse) { .dh-feed { bottom: 168px; width: min(520px, calc(100vw - 24px)); font-size: 15px; } }
 /* In brand (lava): vlammen die onderin het beeld oplaaien, zoals Minecraft. */
 .dh-fire { position: absolute; left: 0; right: 0; bottom: 0; height: 42%; opacity: 0; transition: opacity .25s; pointer-events: none;
            background: radial-gradient(ellipse 18% 70% at 20% 100%, rgba(255,200,60,.85), transparent 70%),

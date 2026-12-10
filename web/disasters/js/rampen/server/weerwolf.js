@@ -107,6 +107,7 @@ export function maakServer() {
       const oorzaak = doel === s.weerwolf ? WEERWOLF.oorzaakWeerwolf : WEERWOLF.oorzaakSlachtoffer;
       sctx.zendNaar(doel, {
         soort: 'geraakt',
+        doel,                       // de browser van het doelwit controleert dit (m.doel === ctx.ikId())
         door: spelerId,
         schade: wolfSlaat ? WEERWOLF.schadeWeerwolf : WEERWOLF.schadeSpeler,
         oorzaak,

@@ -273,7 +273,7 @@ Kenmerken:
 - **Zombie-apocalyps:** te veel zombies tegelijk, direct boven op je als je laag staat. Wens: in het begin weinig zombies en steeds meer, en zombies die géén blokken slopen. Skeletten horen er volgens spelers niet in.
 - **Vleermuizen:** makkelijk te ontwijken in een ruimte van 2 hoog met een blok, valluik of halve plaat boven je hoofd. Dat werkt ook tegen **withers**, al is meer dan één laag dak beter omdat withers blokken slopen. Wensen: óf schade, óf meeslepen (niet allebei), en niet meteen wegvliegen zodra ze je pakken.
 - **Overstroming** is prima in golf 1, maar in golf 2 of 3 stijgt het water te snel: haal je in 10–20 s geen hoge plek, dan ben je verloren.
-- **Brekende grond** en **TNT-regen**: spelers willen dat ze maar één golf duren (TNT vooral omdat het knallen oorverdovend is). Brekende grond is makkelijk te ontwijken: in water, aan een ladder of klimplant, of in een boot. *Bij ons blijven ze tot het einde, zoals op de wiki. Aan een ladder of in water ben je bij ons al veilig, want dan sta je niet op een blok (`blokOnderVoeten` geeft niets). De boot komt met de powerups.*
+- **Brekende grond** en **TNT-regen**: spelers willen dat ze maar één golf duren (TNT vooral omdat het knallen oorverdovend is). Brekende grond is makkelijk te ontwijken: in water, aan een ladder of klimplant, of in een boot. *Bij ons blijven ze tot het einde, zoals op de wiki. Aan een ladder of in water ben je bij ons al veilig, want dan sta je niet op een blok (`blokkenOnderVoeten` geeft niets). De boot komt met de powerups.*
 - **Withers** zijn voor sommige spelers de vervelendste ramp.
 
 **Ideeën voor nieuwe rampen**

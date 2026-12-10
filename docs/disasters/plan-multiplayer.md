@@ -7,6 +7,9 @@ fases met een **testmenu**.
 ## 1. Afspraken (van de gebruiker, 9 dec 2026)
 
 - **Eén openbare lobby**, maximaal **20 spelers**. Er loopt altijd één spel zolang er minstens 1 speler is.
+- **Iedereen kan meedoen**, ook zonder login (dan speel je als gast en krijg je geen punten). **Ingelogde spelers hebben
+  altijd voorrang:** is de lobby vol, dan maakt een gast plaats (een bot maakt ook plaats). **Gasten die inactief zijn
+  (5 minuten geen bericht) worden verwijderd**; ingelogde spelers worden nooit om inactiviteit gekickt.
 - **Punten** alleen als er bij de start van het spel **minstens 2 deelnemers** waren: **200 punten** voor wie tot het einde overleeft.
 - **Dood** = je wordt **toeschouwer** in het midden van de kaart, tot de volgende ronde begint.
 - **Onzichtbare muur** rond de map, ook voor toeschouwers: niemand komt ver uit de wereld.
@@ -89,8 +92,11 @@ WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPR
   Het Complex: `markers.midden = [32.5, 13, 52.5]` (midden van de lobby, voor de plantenbak tussen de twee trappen), met de
   hand in `complex.vdm` gezet. De converter kent sinds stap 3 het markeerblok **`jigsaw`** (`/give @s jigsaw`): zet er één
   in de bronwereld vóór je Het Complex opnieuw converteert, anders valt het midden terug op het dichtstbijzijnde spawnpunt.
-- **Gasten (testen):** `?online&gast` of `?online&gast=Naam` verbindt zonder inloggen (ook naast je eigen account in een
-  tweede tabblad). Gasten krijgen geen punten en tellen niet mee voor het minimum van 2 deelnemers voor punten.
+- **Spelen zonder login (gast):** de server maakt automatisch een gast aan (`Gast 1234`) als je geen geldige sessie hebt;
+  `?online&gast=Naam` geeft een gast met een eigen naam (ook naast je eigen account in een tweede tabblad). Gasten krijgen
+  geen punten en tellen niet mee voor het minimum van 2 deelnemers. Ze hebben geen voorrang: bij een volle lobby sluit de
+  server de gast die het langst niets deed (code 4003). Een gast die `gastInactief` seconden (standaard 300) geen bericht
+  stuurt, gaat eruit (code 4004); de browser laat dan "Te lang inactief" zien en verbindt niet opnieuw.
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
   speler-natuurkunde is het een botsing zoals tegen een blok (ook bij vliegen). De server zet spelers die er toch buiten komen
   terug. Onder de map blijft de leegte (void) zoals nu.
@@ -241,7 +247,7 @@ Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
 
 | Wat | Keuze |
 |---|---|
-| Golven | **3**, spel **3:00**. Golf 1 meteen na het verspreiden, golf 2 op **30–60 s**, golf 3 op **100–130 s** (willekeurig binnen het venster; Hypixel volgens de spelersgids). Het moment van de volgende golf zie je niet. |
+| Golven | **3**, spel **3:00**. Golf 1 **5 s** na de start (adempauze; 10 dec 2026, was meteen na het verspreiden), golf 2 op **30–60 s**, golf 3 op **100–130 s** (willekeurig binnen het venster; Hypixel volgens de spelersgids). Het moment van de volgende golf zie je niet. |
 | Per golf | Altijd **1 primaire** ramp en **75%** kans op **1 secundaire** (de vroegere Hypixel-instelling; de wiki zegt nu 50%). Geen ramp twee keer in één spel. |
 | Duur | Precies de wiki: de meeste rampen blijven tot het einde. **Tot de volgende golf:** De vloer is lava, Zonnevlam, Black-out, Disco!, Vissstick zegt, Wisselen. **Stoppen zelf:** Atoombom, Aan de grond, Vleermuizen (60 s), Hete aardappel (na de knal), Zuivering (halve groep dood), Weerwolf (wolf dood). Rood licht blijft tot het einde. |
 | Nooit samen | Door Claude gekozen (de gebruiker liet het aan mij): Overstroming + De vloer is lava, Draken + Withers (beide Hypixel); Rood licht + Disco! (stilstaan en bewegen tegelijk); Rood licht + Vissstick zegt ("spring" tijdens rood); Rood licht + Stormloop (kritiek van spelers); De vloer is lava + Brekende grond (beide het blok onder je voeten, dezelfde markering); Zuivering + Rood licht; Weerwolf + Zuivering/Hete aardappel/Rood licht (twee PvP-modi of stilstaan); Wisselen + De vloer is lava/Zinkgat/Overstroming (te wreed of niet te overzien). |

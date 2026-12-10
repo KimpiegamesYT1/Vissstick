@@ -2,7 +2,7 @@
 // verspreiden, spel (bossbar + toeschouwer), uitslag en verbindingsmeldingen. Gebouwd met de componenten uit stijl.js.
 //
 //   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId) });
-//   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'login' | 'elders' | 'vol'
+//   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'elders' | 'vol' | 'vervangen' | 'inactief'
 //   sch.toestand(t, resterend)  lobby-snapshot + seconden tot het einde van de fase (vaak aanroepen is goedkoop)
 //   sch.laden(voortgang, tekst) 0..1 tijdens het laden van een map
 //   sch.uitslag(m)              uitslag-bericht van de server
@@ -20,8 +20,8 @@ const CSS = `
 .sch-s { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: .6em; box-sizing: border-box; }
 .sch-dim { background: radial-gradient(ellipse at center, rgba(8,10,18,.5), rgba(5,6,12,.78)); animation: ds-fade .3s both; }
 .sch-dim.donker { background: radial-gradient(ellipse at center, rgba(8,10,18,.78), rgba(5,6,12,.95)); }
-.sch-stem { width: min(54em, 96%); max-height: calc(100% - .4em); display: flex; }
-.sch-stem .ds-raster:not(.een) { grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); }
+.sch-stem { width: min(60em, 96%); max-height: calc(100% - .4em); display: flex; }
+.sch-stem .ds-raster:not(.een) { grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); }
 .sch-stem.ds-paneel { flex-direction: column; }
 .sch-stem .sch-scroll { overflow-y: auto; overflow-x: hidden; padding: .5em .4em .6em; margin: -.5em -.4em -.6em; min-height: 0; scrollbar-width: thin; }
 .sch-stem .ds-paneel-kop, .sch-uitslag .ds-paneel-kop { justify-content: center; }
@@ -61,8 +61,9 @@ const CSS = `
 const TEGELKLEUREN = ['oranje', 'blauw', 'groen', 'paars', 'cyaan', 'rood'];
 const STATUS = {
   verbinden: ['Verbinden met de server...', '#ffd84a'], open: ['Verbonden', '#6fe08a'],
-  weg: ['Verbinding weg, opnieuw verbinden...', '#ffa53a'], login: ['Niet ingelogd', '#ff5a4e'],
+  weg: ['Verbinding weg, opnieuw verbinden...', '#ffa53a'],
   elders: ['Al geopend in een ander tabblad', '#ff5a4e'], vol: ['Lobby vol', '#ff5a4e'],
+  vervangen: ['Plaats gemaakt voor een ingelogde speler', '#ff5a4e'], inactief: ['Te lang inactief', '#ff5a4e'],
 };
 const AVATAR_OK = /^(https?:\/\/|data:image\/)/i;
 
@@ -188,7 +189,7 @@ export class Schermen {
     const [tekst, kleur] = STATUS[status] || STATUS.verbinden;
     if (this.statusEl.textContent !== tekst) { this.statusEl.textContent = tekst; this.statusEl.style.setProperty('--sk', kleur); }
     this.statusEl.hidden = status === 'open';
-    const fataal = status === 'login' || status === 'elders' || status === 'vol';
+    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief';
     const toon = fataal || (status === 'weg' && this.gestart);
     this.terminaal = fataal;
     if (toon) {
@@ -197,9 +198,10 @@ export class Schermen {
         this.meldSig = sig;
         const m = {
           weg: ['Verbinding weg', 'Opnieuw verbinden...', 'Je plek blijft even bewaard. Het spel gaat vanzelf verder.', '#ffa53a'],
-          login: ['Inloggen nodig', 'Je bent niet ingelogd. Disasters werkt met je casino-account.', 'Log in via de casino-site, of open de link uit Discord, en kom dan terug. Testen zonder account: zet &gast achter de link.', '#ff5a4e'],
           elders: ['Al geopend', 'Disasters is al open in een ander tabblad of venster.', 'Sluit dat tabblad en laad deze pagina opnieuw.', '#ff5a4e'],
           vol: ['Lobby vol', 'Er zitten al 20 spelers in de lobby.', 'Probeer het zo meteen opnieuw: laad deze pagina opnieuw.', '#ff5a4e'],
+          vervangen: ['Plaats gemaakt', 'Een ingelogde speler kreeg voorrang in de volle lobby.', 'Log in met je casino-account voor voorrang, of probeer het later opnieuw.', '#ff5a4e'],
+          inactief: ['Te lang inactief', 'Je deed een tijdje niets en bent uit de lobby gehaald.', 'Laad de pagina opnieuw om weer mee te doen.', '#ff5a4e'],
         }[status];
         this.meldTitel.textContent = ''; this.meldTitel.appendChild(ds.pixel(m[0], { kleur: status === 'weg' ? 'oranje' : 'rood', hoogte: 2.4 }));
         this.meldTekst.textContent = m[1]; this.meldHint.textContent = m[2];
