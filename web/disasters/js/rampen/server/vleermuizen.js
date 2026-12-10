@@ -1,6 +1,7 @@
 // Vleermuizen (#16), server-deel (plan-rampen-server.md). Zonder Three.js: draait op de server en in de oefenmodus in de
 // browser. Het gedrag is dat van het oude browser-bestand (zie ../vleermuizen.js voor de uitleg), maar nu voor alle spelers:
-// elke vleermuis richt zich op de dichtstbijzijnde levende speler, en elke speler kan door één vleermuis tegelijk gedragen
+// elke vleermuis heeft een eigen speler (vleermuis i bij speler i mod aantal spelers), zodat de zwerm zich verdeelt in
+// plaats van dat alle vleermuizen achter dezelfde persoon aan gaan; elke speler kan door één vleermuis tegelijk gedragen
 // worden. De server rekent de vluchten, het grijpen, loslaten en de zwerm; de browser tekent, sleept de eigen speler mee
 // en rekent de schade (spelerposities blijven van de browser).
 //
@@ -112,17 +113,28 @@ export function maakServer() {
         let x = s.x[i], y = s.y[i], z = s.z[i], h = s.hdg[i], vy = s.vy[i], mode = s.mode[i];
         if (mode === VLUCHT && tik >= s.koel[i]) mode = ZWERF;
 
-        // Doelwit: de drager blijft bij zijn speler; anders de dichtstbijzijnde levende speler.
+        // Doelwit: de drager blijft bij zijn speler. Zonder drager heeft elke vleermuis een eigen speler
+        // (vleermuis i bij speler i mod aantal spelers), zodat de zwerm zich verdeelt en niet allemaal achter
+        // dezelfde persoon aan gaat. Draagt die speler al iemand, dan de dichtstbijzijnde speler zonder drager;
+        // zijn die er niet, dan cirkelt hij om zijn eigen speler.
         let doelSp = null, dx = 0, dy = 0, dz = 0, d = Infinity;
         const dragerId = s.wie[i];
-        for (let k = 0; k < np; k++) {
-          const q = sp[k];
-          if (dragerId !== null && q.id !== dragerId) continue;
+        const kies = q => {
           const ex = q.pos.x - x, ey = q.pos.y + 1 - y, ez = q.pos.z - z;
           const dd = Math.sqrt(ex * ex + ey * ey + ez * ez);
           if (dd < d) { d = dd; dx = ex; dy = ey; dz = ez; doelSp = q; }
+        };
+        if (dragerId !== null) {
+          for (let k = 0; k < np; k++) if (sp[k].id === dragerId) { kies(sp[k]); break; }
+          if (!doelSp) { laatLos(sctx, s, i); mode = VLUCHT; }   // speler dood of weg
+        } else if (np) {
+          const voorkeur = sp[i % np];
+          if (!heeftDrager(s, voorkeur.id)) kies(voorkeur);
+          else {
+            for (let k = 0; k < np; k++) if (!heeftDrager(s, sp[k].id)) kies(sp[k]);
+            if (!doelSp) kies(voorkeur);   // iedereen wordt al gedragen: cirkelen om de eigen speler
+          }
         }
-        if (dragerId !== null && !doelSp) { laatLos(sctx, s, i); mode = VLUCHT; }   // speler dood of weg
         const levend = doelSp !== null;
 
         let doel = h, snelheid = V.zwerf, vyDoel = null, draai = V.draai;

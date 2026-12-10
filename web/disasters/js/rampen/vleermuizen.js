@@ -1,7 +1,8 @@
 // Vleermuizen (#16), zoals bij Hypixel (Bat Swarm): "A swarm of bats will fly around the map. They will pick up players and carry
 // them, dealing damage while holding on; hitting a bat makes it let go." Zie docs/disasters/plan-vleermuizen.md.
-// - Een zwerm (aantal) vleermuizen fladdert rond. Binnen `jaag` blokken van een speler vliegen ze op hem af en cirkelen eromheen;
-//   het zwerm blijft binnen `leiband` van de dichtstbijzijnde speler.
+// - Een zwerm (aantal) vleermuizen fladdert rond. Elke vleermuis heeft een eigen speler (verdeeld over de spelers, bij
+//   voorkeur i mod aantal); binnen `jaag` blokken vliegt ze op hem af en cirkelt eromheen; het zwerm blijft binnen
+//   `leiband` van zijn speler.
 // - Raakt er één een speler (`grijp`), dan tilt hij hem op: de speler wordt via player.vel naar de vleermuis getrokken en stijgt
 //   `lift` blokken. Eén dragende vleermuis per speler; hij doet `schade` per `schadeTijd` s (1 = een half hartje per seconde).
 // - Slaan (ctx.slaan, klikken) op de drager laat hem los; na `maxDraag` s laat hij vanzelf los. Loslaten op hoogte = valschade (de
