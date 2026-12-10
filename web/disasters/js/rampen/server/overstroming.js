@@ -9,7 +9,7 @@ export const OVERSTROMING = {
   bezinken: 600,       // ms: chunks pas herbouwen als de tegels eromheen ook klaar zijn (één keer i.p.v. ~3 keer)
   tegel: 16,           // een laag loopt vol in tegels van tegel×tegel, één per tick (klein gebied voor het licht)
   schade: 1,           // schade (half hartje) ...
-  schadeElke: 40,      // ... elke zoveel ticks met de voeten in vloedwater
+  schadeElke: 10,      // ... elke zoveel ticks in vloedwater (0,5 s, zoals Hypixel; was 2 s)
   waarschuw: 3,        // blokken: zo dicht bij het water hoor/zie je dat het stijgt
   // Eindfase (laatste 20 s van het spel, golven.js), zoals Hypixel: het water stijgt door, voorbij de vloedhoogte.
   eindLagen: 20,       // zoveel lagen extra boven de vloedhoogte

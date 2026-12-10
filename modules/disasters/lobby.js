@@ -199,6 +199,8 @@ class Lobby {
     this.spelers.delete(s.id);
     this.log(`${s.naam} verwijderd (${reden})`);
     this.vuil = true;
+    // Wie als laatste nog aan het laden was, houdt de fase anders onnodig tot de timer wacht.
+    if (this.fase === 'laden') this.controleerGeladen();
   }
 
   /** Kleinste vrije spelernummer (1..255) voor de binaire posities. */
@@ -220,6 +222,8 @@ class Lobby {
     else this.spelers.delete(id);
     this.log(`${s.naam} ging weg`);
     this.vuil = true;
+    // De laatste trage lader weg? Dan hoeft de fase niet op de timer te wachten.
+    if (this.fase === 'laden') this.controleerGeladen();
     this.controleerLeeg();
   }
 
@@ -360,7 +364,8 @@ class Lobby {
   pvpMogelijk() {
     let n = 0;
     for (const s of this.spelers.values()) {
-      if (s.bot || !s.deelnemer || !s.levend || !s.verbonden) continue;
+      // Net als de PvP-rampen zelf: levend, verbonden en met een positie (zonder positie kan niemand mikken).
+      if (s.bot || !s.deelnemer || !s.levend || !s.verbonden || !s.pos) continue;
       if (++n >= 2) return true;
     }
     return false;

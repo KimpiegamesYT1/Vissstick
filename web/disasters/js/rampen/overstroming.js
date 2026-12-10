@@ -1,8 +1,8 @@
 // Overstroming (Flood): het water stijgt laag voor laag van onderen tot de vloedhoogte van de map.
 // Alleen lucht wordt water (ook in afgesloten kamers). Een laag loopt vol in vierkante tegels, één per tick
 // via ctx.change: zo hoeft het licht steeds maar in een klein gebied opnieuw en hapert het niet.
-// Wie met de voeten in vloedwater staat, krijgt langzaam schade; met het hoofd onder water loopt
-// bovendien de luchtbalk leeg (verdrinken, zie player.js).
+// Wie vloedwater raakt (ook met een randje) krijgt ½ hart per 0,5 s, zoals Hypixel; met het hoofd onder water
+// loopt bovendien de luchtbalk leeg (verdrinken, zie player.js).
 //
 // Vloedhoogte: header.markers.vloed (later uit een markeerblok in de converter), anders `hoogte`
 // (standaard y 26: de begane grond loopt helemaal onder, de eerste verdieping net niet).
@@ -26,7 +26,7 @@ export function overstroming({ hoogte } = {}) {
 
     start(ctx, s) {
       s.level = 0;         // waterpeil (y boven de bovenste vloedlaag), van het server-deel
-      s.hurt = 0;
+      s.hurt = 0;          // ticks tot de volgende schade; loopt altijd door (zie tick)
     },
 
     ontvang(ctx, s, m) {
@@ -39,11 +39,16 @@ export function overstroming({ hoogte } = {}) {
     },
 
     tick(ctx, s) {
-      // Schade in vloedwater (niet in water dat hoger ligt, zoals een fontein).
+      // Schade in vloedwater (niet in water dat hoger ligt, zoals een fontein). Zoals Hypixel: ½ hart per 0,5 s
+      // zolang je het water raakt, ook als je er maar met een randje in staat. De teller loopt door als je even
+      // droog komt: aan het oppervlak zwemmen bobt je om de paar ticks boven water, en met een reset per droge
+      // tick zou je juist daar nooit schade krijgen.
       const p = ctx.player();
-      if (p && !p.dead && p.inLiquid && p.pos.y < s.level) {
-        if (++s.hurt >= OVERSTROMING.schadeElke) { s.hurt = 0; p.damage(OVERSTROMING.schade, 'overstroming'); }
-      } else s.hurt = 0;
+      if (s.hurt > 0) s.hurt--;
+      if (p && !p.dead && s.hurt <= 0 && p.inLiquid && p.pos.y < s.level) {
+        s.hurt = OVERSTROMING.schadeElke;
+        p.damage(OVERSTROMING.schade, 'overstroming');
+      }
     },
   };
 }
