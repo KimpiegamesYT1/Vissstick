@@ -1,5 +1,7 @@
 // Leest een Minecraft Java-wereld (Anvil-formaat, 1.18+) in.
 // Geeft per chunk de secties met blokken terug, als palet + index per blok.
+// readEntities leest daarnaast de entities/*.mca-bestanden (schilderijen, item frames,
+// harnasstandaards, mobs, ...); de converter kiest daar de decoraties uit.
 
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +31,8 @@ function unpackIndices(data, paletteSize, count = 4096) {
   return out;
 }
 
-function readRegionFile(file) {
+// Leest alle chunks uit een .mca-bestand en geeft ze door aan chunkLezer (standaard de blokkenlezer).
+function readRegionFile(file, chunkLezer = readChunk) {
   const buf = fs.readFileSync(file);
   const chunks = [];
   for (let i = 0; i < 1024; i++) {
@@ -39,7 +42,7 @@ function readRegionFile(file) {
     const length = buf.readInt32BE(start);
     const type = buf.readUInt8(start + 4);
     const nbt = parseNbt(decompressChunk(type, buf.subarray(start + 5, start + 4 + length)));
-    chunks.push(readChunk(nbt));
+    chunks.push(chunkLezer(nbt));
   }
   return chunks;
 }
@@ -67,6 +70,24 @@ function readWorld(worldDir) {
   return chunks;
 }
 
+// Een chunk uit entities/*.mca bevat geen blokken maar een lijst entiteiten onder 'Entities'.
+function readEntityChunk(nbt) {
+  return nbt.Entities || [];
+}
+
+// Alle entiteiten van de overworld (entities/*.mca), als platte lijst van NBT-compounds.
+// Ontbreekt de map entities, dan zijn er geen entiteiten.
+function readEntities(worldDir) {
+  const entitiesDir = path.join(worldDir, 'entities');
+  if (!fs.existsSync(entitiesDir)) return [];
+  const entities = [];
+  for (const f of fs.readdirSync(entitiesDir)) {
+    if (!f.endsWith('.mca')) continue;
+    for (const chunk of readRegionFile(path.join(entitiesDir, f), readEntityChunk)) entities.push(...chunk);
+  }
+  return entities;
+}
+
 // Loopt over alle niet-lucht blokken: cb(x, y, z, naam, eigenschappen) in wereldcoördinaten.
 function forEachBlock(chunks, cb) {
   for (const c of chunks) {
@@ -81,4 +102,4 @@ function forEachBlock(chunks, cb) {
   }
 }
 
-module.exports = { readWorld, forEachBlock, unpackIndices };
+module.exports = { readWorld, readEntities, readEntityChunk, forEachBlock, unpackIndices };

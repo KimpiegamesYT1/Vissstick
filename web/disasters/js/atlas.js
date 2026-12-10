@@ -43,6 +43,8 @@ const TILES = {
   beton(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 244 + r() * 8 - (r() < 0.04 ? 6 : 0)); },
   kwarts(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 244 + r() * 11 - (y === 15 ? 12 : 0)); },
   klei(px, r) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 226 + r() * 22 - (r() < 0.06 ? 20 : 0)); },
+  // Volledig doorzichtig: voor barrier-vloeren en grenzen (materiaal 'onzichtbaar', zie materials.js).
+  onzichtbaar(px) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 0, 0); },
   steen(px, r) {
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, 205 + r() * 40);
     for (let i = 0; i < 7; i++) { const x = r() * 15 | 0, y = r() * 15 | 0; px(x, y, 165); px(x + 1, y, 180); }
@@ -335,7 +337,7 @@ const BLOEMEN = {
 };
 for (const [kleur, [top, blad]] of Object.entries(BLOEMEN)) TILES['bloem_' + kleur] = (px, r) => bloem(px, r, top, blad);
 
-const UNTINTED = new Set(['gras_zijkant', 'bloemstruik', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit']);
+const UNTINTED = new Set(['gras_zijkant', 'bloemstruik', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit', 'onzichtbaar']);
 
 // Andere texture voor boven/onder/zijkant: { top, side, bottom } met optionele vaste kleur.
 const FACE_TEX = {

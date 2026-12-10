@@ -31,6 +31,8 @@ const MATERIALS = [
   { id: 20, key: 'licht', sterkte: 1, vast: true, lichtgevend: true },
   { id: 21, key: 'slijm', sterkte: 1, vast: true, stuiterend: true },
   { id: 22, key: 'plant', sterkte: 0.1, vast: false, doorzichtig: true, brandbaar: true },
+  // Onzichtbaar maar wel vast: voor kaarten die met barrier-blokken een vloer of grens maken (bijv. Hide & Seek-maps).
+  { id: 23, key: 'onzichtbaar', sterkte: Infinity, vast: true, doorzichtig: true },
 ];
 const M = Object.fromEntries(MATERIALS.map(m => [m.key, m.id]));
 
@@ -102,7 +104,7 @@ const FLOWERS = [
   [/azure_bluet|oxeye_daisy|white_tulip|lily_of_the_valley/, 'bloem_wit'], [/orange_tulip/, 'bloem_geel'],
 ];
 const TALL_FLOWER = /^(rose_bush|peony|lilac|sunflower)$/;
-const PLANT = /^(short_grass|tall_grass|fern|large_fern|dead_bush|.*_sapling|bush|brown_mushroom|red_mushroom)$/;
+const PLANT = /^(short_grass|tall_grass|grass|fern|large_fern|dead_bush|bamboo|.*_sapling|bush|brown_mushroom|red_mushroom|lily_pad|small_dripleaf|azalea|flowering_azalea|spore_blossom|glow_lichen|sea_pickle)$/;
 
 // Vaste blokken: [patroon, materiaal, kleur, texture]
 const SPECIFIC = [
@@ -166,6 +168,13 @@ const SPECIFIC = [
   [/^(note_block|jukebox|crafting_table|chest|trapped_chest|barrel|loom|cartography_table|fletching_table|smithing_table|composter)$/, M.hout, 0x8a6440, 'planken'],
   [/^(furnace|blast_furnace|smoker|dispenser|dropper|observer|piston|sticky_piston|stonecutter)$/, M.steen, 0x8a8a8a, 'cobble'],
   [/^flower_pot$|^potted_/, M.klei, 0x9c5a3c, 'klei'],
+  [/^moss_carpet$/, M.gras, 0x6a9e4a, 'gras'],
+  [/^bone_block$/, M.steen, 0xd9d4b8, 'glad'],
+  [/^calcite$/, M.steen, 0xdcdcd2, 'glad'],
+  [/^petrified_oak_slab$/, M.hout, 0x9a7a52, 'planken'],
+  [/^(raw_iron|raw_copper|raw_gold|netherite)_block$/, M.metaal, 0xb09a7a, 'metaal'],
+  [/^(grindstone|spawner|ender_chest|dripstone_block|pointed_dripstone)$/, M.steen, 0x6f6f72, 'steen'],
+  [/^(beehive|bee_nest|lectern|campfire|soul_campfire)$/, M.hout, 0x8a6440, 'planken'],
 ];
 
 const bit = v => (v === 'true' || v === 'low' || v === 'tall' ? '1' : '0');
@@ -222,9 +231,12 @@ function translate(fullName, props = {}, unknown) {
     if (re.test(name)) return { material, color, shape, tex };
   }
 
-  const wood = name.match(WOOD_RE);
+  // Gestript hout (ongeschilde stam zonder schors) komt vaak als bouwmateriaal voor.
+  const gestript = name.startsWith('stripped_');
+  const wood = (gestript ? name.slice('stripped_'.length) : name).match(WOOD_RE);
   if (wood) {
     const c = WOODS[wood[1]];
+    if (gestript) return { material: M.hout, color: mix(c, 0xffffff, 0.08), shape, tex: 'planken' };
     if (/(log|_wood|stem|hyphae)$/.test(name)) return { material: M.hout, color: mix(c, 0x000000, 0.2), shape, tex: 'stam' };
     if (/(planks|stairs|slab|fence|trapdoor)$/.test(name)) return { material: M.hout, color: c, shape, tex: 'planken' };
   }

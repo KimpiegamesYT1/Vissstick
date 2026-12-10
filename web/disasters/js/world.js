@@ -5,6 +5,7 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
 import { createAtlas } from './atlas.js';
+import { Decoraties } from './decoraties.js';
 import { CUTOUT, lightProps, computeLight, lightRegion, relight } from './light.js';
 import { MARK } from './rampen/voeten.js';
 
@@ -166,6 +167,11 @@ export class VoxelWorld {
     this.buildAvg = 2;  // ms: gemiddelde tijd om een chunk te bouwen (zie update)
     this.atlas = createAtlas();
 
+    // Schilderijen, item frames en harnasstandaards uit de header (complex-maps hebben ze niet).
+    this.decoraties = header.decoraties?.length
+      ? new Decoraties({ decoraties: header.decoraties, size: this.size, group: this.group })
+      : null;
+
     const mats = header.materials;
     this.info = header.palette.map(([matId, color, shape, tex], i) => {
       const m = mats[matId] || {};
@@ -280,6 +286,8 @@ export class VoxelWorld {
   // Alles van deze wereld van de videokaart halen (bij wisselen van map of een nieuwe ronde). Daarna niet meer gebruiken.
   dispose() {
     this.group.removeFromParent();
+    this.decoraties?.dispose();
+    this.decoraties = null;
     for (const meshes of this.chunks.values()) for (const m of meshes) if (!m.userData.gtaoOnly) m.geometry.dispose();
     this.chunks.clear();
     this.dirty.clear();

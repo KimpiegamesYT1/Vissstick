@@ -3,6 +3,9 @@
 //
 // Blokken: twee bytes per blok = index in header.palette (0 = lucht).
 // Volgorde: x loopt het snelst, dan z, dan y:  index = (y * sizeZ + z) * sizeX + x
+//
+// Optioneel: header.decoraties is een lijst schilderijen, item frames en harnasstandaards
+// (zie scripts/disasters/convert.js); het veld ontbreekt als er geen decoraties in het gebied staan.
 
 const zlib = require('zlib');
 

@@ -4,6 +4,12 @@
 //   node scripts/disasters/convert.js <wereldmap> --id <id> --naam "<naam>" --van x,y,z --tot x,y,z
 // Uitvoer: web/disasters/maps/<id>.vdm
 //
+// Extra opties (voor kaarten met barrier-vloeren, zoals Hide & Seek-maps):
+//   --barriers behouden   barrier wordt een onzichtbaar, onbreekbaar blok (geen vloedmarkering)
+//   --spawns auto         command-blokken negeren en zelf spawnpunten zoeken
+//   --spawns-vanaf <y>    wereld-y waar de zoektocht naar spawnpunten begint
+//   --vloed <y>           wereld-y van de vloedhoogte (anders uit barriers of standaard 26)
+//
 // Markeerblokken (zie scripts/disasters/markers.js): speciale blokken in Minecraft die de converter
 // uit de map haalt (ze worden lucht en komen niet in de blokken) en in de header zet:
 //   barrier          -> markers.vloed = de y (mapcoordinaten) van de laag = eerste laag BOVEN het water
@@ -17,10 +23,13 @@
 // heeft 165 goudblokken in het gebied), dus die zijn niet bruikbaar. barrier, command_block en structure_block
 // zijn creatief-only en komen niet in normale bouwwerken voor. Krijg ze in Minecraft met
 // /give @s barrier, /give @s command_block, /give @s structure_block, /give @s jigsaw.
+//
+// Decoraties: schilderijen, item frames en harnasstandaards zijn entities (geen blokken). Ze worden uit
+// entities/*.mca gelezen en als header.decoraties bewaard; de browser tekent ze (web/disasters/js/decoraties.js).
 
 const fs = require('fs');
 const path = require('path');
-const { readWorld, forEachBlock } = require('../../modules/disasters/world/anvil');
+const { readWorld, readEntities, forEachBlock } = require('../../modules/disasters/world/anvil');
 const { MATERIALS, M, translate } = require('../../modules/disasters/world/materials');
 const { MARKER_BLOCKS, resolveMarkers } = require('./markers');
 const { encodeMap, decodeMap, blockIndex } = require('../../modules/disasters/world/mapFormat');
@@ -55,6 +64,16 @@ if (size[0] * size[1] * size[2] > 16_000_000) {
   process.exit(1);
 }
 
+// Extra opties voor kaarten die met barrier-blokken een vloer/grens maken (Hide & Seek-maps):
+//   --barriers behouden       barrier blijft staan als onzichtbaar, onbreekbaar blok (geen vloedmarkering)
+//   --spawns auto             command-blokken negeren en zelf spawnpunten zoeken
+//   --spawns-vanaf <y>        wereld-y waar findSpawns begint (anders de onderkant van het gebied)
+//   --vloed <y>               wereld-y van de vloedhoogte (anders uit barriers of standaard 26)
+const behoudBarriers = args.barriers === 'behouden';
+const spawnsAuto = args.spawns === 'auto';
+const spawnsVanaf = Number(args['spawns-vanaf']);
+const vloedY = Number(args.vloed);
+
 console.log('Wereld inlezen…');
 const chunks = readWorld(worldDir);
 
@@ -81,6 +100,17 @@ let kept = 0;
 const found = { vloed: [], spawn: [], powerup: [], midden: [] };
 forEachBlock(chunks, (x, y, z, name, props) => {
   if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2]) return;
+  // Barrier als echte (onzichtbare) vloer: hij hoort bij het speelveld, niet bij een vloedmarkering.
+  if (behoudBarriers && name === 'minecraft:barrier') {
+    blocks[blockIndex(size, x - lo[0], y - lo[1], z - lo[2])] = paletteIndex({ material: M.onzichtbaar, color: 0xffffff, shape: 'vol', tex: 'onzichtbaar' });
+    kept++;
+    return;
+  }
+  // Command-blokken zijn hier vaak de spelmechaniek van de bronkaart, geen spawnpunten: weglaten.
+  if (spawnsAuto && /command_block$/.test(name)) {
+    dropped.set(name, (dropped.get(name) || 0) + 1);
+    return;
+  }
   const soort = MARKER_BLOCKS[name];
   if (soort) {
     if (soort === 'vloed') found.vloed.push(y - lo[1]);
@@ -161,13 +191,13 @@ async function placeLamps() {
 }
 
 // Standaard-spawnpunten: verspreid over de vloer, voorlopig tot er markeerblokken zijn.
-function findSpawns(count) {
+function findSpawns(count, vanaf = 1) {
   const spawns = [];
   const step = Math.max(4, Math.floor(Math.sqrt(size[0] * size[2] / count)));
   for (let z = step >> 1; z < size[2]; z += step) {
     for (let x = step >> 1; x < size[0]; x += step) {
       // Laagste vrije plek met vaste grond eronder en twee blokken lucht erboven.
-      for (let y = 1; y < size[1] - 2; y++) {
+      for (let y = Math.max(1, vanaf); y < size[1] - 2; y++) {
         const below = palette[blocks[blockIndex(size, x, y - 1, z)]];
         const feet = blocks[blockIndex(size, x, y, z)];
         const head = blocks[blockIndex(size, x, y + 1, z)];
@@ -181,9 +211,57 @@ function findSpawns(count) {
   return spawns;
 }
 
+// Decoraties uit de entiteiten: schilderijen, item frames en harnasstandaards binnen het gebied.
+// x,y,z zijn relatief t.o.v. lo; alleen deze drie soorten, de rest (items, mobs, mijnkarren) valt af.
+function leesDecoraties(worldDir, lo, size) {
+  const binnen = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < size[0] && y < size[1] && z < size[2];
+  const zonderNamespace = id => String(id).replace(/^minecraft:/, '');
+  const out = [];
+  for (const e of readEntities(worldDir)) {
+    if (e.id === 'minecraft:painting') {
+      const bp = e.block_pos;
+      if (!bp) continue;
+      const x = bp[0] - lo[0], y = bp[1] - lo[1], z = bp[2] - lo[2];
+      if (!binnen(x, y, z)) continue;
+      out.push({ soort: 'schilderij', x, y, z, facing: e.facing ?? 0, variant: zonderNamespace(e.variant || e.Motive || 'kebab').toLowerCase() });
+    } else if (e.id === 'minecraft:item_frame' || e.id === 'minecraft:glow_item_frame') {
+      const bp = e.block_pos;
+      if (!bp) continue;
+      const x = bp[0] - lo[0], y = bp[1] - lo[1], z = bp[2] - lo[2];
+      if (!binnen(x, y, z)) continue;
+      const facing = e.facing !== undefined ? e.facing : e.Facing;
+      out.push({
+        soort: 'itemframe', x, y, z,
+        facing: facing ?? 0,
+        item: e.Item && e.Item.id ? zonderNamespace(e.Item.id) : null,
+        // Moderne Minecraft zet de itemrotatie in ItemRotation; oudere werelden in Rotation[0].
+        rot: (e.ItemRotation ?? Math.round((e.Rotation && e.Rotation[0]) || 0)) & 7,
+      });
+    } else if (e.id === 'minecraft:armor_stand') {
+      const p = e.Pos;
+      if (!p) continue;
+      const x = p[0] - lo[0], y = p[1] - lo[1], z = p[2] - lo[2];
+      if (!binnen(x, y, z)) continue;
+      out.push({
+        soort: 'harnasstandaard', x, y, z,
+        yaw: (e.Rotation && e.Rotation[0]) || 0,
+        small: !!e.Small,
+        arms: !!e.ShowArms,
+        plaat: !e.NoBasePlate,
+        onzichtbaar: !!e.Invisible,
+      });
+    }
+  }
+  // Deterministische volgorde: soort, dan hoogte, dan x, dan z.
+  out.sort((a, b) => a.soort.localeCompare(b.soort) || a.y - b.y || a.x - b.x || a.z - b.z);
+  return out;
+}
+
 (async () => {
 const markers = resolveMarkers(found);
 const lamps = args['geen-lampen'] !== undefined ? 0 : await placeLamps();
+const decoraties = leesDecoraties(worldDir, lo, size);
+const autoSpawns = findSpawns(16, Number.isFinite(spawnsVanaf) ? Math.max(1, spawnsVanaf - lo[1]) : 1);
 
 const header = {
   versie: 2,
@@ -193,12 +271,14 @@ const header = {
   bron: { van: lo, tot: hi },
   materials: MATERIALS.map(m => ({ ...m, sterkte: m.sterkte === Infinity ? -1 : m.sterkte })),
   palette: palette.map(p => [p.material, p.color, p.shape, p.tex]),
-  spawns: markers.spawns.length ? markers.spawns : findSpawns(16),
+  spawns: markers.spawns.length ? markers.spawns : autoSpawns,
   markers: {},
 };
-if (markers.vloed !== undefined) header.markers.vloed = markers.vloed;
+if (Number.isFinite(vloedY)) header.markers.vloed = Math.max(1, Math.round(vloedY - lo[1]));
+else if (markers.vloed !== undefined) header.markers.vloed = markers.vloed;
 if (markers.powerups.length) header.markers.powerups = markers.powerups;
 if (markers.midden) header.markers.midden = markers.midden;
+if (decoraties.length) header.decoraties = decoraties;
 
 const outDir = path.join(__dirname, '../../web/disasters/maps');
 fs.mkdirSync(outDir, { recursive: true });
@@ -218,5 +298,7 @@ console.log(`Bestand: ${outFile} (${(data.length / 1024).toFixed(0)} KB)`);
 console.log(`Weggelaten (${[...dropped.values()].reduce((a, b) => a + b, 0)}): ${top(dropped, 20)}`);
 if (unknown.size) console.log(`Onbekend, als steen ingevuld (${unknown.size} soorten): ${top(unknown, 40)}`);
 console.log(`Markeringen: vloed ${markers.vloed === undefined ? 'geen (standaard in het spel)' : `y=${markers.vloed} (uit ${found.vloed.length} barriers, ${new Set(found.vloed).size} lagen)`}, spawns ${markers.spawns.length ? markers.spawns.length + ' uit markeerblokken' : 'geen (findSpawns-terugval)'}, powerups ${markers.powerups.length}, midden ${markers.midden ? markers.midden.join(',') : 'geen (spawnpunt dichtst bij het midden)'}`);
+const aantal = soort => decoraties.filter(d => d.soort === soort).length;
+console.log(`Decoraties: ${aantal('schilderij')} schilderijen, ${aantal('itemframe')} itemframes, ${aantal('harnasstandaard')} harnasstandaards`);
 console.log(`Lampen geplaatst op donkere plekken: ${lamps}`);
 })();
