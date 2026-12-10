@@ -12,18 +12,18 @@ import { explosieBlokken } from '../../explosie.js';
 export const id = 'bliksem';
 
 export const BLIKSEM = {
-  elke: [1.5, 3],       // s tussen twee inslagen
-  maxTegelijk: 4,       // inslagen tegelijk in de waarschuwing
+  elke: [0.8, 1.8],     // s tussen twee inslagen
+  maxTegelijk: 6,       // inslagen tegelijk in de waarschuwing
   waarschuwing: 1,      // s gele vonken voor de inslag
   vonkenPerTick: 2,
   toernooi: 24,         // willekeurige kolommen; de hoogste wint
-  kansHoog: 0.5,        // hoog punt
-  kansSpeler: 0.3,      // de speler (daarna de rest: willekeurig)
+  kansHoog: 0.45,       // hoog punt
+  kansSpeler: 0.35,     // de speler (daarna de rest: willekeurig)
   spelerSpreiding: 3,   // blokken: de kolom van de speler of eentje hiernaast
   stilTijd: 3,          // s zonder je te verplaatsen ...
   stilAfstand: 1,       // ... minder dan zoveel blokken: dan is de volgende inslag zeker op jou
   straal: 2,
-  schade: 10,           // ±5 hartjes vlakbij
+  schade: 14,           // ±7 hartjes vlakbij
   kracht: 1.0,
   bezinken: 40,         // ms, zoals een gewone explosie
   vonkKleur: 0xffe14a,
@@ -41,7 +41,7 @@ export function maakServer() {
       s.qt = new Int32Array(k);     // ticks tot de inslag
       s.qsoort = new Uint8Array(k);
       s.n = 0;                      // inslagen in de waarschuwing
-      s.wacht = Math.round(BLIKSEM.elke[0] * ctx.tps);   // de eerste na ±1,5 s
+      s.wacht = Math.round(BLIKSEM.elke[0] * ctx.tps);   // de eerste na ±0,8 s
       s.stil = new Map();           // spelerId -> { x, z, ticks } (ijkpunt en hoe lang hij er al staat)
       s.laatsteDoel = -1;           // soort doel van de laatste inslag
     },

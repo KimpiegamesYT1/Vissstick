@@ -7,7 +7,7 @@ Bron: de wikitekst die de gebruiker plakte (gaat voor), daarna `onderzoek.md` ho
 Wiki: slaat in op hoge punten, op willekeurige spelers en op spelers die stilstaan; 1 s van tevoren gele deeltjes en gezoem.
 Wiki: de inslag sloopt blokken en slingert ze weg (de gids, prototypeversie, zei nog: niet). Dus `sloop: true` met een kleine straal (±2), hooguit één inslag per tick in één `ctx.change`.
 
-- **Ritme:** elke 1,5–3 s een nieuwe inslag (hooguit 4 tegelijk in de waarschuwing).
+- **Ritme:** elke 0,8–1,8 s een nieuwe inslag (hooguit 6 tegelijk in de waarschuwing; was 1,5–3 s en 4).
 - **Doel kiezen** (goedkoop, geen voorberekening):
   - 50% hoog punt: 24 willekeurige kolommen met `world.roof > 0`, de hoogste wint (toernooi), dus vanzelf vaak hoge punten.
   - 30% de speler: de kolom waar de speler staat (of een kolom binnen 3 blokken).

@@ -8,9 +8,9 @@ import { vuurVoor, vuurToestand, vuurOntvang } from '../../vuurlogica.js';
 export const id = 'meteoren';
 
 export const METEOREN = {
-  wacht: [20, 50],        // ticks tussen twee meteoren (1-2,5 s)
-  max: 6,                 // tegelijk in de lucht
-  gericht: 0.25,          // kans dat hij binnen `richtStraal` van een speler mikt
+  wacht: [12, 30],        // ticks tussen twee meteoren (0,6-1,5 s)
+  max: 9,                 // tegelijk in de lucht
+  gericht: 0.4,           // kans dat hij binnen `richtStraal` van een speler mikt
   richtStraal: 8,
   helling: [20, 75],      // graden onder de horizon
   snelheid: 1.2,          // blokken per tick (24 blok/s)
@@ -20,7 +20,7 @@ export const METEOREN = {
   maxLeeftijd: 400,       // ticks: dan is hij hoe dan ook weg
   maxKnallen: 2,          // per tick; de rest wacht een tick
   straal: 4,              // zoals TNT
-  schade: 20,             // halve hartjes vlak bij het midden (voltreffer ±8 hartjes); 2 blokken weg ±4,5 hartjes
+  schade: 24,             // halve hartjes vlak bij het midden (voltreffer ±9,5 hartjes); 2 blokken weg ±5,5 hartjes
   raakStraal: 0.9,        // blokken: zo dicht langs het midden van een speler = voltreffer (ontploft op de speler)
   kracht: 1.1,
   vuurStraal: 4.5,

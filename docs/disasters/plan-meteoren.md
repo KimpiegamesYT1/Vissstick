@@ -6,8 +6,8 @@ Wiki (Meteor Shower): *"Fiery meteors rain down from above! Meteors are shot tow
 
 ## Meteorenregen (#6, primair, blijvend)
 
-- **Ritme:** elke 1–2,5 s een meteoor, hooguit 6 tegelijk in de lucht.
-- **Doel:** 25% binnen 8 blokken van de speler (dan zie je ze ook op je afkomen), verder een willekeurige kolom waar iets staat (`world.roofAt`).
+- **Ritme:** elke 0,6–1,5 s een meteoor, hooguit 9 tegelijk in de lucht (zwaarder gemaakt 10 dec 2026; was 1–2,5 s en 6).
+- **Doel:** 40% (was 25%) binnen 8 blokken van de speler (dan zie je ze ook op je afkomen), verder een willekeurige kolom waar iets staat (`world.roofAt`).
 - **Baan (onderzoek 4b: van buiten de map naar binnen, onder 0–90°):** een willekeurige richting in het platte vlak, met een helling van 20–75° (heel plat raakt meteen de rand, recht omlaag ziet er saai uit). Hij begint buiten de map: zo ver terug langs de baan dat hij buiten de rand van de map ligt of ruim boven het hoogste dak. Vliegt in een rechte lijn met 1,2 blok per tick (24 blok/s), dus 3–5 s in beeld.
 - **Botsen:** elke tick een DDA van de oude naar de nieuwe positie door `world.blocks`. Het eerste vaste blok (of onder y 0 = weg in de leegte) is de inslag. Water: de inslag sloopt niets (zoals TNT in water) en er komt geen vuur.
 - **Inslag:** `explodeer(ctx, x, y, z, { straal: 3, schade: 12, kracht: 1.1, oorzaak: 'meteoren', verzamel })`. Vlakbij zijn dat ±6 hartjes, met wegslingeren, en een muur ertussen beschermt. Alle inslagen van één tick gaan in één `ctx.change`, hooguit 2 per tick (zoals TNT-regen).
