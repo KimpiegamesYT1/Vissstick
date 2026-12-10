@@ -21,7 +21,10 @@ export const STORMLOOP = {
   zijwaarts: 0.3,           // willekeurige verschuiving over de breedte
   kans: [0.4, 0.3, 0.3],    // koe, varken, schaap
   tempo: 14, schaalVar: 0.05, hup: 0.12,
-  hoogte: 2,                // blokken die gesloopt worden (y0 en y0 + 1)
+  onder: 2,                 // blokken onder y0 die meedoen (y0 − 2 …)
+  boven: 2,                 // blokken boven y0 die meedoen (… y0 + 2); samen 5 hoog
+  kansLaag: [0.35, 0.7, 1, 0.7, 0.35],   // kans per laag (van onder naar boven) dat een blok breekt:
+                            // het midden gaat helemaal weg, de boven- en onderrand rafelen
   kiesSpeler: 0.5,          // kans dat y0 de voeten van een speler is
   kiesPogingen: 20,
   // Slopen in stroken
@@ -76,7 +79,7 @@ export function maakServer() {
       s.sLijn = Array.from({ length: maxStroken }, () => new Uint16Array(maxL));
       s.sN = new Int32Array(maxStroken);
       s.sEerste = new Int32Array(maxStroken);
-      const perWijz = S.strook * S.maxLijnenPerWijziging * (S.hoogte + 1);
+      const perWijz = S.strook * S.maxLijnenPerWijziging * (S.onder + S.boven + 2);
       s.pool = Array.from({ length: perWijz }, () => [0, 0, 0, 0]);
       s.nPool = 0;
       s.uit = [];
@@ -112,7 +115,7 @@ export function maakServer() {
       if (s.fase === 'loop' || s.fase === 'uitrollen') {
         const w = ctx.world, uit = [];
         for (let i = 0; i < s.sN.length; i++) {
-          if (s.sN[i] > 0) verzamel(s, w, i, s.sN[i], uit, true);
+          if (s.sN[i] > 0) verzamel(s, w, i, s.sN[i], uit, true, ctx.random);
         }
         if (uit.length) { s.verwijderd += uit.length; s.wijzigingen++; ctx.change(uit, { settle: S.bezinken }); }
         s.sN.fill(0);
@@ -137,7 +140,7 @@ function beginWaarschuwing(ctx, s) {
 }
 
 function kiesHoogte(ctx, w, spelers, sx, sy, sz) {
-  const klem = y => Math.max(1, Math.min(sy - S.hoogte - 1, y));
+  const klem = y => Math.max(S.onder, Math.min(sy - S.boven - 1, y));
   const speler = spelers.length ? spelers[Math.floor(ctx.random() * spelers.length)] : null;
   if (speler && ctx.random() < S.kiesSpeler) return klem(Math.floor(speler.pos.y));
   const blocks = w.blocks, info = w.info, vast = w.isSolidFull;
@@ -233,7 +236,7 @@ function sloop(ctx, s, _x, alles) {
   const n = Math.min(s.sN[beste], S.maxLijnenPerWijziging);
   const uit = s.uit;
   s.nPool = 0;
-  verzamel(s, ctx.world, beste, n, uit, false);
+  verzamel(s, ctx.world, beste, n, uit, false, ctx.random);
   // De afgehandelde lijnen verdwijnen uit de wachtrij.
   const rij = s.sLijn[beste], over = s.sN[beste] - n;
   if (over > 0) rij.copyWithin(0, n, n + over);
@@ -247,21 +250,29 @@ function sloop(ctx, s, _x, alles) {
   return rest || over > 0;
 }
 
-// Vult `uit` met de te slopen cellen van de eerste n lijnen van een strook.
-function verzamel(s, w, strook, n, uit, nieuw) {
+// Vult `uit` met de te slopen cellen van de eerste n lijnen van een strook. De sleepspoor is `onder` + `boven` + 1
+// blokken hoog rond y0; per laag breekt een kans (kansLaag), zodat de boven- en onderrand rafelen en niet elk blok
+// verdwijnt. Een plant bovenop gaat mee als de bovenste laag van die kolom weg is.
+function verzamel(s, w, strook, n, uit, nieuw, rnd) {
   uit.length = 0;
   const [sx, sy, sz] = w.size, d = s.dir, blocks = w.blocks, mag = s.mag, plant = s.plant;
   const lo = strook * S.strook, hi = Math.min(s.W, lo + S.strook), rij = s.sLijn[strook];
-  const y0 = s.y0, yMax = Math.min(sy, y0 + S.hoogte);
+  const y0 = s.y0, yMin = Math.max(0, y0 - S.onder), yTop = y0 + S.boven, yEnd = Math.min(sy, yTop + 1);
+  const kans = S.kansLaag;
   for (let j = 0; j < n; j++) {
     const cel = rij[j];
     for (let dw = lo; dw < hi; dw++) {
       const x = d.as === 0 ? cel : dw, z = d.as === 0 ? dw : cel;
       if (x < 0 || z < 0 || x >= sx || z >= sz) continue;
-      for (let y = y0; y < yMax; y++) {
-        if (mag[blocks[(y * sz + z) * sx + x]]) zet(s, uit, x, y, z, nieuw);
+      let topWeg = false;
+      for (let y = yMin; y < yEnd; y++) {
+        const b = blocks[(y * sz + z) * sx + x];
+        if (!mag[b]) continue;
+        if (rnd() >= kans[y - yMin]) continue;
+        zet(s, uit, x, y, z, nieuw);
+        if (y === yTop) topWeg = true;
       }
-      if (yMax < sy && plant[blocks[(yMax * sz + z) * sx + x]]) zet(s, uit, x, yMax, z, nieuw);
+      if (topWeg && yEnd < sy && plant[blocks[(yEnd * sz + z) * sx + x]]) zet(s, uit, x, yEnd, z, nieuw);
     }
   }
 }

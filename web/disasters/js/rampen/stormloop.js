@@ -5,8 +5,9 @@
 // - Ritme: 2 s na de start de eerste waarschuwing (3 s), dan loopt de kudde (±10 s over de map). De volgende waarschuwing
 //   begint 18-22 s na de vorige, nooit terwijl er nog een kudde loopt.
 // - Richting: +x, -x, +z of -z; de rij beslaat de volle breedte. Hoogte y0: 50% de voeten van de speler, anders een plek waar je kunt staan.
-// - Slopen: elke lijn die de voorkant passeert (y0 en y0 + 1, plus een plant erboven) wordt bij een strook van `strook` kolommen
-//   gezet; per tick gaat hooguit één strook in één ctx.change (een wijziging kost vast ±3,5 ms, plus het licht).
+// - Slopen: elke lijn die de voorkant passeert (y0 − 2 … y0 + 2, plus een plant erboven) wordt bij een strook van
+//   `strook` kolommen gezet; per laag breekt een kans, zodat de randen rafelen en niet elk blok verdwijnt. Per tick
+//   gaat hooguit één strook in één ctx.change (een wijziging kost vast ±3,5 ms, plus het licht).
 // - Speler: weggeslingerd in de looprichting als de voorkant hem passeert (knockback, 1 s immuun); 2 hartjes alleen bij de
 //   eerste treffer van een kudde (wie vooruit vliegt en weer wordt ingehaald, wordt alleen nog weggeslingerd).
 // - Overal te merken: waarschuwingsstof en bordjes rond de speler, gedreun in stappen naar afstand, stofwolken achter de voorkant.
@@ -166,9 +167,10 @@ function waarschuwen(ctx, s, p, levend) {
   const vx = d.dx * S.stofSnelheid, vz = d.dz * S.stofSnelheid;
   if (levend) {
     const px = p.pos.x, pz = p.pos.z, R = S.stofStraal;
-    // Rood stof in de laag y0 .. y0 + 2 rond de speler, alleen in luchtcellen.
+    // Rood stof in de sleepspoor (y0 − onder … y0 + boven) rond de speler, alleen in luchtcellen.
+    const yLaag = S.onder + S.boven + 1;
     for (let k = 0; k < S.stofPerTick; k++) {
-      const x = px + (Math.random() * 2 - 1) * R, z = pz + (Math.random() * 2 - 1) * R, y = y0 + Math.random() * 2;
+      const x = px + (Math.random() * 2 - 1) * R, z = pz + (Math.random() * 2 - 1) * R, y = y0 - S.onder + Math.random() * yLaag;
       if (isLucht(w, Math.floor(x), Math.floor(y), Math.floor(z))) fx.stofRood?.(x, y, z, vx, vz);
     }
     // Bordjes in een raster rond de speler, één keer per rasterpunt.
@@ -189,7 +191,7 @@ function waarschuwen(ctx, s, p, levend) {
   const L = d.as === 0 ? sx : sz, W = d.as === 0 ? sz : sx;
   const rand = d.tek > 0 ? 0.5 : L - 0.5;
   for (let k = 0; k < S.stofRand; k++) {
-    const dw = Math.random() * W, y = y0 + Math.random() * 2;
+    const dw = Math.random() * W, y = y0 - S.onder + Math.random() * (S.onder + S.boven + 1);
     if (d.as === 0) fx.stofRood?.(rand, y, dw, vx, vz); else fx.stofRood?.(dw, y, rand, vx, vz);
   }
 }
@@ -271,7 +273,7 @@ function stof(s, p, levend, fx) {
 }
 
 // Brokstukken bij de voorkant, alleen beeld: de browser weet niet welke blokken de server sloopt, dus kijkt hij zelf bij de
-// speler (binnen `dichtbij`) welke blokken in de laag y0 nog staan vlak achter de voorkant; om de 4 ticks een paar.
+// speler (binnen `dichtbij`) welke blokken in de sleepspoor nog staan vlak achter de voorkant; om de 4 ticks een paar.
 function brokjes(ctx, s, p, levend) {
   const fx = ctx.effecten;
   if (!fx?.brokken || !levend || (s.tikken & 3)) return;
@@ -283,7 +285,8 @@ function brokjes(ctx, s, p, levend) {
   for (let i = 0; i < S.brokken * 2 && n < S.brokken; i++) {
     const dw = Math.floor(pw + (Math.random() * 2 - 1) * S.dichtbij);
     if (dw < 0 || dw >= s.W) continue;
-    const x = d.as === 0 ? Math.floor(langs) : dw, z = d.as === 0 ? dw : Math.floor(langs), y = s.y0 + (i & 1);
+    const x = d.as === 0 ? Math.floor(langs) : dw, z = d.as === 0 ? dw : Math.floor(langs);
+    const y = s.y0 - S.onder + ((Math.random() * (S.onder + S.boven + 1)) | 0);
     if (x < 0 || z < 0 || y >= sy || x >= sx || z >= sz) continue;
     const b = w.blocks[(y * sz + z) * sx + x];
     if (!b || w.info[b].air || w.info[b].material?.vloeibaar) continue;
