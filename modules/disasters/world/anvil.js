@@ -1,7 +1,11 @@
-// Leest een Minecraft Java-wereld (Anvil-formaat, 1.18+) in.
+// Leest een Minecraft Java-wereld (Anvil-formaat, 1.13+) in.
 // Geeft per chunk de secties met blokken terug, als palet + index per blok.
 // readEntities leest daarnaast de entities/*.mca-bestanden (schilderijen, item frames,
 // harnasstandaards, mobs, ...); de converter kiest daar de decoraties uit.
+//
+// 1.13-1.17: chunks hebben Level.Sections met Palette/BlockStates (1.13-1.15 pakken de
+// blokindexen nog over long-grenzen heen; sinds 1.16 niet meer). 1.18+: sections met
+// block_states. Beide worden hier gelezen.
 
 const fs = require('fs');
 const path = require('path');
@@ -31,6 +35,22 @@ function unpackIndices(data, paletteSize, count = 4096) {
   return out;
 }
 
+// Zoals hierboven, maar voor 1.13-1.15: een blokindex mag over twee longs heen lopen.
+function unpackIndicesLegacy(data, paletteSize, count = 4096) {
+  const out = new Uint16Array(count);
+  if (paletteSize <= 1 || !data) return out;
+  const bits = Math.max(4, Math.ceil(Math.log2(paletteSize)));
+  const mask = (1n << BigInt(bits)) - 1n;
+  for (let i = 0; i < count; i++) {
+    const bit = i * bits;
+    const li = Math.floor(bit / 64), bi = bit % 64;
+    let v = BigInt.asUintN(64, data[li] ?? 0n) >> BigInt(bi);
+    if (bi + bits > 64) v |= BigInt.asUintN(64, data[li + 1] ?? 0n) << BigInt(64 - bi);
+    out[i] = Number(v & mask);
+  }
+  return out;
+}
+
 // Leest alle chunks uit een .mca-bestand en geeft ze door aan chunkLezer (standaard de blokkenlezer).
 function readRegionFile(file, chunkLezer = readChunk) {
   const buf = fs.readFileSync(file);
@@ -48,16 +68,27 @@ function readRegionFile(file, chunkLezer = readChunk) {
 }
 
 function readChunk(nbt) {
+  const level = nbt.Level || nbt;
+  const dv = Number(nbt.DataVersion) || 0;
   const sections = [];
-  for (const s of nbt.sections || []) {
-    const states = s.block_states;
-    if (!states || !states.palette) continue;
-    const palette = states.palette.map(p => p.Name);
-    if (palette.length === 1 && palette[0] === 'minecraft:air') continue;
-    const props = states.palette.map(p => p.Properties || {});
-    sections.push({ y: s.Y, palette, props, indices: unpackIndices(states.data, palette.length) });
+  for (const s of level.sections || level.Sections || []) {
+    let palette, props, indices;
+    if (s.block_states && s.block_states.palette) {            // 1.18+
+      palette = s.block_states.palette.map(p => p.Name);
+      if (palette.length === 1 && palette[0] === 'minecraft:air') continue;
+      props = s.block_states.palette.map(p => p.Properties || {});
+      indices = unpackIndices(s.block_states.data, palette.length);
+    } else if (s.Palette) {                                     // 1.13-1.17
+      palette = s.Palette.map(p => p.Name);
+      if (palette.length === 1 && palette[0] === 'minecraft:air') continue;
+      props = s.Palette.map(p => p.Properties || {});
+      indices = dv && dv < 2529                               // 2529 = 20w17a, de overstap naar niet-overlopend
+        ? unpackIndicesLegacy(s.BlockStates, palette.length)
+        : unpackIndices(s.BlockStates, palette.length);
+    } else continue;
+    sections.push({ y: s.Y, palette, props, indices });
   }
-  return { x: nbt.xPos, z: nbt.zPos, sections };
+  return { x: level.xPos, z: level.zPos, sections };
 }
 
 // Alle chunks van de overworld van een wereldmap.
@@ -70,9 +101,11 @@ function readWorld(worldDir) {
   return chunks;
 }
 
-// Een chunk uit entities/*.mca bevat geen blokken maar een lijst entiteiten onder 'Entities'.
+// Een chunk uit entities/*.mca bevat geen blokken maar een lijst entiteiten onder 'Entities'
+// (1.13-1.17: onder Level.Entities, daarna aan de bovenkant).
 function readEntityChunk(nbt) {
-  return nbt.Entities || [];
+  const level = nbt.Level || nbt;
+  return level.Entities || nbt.Entities || [];
 }
 
 // Alle entiteiten van de overworld (entities/*.mca), als platte lijst van NBT-compounds.
@@ -102,4 +135,4 @@ function forEachBlock(chunks, cb) {
   }
 }
 
-module.exports = { readWorld, readEntities, readEntityChunk, forEachBlock, unpackIndices };
+module.exports = { readWorld, readEntities, readEntityChunk, readChunk, forEachBlock, unpackIndices, unpackIndicesLegacy };
