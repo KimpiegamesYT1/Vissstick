@@ -67,7 +67,7 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
 
 // ---------- 2 + 3. Echte spellen in de lobby ----------
 const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps'));
-const verse = () => { const k = maps[0].laad(); extraBlokken(k.header); return new BlokWereld(k); };
+const verse = (kaart = maps[0]) => { const k = kaart.laad(); extraBlokken(k.header); return new BlokWereld(k); };
 
 function browser(lobby, id, klok) {
   const b = { id, world: null, orig: null, json: [], golven: [], actief: [], gehad: [] };
@@ -99,7 +99,7 @@ function spel(seed, { voor = () => {}, tijdens = () => {}, instellingen = {} } =
   for (const [b, naam] of [[A, 'Admin'], [B, 'Bee']]) lobby.join({ id: b.id, username: naam }, b.send, t).sendBlok = b.sendBlok;
   lobby.tick(t);
   lobby.volgendeFase();   // laden
-  for (const b of [A, B]) { b.world = verse(); b.orig = b.world.blocks.slice(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
+  for (const b of [A, B]) { b.world = verse(lobby.map); b.orig = b.world.blocks.slice(); lobby.bericht(b.id, { t: 'geladen', map: lobby.map.id }, t); }
   const [mx, my, mz] = lobby.map.midden;
   // Lopen in een rondje rond het midden (Disco!, Rood licht en de jagers hebben iets te doen).
   const loop = i => {
@@ -164,7 +164,7 @@ for (const seed of [11, 22, 33, 44]) {
   const gekozen = A.golven.flatMap(g => g.rampen);
   check('golven kiezen Overstroming niet nog eens', !gekozen.includes('overstroming'));
   check('golven kiezen niets dat met Overstroming botst', !gekozen.some(id => botst(id, 'overstroming')), gekozen.join());
-  const max = Math.round(maps[0].laad().header.markers?.vloed ?? OVERSTROMING.hoogte);
+  const max = Math.round(lobby.map.laad().header.markers?.vloed ?? OVERSTROMING.hoogte);
   check('eindfase: het water stijgt door, voorbij de vloedhoogte', vorigNiveau > max && vorigNiveau - levelBijEind >= 15,
     `peil ${levelBijEind} → ${vorigNiveau}, vloedhoogte ${max}`);
   check('eindfase: de browser hoort het', A.json.some(m => m.t === 'ramp' && m.id === 'overstroming' && m.b?.eind));
