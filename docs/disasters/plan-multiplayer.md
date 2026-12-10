@@ -140,11 +140,11 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
    terugzetten. De pagina volgt de fases van de server.
 3. ✅ (9 dec 2026) **Elkaar zien:** posities heen en weer, spelermodel met naamkaartjes, vloeiend bewegen; centraal spawnpunt
    (`markers.midden`); onzichtbare muur.
-4. **Ronde afmaken:** dood → toeschouwer; laat joinen → toeschouwer; einde van de ronde, uitslag en punten (≥ 2 deelnemers,
+4. ✅ (9 dec 2026, al gebouwd in stap 1–3) **Ronde afmaken:** dood → toeschouwer; laat joinen → toeschouwer; einde van de ronde, uitslag en punten (≥ 2 deelnemers,
    200 per overlever); herverbinden.
 5. **Testmenu + nep-spelers:** het hele verloop met 1 echte speler testen, en een belastingtest met 20 (nep-)spelers: bandbreedte,
    CPU van de bot, fps in de browser.
-6. **Later, rampen naar de server:** per ramp de **logica** (welke blokken, wanneer, waar wezens zijn) en het **beeld** splitsen.
+6. 🔨 (10 dec 2026: het systeem en Overstroming klaar) **Rampen naar de server:** per ramp de **logica** (welke blokken, wanneer, waar wezens zijn) en het **beeld** splitsen.
    De server stuurt blokwijzigingen en gebeurtenissen; de browser tekent. Ramp voor ramp, te beginnen bij de eenvoudige
    (Overstroming, Zuurregen, De vloer is lava). Daarna de rampvolgorde, golven en de multiplayer-rampen (Hete aardappel,
    Zuivering, Wisselen, Weerwolf, en bij Zombies "wie doodgaat wordt zombie").
@@ -189,3 +189,24 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   **Afwijking van het plan:** de kop zit niet in `wezens.js` maar is per speler een eigen mesh (eigen gezicht en
   kijkhoek per speler kan niet in de gedeelde atlas). Casino-skins in 3D boven het hoofd zijn er nog niet.
   **Nog open:** de oefenmodus is nog de standaard (`/disasters`); online is `/disasters?online`.
+- **Stap 4 klaar** (zat al in stap 1–3): dood → toeschouwer, laat joinen → toeschouwer, uitslag en punten in `lobby.js`;
+  herverbinden en verder op je laatste plek in `disasters.html` (commit 003ba4b).
+- **Stap 6 begonnen (10 dec 2026), gekozen: "manier 2" zoals Minecraft.** De server rekent de rampen, de browsers tekenen.
+  - Een ramp heeft een `server`-deel (`start/tick/stop/toestand`, zonder Three.js) en een browser-deel (`start/tick/stop`
+    plus `ontvang` voor berichten van het server-deel). Uitleg bovenaan `js/disasters.js`.
+  - Server: `modules/disasters/rampen.js` (`ServerRampen`) op een `BlokWereld` (`js/blokwereld.js`: blokken, palet-
+    eigenschappen en dakkaart, dezelfde regels als `VoxelWorld`). De rampbestanden zijn dezelfde ES-modules als in de
+    browser (Node 22 laadt ze met `require`). De lobby maakt per ronde een verse wereld (`map.laad()`), tikt de rampen in
+    verspreiden en spel, en stopt ze bij de uitslag.
+  - Berichten: `rampen { actief }`, `ramp { id, b }` (naar `ontvang`), binair type 2 (live blokken, 6 bytes per blok)
+    en type 3 (alles sinds het laden, gzip; de hele vloed is ±15 kB). Blokken gaan via `sendBlok`, dat nooit iets
+    overslaat. Wie (opnieuw) laadt of terugkomt, krijgt alles bij `geladen` of bij de volgende tick (`inhalen`).
+  - Browser: modus `online` (alleen het browser-deel; het menu vraagt de server via `admin { actie: 'ramp' }`) of
+    `lokaal` (oefenmodus: beide delen in de browser, `zend` gaat meteen naar `ontvang`). Rampen zonder server-deel
+    draaien online alleen bij jou; het menu zet "(alleen bij jou)" erachter.
+  - **Overstroming** is de eerste: het water stijgt op de server, het peil gaat via `ontvang` naar de browser, die de
+    schade voor de eigen speler rekent. Test: `node scripts/disasters/test-rampen.js` (18 controles: twee spelers, een
+    laatkomer en iemand die terugkomt hebben precies dezelfde wereld als de server; oefenmodus = server). Servertick
+    p95 0,07 ms; tijdens het vollopen ±30 kB/s per speler. Ook getest met twee echte browsers.
+  - **Nog te doen:** de andere rampen één voor één (volgende: Zuurregen, De vloer is lava), daarna de rampvolgorde en
+    golven, en de multiplayer-rampen. Rampen starten kan online nu alleen de beheerder (menu M).
