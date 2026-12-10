@@ -1,4 +1,4 @@
-// Instellingen van Disasters: max fps, kwaliteit, anti-aliasing, volume en de automatische kwaliteitsregeling.
+// Instellingen van Disasters: max fps, kwaliteit, volume en de automatische kwaliteitsregeling.
 // De instellingen staan in localStorage; disasters.html past ze toe op de renderer.
 // Het uiterlijk van het instellingenvenster (#settings in disasters.html) en het startbericht (.msg) komt uit stijl B
 // (js/stijl.js): zie stijlInstellingen() onderaan, die bij het laden van deze module de pagina omzet.
@@ -8,25 +8,25 @@ const KEY = 'disasters.settings';
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
 export const KWALITEITEN = ['laag', 'middel', 'hoog', 'auto'];
 export const VOLUMES = [0, 0.25, 0.5, 0.75, 1];              // geluid: 0 = uit
-export const MSAA_OPTIES = [0, 2, 4];                        // anti-aliasing (MSAA-samples): 0 = uit. Los van Auto.
-export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', msaa: 0, volume: 0.25 };
+export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25 };
 
 // Wat elk niveau verandert:
 //  schaal  = beeldpunten ten opzichte van het scherm (1 = één pixel per schermpixel, max. 2×)
 //  schaduw = grootte van de schaduwkaart (pixels) en dekking rond de speler (blokken)
 //  ao      = GTAO: 0 uit, 0.5 halve resolutie, 1 volledige resolutie
 //  wolken  = wolken tonen
+//  msaa    = anti-aliasing (MSAA-samples op de buffers van de composer): 0 uit, 2 of 4
 export const NIVEAUS = {
-  laag:   { naam: 'Laag',   schaal: 0.75, schaduw: 1024, straal: 48, ao: 0,   wolken: false },
-  middel: { naam: 'Middel', schaal: 1,    schaduw: 2048, straal: 64, ao: 0.5, wolken: true },
-  hoog:   { naam: 'Hoog',   schaal: 1,    schaduw: 4096, straal: 64, ao: 1,   wolken: true },
+  laag:   { naam: 'Laag',   schaal: 0.75, schaduw: 1024, straal: 48, ao: 0,   wolken: false, msaa: 0 },
+  middel: { naam: 'Middel', schaal: 1,    schaduw: 2048, straal: 64, ao: 0.5, wolken: true,  msaa: 2 },
+  hoog:   { naam: 'Hoog',   schaal: 1,    schaduw: 4096, straal: 64, ao: 1,   wolken: true,  msaa: 4 },
 };
 // Trappen van Auto, van mooi naar zuinig. Elke stap is iets lichter dan de vorige.
 export const AUTO_TRAPPEN = [
   { ...NIVEAUS.hoog, naam: 'Hoog' },
-  { ...NIVEAUS.hoog, naam: 'Hoog (lichter)', schaal: 0.85, ao: 0.5 },
+  { ...NIVEAUS.hoog, naam: 'Hoog (lichter)', schaal: 0.85, ao: 0.5, msaa: 2 },
   { ...NIVEAUS.middel, naam: 'Middel' },
-  { ...NIVEAUS.middel, naam: 'Middel (lichter)', schaal: 0.8 },
+  { ...NIVEAUS.middel, naam: 'Middel (lichter)', schaal: 0.8, msaa: 0 },
   { ...NIVEAUS.laag, naam: 'Laag' },
 ];
 
@@ -36,7 +36,6 @@ export function loadSettings() {
     return {
       maxFps: FPS_OPTIES.includes(s.maxFps) ? s.maxFps : DEFAULTS.maxFps,
       kwaliteit: KWALITEITEN.includes(s.kwaliteit) ? s.kwaliteit : DEFAULTS.kwaliteit,
-      msaa: MSAA_OPTIES.includes(s.msaa) ? s.msaa : DEFAULTS.msaa,
       volume: VOLUMES.includes(s.volume) ? s.volume : DEFAULTS.volume,
     };
   } catch { return { ...DEFAULTS }; }
@@ -134,8 +133,6 @@ const SETTINGS_CSS = `
 #settings .panel button:focus-visible, #settingsBtn:focus-visible { outline: .2em solid #fff; outline-offset: .15em; }
 #settings .panel .seg button { padding: .3em .8em; font-size: 1em; }
 #settings .panel .seg button.on { background: color-mix(in srgb, var(--accent) 85%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, #fff); }
-#settings .panel .info { margin: .6em 0 0; padding: .6em .8em; background: rgba(255,255,255,.07); border-radius: var(--knop-r); font-size: .93em; }
-#settings .panel .dim { color: var(--txt); opacity: .6; font-size: .8em; margin: .7em 0 0; font-weight: 500; }
 #settings .panel .foot { margin-top: .9em; text-align: right; }
 .center .msg { background: var(--vlak-bg); border: var(--vlak-bd); border-radius: var(--r); box-shadow: var(--vlak-sh); padding: 1em 1.3em; font-size: 1em; color: var(--txt); }
 .center .msg .keys { color: var(--txt); opacity: .65; font-size: .86em; font-weight: 500; }

@@ -66,7 +66,6 @@
   .panel .seg button { padding: 4px 10px; font-size: 13px; }
   .panel .seg button.on { background: #3d7fd1; border-color: #6aa5ee; color: #fff; }
   .panel .info { margin: 12px 0 0; padding: 8px 10px; border-radius: 7px; background: rgba(255,255,255,.06); font-size: 13px; }
-  .panel .dim { color: #9fb0c0; font-size: 12px; margin: 10px 0 0; }
   .panel .foot { margin-top: 14px; text-align: right; }
   .cross { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; }
   .cross::before, .cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); }
@@ -94,12 +93,7 @@
     <h2>Instellingen</h2>
     <div class="row"><span>Max fps</span><div class="seg" id="segFps"></div></div>
     <div class="row"><span>Kwaliteit</span><div class="seg" id="segKwaliteit"></div></div>
-    <div class="row"><span>Anti-aliasing</span><div class="seg" id="segMsaa"></div></div>
     <div class="row"><span>Geluid</span><div class="seg" id="segVolume"></div></div>
-    <div class="info" id="qInfo"></div>
-    <p class="dim">Laag: kleine schaduwkaart, geen schaduw in hoeken, geen wolken. Middel: schaduw 2048, schaduw in hoeken op halve resolutie.
-      Hoog: scherpste schaduwen en schaduw in hoeken op volle resolutie. Auto begint op Hoog en gaat alleen lager als de fps blijvend onder het doel zakt.
-      Anti-aliasing (MSAA) maakt de randen van blokken glad en kost extra GPU; Auto verandert het niet.</p>
     <div class="foot"><button id="settingsClose">Sluiten</button></div>
   </div>
 </div>
@@ -153,7 +147,7 @@ import { Vuur } from '/disasters/js/vuur.js';
 import { RampenMenu } from '/disasters/js/rampenmenu.js';
 import { ZachteMuis } from '/disasters/js/muis.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
-import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, MSAA_OPTIES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
+import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
 
 const $ = id => document.getElementById(id);
@@ -595,12 +589,12 @@ function applyLevel(l) {
   renderer.setPixelRatio(pr);
   composer.setPixelRatio(pr);
   aoScale = l.ao || 1;
+  zetMsaa(l.msaa || 0);
   gtao.enabled = aoOn && l.ao > 0;
   resize();
   setShadow(Math.min(l.schaduw, renderer.capabilities.maxTextureSize), l.straal);
   if (clouds) clouds.visible = l.wolken;
   renderer.shadowMap.needsUpdate = true;
-  showInfo();
 }
 function currentLevel() {
   return settings.kwaliteit === 'auto' ? AUTO_TRAPPEN[auto.trap] : NIVEAUS[settings.kwaliteit];
@@ -609,15 +603,9 @@ function setSetting(key, value) {
   settings[key] = value;
   saveSettings(settings);
   if (key === 'kwaliteit') { auto.trap = 0; auto.reset(); }
-  if (key === 'msaa') { zetMsaa(value); auto.reset(); }   // nieuwe buffers: de eerste frames niet meten
   if (key === 'volume') { geluid.zetVolume(value); geluid.start(); geluid.stap('steen', 0.6); }   // meteen horen hoe hard
   applyLevel(currentLevel());
   buildSettings();
-}
-function showInfo() {
-  const ao = level.ao === 0 ? 'uit' : level.ao === 1 ? 'volledig' : 'halve resolutie';
-  $('qInfo').innerHTML = `Nu actief: <b>${settings.kwaliteit === 'auto' ? 'Auto · ' : ''}${level.naam}</b><br>` +
-    `<span class="dim">schaduwkaart ${level.schaduw}² · schaduw in hoeken ${ao} · beeld ${Math.round(level.schaal * 100)}% · wolken ${level.wolken ? 'aan' : 'uit'} · anti-aliasing ${settings.msaa ? settings.msaa + '×' : 'uit'}</span>`;
 }
 function buildSettings() {
   const seg = (el, opts, key, label) => {
@@ -631,17 +619,15 @@ function buildSettings() {
   };
   seg($('segFps'), FPS_OPTIES, 'maxFps', v => v ? String(v) : 'Onbeperkt');
   seg($('segKwaliteit'), KWALITEITEN, 'kwaliteit', v => v === 'auto' ? 'Auto' : NIVEAUS[v].naam);
-  seg($('segMsaa'), MSAA_OPTIES, 'msaa', v => v ? v + '×' : 'Uit');
   seg($('segVolume'), VOLUMES, 'volume', v => v ? Math.round(v * 100) + '%' : 'Uit');
 }
 function showSettings(on) {
   $('settings').hidden = !on;
-  if (on) { buildSettings(); showInfo(); }
+  if (on) buildSettings();
 }
 $('settingsBtn').onclick = () => showSettings(true);
 $('settingsClose').onclick = () => showSettings(false);
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) showSettings(false); });
-zetMsaa(settings.msaa);
 applyLevel(currentLevel());
 
 // ---------- Weer (voor rampen: ctx.lucht) ----------
@@ -1358,7 +1344,6 @@ renderer.setAnimationLoop(now => {
     $('fps').className = `fps ${fps >= 55 ? 'ok' : fps >= 30 ? 'mid' : 'low'}`;
     const p = camera.position;
     $('hud').innerHTML = `${hudStatic}${hudHelp}<br><span class="dim">x ${p.x.toFixed(0)} y ${p.y.toFixed(0)} z ${p.z.toFixed(0)}</span>`;
-    if (settings.kwaliteit === 'auto' && !$('settings').hidden) showInfo();
   }
 });
 </script>
