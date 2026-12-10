@@ -19,6 +19,7 @@ const { getDatabase } = require('../database');
 const casino = require('./casino');
 const crates = require('./crates');
 const skins = require('./skins');
+const disasters = require('./disasters/instellingen');
 
 const SERVICE_NAME = 'discord-bot.service';
 const MAX_POINTS = 10_000_000; // per actie, tegen tikfouten met een nul te veel
@@ -137,6 +138,7 @@ function getOverview() {
     status: getStatus(),
     kinds: crates.KINDS.map(kind => ({ key: kind, name: crates.CRATES[kind].keyName, plural: crates.CRATES[kind].keyNamePlural })),
     limits: { maxPoints: MAX_POINTS, maxKeys: crates.MAX_PER_GRANT },
+    disasters: { open: disasters.isOpen() },
     totals: {
       users: players.length,
       casinoPlayers: casinoPlayers.length,
@@ -151,6 +153,17 @@ function getOverview() {
 // =====================================================
 // ACTIES
 // =====================================================
+
+/** Disasters open of dicht zetten (de kaart in het casino zegt dan "binnenkort"). */
+function setDisasters(actor, body) {
+  if (typeof body.open !== 'boolean') return fail('Onbekende stand.');
+  const open = disasters.setOpen(body.open);
+  const text = open
+    ? 'Disasters opengezet op de website'
+    : 'Disasters op "binnenkort" gezet';
+  log(actor, 'disasters', text);
+  return { ok: true, message: text, disasters: { open } };
+}
 
 /** Saldo van één speler: mode 'add' | 'remove' | 'set' */
 function changeBalance(actor, body) {
@@ -309,5 +322,6 @@ module.exports = {
   changeKeys,
   keyAll,
   balanceAll,
+  setDisasters,
   restart
 };

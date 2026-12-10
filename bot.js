@@ -23,6 +23,7 @@ const rocketGame = require('./modules/rocketGame.js');
 const dailySpin = require('./modules/dailySpin.js');
 const { createCasinoWebHandler } = require('./api/casinoWeb');
 const { attachDisasters } = require('./modules/disasters/server');
+const disastersInstellingen = require('./modules/disasters/instellingen');
 const metrics = require('./modules/metrics.js');
 
 // Config wordt nu geïmporteerd uit config.json
@@ -269,6 +270,7 @@ function startPublicApiServer() {
       getUser: req => casinoWebHandler.getUser(req),
       isAdmin: id => id === casino.SHOP_ADMIN_ID,
       geefPunten: (id, naam, punten) => casino.addBalance(id, naam, punten, 'Disasters overleefd'),
+      isOpen: () => disastersInstellingen.isOpen(),
     });
   } catch (error) {
     console.error('[DISASTERS] Kon de WebSocket niet starten:', error);

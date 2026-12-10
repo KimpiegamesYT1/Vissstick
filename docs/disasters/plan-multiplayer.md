@@ -93,7 +93,7 @@ WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPR
   hand in `complex.vdm` gezet. De converter kent sinds stap 3 het markeerblok **`jigsaw`** (`/give @s jigsaw`): zet er één
   in de bronwereld vóór je Het Complex opnieuw converteert, anders valt het midden terug op het dichtstbijzijnde spawnpunt.
 - **Spelen zonder login (gast):** de server maakt automatisch een gast aan (`Gast 1234`) als je geen geldige sessie hebt;
-  `?online&gast=Naam` geeft een gast met een eigen naam (ook naast je eigen account in een tweede tabblad). Gasten krijgen
+  `?gast=Naam` geeft een gast met een eigen naam (ook naast je eigen account in een tweede tabblad). Gasten krijgen
   geen punten en tellen niet mee voor het minimum van 2 deelnemers. Ze hebben geen voorrang: bij een volle lobby sluit de
   server de gast die het langst niets deed (code 4003). Een gast die `gastInactief` seconden (standaard 300) geen bericht
   stuurt, gaat eruit (code 4004); de browser laat dan "Te lang inactief" zien en verbindt niet opnieuw.
@@ -175,15 +175,15 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
 - **Stap 1 klaar:** `modules/disasters/lobby.js` (fases, stemmen, laden, verspreiden, spel, uitslag, terugkomen, punten,
   bots, beheer) en `modules/disasters/server.js` (WebSocket `/disasters/ws` op de server van `bot.js`, login met de
   casino-cookie, Origin-controle, tweede tabblad sluit het eerste, limiet op berichten, ping). Test:
-  `node scripts/disasters/test-lobby.js` (43 controles). In de browser: `/disasters?online` toont een testpaneel
-  (`js/net.js`: verbinding, opnieuw verbinden, servertijd; voor de beheerder knoppen voor volgende fase, bots en punten).
+  `node scripts/disasters/test-lobby.js` (43 controles). In de browser: `/disasters` was toen nog een testpagina
+  (`js/net.js`: verbinding, opnieuw verbinden, servertijd). Het oude testpaneel is inmiddels weg.
   Nog te doen bij de eerste echte start: controleren dat de WebSocket door de Cloudflare-tunnel komt.
 - **Stap 2 klaar:** stijl B als basis (`js/stijl.js`; HUD, rampenmenu en instellingen in die stijl, `hud.bossbar`),
   `js/schermen.js` (startscherm pc/mobiel, mapstemmen met preview, laadscherm, verspreiden, spel-bossbar,
   toeschouwer-balk en -hotbar, uitslag, verbindingsmeldingen; testpagina `schermen.html`), previews
   (`scripts/disasters/preview.mjs` → `maps/<id>.webp`), en in `disasters.html` `bouwWereld`/`ruimWereldOp`
-  (wisselen kost ±0,5 s, geheugen blijft gelijk) plus de online-flow op `/disasters?online`. Zonder `?online` is het
-  nog de oefenmodus; die wordt de standaard zodra stap 3 (elkaar zien) er is. Teleporteren in de hotbar wacht op stap 3.
+  (wisselen kost ±0,5 s, geheugen blijft gelijk) plus de online-flow op `/disasters`. De oefenmodus is alleen nog
+  lokaal bereikbaar met `?lokaal` (voor previews en tests). Teleporteren in de hotbar werkt sinds stap 3.
 - **Stap 3 klaar:** posities binair (18 bytes per speler, formaat bovenaan `lobby.js`): de browser stuurt 20× per seconde
   zijn voeten, kijkrichting en vlaggen (sluipen, sprinten, op de grond); de server stuurt elke tick één bericht met
   iedereen. Levende spelers krijgen alleen levenden, toeschouwers krijgen iedereen. De server zet je terug (`terug`) als je
@@ -198,7 +198,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   (59 controles, ook posities, zichtbaarheid, muur en snelheid).
   **Afwijking van het plan:** de kop zit niet in `wezens.js` maar is per speler een eigen mesh (eigen gezicht en
   kijkhoek per speler kan niet in de gedeelde atlas). Casino-skins in 3D boven het hoofd zijn er nog niet.
-  **Nog open:** de oefenmodus is nog de standaard (`/disasters`); online is `/disasters?online`.
+  **Klaar:** `/disasters` is de online-lobby. De oefenmodus is alleen lokaal (`?lokaal`) voor previews en tests.
 - **Stap 4 klaar** (zat al in stap 1–3): dood → toeschouwer, laat joinen → toeschouwer, uitslag en punten in `lobby.js`;
   herverbinden en verder op je laatste plek in `disasters.html` (commit 003ba4b).
 - **Stap 6 begonnen (10 dec 2026), gekozen: "manier 2" zoals Minecraft.** De server rekent de rampen, de browsers tekenen.
@@ -240,6 +240,15 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   levend en cooldown (`js/rampen/pvp-hulp.js`) en stuurt de schade alleen naar de browser van het doelwit (health blijft
   client-side). Server-ctx kreeg `dood`, `teleporteer` en `bijEinde`; `player` kreeg `snelheid`, `sprong` en
   `rampImmuun`. Uitleg en API: `pvp.md`. Alle vier hebben een eigen test (`scripts/disasters/test-<id>.js`).
+
+## 10b. Live op de website (10 dec 2026)
+
+- `/disasters` is nu standaard de online-lobby; `?lokaal` op de eigen machine start nog de oefenmodus (previews/tests).
+- De beheerder zet Disasters open of dicht in `/admin` (tabel `app_settings`, sleutel `disasters_open`). Zolang hij dicht
+  staat, toont de grote kaart in het casino "binnenkort" en stuurt de server bezoekers naar de wachtpagina.
+- De beheerder en verbindingen vanaf de eigen machine mogen al testen; de WebSocket sluit anderen met code 4005.
+- Debugtoetsen (F3, K, P, O) en de test-URL's werken alleen nog op de eigen machine; de FPS-teller staat standaard uit.
+- De kaart in het casino is 2×2 blokken met eigen artwork en de link wordt pas actief als de schakelaar aan staat.
 
 ## 11. Golven (beslist 10 dec 2026)
 

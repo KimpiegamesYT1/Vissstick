@@ -11,6 +11,7 @@
  * plaats voor een ingelogde speler (code 4003). Gasten die cfg.gastInactief seconden niets doen, gaan eruit (code 4004).
  *
  * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten · 4003 plaats gemaakt · 4004 inactief
+ *             4005 nog niet open (binnenkort) · alleen de beheerder en verbindingen vanaf de eigen machine mogen al wel.
  */
 
 const fs = require('fs');
@@ -25,10 +26,13 @@ const MAX_BERICHTEN_PER_S = 60;   // posities (binair, 20/s) plus JSON; ruim gen
 const PING_MS = 15000;
 
 /** Tijdelijke gastspeler; de naam uit de URL alleen met veilige tekens, anders "Gast 1234". */
+let gastTeller = 0;
 function maakGast(param) {
   const nr = String(Math.floor(1000 + Math.random() * 9000));
   const naam = String(param || '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 16);
-  return { id: `gast-${nr}-${Date.now().toString(36)}`, username: naam ? `${naam} (gast)` : `Gast ${nr}`, gast: true };
+  // De teller erbij: twee gasten die in dezelfde milliseconde verbinden mogen nooit dezelfde id krijgen (dan zou de
+  // tweede verbinding de eerste als "teruggekomen" overnemen).
+  return { id: `gast-${nr}-${Date.now().toString(36)}-${++gastTeller}`, username: naam ? `${naam} (gast)` : `Gast ${nr}`, gast: true };
 }
 
 /** Midden van de kaart: het markeerblok (markers.midden) of het spawnpunt dat het dichtst bij het midden ligt. */
@@ -63,8 +67,9 @@ function laadMaps(dir) {
  * @param {(id, naam, punten) => void} o.geefPunten
  * @param {string} [o.mapsDir]
  * @param {object} [o.instellingen]  overschrijft de timers van de lobby (tests)
+ * @param {() => boolean} [o.isOpen]  staat het spel open voor bezoekers? (anders: binnenkort)
  */
-function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, log = (...a) => console.log('[DISASTERS]', ...a) }) {
+function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, isOpen = () => true, log = (...a) => console.log('[DISASTERS]', ...a) }) {
   const maps = laadMaps(mapsDir || path.join(__dirname, '../../web/disasters/maps'));
   const lobby = new Lobby({ maps, isAdmin, geefPunten, instellingen, log });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
@@ -86,7 +91,14 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
     else try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
     // De gamemode is openbaar: zonder login speel je als gast (geen punten, geen voorrang).
     if (!user) user = maakGast();
-    wss.handleUpgrade(req, socket, head, ws => verbonden(ws, user));
+    // Nog niet open? Bezoekers krijgen de wachtpagina; de beheerder (en de eigen machine) mag al testen.
+    const host = String(req.headers.host || '').replace(/:\d+$/, '');
+    const lokaal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+    const toegang = isOpen() || lokaal || (user && isAdmin(user.id));
+    wss.handleUpgrade(req, socket, head, ws => {
+      if (!toegang) { ws.close(4005, 'binnenkort'); return; }
+      verbonden(ws, user);
+    });
   }
 
   function verbonden(ws, user) {

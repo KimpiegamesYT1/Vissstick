@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Vissstick Disasters — binnenkort</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%233fbf9f'/%3E%3Cpath d='M10 27l7-14 5 9 3-5 5 10z' fill='%23f4f6f8'/%3E%3Ccircle cx='28' cy='10' r='3' fill='%23ffd84a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --teal: #3fbf9f;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #20182b, var(--bg) 62%) fixed; }
+  .app { max-width: 1100px; margin: 0 auto; padding: 14px 16px 40px; }
+  [hidden] { display: none !important; }
+
+  /* Kopregel (zelfde als de andere pagina's) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 26px; align-items: center;
+    background: linear-gradient(150deg, rgba(38,42,47,.75), rgba(22,24,27,.9)); border: 1px solid var(--line);
+    border-radius: 26px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.45); overflow: hidden; }
+  .art { position: relative; border-radius: 18px; overflow: hidden; aspect-ratio: 4 / 3; min-height: 260px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 16px 40px rgba(0,0,0,.45); }
+  .art svg { display: block; width: 100%; height: 100%; }
+  .art .stamp { position: absolute; left: 14px; top: 14px; display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 11px; border-radius: 999px; background: rgba(10,12,16,.72); color: #fff; font-size: 11px; font-weight: 900;
+    letter-spacing: .12em; text-transform: uppercase; backdrop-filter: blur(6px); }
+  .art .stamp::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px rgba(242,193,78,.18); animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.7); } }
+  .copy { min-width: 0; padding: 6px 8px 6px 0; }
+  .kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+  .kicker::before { content: ''; width: 24px; height: 2px; border-radius: 2px; background: currentColor; }
+  h1 { margin: 10px 0 0; font-size: clamp(40px, 6vw, 76px); line-height: .92; letter-spacing: -.03em; }
+  h1 span { color: var(--gold); }
+  .lede { margin: 16px 0 0; max-width: 34em; color: #c6cbd1; font-size: clamp(15px, 1.5vw, 18px); line-height: 1.6; }
+  .soon { display: inline-block; margin-top: 22px; padding: 10px 16px; border-radius: 12px; background: var(--gold); color: #1b1400;
+    font-weight: 900; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; box-shadow: 0 12px 28px rgba(242,193,78,.24); }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .fact { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.04); font-size: 12px; font-weight: 700; color: var(--muted); }
+  .fact b { color: var(--text); }
+  .back { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; padding: 11px 16px; border-radius: 12px; text-decoration: none;
+    background: var(--raise); color: var(--text); font-weight: 800; transition: filter .15s, transform .1s; }
+  .back:hover { filter: brightness(1.12); }
+  .back:active { transform: scale(.98); }
+  .back svg { width: 16px; height: 16px; }
+  @media (max-width: 760px) {
+    .hero { grid-template-columns: 1fr; gap: 18px; padding: 16px; border-radius: 22px; }
+    .art { min-height: 0; aspect-ratio: 16 / 9; }
+    .copy { padding: 0 4px 4px; }
+  }
+</style>
+<script src="/connection.js?v=34"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/rocket" aria-label="Vissstick">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#3fbf9f"/>
+        <path d="M10 27l7-14 5 9 3-5 5 10z" fill="#f4f6f8"/>
+        <circle cx="28" cy="10" r="3" fill="#ffd84a"/>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>Disasters</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main class="hero">
+    <div class="art" aria-hidden="true">
+      <span class="stamp">Binnenkort</span>
+      <svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="w-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24173f"/><stop offset=".55" stop-color="#51244f"/><stop offset="1" stop-color="#c34d2c"/></linearGradient>
+          <radialGradient id="w-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffbe55" stop-opacity=".95"/><stop offset="1" stop-color="#ff5f2a" stop-opacity="0"/></radialGradient>
+          <linearGradient id="w-lava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe067"/><stop offset="1" stop-color="#ff4c1a"/></linearGradient>
+          <linearGradient id="w-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20527f"/><stop offset="1" stop-color="#081b2e"/></linearGradient>
+          <linearGradient id="w-tor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccda"/><stop offset="1" stop-color="#69768c"/></linearGradient>
+        </defs>
+        <rect width="320" height="240" fill="url(#w-sky)"/>
+        <circle cx="256" cy="52" r="52" fill="url(#w-glow)"/>
+        <circle cx="256" cy="52" r="19" fill="#ffd27b"/>
+        <g stroke="#a8dcff" stroke-width="1.2" stroke-linecap="round" opacity=".55">
+          <path d="M20 20l-4 10M56 4l-4 10M96 26l-4 10M142 8l-4 10M182 32l-4 10M226 10l-4 10M286 22l-4 10M310 40l-4 10M38 62l-4 10M118 54l-4 10M196 66l-4 10M266 84l-4 10M14 104l-4 10M88 92l-4 10M158 112l-4 10M300 120l-4 10"/>
+        </g>
+        <path d="M-10 200L76 78l22 34 14-18 70 106z" fill="#1c1628"/>
+        <path d="M74 84l10 16 9-12 9 24-8 88H44z" fill="#2b1d35"/>
+        <path d="M83 82c7 8 10 14 10 21" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round"/>
+        <path d="M82 112c-2 16-2 34 2 50" fill="none" stroke="url(#w-lava)" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M60 0L44 42l20-8-17 44" fill="none" stroke="#fff3a6" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M60 0L44 42l20-8-17 44" fill="none" stroke="#ffe96a" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" opacity=".16"/>
+        <g transform="translate(240 70)" fill="none" stroke="url(#w-tor)" stroke-linecap="round" opacity=".86">
+          <ellipse cx="0" cy="0" rx="34" ry="8" stroke-width="6"/>
+          <ellipse cx="-5" cy="19" rx="29" ry="7" stroke-width="6"/>
+          <ellipse cx="3" cy="38" rx="24" ry="6.5" stroke-width="5.5"/>
+          <ellipse cx="-5" cy="57" rx="19" ry="6" stroke-width="5"/>
+          <ellipse cx="2" cy="75" rx="15" ry="5.5" stroke-width="4"/>
+          <ellipse cx="-5" cy="92" rx="11" ry="5" stroke-width="3.5"/>
+          <ellipse cx="0" cy="108" rx="7" ry="4.5" stroke-width="3"/>
+          <path d="M-2 116c-5 7-13 11-22 14" stroke-width="3"/>
+        </g>
+        <g transform="rotate(22 120 84)">
+          <rect x="82" y="80" width="42" height="4" rx="2" fill="#ffb347" opacity=".72"/>
+          <circle cx="126" cy="82" r="5" fill="#ffe69a"/>
+        </g>
+        <g transform="rotate(22 176 52)">
+          <rect x="146" y="48" width="30" height="3" rx="1.5" fill="#ff9a4d" opacity=".6"/>
+          <circle cx="178" cy="49" r="4" fill="#ffdf8a"/>
+        </g>
+        <path d="M0 202c30-9 52 3 82-5s46-12 74-2 52 3 78 0 42-5 86-1v46H0z" fill="#10141c"/>
+        <path d="M0 222c34-7 54 5 86-2s50-11 82-2 40 7 66 3 52-4 86 2v17H0z" fill="url(#w-water)"/>
+        <path d="M0 222c34-7 54 5 86-2s50-11 82-2 40 7 66 3 52-4 86 2" fill="none" stroke="#4b9bd4" stroke-width="2.2" opacity=".55"/>
+        <path d="M30 206l18 7-6 10m76-18l13 6 2 12m64-15l16 6-3 10" fill="none" stroke="url(#w-lava)" stroke-width="2.6" stroke-linecap="round"/>
+        <g transform="translate(154 188)">
+          <rect x="-5" y="1" width="4" height="7" rx="1.5" fill="#e9eef5"/>
+          <rect x="9" y="1" width="4" height="7" rx="1.5" fill="#e9eef5"/>
+          <rect x="0" y="0" width="8" height="11" rx="1.5" fill="#e9eef5"/>
+          <rect x="-1" y="10" width="3.4" height="9" fill="#243045"/>
+          <rect x="5.6" y="10" width="3.4" height="9" fill="#243045"/>
+          <rect x="0" y="10" width="8" height="5" fill="#ef5b4c"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="copy">
+      <div class="kicker">Nieuw multiplayer-spel</div>
+      <h1>Disasters<br><span>binnenkort</span></h1>
+      <p class="lede">Overleef drie golven vol rampen: overstromingen, tornado's, meteoren en meer. Speel samen met iedereen in de lobby en blijf zo lang mogelijk in leven.</p>
+      <div class="facts">
+        <span class="fact"><b>3</b> golven</span>
+        <span class="fact"><b>23</b> rampen</span>
+        <span class="fact">tot <b>20</b> spelers</span>
+        <span class="fact">samen of solo</span>
+      </div>
+      <div class="soon">Binnenkort beschikbaar</div>
+      <div><a class="back" href="/rocket">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6M6 10h11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Terug naar het casino
+      </a></div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

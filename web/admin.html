@@ -231,7 +231,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=33"></script>
+<script src="/connection.js?v=34"></script>
 </head>
 <body>
 <div class="app">
@@ -367,6 +367,18 @@
         </div>
       </section>
 
+      <section class="card bulk" aria-labelledby="disasters-title">
+        <h2 id="disasters-title" style="margin:0">Disasters <span class="extra" id="disasters-state"></span></h2>
+        <div class="block">
+          <b>Op de website</b>
+          <label class="toggle"><input type="checkbox" id="disasters-open"> Open voor iedereen</label>
+          <div class="note" id="disasters-note"></div>
+          <div class="row" style="margin-top:8px">
+            <a class="btn small" href="/disasters" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Pagina openen (beheer)</a>
+          </div>
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="log-title">
         <h2 id="log-title">Logboek <span class="extra">acties uit dit paneel</span></h2>
         <ul class="log" id="log"></ul>
@@ -486,6 +498,7 @@
     renderTable();
     renderEditor();
     renderBulk();
+    renderDisasters();
     renderLog();
   }
 
@@ -761,6 +774,17 @@
       : 'Iedere casinospeler krijgt dit erbij (geen DM, wel in het logkanaal).';
   }
 
+  // ---------- Disasters ----------
+  function renderDisasters() {
+    const open = Boolean(data.disasters && data.disasters.open);
+    $('disasters-open').checked = open;
+    $('disasters-state').textContent = open ? 'open' : 'binnenkort';
+    $('disasters-state').style.color = open ? 'var(--green)' : 'var(--gold)';
+    $('disasters-note').textContent = open
+      ? 'De kaart in het casino is speelbaar. Zet de schakelaar uit om hem weer op "binnenkort" te zetten.'
+      : 'De kaart in het casino zegt "binnenkort" en bezoekers kunnen het spel nog niet openen.';
+  }
+
   // ---------- Log ----------
   function renderLog() {
     const items = data.log.map(entry => {
@@ -937,6 +961,13 @@
     const result = await post('balanceall', { mode: ballMode, amount: Number($('ball-amount').value) });
     if (result && result.ok) $('ball-amount').value = '';
     await load();
+  });
+
+  $('disasters-open').addEventListener('change', async e => {
+    const open = e.target.checked;
+    const result = await post('disasters', { open });
+    if (result && result.ok) await load();
+    else e.target.checked = !open;
   });
 
   // Uptime loopt mee; elke 20 s verse cijfers (niet als je net aan het typen bent of iets doet)

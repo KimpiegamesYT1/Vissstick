@@ -67,7 +67,7 @@ try {
   };
 
   for (const id of ids) {
-    const basis = `http://127.0.0.1:${WEB}/disasters?map=${id}&fov=${CAM.fov}&ui=0&spawn=0`;
+    const basis = `http://127.0.0.1:${WEB}/disasters?lokaal&map=${id}&fov=${CAM.fov}&ui=0&spawn=0`;
     // Eerst een keer laden om de mapgrootte te lezen, daarna met de berekende camera (vliegmodus via ?cam=).
     await laad(basis + '&cam=0,0,0,0,0');
     const [sx, sy, sz] = await run(`__disasters.world.header.size`);

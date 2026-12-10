@@ -2,7 +2,7 @@
 // verspreiden, spel (bossbar + toeschouwer), uitslag en verbindingsmeldingen. Gebouwd met de componenten uit stijl.js.
 //
 //   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId) });
-//   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'elders' | 'vol' | 'vervangen' | 'inactief'
+//   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'elders' | 'vol' | 'vervangen' | 'inactief' | 'gesloten'
 //   sch.toestand(t, resterend)  lobby-snapshot + seconden tot het einde van de fase (vaak aanroepen is goedkoop)
 //   sch.laden(voortgang, tekst) 0..1 tijdens het laden van een map
 //   sch.uitslag(m)              uitslag-bericht van de server
@@ -64,6 +64,7 @@ const STATUS = {
   weg: ['Verbinding weg, opnieuw verbinden...', '#ffa53a'],
   elders: ['Al geopend in een ander tabblad', '#ff5a4e'], vol: ['Lobby vol', '#ff5a4e'],
   vervangen: ['Plaats gemaakt voor een ingelogde speler', '#ff5a4e'], inactief: ['Te lang inactief', '#ff5a4e'],
+  gesloten: ['Disasters is nog niet open', '#ffd84a'],
 };
 const AVATAR_OK = /^(https?:\/\/|data:image\/)/i;
 
@@ -189,7 +190,7 @@ export class Schermen {
     const [tekst, kleur] = STATUS[status] || STATUS.verbinden;
     if (this.statusEl.textContent !== tekst) { this.statusEl.textContent = tekst; this.statusEl.style.setProperty('--sk', kleur); }
     this.statusEl.hidden = status === 'open';
-    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief';
+    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief' || status === 'gesloten';
     const toon = fataal || (status === 'weg' && this.gestart);
     this.terminaal = fataal;
     if (toon) {
@@ -202,8 +203,9 @@ export class Schermen {
           vol: ['Lobby vol', 'Er zitten al 20 spelers in de lobby.', 'Probeer het zo meteen opnieuw: laad deze pagina opnieuw.', '#ff5a4e'],
           vervangen: ['Plaats gemaakt', 'Een ingelogde speler kreeg voorrang in de volle lobby.', 'Log in met je casino-account voor voorrang, of probeer het later opnieuw.', '#ff5a4e'],
           inactief: ['Te lang inactief', 'Je deed een tijdje niets en bent uit de lobby gehaald.', 'Laad de pagina opnieuw om weer mee te doen.', '#ff5a4e'],
+          gesloten: ['Binnenkort', 'Disasters is nog niet open.', 'De beheerder opent het spel binnenkort. Kom dan terug!', '#ffd84a'],
         }[status];
-        this.meldTitel.textContent = ''; this.meldTitel.appendChild(ds.pixel(m[0], { kleur: status === 'weg' ? 'oranje' : 'rood', hoogte: 2.4 }));
+        this.meldTitel.textContent = ''; this.meldTitel.appendChild(ds.pixel(m[0], { kleur: status === 'weg' ? 'oranje' : status === 'gesloten' ? 'geel' : 'rood', hoogte: 2.4 }));
         this.meldTekst.textContent = m[1]; this.meldHint.textContent = m[2];
         this.meldSpin.hidden = status !== 'weg';
       }

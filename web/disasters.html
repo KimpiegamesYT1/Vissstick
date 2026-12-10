@@ -75,7 +75,7 @@
 </head>
 <body class="is-loading">
 <div class="hud" id="hud" hidden>Map laden…</div>
-<div class="fps" id="fps">– fps</div>
+<div class="fps" id="fps" hidden>– fps</div>
 <div class="cross" id="cross" hidden></div>
 <div class="underwater" id="underwater" hidden></div>
 <div class="loading" id="loading">
@@ -158,8 +158,12 @@ import { Geluid } from '/disasters/js/geluid.js';
 const $ = id => document.getElementById(id);
 $('loadLogo').src = LOGO_URL;
 const params = new URLSearchParams(location.search);
-// ?online: het rondeverloop van de Disasters-server volgen (zie het blok "Online" verderop; plan-multiplayer.md).
-const online = params.has('online');
+// Live: altijd de echte multiplayer-lobby. Alleen op de eigen machine kan `?lokaal` nog de oefenmodus
+// openen (voor previews en tests); op de website bestaat die knop niet.
+const eigenMachine = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const lokaal = eigenMachine && params.has('lokaal');
+const online = !lokaal;
+const DEBUG = eigenMachine;
 const mapId = /^[a-z0-9-]+$/.test(params.get('map') || '') ? params.get('map') : 'complex';
 
 // ---------- Scene ----------
@@ -192,6 +196,7 @@ sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
 // Lucht: koepel met kleurverloop + zon.
+let dome = null, sunDisk = null;
 {
   const geo = new THREE.SphereGeometry(450, 32, 16);
   const cols = [];
@@ -210,22 +215,20 @@ scene.add(sun, sun.target);
     sh.fragmentShader = 'uniform vec3 uLuchtTint;\nuniform float uLuchtMate;\n' + sh.fragmentShader.replace('#include <color_fragment>',
       '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uLuchtTint * (0.55 + 0.7 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), uLuchtMate);');
   };
-  const dome = new THREE.Mesh(geo, domeMat);
-  dome.renderOrder = -1;
+  const domeMesh = dome = new THREE.Mesh(geo, domeMat);
+  domeMesh.renderOrder = -1;
   // De lucht en de wolken horen niet in de diepte voor GTAO: ze zijn (bijna) doorzichtig en geven anders
   // schaduw in hoeken rond hun randen. De zonneschijf zit ín de koepel en gaat mee.
-  dome.userData.noAO = true;
-  scene.add(dome);
-  const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false }));
-  sunDisk.position.copy(SUN_DIR).multiplyScalar(420);
-  sunDisk.lookAt(0, 0, 0);
-  dome.add(sunDisk);
-  window.__dome = dome;
-  window.__sunDisk = sunDisk;
+  domeMesh.userData.noAO = true;
+  scene.add(domeMesh);
+  const schijf = sunDisk = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false }));
+  schijf.position.copy(SUN_DIR).multiplyScalar(420);
+  schijf.lookAt(0, 0, 0);
+  domeMesh.add(schijf);
 }
 
-const [AO_RADIUS, AO_THICKNESS, AO_SCALE, AO_DEPTHPHI] = (params.get('aot') || '1,0.7,1.2,0.4').split(',').map(Number), PD_RADIUS = 6, AO_REF_FOV = 95;
-const FOV = Number(params.get('fov')) || 95;   // ?fov=109 om het sprinten na te bootsen
+const [AO_RADIUS, AO_THICKNESS, AO_SCALE, AO_DEPTHPHI] = (DEBUG ? (params.get('aot') || '1,0.7,1.2,0.4') : '1,0.7,1.2,0.4').split(',').map(Number), PD_RADIUS = 6, AO_REF_FOV = 95;
+const FOV = (DEBUG && Number(params.get('fov'))) || 95;   // ?fov=109 om het sprinten na te bootsen
 // Nabij clipvlak klein: de speler is maar 0,6 breed, met 0,1 keken de hoeken bij een brede FOV door muren heen.
 const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 0.04, 600);
 
@@ -289,9 +292,9 @@ const AO_AFSTAND = 40;
 }
 composer.addPass(gtao);
 composer.addPass(new OutputPass());
-let aoOn = params.get('ao') !== '0';
+let aoOn = !DEBUG || params.get('ao') !== '0';
 gtao.enabled = aoOn;
-if (params.get('ao') === 'debug') gtao.output = GTAOPass.OUTPUT.Denoise;   // alleen de AO-laag tonen
+if (DEBUG && params.get('ao') === 'debug') gtao.output = GTAOPass.OUTPUT.Denoise;   // alleen de AO-laag tonen
 
 // Anti-aliasing: MSAA op de twee buffers van de composer. De RenderPass tekent de scène in een buffer met samples,
 // die wordt opgelost voordat GTAO en de OutputPass hem lezen. GTAO tekent zijn diepte/normals in eigen buffers.
@@ -365,7 +368,7 @@ function followShadow() {
 // ---------- Besturing ----------
 const keys = new Set();
 let yaw = 0, pitch = -0.35, speed = 14, locked = false;
-let flying = false, player = null;
+let flying = false, player = null, benBeheerder = false;
 let loading = true;   // laadscherm staat nog: klikken start het spel nog niet
 addEventListener('keydown', e => {
   // Rampenmenu open: geen beweging of andere toetsen (Escape en pijltjes doet het menu zelf).
@@ -378,12 +381,17 @@ addEventListener('keydown', e => {
   // Twee keer snel W = sprinten, zoals in Minecraft.
   if (e.code === 'KeyW' && !e.repeat) { const t = performance.now(); if (t - lastW < 300) tapSprint = true; lastW = t; }
   if (e.code === 'Escape' && !$('settings').hidden) showSettings(false);
-  if (e.code === 'KeyP') toggleSpawns();
-  if (e.code === 'F3') { e.preventDefault(); $('hud').hidden = !$('hud').hidden; }   // debug-info aan/uit
-  if (e.code === 'KeyK' && player && !flying) player.damage(4, 'test');           // debug: schade testen
-  // M: rampenmenu (kiezen welke rampen aan staan; spelers slopen zelf nooit iets, alleen rampen veranderen de wereld).
-  if (e.code === 'KeyM' && rampenMenu && !e.repeat) rampenMenu.open();
-  if (e.code === 'KeyO') { aoOn = !aoOn; gtao.enabled = aoOn && level.ao > 0; }
+  if (DEBUG) {
+    if (e.code === 'KeyP') toggleSpawns();
+    if (e.code === 'F3') { e.preventDefault(); $('hud').hidden = !$('hud').hidden; $('fps').hidden = $('hud').hidden; }
+    if (e.code === 'KeyK' && player && !flying) player.damage(4, 'test');           // debug: schade testen
+    if (e.code === 'KeyO') { aoOn = !aoOn; gtao.enabled = aoOn && level.ao > 0; }
+  }
+  // M: rampenmenu. Online alleen voor de beheerder; in de oefenmodus (eigen machine) mag het altijd.
+  if (e.code === 'KeyM' && rampenMenu && !e.repeat) {
+    if (online && !benBeheerder) { hud.actionBar('Alleen de beheerder kan rampen starten', 2); return; }
+    rampenMenu.open();
+  }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyW') tapSprint = false; });
 let lastW = 0, tapSprint = false;
@@ -437,16 +445,6 @@ const mobiel = isMobiel() ? new MobielBesturing({
   menu() { rampenMenu?.open(); },
 }) : null;
 addEventListener('wheel', e => { speed = Math.max(2, Math.min(80, speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); });
-
-// Vliegen (debug) aan/uit. Bij uitzetten landt de speler waar de camera is.
-function setFlying(on) {
-  flying = on;
-  if (!on) {
-    const p = camera.position;
-    player.spawn([p.x, p.y - PLAYER.eye, p.z]);
-  }
-  updateHelp();
-}
 
 let spawnIndex = 0, respawnTimer = 0;
 function respawn() {
@@ -621,7 +619,7 @@ let world, clouds, rampen, rampenMenu, hudStatic = '', hudHelp = '';
 
 // ---------- Instellingen en kwaliteit ----------
 const settings = loadSettings();
-const qParam = params.get('q');   // ?q=laag|middel|hoog|auto: alleen voor deze sessie (niet opgeslagen)
+const qParam = DEBUG ? params.get('q') : null;   // ?q=laag|middel|hoog|auto: alleen lokaal, voor testen
 if (KWALITEITEN.includes(qParam)) settings.kwaliteit = qParam;
 // Geluid (js/geluid.js): de browser staat het pas toe na een klik, toets of aanraking.
 const geluid = new Geluid(settings.volume);
@@ -724,11 +722,11 @@ function mist() {
   scene.fog.far = f.far + (BLIND.far - f.far) * b;
   achtergrond.copy(f.color).lerp(zwart, b);
   scene.background = achtergrond;
-  window.__dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate * (1 - weer.koepel)).lerp(zwart, b);
-  const dt = window.__dome.material.userData.tint;
+  dome.material.color.copy(domeWhite).lerp(weer.tint, weer.mate * (1 - weer.koepel)).lerp(zwart, b);
+  const dt = dome.material.userData.tint;
   dt.uLuchtTint.value.copy(weer.tint);
   dt.uLuchtMate.value = weer.mate * weer.koepel;
-  window.__dome.visible = b < 1;
+  dome.visible = b < 1;
 }
 const domeWhite = new THREE.Color(1, 1, 1);
 function updateWeer(dt) {
@@ -742,8 +740,8 @@ function updateWeer(dt) {
     weer.zon = weer.zon < weer.zonDoel ? Math.min(weer.zonDoel, weer.zon + dt / 2) : Math.max(weer.zonDoel, weer.zon - dt / 2);
     weer.t += dt;
     const z = weer.zon, puls = 1 + 0.12 * Math.sin(weer.t * 5) * z;
-    window.__sunDisk.scale.setScalar((1 + 2.2 * z) * puls);
-    window.__sunDisk.material.color.copy(SCHIJF_KLEUR).lerp(SCHIJF_VLAM, z);
+    sunDisk.scale.setScalar((1 + 2.2 * z) * puls);
+    sunDisk.material.color.copy(SCHIJF_KLEUR).lerp(SCHIJF_VLAM, z);
     sun.color.copy(SUN_KLEUR).lerp(VLAM_KLEUR, z);
   }
   if (weer.mate !== weer.doel) {
@@ -773,8 +771,8 @@ const TIPS = [
   '<b>Zonnevlam:</b> zorg voor een dak boven je hoofd, anders vlieg je in brand.',
   'Tegen een muur aan? Houd <b>spatie</b> ingedrukt om te klimmen.',
   'Sprinten met <b>shift</b> of door twee keer snel op <b>W</b> te drukken.',
-  'Vast komen te zitten? Met <b>R</b> ga je terug naar een spawnpunt.',
-  'Met <b>F</b> wissel je tussen lopen en vliegen.',
+  'Wie tot het einde overleeft, verdient <b>200 punten</b>.',
+  'Speel samen: iedereen in de lobby doet automatisch mee.',
 ];
 let tipIndex = Math.floor(Math.random() * TIPS.length);
 const showTip = () => { $('loadTip').innerHTML = TIPS[tipIndex++ % TIPS.length]; };
@@ -864,8 +862,8 @@ function maakSysteem() {
   rampen.ctx.wezens = wezens;
   rampen.ctx.slaan = new Slaan();   // klikken op wezens (js/slaan.js)
   rampen.ctx.pvp = new Pvp();       // klikken op andere spelers (js/pvp.js); ctx.andere komt online zodra die bestaat
-  // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om te testen.
-  rampen.register(overstroming({ hoogte: params.has('vloed') ? Number(params.get('vloed')) : undefined }));
+  // Volgorde = volgorde in het menu. ?vloed=n: andere vloedhoogte om lokaal te testen.
+  rampen.register(overstroming({ hoogte: DEBUG && params.has('vloed') ? Number(params.get('vloed')) : undefined }));
   rampen.register(zuurregen());
   rampen.register(tntregen());
   rampen.register(atoombom());
@@ -944,7 +942,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   mapBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sx, sy, sz));
   mapCenter = center;
   mapReach = Math.hypot(sx, sy, sz) / 2 + 4;
-  window.__dome.position.set(center.x, 0, center.z);
+  dome.position.set(center.x, 0, center.z);
 
   const chunkTotal = world.dirty.size;
   let shadowAt = -1e9;
@@ -999,8 +997,10 @@ async function bouwWereld(id, voortgang = loadProgress) {
   player.muur = { x0: -4, x1: sx + 4, z0: -4, z1: sz + 4, y1: sy + 24 };
   if (!rampen) maakSysteem(); else koppelSysteem();
   const s = world.stats();
-  window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
-  window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  if (DEBUG) {
+    window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
+    window.__disasters = { world, player, hud, geluid, rampen, rampenMenu, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+  }
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
     `<span class="dim">laden ${(t1 - t0).toFixed(0)} ms · bouwen ${(t2 - t1).toFixed(0)} ms</span><br>`;
@@ -1030,7 +1030,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   return map;
 }
 
-// Oefenmodus (zonder ?online): meteen de map uit ?map= laden, zoals voorheen.
+// Oefenmodus (alleen lokaal met ?lokaal): meteen de map uit ?map= laden, zoals voorheen.
 if (!online) try {
   const map = await bouwWereld(mapId);
   const [sx, sy, sz] = map.header.size;
@@ -1078,7 +1078,7 @@ if (!online) try {
   $('hud').textContent = 'Laden mislukt';
 }
 
-// ---------- Online (?online): het rondeverloop van de server volgen (plan-multiplayer.md, stap 2) ----------
+// ---------- Online: het rondeverloop van de server volgen (plan-multiplayer.md, stap 2) ----------
 // De server bepaalt de fase (stemmen, laden, verspreiden, spel, uitslag); de pagina laadt per ronde de gekozen map
 // (bouwWereld), meldt 'geladen', zet je bij het verspreiden op het midden van de kaart, en maakt je toeschouwer als je
 // doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
@@ -1131,6 +1131,7 @@ function ontvangBlokken(buf) {
 
 function onlineToestand(t) {
   laatsteToestand = t;
+  if (Boolean(t.admin) !== benBeheerder) { benBeheerder = Boolean(t.admin); updateHelp(); }
   sch.toestand(t, net.resterend());
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
   if (andere && rampen) rampen.ctx.andere = andere;   // PvP (js/pvp.js): dezelfde AndereSpelers als het beeld
@@ -1310,8 +1311,10 @@ if (online) {
       if (sch.blokkeertInvoer && locked) document.exitPointerLock();
       zetKlikBox();
     }, 250);
-    window.__net = net; window.__sch = sch;
-    Object.defineProperty(window, '__andere', { get: () => andere });
+    if (DEBUG) {
+      window.__net = net; window.__sch = sch;
+      Object.defineProperty(window, '__andere', { get: () => andere });
+    }
   } catch (e) {
     console.error(e);
     $('msg').textContent = `Online starten mislukt: ${e.message}`;
@@ -1320,9 +1323,10 @@ if (online) {
 }
 
 function updateHelp() {
+  const beheer = online && benBeheerder ? ' · M rampen (beheer)' : '';
   hudHelp = flying
-    ? '<b>Vliegen</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid · F lopen · P spawns · O schaduw in hoeken</span>'
-    : '<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen · O schaduw in hoeken · K schade (test) · M rampen · F3 info</span>';
+    ? '<b>Toeschouwer</b> <span class="dim">· WASD · spatie/ctrl omhoog/omlaag · shift snel · scroll snelheid</span>'
+    : `<b>Lopen</b> <span class="dim">· WASD · spatie springen/klimmen · shift of 2× W sprinten · ctrl/C sluipen${beheer}</span>`;
   $('hud').innerHTML = hudStatic + hudHelp;
   // Het bericht "Klik om te spelen" is alleen een box met die tekst, zonder toetsenlijst.
   $('keysHelp').textContent = '';

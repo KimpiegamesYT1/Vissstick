@@ -466,6 +466,7 @@
   // =====================================================
   // Nieuwe game? Voeg hem hier toe (plus een tekening in GAME_ART), de pagina's hoeven niets te doen.
   const GAMES = [
+    { key: 'disasters', name: 'Disasters', desc: 'Overleef drie golven vol rampen, samen met iedereen', big: true, soon: true },
     { key: 'rocket', name: 'Rocket', desc: 'Cash out voordat de raket ontploft', live: true },
     { key: 'blackjack', name: 'Blackjack', desc: 'Versla de dealer zonder over de 21 te gaan', live: true },
     { key: 'plinko', name: 'Plinko', desc: 'Laat ballen vallen en jaag op de randen' },
@@ -748,7 +749,65 @@
     </svg>`;
   }
 
-  const GAME_ART = { mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
+  // Grote kaart in het casino: een apocalyptisch tafereel (tornado, bliksem, meteoren, lava en water)
+  // in portretformaat, zodat hij links in het 2×2-blok staat en meteen opvalt.
+  function disastersArt() {
+    const rain = Array.from({ length: 24 }, (_, i) => {
+      const x = (i * 47 + 13) % 180, y = (i * 61 + 7) % 156;
+      return `<path d="M${x} ${y}l-3 9" stroke="#a9dcff" stroke-opacity="${i % 3 ? 0.42 : 0.7}" stroke-width="1.1" stroke-linecap="round"/>`;
+    }).join('');
+    const stars = [[22, 26], [54, 14], [96, 20], [118, 44], [160, 22], [30, 54], [146, 74]]
+      .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 0.9 : 1.4}" fill="#fff" opacity="${i % 2 ? 0.42 : 0.72}"/>`).join('');
+    const meteor = (x, y, rot, len) => `<g transform="rotate(${rot} ${x} ${y})">
+      <rect x="${x - len}" y="${y - 1.5}" width="${len}" height="3" rx="1.5" fill="#ffb347" opacity=".72"/>
+      <path d="M${x - len} ${y}h${len}" stroke="#ff8a3d" stroke-width="6" stroke-linecap="round" opacity=".16"/>
+      <circle cx="${x}" cy="${y}" r="4.2" fill="#ffe69a"/><circle cx="${x}" cy="${y}" r="7" fill="#ffb347" opacity=".18"/></g>`;
+    return `<svg viewBox="0 0 180 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
+      <linearGradient id="vn-ds-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20153c"/><stop offset=".52" stop-color="#4b214f"/><stop offset="1" stop-color="#c34d2c"/></linearGradient>
+      <radialGradient id="vn-ds-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffc35c" stop-opacity=".95"/><stop offset="1" stop-color="#ff5f2a" stop-opacity="0"/></radialGradient>
+      <linearGradient id="vn-ds-lava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe067"/><stop offset="1" stop-color="#ff4c1a"/></linearGradient>
+      <linearGradient id="vn-ds-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20527f"/><stop offset="1" stop-color="#081b2e"/></linearGradient>
+      <linearGradient id="vn-ds-tor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccda"/><stop offset="1" stop-color="#69768c"/></linearGradient>
+      <clipPath id="vn-ds-clip"><rect width="180" height="240" rx="10"/></clipPath></defs>
+      <g clip-path="url(#vn-ds-clip)">
+        <rect width="180" height="240" fill="url(#vn-ds-sky)"/>${stars}
+        <circle cx="143" cy="54" r="40" fill="url(#vn-ds-glow)"/>
+        <circle cx="143" cy="54" r="15" fill="#ffd27b"/>
+        ${rain}
+        <path d="M-6 206L45 102l15 24 10-14 44 94z" fill="#1c1628"/>
+        <path d="M44 109l7 13 6-9 7 18-6 80H22z" fill="#2b1d35"/>
+        <path d="M52 106c5 6 8 11 8 16" fill="none" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M50 134c-2 14-2 30 2 45" fill="none" stroke="url(#vn-ds-lava)" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M50 0L37 37l17-7-14 40" fill="none" stroke="#fff3a6" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M50 0L37 37l17-7-14 40" fill="none" stroke="#ffe96a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity=".16"/>
+        <g transform="translate(135 66)" fill="none" stroke="url(#vn-ds-tor)" stroke-linecap="round" opacity=".86">
+          <ellipse cx="0" cy="0" rx="30" ry="7" stroke-width="5"/>
+          <ellipse cx="-4" cy="16" rx="26" ry="6" stroke-width="5"/>
+          <ellipse cx="2" cy="32" rx="22" ry="5.5" stroke-width="4.5"/>
+          <ellipse cx="-5" cy="48" rx="18" ry="5" stroke-width="4"/>
+          <ellipse cx="1" cy="63" rx="14" ry="4.5" stroke-width="3.5"/>
+          <ellipse cx="-5" cy="77" rx="10" ry="4" stroke-width="3"/>
+          <ellipse cx="-1" cy="89" rx="7" ry="3.5" stroke-width="2.5"/>
+          <path d="M-3 96c-4 5-10 8-17 10" stroke-width="2.4"/>
+        </g>
+        ${meteor(76, 88, 22, 34)}${meteor(112, 56, 22, 24)}
+        <path d="M0 202c24-7 38 2 60-4s32-10 54-2 34 3 52 0 30-4 44 0v44H0z" fill="#10141c"/>
+        <path d="M0 222c24-5 38 4 62-1s36-8 58-2 28 5 46 2 32-3 44 2v17H0z" fill="url(#vn-ds-water)"/>
+        <path d="M0 222c24-5 38 4 62-1s36-8 58-2 28 5 46 2 32-3 44 2" fill="none" stroke="#4b9bd4" stroke-width="2" opacity=".55"/>
+        <path d="M18 207l14 6-5 8m56-14l11 5 2 10m48-13l13 5-3 9" fill="none" stroke="url(#vn-ds-lava)" stroke-width="2.4" stroke-linecap="round"/>
+        <g transform="translate(88 186)">
+          <rect x="-5" y="1" width="4" height="7" rx="1.4" fill="#e9eef5"/>
+          <rect x="9" y="1" width="4" height="7" rx="1.4" fill="#e9eef5"/>
+          <rect x="0" y="0" width="8" height="11" rx="1.4" fill="#e9eef5"/>
+          <rect x="-1" y="10" width="3.4" height="9" fill="#243045"/>
+          <rect x="5.6" y="10" width="3.4" height="9" fill="#243045"/>
+          <rect x="0" y="10" width="8" height="5" fill="#ef5b4c"/>
+        </g>
+      </g>
+    </svg>`;
+  }
+
+  const GAME_ART = { disasters: disastersArt, mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
 
   // ---------- Iconen voor de menuknoppen (op telefoon staan ze boven de tekst, als tabbalk) ----------
   const ICONS = {
@@ -818,6 +877,29 @@
       background: #ef5b4c; animation: vn-pulse 1.4s ease-out infinite; }
     .vn-now { position: absolute; left: 6px; bottom: 6px; font-size: 9px; font-weight: 800; letter-spacing: .08em; line-height: 1;
       padding: 3px 6px; border-radius: 999px; background: #f2c14e; color: #16181b; }
+    /* Uitgelichte game: 2×2 blokken met het kunstwerk links en de tekst rechts. */
+    .vn-card.big { position: relative; grid-column: span 2; grid-row: span 2; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto; gap: 7px 10px; padding: 8px 8px 10px; border: 1px solid rgba(255,255,255,.06);
+      background: linear-gradient(150deg, rgba(255,255,255,.045), rgba(255,255,255,.015)); overflow: hidden; }
+    .vn-card.big:hover, .vn-card.big:focus-visible { background: var(--raise, #262a2f); border-color: rgba(255,255,255,.12); }
+    .vn-card.big .vn-art { grid-column: 1; grid-row: 1 / 3; height: 100%; aspect-ratio: auto; margin: 0; }
+    .vn-card.big .vn-art svg { width: 100%; height: 100%; }
+    .vn-card.big .vn-big-info { grid-column: 2; grid-row: 1; align-self: center; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 2px 3px 0; }
+    .vn-card.big .vn-big-kicker { font-size: 9px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--gold, #f2c14e); }
+    .vn-card.big .vn-name { font-size: clamp(19px, 2.2vw, 27px); line-height: 1; padding: 0; letter-spacing: -.02em; }
+    .vn-card.big .vn-desc { display: block; padding: 0; font-size: 12px; line-height: 1.32; }
+    .vn-card.big .vn-big-foot { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 0 3px 2px; min-width: 0; }
+    .vn-card.big .vn-big-fact { font-size: 10px; font-weight: 700; color: var(--muted, #8d9299); line-height: 1.25; }
+    .vn-card.big .vn-big-status { font-size: 9px; font-weight: 900; letter-spacing: .08em; line-height: 1; padding: 3px 7px; border-radius: 999px;
+      background: rgba(242,193,78,.16); color: var(--gold, #f2c14e); border: 1px solid rgba(242,193,78,.35); }
+    .vn-card.big .vn-big-status.open { background: rgba(76,212,123,.16); color: var(--green, #4cd47b); border-color: rgba(76,212,123,.4); }
+    .vn-soon { position: absolute; top: 6px; right: 6px; z-index: 1; font-size: 9px; font-weight: 900; letter-spacing: .08em; line-height: 1;
+      padding: 3px 7px; border-radius: 999px; background: #f2c14e; color: #16181b; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+    .vn-card.big.soon .vn-art svg { filter: saturate(.82) brightness(.88); }
+    .vn-card.big.soon:hover .vn-art svg { transform: none; }
+    .vn-card.big.soon { cursor: default; }
+    @keyframes vn-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+    .vn-card.big.no { animation: vn-no .26s ease; }
     .vn-name { font-size: 14px; font-weight: 800; padding: 0 4px; }
     .vn-desc { font-size: 12px; line-height: 1.3; color: var(--muted, #8d9299); padding: 0 4px; }
     @keyframes vn-pulse { 50% { opacity: .35; transform: scale(.7); } }
@@ -853,6 +935,11 @@
       .vn-panel { padding: 10px; border-radius: 16px; }
       .vn-desc { display: none; }
       .vn-name { font-size: 13px; }
+      .vn-card.big .vn-desc { display: none; }
+      .vn-card.big { gap: 6px 8px; }
+      .vn-card.big .vn-name { font-size: 17px; }
+      .vn-card.big .vn-big-kicker { font-size: 8px; }
+      .vn-card.big .vn-big-fact { font-size: 9px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .vn-panel, .vn-card, .vn-art svg, .vn-trigger .vn-chev { transition: none; }
@@ -1045,6 +1132,46 @@
   let panel = null;
   let trigger = null;
 
+  // Disasters is standaard dicht ("binnenkort"). De stand komt van de server (schakelaar in Beheer);
+  // de kaart past zich aan zonder de pagina opnieuw te laden.
+  let disastersOpen = false;
+  let disastersStatusAt = 0;
+  function zetDisastersStatus(open) {
+    disastersOpen = open === true;
+    const game = GAMES.find(g => g.key === 'disasters');
+    if (game) game.soon = !disastersOpen;
+    if (!panel) return;
+    const card = panel.querySelector('.vn-card[data-key="disasters"]');
+    if (!card) return;
+    card.dataset.soon = disastersOpen ? '0' : '1';
+    card.classList.toggle('soon', !disastersOpen);
+    if (disastersOpen) { card.removeAttribute('aria-disabled'); card.removeAttribute('title'); }
+    else { card.setAttribute('aria-disabled', 'true'); card.title = 'Binnenkort beschikbaar'; }
+    const soon = card.querySelector('.vn-soon');
+    if (soon) soon.hidden = disastersOpen;
+    const live = card.querySelector('.vn-live');
+    if (live) live.hidden = !disastersOpen;
+    const status = card.querySelector('.vn-big-status');
+    if (status) {
+      status.textContent = disastersOpen ? 'SPEEL NU' : 'BINNENKORT';
+      status.classList.toggle('open', disastersOpen);
+    }
+  }
+  async function refreshDisastersStatus(force = false) {
+    if (!force && Date.now() - disastersStatusAt < 20000) return;
+    disastersStatusAt = Date.now();
+    try {
+      const res = await fetch('/api/disasters/status', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      // `toegang` is dezelfde regel als de pagina en de WebSocket (open, beheerder of eigen machine);
+      // val terug op open/admin voor een oude server zonder dat veld.
+      zetDisastersStatus(data.toegang === true || data.open === true || data.admin === true);
+    } catch (error) { /* geen verbinding: de kaart blijft op binnenkort */ }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => refreshDisastersStatus(true));
+  else refreshDisastersStatus(true);
+
   function navLinksHtml() {
     const links = [
       { key: 'spin', name: 'Daily spin', short: 'Spin' },
@@ -1081,17 +1208,34 @@
     for (const type of ['pointerenter', 'focus', 'touchstart']) trigger.addEventListener(type, ensurePanel, { passive: true, once: true });
   }
 
+  function gameCard(game) {
+    const actief = game.key === CURRENT ? ' active' : '';
+    const art = GAME_ART[game.key] ? GAME_ART[game.key]() : '';
+    const now = game.key === CURRENT ? '<span class="vn-now">JE SPEELT</span>' : '';
+    if (game.big) {
+      const soon = Boolean(game.soon);
+      return `<a class="vn-card big${soon ? ' soon' : ''}${actief}" href="/${game.key}" data-key="${game.key}" data-soon="${soon ? 1 : 0}"${soon ? ' aria-disabled="true" title="Binnenkort beschikbaar"' : ''}>
+        <span class="vn-art">${art}<span class="vn-live"${soon ? ' hidden' : ''}>LIVE</span><span class="vn-soon"${soon ? '' : ' hidden'}>BINNENKORT</span></span>
+        <span class="vn-big-info"><span class="vn-big-kicker">Nieuw · multiplayer</span><span class="vn-name">${game.name}</span><span class="vn-desc">${game.desc}</span></span>
+        <span class="vn-big-foot"><span class="vn-big-fact">3 golven · 23 rampen · 20 spelers</span><span class="vn-big-status${soon ? '' : ' open'}">${soon ? 'BINNENKORT' : 'SPEEL NU'}</span></span>
+      </a>`;
+    }
+    return `<a class="vn-card${actief}" href="/${game.key}">
+      <span class="vn-art">${art}${game.live ? '<span class="vn-live">LIVE</span>' : ''}${now}</span>
+      <span class="vn-name">${game.name}</span><span class="vn-desc">${game.desc}</span></a>`;
+  }
+
   function ensurePanel() {
     if (panel || !document.body) return panel;
     panel = document.createElement('div');
     panel.className = 'vn-panel';
     panel.id = 'vn-casino';
     panel.innerHTML = `<div class="vn-head"><span>Casino</span><small>${GAMES.length} spellen</small></div><div class="vn-grid">${
-      GAMES.map(game => `<a class="vn-card${game.key === CURRENT ? ' active' : ''}" href="/${game.key}">
-        <span class="vn-art">${GAME_ART[game.key] ? GAME_ART[game.key]() : ''}${game.live ? '<span class="vn-live">LIVE</span>' : ''}${game.key === CURRENT ? '<span class="vn-now">JE SPEELT</span>' : ''}</span>
-        <span class="vn-name">${game.name}</span><span class="vn-desc">${game.desc}</span></a>`).join('')
+      GAMES.map(gameCard).join('')
     }</div>`;
     document.body.append(panel);
+    zetDisastersStatus(disastersOpen);
+    refreshDisastersStatus();
     return panel;
   }
 
@@ -1108,13 +1252,22 @@
   }
   const isOpen = () => Boolean(panel && panel.classList.contains('open'));
   function setOpen(open) {
-    if (open) { ensurePanel(); placePanel(); if (userMenuOpen()) setUserMenu(false); }
+    if (open) { ensurePanel(); refreshDisastersStatus(); placePanel(); if (userMenuOpen()) setUserMenu(false); }
     if (!panel) return;
     panel.classList.toggle('open', open);
     trigger.setAttribute('aria-expanded', String(open));
   }
   document.addEventListener('click', e => {
     if (isOpen() && !panel.contains(e.target) && !trigger.contains(e.target)) setOpen(false);
+  });
+  // Nog niet open: niet doorklikken, maar met een klein schudje laten merken dat hij er wel is.
+  document.addEventListener('click', e => {
+    const kaart = e.target.closest && e.target.closest('.vn-card[data-soon="1"]');
+    if (!kaart) return;
+    e.preventDefault();
+    kaart.classList.remove('no');
+    void kaart.offsetWidth;
+    kaart.classList.add('no');
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && isOpen()) { setOpen(false); trigger.focus(); }

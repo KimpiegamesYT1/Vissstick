@@ -2,7 +2,8 @@
 //
 // const net = new Verbinding();  net.on('toestand', t => …);  net.stuur({ t: 'stem', map: 'complex' });
 // - Verbindt opnieuw na wegvallen (1, 2, 4 … tot 10 s), behalve bij 'elders' (4000: tweede tabblad), 'vol' (4001),
-//   'vervangen' (4003: een ingelogde speler kreeg voorrang) of 'inactief' (4004: te lang niets gedaan als gast).
+//   'vervangen' (4003: een ingelogde speler kreeg voorrang), 'inactief' (4004: te lang niets gedaan als gast) of
+//   'gesloten' (4005: Disasters is nog niet open).
 // - Klok: net.servertijd() ≈ de tijd op de server (ms), voor aftellen tot toestand.eindigt.
 // - Zonder login speel je als gast (geen punten); de server maakt dan automatisch een gastspeler aan. De pagina hoeft
 //   dus nooit om een login te vragen.
@@ -14,7 +15,7 @@
 export class Verbinding {
   constructor(url = Verbinding.standaardUrl()) {
     this.url = url;
-    this.status = 'verbinden';   // verbinden | open | weg | elders | vol | vervangen | inactief
+    this.status = 'verbinden';   // verbinden | open | weg | elders | vol | vervangen | inactief | gesloten
     this.toestand = null;
     this.verschil = 0;           // servertijd - lokale tijd (ms)
     this.luisteraars = new Map();
@@ -59,6 +60,7 @@ export class Verbinding {
       if (e.code === 4001) return this.zetStatus('vol');
       if (e.code === 4003) return this.zetStatus('vervangen');
       if (e.code === 4004) return this.zetStatus('inactief');
+      if (e.code === 4005) return this.zetStatus('gesloten');
       // Geweigerd of weggevallen vóór het openen (server even niet bereikbaar): gewoon opnieuw proberen. Zonder
       // login speel je als gast, dus een login is nooit nodig.
       this.opnieuw();

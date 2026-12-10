@@ -638,6 +638,16 @@ CREATE TABLE IF NOT EXISTS chatbot_memory_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_chatbot_memory_snapshots_conversation ON chatbot_memory_snapshots(conversation_id, id);
 
+-- Website-instellingen die de beheerder kan omzetten (o.a. Disasters open/dicht)
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Disasters is nog niet open: de kaart zegt "binnenkort" tot de beheerder hem opent.
+INSERT OR IGNORE INTO app_settings (key, value) VALUES ('disasters_open', '0');
+
 -- =====================================================
 -- INITIAL DATA
 -- =====================================================

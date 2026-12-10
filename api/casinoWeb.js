@@ -14,7 +14,8 @@
  *   GET  /connection.js             verbindingspopup voor alle casino-pagina's
  *   GET  /skins.js                  art van de skins boven profielfoto's (VSkin.wrap), op elke pagina
  *   GET  /vendor/three/*.js         three.js en een paar addons (uit node_modules, vaste lijst)
- *   GET  /disasters                 Disasters: prototype (lopen door een map, fase 2)
+ *   GET  /disasters                 Disasters: multiplayer-lobby (of de wachtpagina "binnenkort")
+ *   GET  /api/disasters/status      staat Disasters open? (de kaart in het casino)
  *   GET  /disasters/js/<naam>.js    scripts van Disasters (web/disasters/js, tot twee mappen diep)
  *   GET  /disasters/maps/<id>.vdm   Disasters-maps (eigen blokkenformaat, gzip)
  *   GET  /disasters/maps/<id>.webp  voorbeeldplaatje van een Disasters-map (voor het stemmenu)
@@ -88,7 +89,7 @@
  *   GET  /admin                     beheerpaneel (alleen de super admin, voor ieder ander 404)
  *   GET  /api/admin/overview        status van de bot, alle spelers met saldo en keys, actielog
  *   GET  /api/admin/status          alleen de botstatus (om te zien wanneer hij na een herstart terug is)
- *   POST /api/admin/{balance,keys,keyall,balanceall,restart}
+ *   POST /api/admin/{balance,keys,keyall,balanceall,disasters,restart}
  */
 
 const fs = require('fs');
@@ -116,6 +117,7 @@ const stats = require('../modules/stats');
 const chat = require('../modules/chat');
 const adminPanel = require('../modules/adminPanel');
 const skins = require('../modules/skins');
+const disastersInstellingen = require('../modules/disasters/instellingen');
 const { createRateLimiter, getClientIp } = require('./security');
 
 const WEB_DIR = path.join(__dirname, '..', 'web');
@@ -144,6 +146,7 @@ const ONLINE_GAMES = {
   spin: 'Daily spin',
   afwas: 'Afwassen',
   fuik: 'Fuiken',
+  disasters: 'Disasters',
   keys: 'Keys',
   shop: 'Shop',
   stats: 'Stats'
@@ -318,7 +321,8 @@ function createCasinoWebHandler() {
     shop: fs.readFileSync(path.join(WEB_DIR, 'shop.html')),
     stats: fs.readFileSync(path.join(WEB_DIR, 'stats.html')),
     admin: fs.readFileSync(path.join(WEB_DIR, 'admin.html')),
-    disasters: fs.readFileSync(path.join(WEB_DIR, 'disasters.html'))
+    disasters: fs.readFileSync(path.join(WEB_DIR, 'disasters.html')),
+    disastersWacht: fs.readFileSync(path.join(WEB_DIR, 'disasters-wacht.html'))
   };
   const staticCache = new Map();
   // Alvast comprimeren, zodat ook de eerste bezoeker na een herstart kleine bestanden krijgt
@@ -713,6 +717,14 @@ function createCasinoWebHandler() {
     return user && user.id === casino.SHOP_ADMIN_ID ? user : null;
   }
 
+  // Disasters is standaard dicht ("binnenkort"). De beheerder en de eigen machine mogen al testen;
+  // bezoekers zien de wachtpagina tot de schakelaar in /admin aan staat.
+  function disastersOpenVoor(req) {
+    if (disastersInstellingen.isOpen() || getAdmin(req)) return true;
+    const host = String(req.headers.host || '').replace(/:\d+$/, '');
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  }
+
   function notFound(res) {
     sendJson(res, 404, { error: 'not_found' });
   }
@@ -759,6 +771,7 @@ function createCasinoWebHandler() {
       case 'keys': result = adminPanel.changeKeys(admin, body); break;
       case 'keyall': result = adminPanel.keyAll(admin, body); break;
       case 'balanceall': result = adminPanel.balanceAll(admin, body); break;
+      case 'disasters': result = adminPanel.setDisasters(admin, body); break;
       case 'restart':
         result = await adminPanel.restart(admin);
         if (result.ok) result.bootId = BOOT_ID;
@@ -917,8 +930,19 @@ function createCasinoWebHandler() {
         }
         case '/disasters':
         case '/disasters/':
-          sendPage(res, pages.disasters);
+          sendPage(res, disastersOpenVoor(req) ? pages.disasters : pages.disastersWacht);
           return true;
+        case '/api/disasters/status': {
+          const user = getUser(req);
+          sendJson(res, 200, {
+            open: disastersInstellingen.isOpen(),
+            admin: Boolean(user && user.id === casino.SHOP_ADMIN_ID),
+            // Kan déze bezoeker het spel openen? Dat is dezelfde regel als de pagina en de WebSocket: open,
+            // de beheerder, of de eigen machine (lokaal testen). De kaart in het casino gebruikt dit.
+            toegang: disastersOpenVoor(req)
+          });
+          return true;
+        }
         case '/sport':
         case '/sport/':
           sendPage(res, pages.sport);
@@ -1226,7 +1250,7 @@ function createCasinoWebHandler() {
       }
     }
 
-    const adminMatch = pathname.match(/^\/api\/admin\/(balance|keys|keyall|balanceall|restart)$/);
+    const adminMatch = pathname.match(/^\/api\/admin\/(balance|keys|keyall|balanceall|disasters|restart)$/);
     if (adminMatch && req.method === 'POST') {
       handleAdminAction(req, res, adminMatch[1]).catch(error => {
         console.error('[CASINO_WEB] Fout bij admin-actie:', error);
