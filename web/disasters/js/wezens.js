@@ -329,7 +329,10 @@ export class Wezens {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.castShadow = false; mesh.receiveShadow = false;
-      mesh.userData.noAO = true;
+      // Wezens horen WEL in de diepte voor GTAO. Sloeg je ze over, dan rekende GTAO de schaduw van de muur of
+      // vloer erachter uit en tekende die over het wezen heen, zodat het doorzichtig leek. Eén instanced mesh per
+      // soort kost in de dieptepass maar één draw call.
+      mesh.userData.noAO = false;
       // Eén dier ver onder de map en piepklein, zodat de shader meecompileert zonder dat je iets ziet.
       this.pos.set(0, -1000, 0); this.q.identity(); this.schaal.set(0.001, 0.001, 0.001);
       mesh.setMatrixAt(0, this.m.compose(this.pos, this.q, this.schaal));

@@ -105,7 +105,8 @@ export class AndereSpelers {
   constructor({ scene, wezens }) {
     this.wezens = wezens;
     // Spelers WEL in de diepte voor GTAO (schaduw in hoeken): sloeg je ze over, dan rekende GTAO de schaduw van de muur
-    // erachter uit en tekende die over de speler heen, zodat hij doorzichtig leek. (wezens.js zet noAO op elke soort.)
+    // erachter uit en tekende die over de speler heen, zodat hij doorzichtig leek. (wezens.js doet dit nu voor alle
+    // soorten, dus deze regel is vooral een vangnet.)
     wezens.meshes[SPELER].userData.noAO = false;
     this.groep = new THREE.Group();
     scene.add(this.groep);

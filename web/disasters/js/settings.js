@@ -13,21 +13,20 @@ export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25, autoTrap: 
 // Wat elk niveau verandert:
 //  schaal  = beeldpunten ten opzichte van het scherm (1 = één pixel per schermpixel, max. 2×)
 //  schaduw = grootte van de schaduwkaart (pixels) en dekking rond de speler (blokken)
-//  ao      = GTAO: 0 uit, 0.5 halve resolutie, 1 volledige resolutie
+//  ao      = GTAO: 0 uit, 0.5 halve resolutie (volle resolutie is op 1440p ruim 2× zo duur en nauwelijks te zien)
 //  wolken  = wolken tonen
 //  msaa    = anti-aliasing (MSAA-samples op de buffers van de composer): 0 uit, 2 of 4
 export const NIVEAUS = {
   laag:   { naam: 'Laag',   schaal: 0.75, schaduw: 1024, straal: 48, ao: 0,   wolken: false, msaa: 0 },
   middel: { naam: 'Middel', schaal: 1,    schaduw: 2048, straal: 64, ao: 0.5, wolken: true,  msaa: 2 },
-  hoog:   { naam: 'Hoog',   schaal: 1,    schaduw: 4096, straal: 64, ao: 1,   wolken: true,  msaa: 4 },
+  hoog:   { naam: 'Hoog',   schaal: 1,    schaduw: 4096, straal: 64, ao: 0.5, wolken: true,  msaa: 4 },
 };
-// Trappen van Auto, van mooi naar zuinig. Elke stap is echt lichter dan de vorige: de sprong van Hoog naar Middel
-// was te groot (vooral MSAA 4× en AO op volle resolutie kosten veel), dus zit er een tussenstap in met halve
-// schaduwkaart en 2× MSAA. Auto begint op Middel (niet op Hoog), zodat een nieuwe speler nooit met de zwaarste
-// stand begint; een snelle machine klimt vanzelf omhoog (zie AutoKwaliteit).
+// Trappen van Auto, van mooi naar zuinig. Elke stap is echt lichter dan de vorige: eerst een kleinere schaduwkaart,
+// dan minder MSAA, dan een lagere resolutie en pas als laatste AO uit. Auto begint op Middel (niet op Hoog), zodat
+// een nieuwe speler nooit met de zwaarste stand begint; een snelle machine klimt vanzelf omhoog (zie AutoKwaliteit).
 export const AUTO_TRAPPEN = [
   { ...NIVEAUS.hoog, naam: 'Hoog' },
-  { ...NIVEAUS.hoog, naam: 'Hoog (lichter)', schaduw: 2048, msaa: 2 },
+  { ...NIVEAUS.hoog, naam: 'Hoog (lichter)', schaduw: 2048 },
   { ...NIVEAUS.middel, naam: 'Middel' },
   { ...NIVEAUS.middel, naam: 'Middel (lichter)', schaal: 0.8, msaa: 0 },
   { ...NIVEAUS.laag, naam: 'Laag' },
@@ -52,10 +51,10 @@ export function saveSettings(s) {
 }
 
 // Automatische kwaliteit. Krijgt elke getekende frame de duur (ms) en beslist eens per seconde:
-//  - 3 seconden achter elkaar duidelijk onder het doel (of 2 s ver eronder): een stap lichter.
-//  - lang genoeg stabiel op het doel: een stap mooier proberen. Valt die proef binnen een minuut weer terug, dan
-//    gaat de wachttijd voor de volgende poging omhoog (tot 4 minuten) en na twee mislukte pogingen wordt die trap
-//    niet meer geprobeerd. Zo blijft Auto niet elke minuut even terugvallen.
+//  - 3 seconden achter elkaar duidelijk onder het doel (of 2 s ver eronder): een stap lichter. Die trap wordt
+//    onthouden; na twee keer zakt Auto er niet meer naartoe (anders springt het elke minuut heen en weer).
+//  - lang genoeg stabiel op het doel: een stap mooier proberen. Mislukt zo'n klim, dan gaat de wachttijd voor de
+//    volgende poging omhoog (tot 4 minuten). Het doel is de schermvernieuwing (60 of 120 Hz), niet altijd 60.
 export class AutoKwaliteit {
   constructor(onChange, trap = DEFAULTS.autoTrap) {
     this.onChange = onChange;
@@ -65,7 +64,6 @@ export class AutoKwaliteit {
     this.verversMs = 1000 / 60;    // gaat alleen omlaag: de snelste schermvernieuwing die we gezien hebben
     this.reset();
     this.wacht = 20;               // seconden stabiel voordat we een stap omhoog proberen
-    this.laatsteOmhoog = -Infinity;
     this.proef = -1;               // trap die we als laatste omhoog probeerden (-1 = geen)
     this.mislukt = new Map();      // trap -> aantal mislukte proeven (na 2 niet meer proberen)
   }
@@ -110,17 +108,15 @@ export class AutoKwaliteit {
   }
 
   beoordeel(fps) {
-    const nu = performance.now() / 1000;
     this.slecht = fps < this.doelFps * 0.88 ? this.slecht + 1 : 0;
     this.zwaar = fps < this.doelFps * 0.6 ? this.zwaar + 1 : 0;
     this.goed = fps >= this.doelFps * 0.95 ? this.goed + 1 : 0;
     if ((this.slecht >= 3 || this.zwaar >= 2) && this.trap < AUTO_TRAPPEN.length - 1) {
-      if (this.trap === this.proef && nu - this.laatsteOmhoog < 60) {
-        // De laatste klim hield geen minuut stand: onthouden en langer wachten met opnieuw proberen.
-        this.mislukt.set(this.trap, (this.mislukt.get(this.trap) || 0) + 1);
-        this.wacht = Math.min(240, this.wacht * 2);
-        this.proef = -1;
-      }
+      // Deze trap is te zwaar: onthouden, zodat we hem niet elke minuut opnieuw proberen. Was het een klim die we
+      // net deden, dan ook langer wachten met de volgende poging.
+      this.mislukt.set(this.trap, (this.mislukt.get(this.trap) || 0) + 1);
+      if (this.trap === this.proef) this.wacht = Math.min(240, this.wacht * 2);
+      this.proef = -1;
       this.zet(this.trap + 1);
     } else if (this.trap === this.proef && this.goed >= 60) {
       // De klim hield een minuut stand: die trap mag, dus de wachttijd weer omlaag.
@@ -128,7 +124,6 @@ export class AutoKwaliteit {
       this.mislukt.delete(this.trap);
       this.proef = -1;
     } else if (this.goed >= this.wacht && this.trap > 0 && (this.mislukt.get(this.trap - 1) || 0) < 2) {
-      this.laatsteOmhoog = nu;
       this.proef = this.trap - 1;
       this.zet(this.proef);
     }
