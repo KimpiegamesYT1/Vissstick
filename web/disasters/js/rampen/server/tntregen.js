@@ -17,11 +17,11 @@ import { shapeBoxes } from '../../shapes.js';
 export const id = 'tntregen';
 
 export const TNTREGEN = {
-  elke: 6,              // ticks tussen twee TNT (ergens willekeurig op de map)
+  elke: 4,              // ticks tussen twee TNT (ergens willekeurig op de map); was 6
   lont: 40,             // ticks na het raken van een blok (2 s), dan de knal
   maxLeven: 240,        // ticks: daarna ontploft hij hoe dan ook (bijv. als hij blijft vallen)
   maxKnallen: 2,        // per tick; de rest wacht een tick
-  max: 48,              // zoveel TNT tegelijk, hooguit
+  max: 64,              // zoveel TNT tegelijk, hooguit
   straal: 4,
   schade: 14,
 };
