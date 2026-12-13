@@ -749,60 +749,58 @@
     </svg>`;
   }
 
-  // Grote kaart in het casino: een apocalyptisch tafereel (tornado, bliksem, meteoren, lava en water)
-  // in portretformaat, zodat hij links in het 2×2-blok staat en meteen opvalt.
+  // Uitgelichte banner bovenaan het casino: een breed apocalyptisch tafereel (vulkaan, bliksem, tornado,
+  // meteoren en water). De actie staat rechts; links blijft het donker, daar komt de tekst over.
   function disastersArt() {
-    const rain = Array.from({ length: 24 }, (_, i) => {
-      const x = (i * 47 + 13) % 180, y = (i * 61 + 7) % 156;
-      return `<path d="M${x} ${y}l-3 9" stroke="#a9dcff" stroke-opacity="${i % 3 ? 0.42 : 0.7}" stroke-width="1.1" stroke-linecap="round"/>`;
+    const rain = Array.from({ length: 34 }, (_, i) => {
+      const x = 250 + (i * 53 + 13) % 390, y = (i * 37 + 7) % 150;
+      return `<path d="M${x} ${y}l-3 9" stroke="#a9dcff" stroke-opacity="${i % 3 ? 0.3 : 0.55}" stroke-width="1.1" stroke-linecap="round"/>`;
     }).join('');
-    const stars = [[22, 26], [54, 14], [96, 20], [118, 44], [160, 22], [30, 54], [146, 74]]
-      .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 0.9 : 1.4}" fill="#fff" opacity="${i % 2 ? 0.42 : 0.72}"/>`).join('');
-    const meteor = (x, y, rot, len) => `<g transform="rotate(${rot} ${x} ${y})">
-      <rect x="${x - len}" y="${y - 1.5}" width="${len}" height="3" rx="1.5" fill="#ffb347" opacity=".72"/>
-      <path d="M${x - len} ${y}h${len}" stroke="#ff8a3d" stroke-width="6" stroke-linecap="round" opacity=".16"/>
-      <circle cx="${x}" cy="${y}" r="4.2" fill="#ffe69a"/><circle cx="${x}" cy="${y}" r="7" fill="#ffb347" opacity=".18"/></g>`;
-    return `<svg viewBox="0 0 180 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
-      <linearGradient id="vn-ds-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20153c"/><stop offset=".52" stop-color="#4b214f"/><stop offset="1" stop-color="#c34d2c"/></linearGradient>
-      <radialGradient id="vn-ds-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffc35c" stop-opacity=".95"/><stop offset="1" stop-color="#ff5f2a" stop-opacity="0"/></radialGradient>
+    const stars = [[40, 22], [92, 48], [150, 18], [210, 40], [268, 14], [330, 30], [120, 80], [24, 70]]
+      .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 0.9 : 1.3}" fill="#fff" opacity="${i % 2 ? 0.35 : 0.6}"/>`).join('');
+    const meteor = (x, y, len, r) => `<g transform="rotate(24 ${x} ${y})">
+      <path d="M${x - len} ${y}h${len}" stroke="#ff8a3d" stroke-width="${r * 1.6}" stroke-linecap="round" opacity=".16"/>
+      <rect x="${x - len}" y="${y - r * 0.38}" width="${len}" height="${r * 0.76}" rx="${r * 0.38}" fill="#ffb347" opacity=".7"/>
+      <circle cx="${x}" cy="${y}" r="${r}" fill="#ffe69a"/><circle cx="${x}" cy="${y}" r="${r * 1.8}" fill="#ffb347" opacity=".2"/></g>`;
+    return `<svg viewBox="0 0 640 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><defs>
+      <linearGradient id="vn-ds-sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#140f26"/><stop offset=".55" stop-color="#3d1b47"/><stop offset="1" stop-color="#b8452a"/></linearGradient>
+      <radialGradient id="vn-ds-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffc35c" stop-opacity=".9"/><stop offset="1" stop-color="#ff5f2a" stop-opacity="0"/></radialGradient>
       <linearGradient id="vn-ds-lava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe067"/><stop offset="1" stop-color="#ff4c1a"/></linearGradient>
       <linearGradient id="vn-ds-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20527f"/><stop offset="1" stop-color="#081b2e"/></linearGradient>
-      <linearGradient id="vn-ds-tor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccda"/><stop offset="1" stop-color="#69768c"/></linearGradient>
-      <clipPath id="vn-ds-clip"><rect width="180" height="240" rx="10"/></clipPath></defs>
-      <g clip-path="url(#vn-ds-clip)">
-        <rect width="180" height="240" fill="url(#vn-ds-sky)"/>${stars}
-        <circle cx="143" cy="54" r="40" fill="url(#vn-ds-glow)"/>
-        <circle cx="143" cy="54" r="15" fill="#ffd27b"/>
-        ${rain}
-        <path d="M-6 206L45 102l15 24 10-14 44 94z" fill="#1c1628"/>
-        <path d="M44 109l7 13 6-9 7 18-6 80H22z" fill="#2b1d35"/>
-        <path d="M52 106c5 6 8 11 8 16" fill="none" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"/>
-        <path d="M50 134c-2 14-2 30 2 45" fill="none" stroke="url(#vn-ds-lava)" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M50 0L37 37l17-7-14 40" fill="none" stroke="#fff3a6" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
-        <path d="M50 0L37 37l17-7-14 40" fill="none" stroke="#ffe96a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity=".16"/>
-        <g transform="translate(135 66)" fill="none" stroke="url(#vn-ds-tor)" stroke-linecap="round" opacity=".86">
-          <ellipse cx="0" cy="0" rx="30" ry="7" stroke-width="5"/>
-          <ellipse cx="-4" cy="16" rx="26" ry="6" stroke-width="5"/>
-          <ellipse cx="2" cy="32" rx="22" ry="5.5" stroke-width="4.5"/>
-          <ellipse cx="-5" cy="48" rx="18" ry="5" stroke-width="4"/>
-          <ellipse cx="1" cy="63" rx="14" ry="4.5" stroke-width="3.5"/>
-          <ellipse cx="-5" cy="77" rx="10" ry="4" stroke-width="3"/>
-          <ellipse cx="-1" cy="89" rx="7" ry="3.5" stroke-width="2.5"/>
-          <path d="M-3 96c-4 5-10 8-17 10" stroke-width="2.4"/>
-        </g>
-        ${meteor(76, 88, 22, 34)}${meteor(112, 56, 22, 24)}
-        <path d="M0 202c24-7 38 2 60-4s32-10 54-2 34 3 52 0 30-4 44 0v44H0z" fill="#10141c"/>
-        <path d="M0 222c24-5 38 4 62-1s36-8 58-2 28 5 46 2 32-3 44 2v17H0z" fill="url(#vn-ds-water)"/>
-        <path d="M0 222c24-5 38 4 62-1s36-8 58-2 28 5 46 2 32-3 44 2" fill="none" stroke="#4b9bd4" stroke-width="2" opacity=".55"/>
-        <path d="M18 207l14 6-5 8m56-14l11 5 2 10m48-13l13 5-3 9" fill="none" stroke="url(#vn-ds-lava)" stroke-width="2.4" stroke-linecap="round"/>
-        <g transform="translate(88 186)">
-          <rect x="-5" y="1" width="4" height="7" rx="1.4" fill="#e9eef5"/>
-          <rect x="9" y="1" width="4" height="7" rx="1.4" fill="#e9eef5"/>
-          <rect x="0" y="0" width="8" height="11" rx="1.4" fill="#e9eef5"/>
-          <rect x="-1" y="10" width="3.4" height="9" fill="#243045"/>
-          <rect x="5.6" y="10" width="3.4" height="9" fill="#243045"/>
-          <rect x="0" y="10" width="8" height="5" fill="#ef5b4c"/>
-        </g>
+      <linearGradient id="vn-ds-tor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccda"/><stop offset="1" stop-color="#69768c"/></linearGradient></defs>
+      <rect width="640" height="180" fill="url(#vn-ds-sky)"/>${stars}
+      <circle cx="575" cy="58" r="70" fill="url(#vn-ds-glow)"/>
+      <circle cx="575" cy="58" r="20" fill="#ffd27b"/>
+      ${rain}
+      <path d="M300 160L382 52l14 18 12-12 96 102z" fill="#1c1628"/>
+      <path d="M380 58l9 13 8-8 12 18-14 79h-46z" fill="#2b1d35"/>
+      <path d="M392 54c6 4 9 9 9 16" fill="none" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M388 82c-3 18-2 38 3 58" fill="none" stroke="url(#vn-ds-lava)" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M383 40c-10-10-6-22 6-24 4-10 20-10 24 0 12 0 14 14 4 20" fill="#3a2f45" opacity=".75"/>
+      <path d="M462 0L448 38l18-6-15 42" fill="none" stroke="#ffe96a" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" opacity=".16"/>
+      <path d="M462 0L448 38l18-6-15 42" fill="none" stroke="#fff3a6" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+      <g transform="translate(540 38)" fill="none" stroke="url(#vn-ds-tor)" stroke-linecap="round" opacity=".88">
+        <ellipse cx="0" cy="0" rx="32" ry="7" stroke-width="5"/>
+        <ellipse cx="-4" cy="15" rx="27" ry="6" stroke-width="5"/>
+        <ellipse cx="2" cy="30" rx="22" ry="5.5" stroke-width="4.5"/>
+        <ellipse cx="-5" cy="45" rx="17" ry="5" stroke-width="4"/>
+        <ellipse cx="1" cy="59" rx="13" ry="4.5" stroke-width="3.5"/>
+        <ellipse cx="-5" cy="72" rx="9" ry="4" stroke-width="3"/>
+        <ellipse cx="-1" cy="84" rx="6" ry="3.5" stroke-width="2.5"/>
+        <path d="M-3 91c-4 5-10 8-17 10" stroke-width="2.4"/>
+      </g>
+      ${meteor(300, 46, 46, 5)}${meteor(498, 104, 30, 3.6)}${meteor(250, 20, 26, 3)}
+      <path d="M240 150c30-6 50 2 80-3s42-9 72-2 46 3 70 0 40-4 60 0 40 2 58-2 40 0 60 2v35H240z" fill="#10141c"/>
+      <path d="M240 164c30-4 50 4 82-1s46-7 76-2 36 5 60 2 42-3 60 2 40 1 62-2 40 0 60 2v15H240z" fill="url(#vn-ds-water)"/>
+      <path d="M240 164c30-4 50 4 82-1s46-7 76-2 36 5 60 2 42-3 60 2 40 1 62-2 40 0 60 2" fill="none" stroke="#4b9bd4" stroke-width="2" opacity=".55"/>
+      <path d="M330 152l14 5-5 7m112-12l11 4 2 8m80-11l13 5-3 7" fill="none" stroke="url(#vn-ds-lava)" stroke-width="2.4" stroke-linecap="round"/>
+      <g transform="translate(470 129)">
+        <rect x="-5" y="1" width="4" height="7" rx="1.4" fill="#e9eef5"/>
+        <rect x="9" y="1" width="4" height="7" rx="1.4" fill="#e9eef5"/>
+        <rect x="0" y="0" width="8" height="11" rx="1.4" fill="#e9eef5"/>
+        <rect x="-1" y="10" width="3.4" height="9" fill="#243045"/>
+        <rect x="5.6" y="10" width="3.4" height="9" fill="#243045"/>
+        <rect x="0" y="10" width="8" height="5" fill="#ef5b4c"/>
       </g>
     </svg>`;
   }
@@ -877,25 +875,30 @@
       background: #ef5b4c; animation: vn-pulse 1.4s ease-out infinite; }
     .vn-now { position: absolute; left: 6px; bottom: 6px; font-size: 9px; font-weight: 800; letter-spacing: .08em; line-height: 1;
       padding: 3px 6px; border-radius: 999px; background: #f2c14e; color: #16181b; }
-    /* Uitgelichte game: 2×2 blokken met het kunstwerk links en de tekst rechts. */
-    .vn-card.big { position: relative; grid-column: span 2; grid-row: span 2; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto; gap: 7px 10px; padding: 8px 8px 10px; border: 1px solid rgba(255,255,255,.06);
-      background: linear-gradient(150deg, rgba(255,255,255,.045), rgba(255,255,255,.015)); overflow: hidden; }
-    .vn-card.big:hover, .vn-card.big:focus-visible { background: var(--raise, #262a2f); border-color: rgba(255,255,255,.12); }
-    .vn-card.big .vn-art { grid-column: 1; grid-row: 1 / 3; height: 100%; aspect-ratio: auto; margin: 0; }
-    .vn-card.big .vn-art svg { width: 100%; height: 100%; }
-    .vn-card.big .vn-big-info { grid-column: 2; grid-row: 1; align-self: center; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 2px 3px 0; }
-    .vn-card.big .vn-big-kicker { font-size: 9px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--gold, #f2c14e); }
-    .vn-card.big .vn-name { font-size: clamp(19px, 2.2vw, 27px); line-height: 1; padding: 0; letter-spacing: -.02em; }
-    .vn-card.big .vn-desc { display: block; padding: 0; font-size: 12px; line-height: 1.32; }
-    .vn-card.big .vn-big-foot { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 0 3px 2px; min-width: 0; }
-    .vn-card.big .vn-big-fact { font-size: 10px; font-weight: 700; color: var(--muted, #8d9299); line-height: 1.25; }
-    .vn-card.big .vn-big-status { font-size: 9px; font-weight: 900; letter-spacing: .08em; line-height: 1; padding: 3px 7px; border-radius: 999px;
-      background: rgba(242,193,78,.16); color: var(--gold, #f2c14e); border: 1px solid rgba(242,193,78,.35); }
-    .vn-card.big .vn-big-status.open { background: rgba(76,212,123,.16); color: var(--green, #4cd47b); border-color: rgba(76,212,123,.4); }
+    /* Uitgelichte game: brede banner over de hele breedte bovenaan, tekst links over het tafereel. */
+    .vn-card.big { position: relative; grid-column: 1 / -1; display: block; height: 152px; padding: 0; margin-bottom: 6px; overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08); box-shadow: 0 10px 28px rgba(0,0,0,.4); isolation: isolate; }
+    .vn-card.big:hover, .vn-card.big:focus-visible { border-color: rgba(255,170,90,.35); background: none; }
+    .vn-card.big .vn-art { position: absolute; inset: 0; z-index: -1; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; }
+    .vn-card.big .vn-art::after { content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, rgba(14,11,24,.96) 0%, rgba(14,11,24,.82) 34%, rgba(14,11,24,.25) 62%, rgba(14,11,24,0) 80%); }
+    .vn-card.big:hover .vn-art svg { transform: scale(1.04); }
+    .vn-card.big .vn-big-info { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); width: min(46%, 340px);
+      display: flex; flex-direction: column; gap: 6px; }
+    .vn-card.big .vn-big-kicker { font-size: 10px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: #ffb36b; }
+    .vn-card.big .vn-name { font-size: 32px; font-weight: 900; line-height: 1; padding: 0; letter-spacing: -.02em; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+    .vn-card.big .vn-desc { display: block; padding: 0; font-size: 13px; line-height: 1.35; color: rgba(236,234,230,.72); }
+    .vn-card.big .vn-big-foot { position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 10px; }
+    .vn-card.big .vn-big-fact { font-size: 11px; font-weight: 700; color: rgba(255,255,255,.85); padding: 5px 9px; border-radius: 999px;
+      background: rgba(0,0,0,.45); backdrop-filter: blur(4px); }
+    .vn-card.big .vn-big-status { font-size: 11px; font-weight: 900; letter-spacing: .08em; line-height: 1; padding: 8px 14px; border-radius: 999px;
+      background: rgba(20,16,30,.7); color: var(--gold, #f2c14e); border: 1px solid rgba(242,193,78,.5); backdrop-filter: blur(4px); }
+    .vn-card.big .vn-big-status.open { background: var(--green, #4cd47b); color: #0f1a12; border-color: transparent; box-shadow: 0 4px 14px rgba(76,212,123,.35); }
+    .vn-card.big .vn-soon { display: none; }
+    .vn-card.big .vn-live { top: 12px; right: 12px; }
     .vn-soon { position: absolute; top: 6px; right: 6px; z-index: 1; font-size: 9px; font-weight: 900; letter-spacing: .08em; line-height: 1;
       padding: 3px 7px; border-radius: 999px; background: #f2c14e; color: #16181b; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
-    .vn-card.big.soon .vn-art svg { filter: saturate(.82) brightness(.88); }
+    .vn-card.big.soon .vn-art svg { filter: saturate(.85) brightness(.9); }
     .vn-card.big.soon:hover .vn-art svg { transform: none; }
     .vn-card.big.soon { cursor: default; }
     @keyframes vn-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
@@ -935,11 +938,13 @@
       .vn-panel { padding: 10px; border-radius: 16px; }
       .vn-desc { display: none; }
       .vn-name { font-size: 13px; }
+      .vn-card.big { height: 118px; }
       .vn-card.big .vn-desc { display: none; }
-      .vn-card.big { gap: 6px 8px; }
-      .vn-card.big .vn-name { font-size: 17px; }
-      .vn-card.big .vn-big-kicker { font-size: 8px; }
-      .vn-card.big .vn-big-fact { font-size: 9px; }
+      .vn-card.big .vn-big-info { left: 14px; width: 60%; gap: 4px; }
+      .vn-card.big .vn-name { font-size: 24px; }
+      .vn-card.big .vn-big-kicker { font-size: 9px; }
+      .vn-card.big .vn-big-foot { right: 10px; bottom: 10px; }
+      .vn-card.big .vn-big-fact { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       .vn-panel, .vn-card, .vn-art svg, .vn-trigger .vn-chev { transition: none; }
