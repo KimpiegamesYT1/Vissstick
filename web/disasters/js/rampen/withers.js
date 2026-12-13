@@ -45,6 +45,8 @@ export function withers() {
       };
       for (let i = 0; i < n; i++) s.k.fase[i] = Math.random() * 6.28;
       s.dx = new Float32Array(n); s.dy = new Float32Array(n); s.dz = new Float32Array(n); s.dh = new Float32Array(n);   // laatste serverstand
+      s.vx = new Float32Array(n); s.vy = new Float32Array(n); s.vz = new Float32Array(n); s.vh = new Float32Array(n);   // stand bij dat bericht
+      s.t = 0; s.duur = S.stuurElke; s.sinds = 0;   // ticks sinds het laatste bericht, en hoe lang er (gemiddeld) tussen twee zit
       s.effectTot = -1; s.zwart = false; s.laatsteTreffer = -1e9; s.tikken = 0;
       const groep = ctx.effecten?.group;
       s.pr = groep ? new Projectielen({ groep }) : null;   // zonder bijInslag: alleen beeld, de server beslist
@@ -62,13 +64,19 @@ export function withers() {
     tick(ctx, s) {
       s.tikken++;
       const k = s.k;
-      // Zacht naar de laatste stand van de server schuiven (de server stuurt 10× per seconde).
+      // Met gelijke snelheid van de stand bij het vorige bericht naar de nieuwe schuiven, verspreid over de tijd tussen twee
+      // berichten (±2 ticks). Zo beweegt hij even vloeiend als op de server, ±1 bericht later; geen schokjes van
+      // "elke tick de helft", ook niet als berichten wat onregelmatig binnenkomen.
+      s.t++; s.sinds++;
+      const f = Math.min(1, s.t / s.duur);
       for (let i = 0; i < k.n; i++) {
         k.px[i] = k.x[i]; k.py[i] = k.y[i]; k.pz[i] = k.z[i];
-        k.x[i] += (s.dx[i] - k.x[i]) * 0.5; k.y[i] += (s.dy[i] - k.y[i]) * 0.5; k.z[i] += (s.dz[i] - k.z[i]) * 0.5;
-        let dh = s.dh[i] - k.hoek[i];
+        k.x[i] = s.vx[i] + (s.dx[i] - s.vx[i]) * f;
+        k.y[i] = s.vy[i] + (s.dy[i] - s.vy[i]) * f;
+        k.z[i] = s.vz[i] + (s.dz[i] - s.vz[i]) * f;
+        let dh = s.dh[i] - s.vh[i];
         dh -= Math.round(dh / 6.2832) * 6.2832;
-        k.hoek[i] += dh * 0.5;
+        k.hoek[i] = s.vh[i] + dh * f;
       }
       s.pr?.tick(ctx.world, null);
       // Wither-effect: schade over tijd en zwarte hartjes.
@@ -104,9 +112,13 @@ export function withers() {
 function zetStand(s, a) {
   const k = s.k, n = Math.min(S.aantal, a.length >> 2);
   const eerste = k.n === 0;
+  // Tijd tussen berichten (gemiddeld, 1-6 ticks): daarover wordt de volgende stap uitgesmeerd.
+  if (!eerste && s.sinds > 0) s.duur += (Math.min(6, Math.max(1, s.sinds)) - s.duur) * 0.3;
+  s.sinds = 0; s.t = 0;
   for (let i = 0, j = 0; i < n; i++, j += 4) {
-    s.dx[i] = a[j]; s.dy[i] = a[j + 1]; s.dz[i] = a[j + 2]; s.dh[i] = a[j + 3];
     if (eerste) { k.x[i] = k.px[i] = a[j]; k.y[i] = k.py[i] = a[j + 1]; k.z[i] = k.pz[i] = a[j + 2]; k.hoek[i] = a[j + 3]; }
+    s.vx[i] = k.x[i]; s.vy[i] = k.y[i]; s.vz[i] = k.z[i]; s.vh[i] = k.hoek[i];   // vanaf waar hij nu staat (geen sprong)
+    s.dx[i] = a[j]; s.dy[i] = a[j + 1]; s.dz[i] = a[j + 2]; s.dh[i] = a[j + 3];
   }
   k.n = n;
 }

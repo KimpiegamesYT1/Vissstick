@@ -188,7 +188,9 @@ function zweef(sctx, s, sp) {
       const R = s.zonder[i] > S.zonder ? S.ringDichtbij : S.ring;   // geen zicht: de ring krimpt
       const tx = Math.max(2, Math.min(sx - 2, p.pos.x + Math.cos(a) * R));
       const tz = Math.max(2, Math.min(sz - 2, p.pos.z + Math.sin(a) * R));
-      const dak = w.roofAt(Math.floor(tx), Math.floor(tz)) || 0;
+      // Boven het dak bij de plek waar hij heen gaat én waar hij nu is: onderweg niet door heuvels en huizen heen.
+      const cx = Math.max(0, Math.min(sx - 1, Math.floor(s.x[i]))), cz = Math.max(0, Math.min(sz - 1, Math.floor(s.z[i])));
+      const dak = Math.max(w.roofAt(Math.floor(tx), Math.floor(tz)) || 0, w.roofAt(cx, cz) || 0);
       const ty = Math.min(sy - 4, Math.max(dak + S.dak, p.pos.y + s.boven[i]));
       dx = (tx - s.x[i]) * S.volg; dy = (ty - s.y[i]) * S.volg; dz = (tz - s.z[i]) * S.volg;
       const d = Math.hypot(dx, dy, dz);
