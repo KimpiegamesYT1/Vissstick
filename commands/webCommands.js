@@ -23,6 +23,7 @@ const PAGES = {
   wapentekenen: { path: '/wapentekenen', label: 'Naar de arena', intro: '✏️ **Wapentekenen** staat op de website: daag iemand uit, teken allebei een wapen en geef het een naam. Daarna vechten jullie stickmannetjes in rondes: typ zelf je aanval ("Gooit de banaan als een boemerang") en een AI bepaalt de schade. Wie eerst knock-out gaat, verliest. De winnaar krijgt de inzet van de ander!' },
   fuik: { path: '/fuik', label: 'Naar de vijver', intro: '🎣 **Fuiken** staan op de website: zet je fuiken uit, haal ze elke 15 minuten op voor een paar punten. Wacht niet te lang, anders zwemt je vangst weg!' },
   keys: { path: '/keys', label: 'Naar de kisten', intro: 'Je **keys** staan op de website: open een kist en draai aan het rad voor punten.' },
+  weddenschap: { path: '/weddenschappen', label: 'Naar de weddenschappen', intro: '🎲 De **weddenschappen** staan op de website: bekijk alles wat loopt, zet in, of maak zelf een JA/NEE-weddenschap (max 3 per dag, gratis).' },
   shop: { path: '/shop', label: 'Naar de shop', intro: 'De **shop** staat op de website.' },
   afwassen: { path: '/afwas', label: 'Naar de keuken', intro: '🧽 **Afwassen** doe je op de website: heb je minder dan 50 punten, dan verdien je 10 punten per schoon bord.' }
 };
@@ -73,6 +74,7 @@ const webCommands = [
   { name: 'wapentekenen', description: 'Krijg je link naar Wapentekenen: teken een wapen en vecht met zelfgetypte aanvallen' },
   { name: 'fuik', description: 'Zet je fuiken uit en haal elk kwartier je vangst op voor punten' },
   { name: 'keys', description: 'Open je kisten met keys en draai aan het rad voor punten' },
+  { name: 'weddenschap', description: 'Bekijk de weddenschappen op de website, zet in of maak er zelf een' },
   { name: 'shop', description: 'Koop Haribo of een lolly in de shop op de website' },
   { name: 'afwassen', description: 'Blut? Was borden af in de keuken voor punten (onder 50 punten)' }
 ];

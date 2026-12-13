@@ -5,7 +5,7 @@
  * zelf opnieuw verbinding probeert te maken. Is de server terug, dan wordt de pagina herladen zodat alles
  * (saldo, lopende rondes) weer klopt met de server.
  *
- * Bouwt ook de navigatie op (Casino-menu met alle spellen, incl. Fuiken, + Daily spin + Keys + Afwassen + Stats), zie GAMES hieronder.
+ * Bouwt ook de navigatie op (Casino-menu met alle spellen, incl. Fuiken, + Daily spin + Keys + Shop + Weddenschappen + Afwassen; Stats zit in het profielmenu), zie GAMES hieronder.
  * De super admin krijgt daar ook een Beheer-knop naar /admin (zie setAdminLink).
  *
  * Daarnaast regelt dit script de "Afwassen" knop in de navigatie: die is verborgen, behalve als je
@@ -814,6 +814,7 @@
     keys: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 10h8M15 10v3.5M18 10v2.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
     shop: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h12l-1.2 10.5H5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     stats: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 17.5h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4" y="10" width="3.2" height="5.5" rx="1" fill="currentColor"/><rect x="8.4" y="4" width="3.2" height="11.5" rx="1" fill="currentColor"/><rect x="12.8" y="7.5" width="3.2" height="8" rx="1" fill="currentColor"/></svg>',
+    weddenschappen: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="7" r="1.6" fill="currentColor"/><circle cx="13" cy="7" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="13" r="1.6" fill="currentColor"/><circle cx="13" cy="13" r="1.6" fill="currentColor"/></svg>',
     afwas: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="11.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="15.5" cy="4.5" r="2" fill="currentColor"/></svg>',
     admin: '<svg class="vn-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l6.5 2.6v4.6c0 4.4-2.8 7.4-6.5 8.6-3.7-1.2-6.5-4.2-6.5-8.6V4.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 10l2.2 2.2L13.3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
@@ -1067,7 +1068,7 @@
   const LIVE_PAGE = GAMES.some(game => game.key === CURRENT && game.live);
 
   // Waar kwam je vandaan? (voor de glijdende markering en de richting van de pagina-overgang)
-  const NAV_ORDER = [...GAMES.map(game => game.key), 'spin', 'keys', 'shop', 'stats', 'afwas', 'admin'];
+  const NAV_ORDER = [...GAMES.map(game => game.key), 'spin', 'keys', 'shop', 'weddenschappen', 'stats', 'afwas', 'admin'];
   let cameFrom = null;
   try {
     const from = JSON.parse(sessionStorage.getItem('vn-from') || 'null');
@@ -1182,7 +1183,7 @@
       { key: 'spin', name: 'Daily spin', short: 'Spin' },
       { key: 'keys', name: 'Keys', short: 'Keys' },
       { key: 'shop', name: 'Shop', short: 'Shop' },
-      { key: 'stats', name: 'Stats', short: 'Stats' },
+      { key: 'weddenschappen', name: 'Weddenschappen', short: 'Wedden' },
       // Afwassen en Beheer achteraan: verschijnen/verdwijnen ze, dan blijft de rest staan
       { key: 'afwas', name: 'Afwassen', short: 'Afwas', cls: 'wash-link' + (store.canWash || CURRENT === 'afwas' ? '' : ' locked') }
     ];

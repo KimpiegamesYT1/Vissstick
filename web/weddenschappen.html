@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vissstick Weddenschappen</title>
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --field: #111315;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --orange: #f29a4e;
+    --radius: 14px;
+    --accent: #f2c14e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #17201b, var(--bg) 65%) fixed; }
+  button { font: inherit; color: inherit; }
+  .app { max-width: 1280px; margin: 0 auto; padding: 14px 16px 32px; }
+  [hidden] { display: none !important; }
+
+  /* Kopregel (zelfde als de andere pagina's) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color .2s, transform .2s; display: inline-block; }
+  .user .balance.up { color: var(--green); transform: scale(1.15); }
+  .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
+  .user button:hover { background: var(--raise); color: var(--text); }
+
+  main { max-width: 860px; margin: 0 auto; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 2px 14px; }
+  .top h1 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: .3px; }
+  .top p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .make { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 12px; padding: 11px 16px; font-weight: 800; font-size: 15px;
+    background: linear-gradient(180deg, #ffe29a, var(--accent)); color: #241600; box-shadow: 0 8px 22px rgba(242,193,78,.3), inset 0 -3px 0 rgba(0,0,0,.18); transition: filter .15s, transform .15s; }
+  .make:hover { filter: brightness(1.08); }
+  .make:active { transform: scale(.98); }
+  .make svg { width: 16px; height: 16px; }
+  .make small { font-weight: 700; opacity: .7; }
+  .make.off { background: var(--raise); color: var(--muted); box-shadow: none; pointer-events: none; }
+
+  .login { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
+  .login b { color: var(--text); }
+  code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+
+  h2 { font-size: 15px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin: 26px 2px 10px; }
+  .empty { background: var(--panel); border: 1px dashed rgba(255,255,255,.12); border-radius: var(--radius); padding: 28px 18px; text-align: center; color: var(--muted); }
+
+  .bet { background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012)), var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; scroll-margin-top: 20px; }
+  .bet.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 2px var(--gold), 0 0 30px rgba(242,193,78,.35); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .bet-head { display: flex; align-items: flex-start; gap: 12px; }
+  .bet-id { flex: none; font-size: 12px; font-weight: 800; color: var(--muted); background: var(--raise); border-radius: 8px; padding: 3px 8px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .bet-q { flex: 1; min-width: 0; font-size: 18px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+  .bet-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 12px; font-size: 13px; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.open { background: rgba(76,212,123,.12); color: var(--green); }
+  .pill.wait { background: rgba(242,154,78,.13); color: var(--orange); }
+  .pill.done { background: rgba(255,255,255,.07); color: var(--muted); }
+
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .side { border-radius: 14px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); }
+  .side.ja { --c: var(--green); }
+  .side.nee { --c: var(--red); }
+  .side.won { border-color: var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 25%, transparent); }
+  .side.lost { opacity: .55; }
+  .side-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .side-top b { color: var(--c); font-size: 16px; font-weight: 900; letter-spacing: .5px; }
+  .side-top span { color: var(--muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .side .names { margin-top: 6px; font-size: 13px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+  .side .names b { color: var(--text); font-weight: 700; }
+  .bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--raise); margin: 12px 0 2px; }
+  .bar i { display: block; transition: width .4s; }
+  .bar .j { background: var(--green); }
+  .bar .n { background: var(--red); }
+  .pot { font-size: 12px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+
+  .play { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .play .label { font-size: 13px; color: var(--muted); font-weight: 700; margin-right: 2px; }
+  .amounts { display: flex; gap: 6px; }
+  .amt { border: 1px solid var(--line); background: var(--raise); border-radius: 10px; padding: 8px 11px; font-weight: 800; font-size: 14px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .amt[aria-pressed="true"] { background: rgba(242,193,78,.16); border-color: var(--gold); color: var(--gold); }
+  .amt:disabled { opacity: .35; cursor: default; }
+  .choose { display: flex; gap: 6px; margin-left: auto; }
+  .go { border: 0; border-radius: 10px; padding: 9px 18px; font-weight: 900; font-size: 15px; cursor: pointer; color: #08180e; transition: filter .15s, transform .15s; }
+  .go.ja { background: var(--green); }
+  .go.nee { background: var(--red); color: #250805; }
+  .go:not(:disabled):hover { filter: brightness(1.1); }
+  .go:not(:disabled):active { transform: scale(.97); }
+  .go:disabled { background: var(--raise); color: var(--muted); cursor: default; }
+  .mine { font-size: 14px; font-weight: 700; }
+  .mine b { color: var(--gold); }
+  .owner { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(242,193,78,.07); border: 1px solid rgba(242,193,78,.18); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+  .owner span { flex: 1; min-width: 200px; color: var(--muted); }
+  .owner span b { color: var(--text); }
+  .msg { width: 100%; font-size: 13px; font-weight: 700; min-height: 0; }
+  .msg:empty { display: none; }
+  .msg.good { color: var(--green); }
+  .msg.bad { color: #f0867b; }
+
+  .rules { margin: 26px 2px 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .rules b { color: var(--text); }
+
+  @media (max-width: 600px) {
+    .bet { padding: 14px; }
+    .bet-q { font-size: 16px; }
+    .choose { margin-left: 0; width: 100%; }
+    .choose .go { flex: 1; }
+    .amounts { width: 100%; }
+    .amt { flex: 1; padding: 8px 4px; }
+  }
+  @media (max-width: 520px) {
+    .app { padding: 10px; }
+    header { flex-wrap: wrap; }
+    .brand .word { display: none; }
+    .user { margin-left: auto; }
+    .nav { order: 3; width: 100%; margin: 0; }
+    .sides { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .bet.flash { animation: none; } .bar i { transition: none; } }
+</style>
+<script src="/skins.js?v=2"></script>
+<script src="/connection.js?v=36"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/weddenschappen" aria-label="Vissstick Weddenschappen">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#4cd47b"/>
+        <rect x="9" y="9" width="22" height="22" rx="6" fill="#0d2416"/>
+        <circle cx="15" cy="15" r="2.4" fill="#4cd47b"/><circle cx="25" cy="15" r="2.4" fill="#4cd47b"/>
+        <circle cx="20" cy="20" r="2.4" fill="#4cd47b"/>
+        <circle cx="15" cy="25" r="2.4" fill="#4cd47b"/><circle cx="25" cy="25" r="2.4" fill="#4cd47b"/>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>Weddenschappen</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main>
+    <div class="top">
+      <div>
+        <h1>Weddenschappen</h1>
+        <p>JA of NEE? Zet in op de website of in Discord, alles loopt live gelijk.</p>
+      </div>
+      <a class="make" id="make" href="/weddenschappen/nieuw">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+        Weddenschap maken <small id="make-left"></small>
+      </a>
+    </div>
+
+    <div class="login" id="login" hidden>Je kijkt mee. Om in te zetten of zelf een weddenschap te maken: typ <code>/weddenschap</code> in Discord voor je persoonlijke link.</div>
+
+    <section id="active-list" aria-label="Lopende weddenschappen"></section>
+
+    <h2 id="recent-title" hidden>Net afgelopen</h2>
+    <section id="recent-list" aria-labelledby="recent-title"></section>
+
+    <p class="rules">
+      <b>Zo werkt het.</b> Kies een bedrag (<span id="amounts-text">50, 100, 250 of 500</span> punten) en zet in op JA of NEE: één keer per weddenschap, op de site of in Discord.
+      Als de sluittijd voorbij is, kan niemand meer inzetten. De maker geeft de uitslag door en een admin keurt die goed. Daarna krijgen de winnaars hun inzet terug plus een deel van de pot van de verliezers, naar verhouding van hun inzet (maximaal <span id="cap-text">3</span>x je inzet).
+      Weddenschappen lopen gewoon door na de maandreset. De winst komt dan bij je nieuwe saldo.
+    </p>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const points = n => `${Number(n).toLocaleString('nl-NL')} punten`;
+  let status = null;       // laatste /api/bets/status (met de lopende bets uit de stream erin)
+  let clockOffset = 0;     // serverTijd - lokale tijd
+  let busy = false;
+  const chosen = {};       // betId -> gekozen bedrag
+  const notes = {};        // betId -> { text, good, until }
+
+  // Element maken; tekst altijd als textContent (vragen en namen zijn van gebruikers)
+  function h(tag, props = {}, children = []) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (value === undefined || value === null || value === false) continue;
+      if (key === 'text') el.textContent = value;
+      else if (key === 'class') el.className = value;
+      else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value === true ? '' : value);
+    }
+    for (const child of [].concat(children)) if (child !== null && child !== undefined && child !== false) el.append(child);
+    return el;
+  }
+
+  // Resterende tijd: 3d 4u, 5u 12m, 12m 05s
+  function left(until) {
+    const s = Math.max(0, Math.floor((until - (Date.now() + clockOffset)) / 1000));
+    if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}u`;
+    if (s >= 3600) return `${Math.floor(s / 3600)}u ${Math.floor(s / 60) % 60}m`;
+    return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  }
+  const when = ms => new Date(ms).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  function renderUser(me) {
+    const box = $('user');
+    box.hidden = !me.linked;
+    if (!me.linked) return;
+    const img = h('img', { src: me.user.avatar || 'data:,', alt: '' });
+    const text = h('div', {}, [h('div', { class: 'name', text: me.user.username }), h('div', { class: 'balance', text: points(me.balance) })]);
+    box.replaceChildren(VSkin.wrap(img, me.user.skin), text);
+  }
+
+  // Wat je terugkrijgt per ingezet punt als die kant wint
+  function multiplier(own, other, extra = 0) {
+    const pool = own + extra;
+    if (pool <= 0) return null;
+    return Math.min(1 + other / pool, status.payoutCap);
+  }
+
+  function myEntry(bet) {
+    if (!status.linked) return null;
+    for (const choice of ['ja', 'nee']) {
+      const entry = bet[choice].entries.find(e => e.userId === status.user.id);
+      if (entry) return { ...entry, choice: choice.toUpperCase() };
+    }
+    return null;
+  }
+
+  function statePill(bet) {
+    if (bet.status === 'resolved') return h('span', { class: 'pill done', text: `Uitslag: ${bet.outcome}` });
+    if (bet.proposedOutcome) return h('span', { class: 'pill wait', text: `Uitslag ${bet.proposedOutcome} doorgegeven, wacht op admin` });
+    if (!bet.open) return h('span', { class: 'pill wait', text: 'Inzetten gesloten, wacht op uitslag' });
+    if (bet.closesAt) return h('span', { class: 'pill open', 'data-closes': bet.closesAt, text: `Sluit over ${left(bet.closesAt)}` });
+    return h('span', { class: 'pill open', text: 'Open' });
+  }
+
+  function side(bet, key, mine) {
+    const data = bet[key];
+    const resolved = bet.status === 'resolved';
+    const label = key === 'ja' ? 'JA' : 'NEE';
+    const other = bet[key === 'ja' ? 'nee' : 'ja'].pool;
+    const m = multiplier(data.pool, other);
+    let info;
+    if (resolved) info = points(data.pool);
+    else info = `${data.entries.length} · ${points(data.pool)}${m ? ` · ${m.toFixed(1)}x` : ''}`;
+    const names = data.entries.length
+      ? data.entries.flatMap((e, i) => {
+        const shown = resolved && bet.outcome === label ? `+${e.payout}` : e.amount;
+        const name = mine && e.userId === status.user.id ? h('b', { text: 'jij' }) : e.name;
+        return [i ? ', ' : '', name, ` (${shown})`];
+      })
+      : ['Nog niemand'];
+    const cls = ['side', key, resolved ? (bet.outcome === label ? 'won' : 'lost') : ''].filter(Boolean).join(' ');
+    return h('div', { class: cls }, [
+      h('div', { class: 'side-top' }, [h('b', { text: label }), h('span', { text: info })]),
+      h('div', { class: 'names' }, names)
+    ]);
+  }
+
+  function note(bet) {
+    const n = notes[bet.id];
+    const show = n && n.until > Date.now();
+    return h('div', { class: `msg${show ? (n.good ? ' good' : ' bad') : ''}`, role: 'status', text: show ? n.text : '' });
+  }
+
+  async function post(action, body, betId) {
+    busy = true;
+    render();
+    let result = { ok: false, message: 'Er ging iets mis. Probeer het opnieuw.' };
+    try {
+      const res = await fetch(`/api/bets/${action}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      result = await res.json();
+    } catch (error) { /* melding hieronder */ }
+    busy = false;
+    notes[betId] = { text: result.message, good: Boolean(result.ok), until: Date.now() + 6000 };
+    if (typeof result.balance === 'number' && status) status.balance = result.balance;
+    await load();
+  }
+
+  function playRow(bet, mine) {
+    if (!status.linked) return null;
+    if (mine) {
+      return h('div', { class: 'play' }, [
+        h('span', { class: 'mine' }, ['Jij: ', h('b', { text: points(mine.amount) }), ` op ${mine.choice}`]),
+        note(bet)
+      ]);
+    }
+    if (!bet.open) return notes[bet.id] ? h('div', { class: 'play' }, [note(bet)]) : null;
+
+    const amount = chosen[bet.id] || null;
+    const amountButtons = status.amounts.map(a => h('button', {
+      class: 'amt', type: 'button', 'aria-pressed': String(amount === a), disabled: busy || status.balance < a,
+      title: status.balance < a ? 'Niet genoeg punten' : null, text: String(a),
+      onclick: () => { chosen[bet.id] = a; render(); }
+    }));
+    const go = (choice) => h('button', {
+      class: `go ${choice.toLowerCase()}`, type: 'button', disabled: busy || !amount,
+      text: amount ? `${choice === 'JA' ? 'Ja' : 'Nee'} · ${amount}` : (choice === 'JA' ? 'Ja' : 'Nee'),
+      onclick: () => {
+        if (!amount || busy) return;
+        if (!confirm(`${points(amount)} inzetten op ${choice}?\n\n"${bet.question}"\n\nJe kunt maar één keer inzetten.`)) return;
+        post('place', { id: bet.id, choice, amount }, bet.id);
+      }
+    });
+    return h('div', { class: 'play' }, [
+      h('span', { class: 'label', text: 'Inzet' }),
+      h('div', { class: 'amounts' }, amountButtons),
+      h('div', { class: 'choose' }, [go('JA'), go('NEE')]),
+      note(bet)
+    ]);
+  }
+
+  // De maker (en de beheerder) geeft de uitslag door
+  function ownerRow(bet) {
+    if (!status.linked || bet.status === 'resolved') return null;
+    const isOwner = bet.creatorId === status.user.id || status.isAdmin;
+    if (!isOwner) return null;
+    if (bet.proposedOutcome) {
+      return h('div', { class: 'owner' }, [h('span', {}, ['Je gaf de uitslag ', h('b', { text: bet.proposedOutcome }), ' door. Een admin keurt hem goed in Discord.'])]);
+    }
+    const propose = outcome => h('button', {
+      class: `go ${outcome.toLowerCase()}`, type: 'button', disabled: busy, text: `Uitslag: ${outcome}`,
+      onclick: () => {
+        const extra = bet.open ? '\n\nHet inzetten sluit dan meteen.' : '';
+        if (!confirm(`De uitslag van "${bet.question}" is ${outcome}?${extra}\n\nEen admin keurt hem goed, daarna wordt er uitbetaald.`)) return;
+        post('propose', { id: bet.id, outcome }, bet.id);
+      }
+    });
+    const text = bet.open
+      ? ['Jouw weddenschap. Is de uitslag al bekend? Geef hem door, dan sluit het inzetten.']
+      : [h('b', { text: 'Het inzetten is gesloten.' }), ' Geef de uitslag door als hij bekend is.'];
+    return h('div', { class: 'owner' }, [h('span', {}, text), propose('JA'), propose('NEE')]);
+  }
+
+  function card(bet) {
+    const mine = myEntry(bet);
+    const total = bet.ja.pool + bet.nee.pool;
+    const jaPct = total ? (bet.ja.pool / total) * 100 : 50;
+    const meta = [statePill(bet)];
+    if (bet.creatorName) meta.push(h('span', { text: `door ${bet.creatorName}` }));
+    if (bet.status !== 'resolved' && bet.closesAt && bet.open) meta.push(h('span', { text: `sluit ${when(bet.closesAt)}` }));
+    if (bet.status === 'resolved' && bet.resolvedAt) meta.push(h('span', { text: `afgelopen ${when(bet.resolvedAt)}` }));
+    return h('article', { class: 'bet', id: `bet-${bet.id}` }, [
+      h('div', { class: 'bet-head' }, [h('span', { class: 'bet-id', text: `#${bet.id}` }), h('div', { class: 'bet-q', text: bet.question })]),
+      h('div', { class: 'bet-meta' }, meta),
+      h('div', { class: 'sides' }, [side(bet, 'ja', mine), side(bet, 'nee', mine)]),
+      h('div', { class: 'bar', 'aria-hidden': 'true' }, [h('i', { class: 'j', style: `width:${jaPct}%` }), h('i', { class: 'n', style: `width:${100 - jaPct}%` })]),
+      h('div', { class: 'pot', text: `Pot: ${points(bet.totalPool)}` }),
+      bet.status === 'resolved' ? null : playRow(bet, mine),
+      ownerRow(bet)
+    ]);
+  }
+
+  function render() {
+    if (!status) return;
+    $('login').hidden = status.linked;
+    const make = $('make');
+    if (status.linked) {
+      const leftToday = status.isAdmin ? null : Math.max(0, status.maxPerDay - status.createdToday);
+      make.classList.toggle('off', leftToday === 0);
+      $('make-left').textContent = leftToday === null ? '' : leftToday === 0 ? '(morgen weer)' : `(${leftToday}/${status.maxPerDay} vandaag)`;
+    } else {
+      make.classList.remove('off');
+      $('make-left').textContent = '';
+    }
+    $('amounts-text').textContent = status.amounts.slice(0, -1).join(', ') + ' of ' + status.amounts[status.amounts.length - 1];
+    $('cap-text').textContent = status.payoutCap;
+
+    // Open bets eerst (sluiten het eerst bovenaan), daarna die op een uitslag wachten
+    const active = [...status.active].sort((a, b) => (b.open - a.open) || ((a.closesAt || Infinity) - (b.closesAt || Infinity)) || (b.id - a.id));
+    $('active-list').replaceChildren(...(active.length
+      ? active.map(card)
+      : [h('div', { class: 'empty', text: 'Er lopen nu geen weddenschappen. Maak de eerste!' })]));
+    $('recent-title').hidden = !status.recent.length;
+    $('recent-list').replaceChildren(...status.recent.map(card));
+  }
+
+  async function load() {
+    let me;
+    try {
+      me = await (await fetch('/api/bets/status', { credentials: 'same-origin' })).json();
+    } catch (error) {
+      return; // connection.js toont al een melding als de server weg is
+    }
+    clockOffset = me.serverNow - Date.now();
+    status = me;
+    renderUser(me);
+    render();
+  }
+
+  // Live: elke inzet of nieuwe weddenschap (ook vanuit Discord) komt hier binnen
+  function connect() {
+    const source = new EventSource('/api/bets/stream');
+    source.onmessage = event => {
+      if (!status) return;
+      const data = JSON.parse(event.data);
+      clockOffset = data.serverNow - Date.now();
+      Object.assign(status, { active: data.active, recent: data.recent });
+      if (!busy) render();
+    };
+  }
+
+  // Aftellen; voorbij een sluittijd opnieuw laden (de server sluit hem binnen 30 s)
+  setInterval(() => {
+    if (!status || busy) return;
+    for (const pill of document.querySelectorAll('.pill[data-closes]')) {
+      const closes = Number(pill.dataset.closes);
+      pill.textContent = closes > Date.now() + clockOffset ? `Sluit over ${left(closes)}` : 'Sluit nu…';
+    }
+    // Meldingen na een paar seconden weghalen
+    for (const [id, n] of Object.entries(notes)) if (n.until <= Date.now()) { delete notes[id]; render(); }
+  }, 1000);
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+  load().then(() => {
+    connect();
+    // Net gemaakt (#bet-12): daarheen scrollen en even oplichten
+    const target = location.hash && document.querySelector(location.hash.replace(/[^#\w-]/g, ''));
+    if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('flash'); }
+  });
+})();
+</script>
+</body>
+</html>

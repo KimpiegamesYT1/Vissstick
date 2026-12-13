@@ -8,9 +8,13 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('
 const { getDatabase } = require('../database');
 
 // Constanten
-const BET_AMOUNT = 400;
-const TAX_RATE = 0; // Belasting uitgeschakeld (voorheen 0.10)
-const MAX_PAYOUT = 1200; // 3x inzet
+const BET_AMOUNTS = [50, 100, 250, 500]; // vaste inzetten (Discord-knoppen en website)
+const BET_PAYOUT_CAP = 3; // max uitbetaling: 3x je eigen inzet
+const BET_MAX_PER_DAY = 3; // nieuwe weddenschappen per persoon per dag (website)
+const BET_QUESTION_MIN = 5;
+const BET_QUESTION_MAX = 200;
+const BET_MIN_OPEN_MS = 10 * 60 * 1000; // inzetten minstens 10 minuten open
+const BET_MAX_OPEN_MS = 90 * 24 * 60 * 60 * 1000; // en hoogstens 90 dagen
 const HARIBO_PRICE = 5000;
 // Voorraad en limieten per maand. cooldownMs: wachttijd per persoon tussen twee aankopen, zodat anderen ook kans hebben
 const SHOP_ITEMS = {
@@ -210,20 +214,80 @@ function getUserPosition(userId) {
 // =====================================================
 // BET FUNCTIES
 // =====================================================
+// Een weddenschap is een JA/NEE-vraag. Iedereen kan er een maken (op de website, max BET_MAX_PER_DAY per dag) met een
+// sluittijd. Inzetten kan in Discord en op de website met een vast bedrag (BET_AMOUNTS), één keer per persoon. Na het
+// sluiten kiest de maker de uitslag; een admin keurt die goed in Discord en pas dan wordt uitbetaald.
+// Status: open (inzetten kan tot closes_at) -> closed (inzetten dicht, wacht op uitslag) -> resolved.
+// Weddenschappen lopen door over de maandreset heen: de winst komt bij het saldo van dat moment.
+// betEvents: 'created' (id), 'updated' (id), 'proposed' (id), 'resolved' (resolveBet-resultaat), 'deleted' (bet).
+// bot.js werkt daarmee de Discord-berichten bij, de website zijn live stream.
+const betEvents = new EventEmitter();
 
 /**
- * Maak een nieuwe bet aan
+ * Datum (YYYY-MM-DD) in Nederland, voor de limiet per dag
  */
-function createBet(question, createdBy) {
+function amsterdamDay(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(date);
+}
+
+/**
+ * SQLite datetime (UTC, 'YYYY-MM-DD HH:MM:SS') naar milliseconden
+ */
+function sqlTimeToMs(value) {
+  if (!value) return null;
+  const ms = Date.parse(`${String(value).replace(' ', 'T')}Z`);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
+ * Maak een nieuwe bet aan (geen controles: die doet createUserBet voor de website)
+ */
+function createBet(question, createdBy, options = {}) {
   const db = getDatabase();
   const monthKey = getCurrentMonthKey();
-  
+  const creatorName = options.creatorName
+    || (db.prepare('SELECT username FROM users WHERE user_id = ?').get(createdBy) || {}).username
+    || null;
+
   const result = db.prepare(`
-    INSERT INTO bets (question, status, month_key, created_by)
-    VALUES (?, 'open', ?, ?)
-  `).run(question, monthKey, createdBy);
-  
-  return result.lastInsertRowid;
+    INSERT INTO bets (question, status, month_key, created_by, creator_name, created_day, closes_at)
+    VALUES (?, 'open', ?, ?, ?, ?, ?)
+  `).run(question, monthKey, createdBy, creatorName, amsterdamDay(), options.closesAt || null);
+
+  const betId = result.lastInsertRowid;
+  betEvents.emit('created', betId);
+  return betId;
+}
+
+/**
+ * Hoeveel weddenschappen heeft iemand vandaag (Nederlandse tijd) gemaakt?
+ */
+function betsCreatedToday(userId) {
+  const db = getDatabase();
+  return db.prepare('SELECT COUNT(*) AS n FROM bets WHERE created_by = ? AND created_day = ?').get(userId, amsterdamDay()).n;
+}
+
+/**
+ * Weddenschap maken vanaf de website (iedereen, gratis, max BET_MAX_PER_DAY per dag)
+ */
+function createUserBet(user, question, closesAt) {
+  const text = String(question || '').replace(/\s+/g, ' ').trim();
+  if (text.length < BET_QUESTION_MIN) return { success: false, error: `De vraag moet minstens ${BET_QUESTION_MIN} tekens zijn.` };
+  if (text.length > BET_QUESTION_MAX) return { success: false, error: `De vraag mag maximaal ${BET_QUESTION_MAX} tekens zijn.` };
+
+  const closes = Number(closesAt);
+  const now = Date.now();
+  if (!Number.isFinite(closes)) return { success: false, error: 'Kies wanneer het inzetten sluit.' };
+  if (closes < now + BET_MIN_OPEN_MS) return { success: false, error: `Het inzetten moet minstens ${BET_MIN_OPEN_MS / 60000} minuten open blijven.` };
+  if (closes > now + BET_MAX_OPEN_MS) return { success: false, error: `Het inzetten mag maximaal ${BET_MAX_OPEN_MS / 86400000} dagen open blijven.` };
+
+  if (user.id !== SHOP_ADMIN_ID && betsCreatedToday(user.id) >= BET_MAX_PER_DAY) {
+    return { success: false, error: `Je hebt vandaag al ${BET_MAX_PER_DAY} weddenschappen gemaakt. Morgen weer!` };
+  }
+
+  getOrCreateUser(user.id, user.username);
+  const betId = createBet(text, user.id, { creatorName: user.username, closesAt: Math.floor(closes) });
+  return { success: true, betId };
 }
 
 /**
@@ -231,21 +295,21 @@ function createBet(question, createdBy) {
  */
 function updateBetMessageId(betId, messageId) {
   const db = getDatabase();
-  
+
   db.prepare(`
     UPDATE bets SET message_id = ? WHERE id = ?
   `).run(messageId, betId);
 }
 
 /**
- * Haal alle open bets op
+ * Haal alle lopende bets op (open en gesloten maar nog zonder uitslag)
  */
 function getOpenBets() {
   const db = getDatabase();
-  
+
   return db.prepare(`
-    SELECT * FROM bets 
-    WHERE status = 'open'
+    SELECT * FROM bets
+    WHERE status IN ('open', 'closed')
     ORDER BY created_at DESC
   `).all();
 }
@@ -255,63 +319,132 @@ function getOpenBets() {
  */
 function getBetWithEntries(betId) {
   const db = getDatabase();
-  
+
   const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
-  
+
   if (!bet) return null;
-  
+
   const entries = db.prepare(`
-    SELECT * FROM bet_entries WHERE bet_id = ?
+    SELECT * FROM bet_entries WHERE bet_id = ? ORDER BY created_at, id
   `).all(betId);
-  
+
   const jaVotes = entries.filter(e => e.choice === 'JA');
   const neeVotes = entries.filter(e => e.choice === 'NEE');
-  
+  const sum = list => list.reduce((s, e) => s + (e.amount || 0), 0);
+
   return {
     ...bet,
     entries,
     jaVotes,
     neeVotes,
-    totalPool: entries.length * BET_AMOUNT
+    jaPool: sum(jaVotes),
+    neePool: sum(neeVotes),
+    totalPool: sum(entries)
   };
 }
 
 /**
- * Plaats een bet entry
+ * Kan er nog ingezet worden? (status open en sluittijd nog niet voorbij)
  */
-function placeBet(betId, userId, username, choice) {
+function isBetOpen(bet) {
+  return Boolean(bet) && bet.status === 'open' && (!bet.closes_at || bet.closes_at > Date.now());
+}
+
+/**
+ * Plaats een bet entry (vanuit Discord en de website, dus één inzet per persoon overal)
+ */
+function placeBet(betId, userId, username, choice, amount) {
   const db = getDatabase();
-  
-  // Check of user al gestemd heeft
-  const existing = db.prepare(`
-    SELECT * FROM bet_entries WHERE bet_id = ? AND user_id = ?
-  `).get(betId, userId);
-  
-  if (existing) {
-    return { success: false, error: 'Je hebt al gestemd op deze weddenschap!' };
+
+  if (choice !== 'JA' && choice !== 'NEE') return { success: false, error: 'Kies JA of NEE.' };
+  if (!BET_AMOUNTS.includes(amount)) return { success: false, error: `Kies een inzet van ${BET_AMOUNTS.join(', ')} punten.` };
+
+  const result = db.transaction(() => {
+    const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
+    if (!bet) return { success: false, error: 'Deze weddenschap bestaat niet meer!' };
+    if (!isBetOpen(bet)) return { success: false, error: 'Het inzetten op deze weddenschap is gesloten!' };
+
+    // Check of user al gestemd heeft
+    const existing = db.prepare('SELECT 1 FROM bet_entries WHERE bet_id = ? AND user_id = ?').get(betId, userId);
+    if (existing) return { success: false, error: 'Je hebt al ingezet op deze weddenschap!' };
+
+    // Check balance
+    getOrCreateUser(userId, username);
+    const balance = getUserBalance(userId);
+    if (balance < amount) {
+      return { success: false, error: `Je hebt niet genoeg punten! Je hebt ${balance} punten, maar je hebt ${amount} nodig.` };
+    }
+
+    subtractBalance(userId, amount);
+    db.prepare(`
+      INSERT INTO bet_entries (bet_id, user_id, username, choice, amount)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(betId, userId, username, choice, amount);
+    db.prepare('UPDATE bets SET total_pool = total_pool + ? WHERE id = ?').run(amount, betId);
+    return { success: true };
+  })();
+
+  if (result.success) betEvents.emit('updated', betId);
+  return result;
+}
+
+/**
+ * Zet bets waarvan de sluittijd voorbij is op 'closed' (bot.js roept dit elke halve minuut aan)
+ */
+function closeDueBets() {
+  const db = getDatabase();
+  const due = db.prepare(`
+    SELECT id FROM bets WHERE status = 'open' AND closes_at IS NOT NULL AND closes_at <= ?
+  `).all(Date.now());
+  for (const { id } of due) {
+    db.prepare(`UPDATE bets SET status = 'closed' WHERE id = ? AND status = 'open'`).run(id);
+    betEvents.emit('updated', id);
   }
-  
-  // Check balance
-  const balance = getUserBalance(userId);
-  if (balance < BET_AMOUNT) {
-    return { success: false, error: `Je hebt niet genoeg punten! Je hebt ${balance} punten, maar je hebt ${BET_AMOUNT} nodig.` };
-  }
-  
-  // Trek inzet af
-  subtractBalance(userId, BET_AMOUNT);
-  
-  // Plaats bet entry
+  return due.length;
+}
+
+/**
+ * De maker (of de super admin) geeft de uitslag door. Het inzetten sluit meteen; een admin keurt goed in Discord.
+ */
+function proposeOutcome(betId, userId, outcome) {
+  const db = getDatabase();
+  if (outcome !== 'JA' && outcome !== 'NEE') return { success: false, error: 'Kies JA of NEE.' };
+
+  const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
+  if (!bet) return { success: false, error: 'Weddenschap niet gevonden!' };
+  if (bet.created_by !== userId && userId !== SHOP_ADMIN_ID) return { success: false, error: 'Alleen de maker kan de uitslag doorgeven.' };
+  if (bet.status !== 'open' && bet.status !== 'closed') return { success: false, error: 'Deze weddenschap is al afgelopen!' };
+  if (bet.proposed_outcome) return { success: false, error: 'Er is al een uitslag doorgegeven. Een admin kijkt ernaar.' };
+
   db.prepare(`
-    INSERT INTO bet_entries (bet_id, user_id, username, choice, amount)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(betId, userId, username, choice, BET_AMOUNT);
-  
-  // Update total pool
-  db.prepare(`
-    UPDATE bets SET total_pool = total_pool + ? WHERE id = ?
-  `).run(BET_AMOUNT, betId);
-  
+    UPDATE bets SET status = 'closed', proposed_outcome = ?, proposed_by = ?, proposed_at = ? WHERE id = ?
+  `).run(outcome, userId, Date.now(), betId);
+
+  betEvents.emit('updated', betId);
+  betEvents.emit('proposed', betId);
   return { success: true };
+}
+
+/**
+ * Admin wijst de doorgegeven uitslag af: de maker kan opnieuw een uitslag doorgeven
+ */
+function rejectProposal(betId) {
+  const db = getDatabase();
+  const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
+  if (!bet || !bet.proposed_outcome || bet.status !== 'closed') return { success: false, error: 'Er staat geen uitslag te wachten.' };
+  db.prepare('UPDATE bets SET proposed_outcome = NULL, proposed_by = NULL, proposed_at = NULL WHERE id = ?').run(betId);
+  betEvents.emit('updated', betId);
+  return { success: true, bet };
+}
+
+/**
+ * Admin keurt de doorgegeven uitslag goed: uitbetalen
+ */
+function approveProposal(betId) {
+  const db = getDatabase();
+  const bet = db.prepare('SELECT * FROM bets WHERE id = ?').get(betId);
+  if (!bet || !bet.proposed_outcome) return { success: false, error: 'Er staat geen uitslag te wachten.' };
+  return resolveBet(betId, bet.proposed_outcome);
 }
 
 /**
@@ -319,31 +452,24 @@ function placeBet(betId, userId, username, choice) {
  */
 function resolveBet(betId, outcome) {
   const db = getDatabase();
-  
+
   const bet = getBetWithEntries(betId);
   if (!bet) return { success: false, error: 'Weddenschap niet gevonden!' };
-  if (bet.status !== 'open') return { success: false, error: 'Deze weddenschap is al afgesloten!' };
-  
+  if (bet.status !== 'open' && bet.status !== 'closed') return { success: false, error: 'Deze weddenschap is al afgesloten!' };
+
   const winners = bet.entries.filter(e => e.choice === outcome);
   const losers = bet.entries.filter(e => e.choice !== outcome);
-  // Nieuwe logica: verdeel alleen het verloren deel (losingPool) minus belasting
-  // Proportionele verdeling: winnaar krijgt zijn inzet terug + aandeel van het belastbare verliezende deel
+  // Winnaars krijgen hun inzet terug + een deel van de verliezende pot, naar verhouding van hun inzet
   const totalPool = bet.totalPool;
-
   const losingPool = losers.reduce((s, e) => s + (e.amount || 0), 0);
-  // Geen belasting meer: het volledige verliezende deel wordt verdeeld
-  const taxedLosingPool = losingPool;
-  const taxBurned = 0;
-
   const winnersTotalStake = winners.reduce((s, e) => s + (e.amount || 0), 0);
 
   let excessBurned = 0;
 
   // Transaction voor atomiciteit
   const transaction = db.transaction(() => {
-    // Update bet status
     db.prepare(`
-      UPDATE bets 
+      UPDATE bets
       SET status = 'resolved', outcome = ?, resolved_at = datetime('now')
       WHERE id = ?
     `).run(outcome, betId);
@@ -353,20 +479,18 @@ function resolveBet(betId, outcome) {
     `);
 
     if (winners.length > 0 && losingPool > 0 && winnersTotalStake > 0) {
-      // Verdeelde shares van het belastbare verliezende deel
       winners.forEach(winner => {
-        const share = Math.floor(taxedLosingPool * ((winner.amount || 0) / winnersTotalStake));
-        const rawPayout = (winner.amount || 0) + share; // inzet terug + deel van verliezende pot
-        const actualPayout = Math.min(rawPayout, MAX_PAYOUT);
-
-        // Track excess (wanneer cap kleiner is dan rawPayout)
+        const share = Math.floor(losingPool * ((winner.amount || 0) / winnersTotalStake));
+        const rawPayout = (winner.amount || 0) + share;
+        // Max uitbetaling: BET_PAYOUT_CAP keer je eigen inzet
+        const actualPayout = Math.min(rawPayout, (winner.amount || 0) * BET_PAYOUT_CAP);
         excessBurned += (rawPayout - actualPayout);
 
         addBalance(winner.user_id, winner.username, actualPayout, `Gewonnen bet #${betId}`);
         updatePayout.run(actualPayout, betId, winner.user_id);
       });
     } else if (winners.length > 0 && losingPool === 0) {
-      // Geen verliezers: refund van inzet (geen belasting)
+      // Geen verliezers: inzet terug
       winners.forEach(winner => {
         const refund = (winner.amount || 0);
         addBalance(winner.user_id, winner.username, refund, `Terugbetaling - geen verliezers bet #${betId}`);
@@ -378,7 +502,7 @@ function resolveBet(betId, outcome) {
 
   transaction();
 
-  return {
+  const result = {
     success: true,
     bet,
     outcome,
@@ -386,49 +510,75 @@ function resolveBet(betId, outcome) {
     losers,
     totalPool,
     losingPool,
-    taxedLosingPool,
-    payoutPerWinner: null,
-    taxBurned,
     excessBurned
+  };
+  betEvents.emit('resolved', result);
+  return result;
+}
+
+/**
+ * Verwijder een lopende bet en geef alle inzetten terug
+ */
+function deleteBet(betId) {
+  const db = getDatabase();
+  const bet = getBetWithEntries(betId);
+  if (!bet) return { success: false, error: 'Weddenschap niet gevonden!' };
+  if (bet.status !== 'open' && bet.status !== 'closed') return { success: false, error: 'Deze weddenschap is al afgelopen!' };
+
+  db.transaction(() => {
+    bet.entries.forEach(entry => {
+      addBalance(entry.user_id, entry.username, entry.amount, `Terugbetaling verwijderde bet #${betId}`);
+    });
+    db.prepare('DELETE FROM bets WHERE id = ?').run(betId);
+  })();
+
+  betEvents.emit('deleted', bet);
+  return { success: true, bet };
+}
+
+/**
+ * Een bet zoals de website hem ziet
+ */
+function publicBet(bet) {
+  const full = bet.entries ? bet : getBetWithEntries(bet.id);
+  const side = (votes, pool) => ({
+    pool,
+    entries: votes.map(e => ({ userId: e.user_id, name: e.username, amount: e.amount, payout: e.payout || 0 }))
+  });
+  return {
+    id: full.id,
+    question: full.question,
+    creatorId: full.created_by,
+    creatorName: full.creator_name,
+    createdAt: sqlTimeToMs(full.created_at),
+    closesAt: full.closes_at || null,
+    resolvedAt: sqlTimeToMs(full.resolved_at),
+    status: full.status,
+    open: isBetOpen(full),
+    proposedOutcome: full.proposed_outcome || null,
+    outcome: full.outcome || null,
+    totalPool: full.totalPool,
+    ja: side(full.jaVotes, full.jaPool),
+    nee: side(full.neeVotes, full.neePool)
   };
 }
 
 /**
- * Laat alle open bets aan einde maand verlopen
+ * Alles voor de weddenschappenpagina: lopende bets + de laatste afgelopen
  */
-function expireOpenBets() {
+function getPublicBets() {
   const db = getDatabase();
-  const monthKey = getCurrentMonthKey();
-  
-  // Haal alle open bets op
-  const openBets = db.prepare(`
-    SELECT * FROM bets WHERE status = 'open' AND month_key = ?
-  `).all(monthKey);
-  
-  const expiredBets = [];
-  
-  const transaction = db.transaction(() => {
-    openBets.forEach(bet => {
-      const betWithEntries = getBetWithEntries(bet.id);
-      
-      // Geef iedereen hun inzet terug
-      betWithEntries.entries.forEach(entry => {
-        addBalance(entry.user_id, entry.username, entry.amount, `Terugbetaling verlopen bet #${bet.id}`);
-      });
-      
-      // Markeer als expired
-      db.prepare(`
-        UPDATE bets SET status = 'expired', resolved_at = datetime('now')
-        WHERE id = ?
-      `).run(bet.id);
-      
-      expiredBets.push(betWithEntries);
-    });
-  });
-  
-  transaction();
-  
-  return expiredBets;
+  const recent = db.prepare(`
+    SELECT * FROM bets WHERE status = 'resolved' ORDER BY resolved_at DESC, id DESC LIMIT 10
+  `).all();
+  return {
+    serverNow: Date.now(),
+    amounts: BET_AMOUNTS,
+    maxPerDay: BET_MAX_PER_DAY,
+    payoutCap: BET_PAYOUT_CAP,
+    active: getOpenBets().map(publicBet),
+    recent: recent.map(publicBet)
+  };
 }
 
 // =====================================================
@@ -750,66 +900,82 @@ function performMonthlyReset(options = {}) {
 // =====================================================
 
 /**
- * Bouw embed voor een enkele bet (met buttons)
+ * Namen met inzet voor in een embed-veld (max 1024 tekens)
+ */
+function betNamesField(votes, withPayout) {
+  if (!votes.length) return 'Nog niemand';
+  const lines = votes.map(e => withPayout ? `${e.username} (+${e.payout || 0})` : `${e.username} (${e.amount})`);
+  let text = '';
+  for (let i = 0; i < lines.length; i++) {
+    const next = text ? `${text}, ${lines[i]}` : lines[i];
+    if (next.length > 1000) return `${text} en ${lines.length - i} anderen`;
+    text = next;
+  }
+  return text;
+}
+
+/**
+ * Bouw embed voor een enkele bet (elke status: open, gesloten, uitslag ingediend, afgelopen)
  */
 function buildBetEmbed(bet) {
   const betWithEntries = getBetWithEntries(bet.id);
-  const jaCount = betWithEntries.jaVotes.length;
-  const neeCount = betWithEntries.neeVotes.length;
-  const totalEntries = jaCount + neeCount;
-  
-  // Bereken potentiële winst
-  const poolAfterTax = Math.floor(betWithEntries.totalPool * (1 - TAX_RATE));
-  
-  let jaMultiplier = '-';
-  let neeMultiplier = '-';
-  
-  if (totalEntries > 0) {
-    if (jaCount > 0) {
-      jaMultiplier = Math.min(poolAfterTax / jaCount / BET_AMOUNT, 3).toFixed(1) + 'x';
-    }
-    if (neeCount > 0) {
-      neeMultiplier = Math.min(poolAfterTax / neeCount / BET_AMOUNT, 3).toFixed(1) + 'x';
-    }
+  const b = betWithEntries;
+  const resolved = b.status === 'resolved';
+  const open = isBetOpen(b);
+
+  // Hoeveel je terugkrijgt per ingezet punt als deze kant wint (max BET_PAYOUT_CAP)
+  const multiplier = (ownPool, otherPool) => ownPool > 0
+    ? `${Math.min(1 + otherPool / ownPool, BET_PAYOUT_CAP).toFixed(1)}x`
+    : '-';
+
+  const lines = [`**${b.question}**`];
+  if (b.creator_name) lines.push(`Gemaakt door **${b.creator_name}**`);
+  if (resolved) {
+    lines.push('', `Uitslag: **${b.outcome}**`);
+  } else if (b.proposed_outcome) {
+    lines.push('', `Inzetten gesloten. Uitslag doorgegeven: **${b.proposed_outcome}**, wacht op goedkeuring van een admin.`);
+  } else if (!open) {
+    lines.push('', 'Inzetten gesloten. Wacht op de uitslag van de maker.');
+  } else if (b.closes_at) {
+    lines.push(`Inzetten sluit <t:${Math.floor(b.closes_at / 1000)}:R>`);
   }
-  
-  // Namen verzamelen
-  const jaNames = betWithEntries.jaVotes.map(e => e.username).join(', ') || 'Nog niemand';
-  const neeNames = betWithEntries.neeVotes.map(e => e.username).join(', ') || 'Nog niemand';
-  
+
   const embed = new EmbedBuilder()
-    .setTitle(`🎲 Weddenschap #${bet.id}`)
-    .setDescription(`**${bet.question}**`)
-    .setColor('#FFD700')
+    .setTitle(`🎲 Weddenschap #${b.id}${resolved ? ' (Afgelopen)' : ''}`)
+    .setDescription(lines.join('\n'))
+    .setColor(resolved ? '#00FF00' : open ? '#FFD700' : '#FFA500')
     .addFields(
-      { name: `✅ JA (${jaCount}) • ${jaMultiplier}`, value: jaNames, inline: true },
-      { name: `❌ NEE (${neeCount}) • ${neeMultiplier}`, value: neeNames, inline: true }
+      { name: `✅ JA (${b.jaVotes.length}) • ${resolved ? `${b.jaPool} punten` : multiplier(b.jaPool, b.neePool)}`, value: betNamesField(b.jaVotes, resolved && b.outcome === 'JA'), inline: true },
+      { name: `❌ NEE (${b.neeVotes.length}) • ${resolved ? `${b.neePool} punten` : multiplier(b.neePool, b.jaPool)}`, value: betNamesField(b.neeVotes, resolved && b.outcome === 'NEE'), inline: true }
     )
-    .setFooter({ text: `💰 Pot: ${betWithEntries.totalPool} punten • Inzet: ${BET_AMOUNT} punten` })
+    .setFooter({ text: `💰 Pot: ${b.totalPool} punten • Inzet: ${BET_AMOUNTS.join('/')} punten • Ook op de website: /weddenschap` })
     .setTimestamp();
-  
+
   return { embed, betWithEntries };
 }
 
 /**
- * Bouw buttons voor een bet
+ * Bouw buttons voor een bet: per kant een knop per bedrag. Leeg als het inzetten dicht is.
  */
 function buildBetButtons(betId) {
-  const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-  
-  const row = new ActionRowBuilder()
-    .addComponents(
+  const bet = getDatabase().prepare('SELECT * FROM bets WHERE id = ?').get(betId);
+  if (!isBetOpen(bet)) return [];
+  return [['JA', 'Ja', ButtonStyle.Success], ['NEE', 'Nee', ButtonStyle.Danger]].map(([choice, label, style]) =>
+    new ActionRowBuilder().addComponents(BET_AMOUNTS.map(amount =>
       new ButtonBuilder()
-        .setCustomId(`bet_${betId}_JA`)
-        .setLabel('Ja')
-        .setStyle(ButtonStyle.Success),
-      new ButtonBuilder()
-        .setCustomId(`bet_${betId}_NEE`)
-        .setLabel('Nee')
-        .setStyle(ButtonStyle.Danger)
-    );
-  
-  return row;
+        .setCustomId(`bet_${betId}_${choice}_${amount}`)
+        .setLabel(`${label} · ${amount}`)
+        .setStyle(style)
+    ))
+  );
+}
+
+/**
+ * Het hele Discord-bericht van een bet (embed + knoppen)
+ */
+function buildBetMessage(betId) {
+  const { embed } = buildBetEmbed({ id: betId });
+  return { embeds: [embed], components: buildBetButtons(betId) };
 }
 
 /**
@@ -820,26 +986,24 @@ function buildCasinoStatusEmbed(bets) {
     .setTitle('🎰 Casino - Actieve Weddenschappen')
     .setColor('#FFD700')
     .setTimestamp();
-  
+
   if (bets.length === 0) {
-    embed.setDescription('Er zijn momenteel geen actieve weddenschappen.');
+    embed.setDescription('Er zijn momenteel geen actieve weddenschappen.\n\nMaak er zelf een met **/weddenschap**.');
     return embed;
   }
-  
+
   let description = '';
-  
+
   bets.forEach((bet) => {
-    const betWithEntries = getBetWithEntries(bet.id);
-    const jaCount = betWithEntries.jaVotes.length;
-    const neeCount = betWithEntries.neeVotes.length;
-    
-    description += `**#${bet.id}** ${bet.question}\n`;
-    description += `JA: ${jaCount} • NEE: ${neeCount} • Pot: ${betWithEntries.totalPool}\n\n`;
+    const b = getBetWithEntries(bet.id);
+    const state = isBetOpen(b) ? (b.closes_at ? `sluit <t:${Math.floor(b.closes_at / 1000)}:R>` : 'open') : 'inzetten gesloten';
+    const next = `**#${b.id}** ${b.question}\nJA: ${b.jaVotes.length} • NEE: ${b.neeVotes.length} • Pot: ${b.totalPool} • ${state}\n\n`;
+    if (description.length + next.length < 3900) description += next;
   });
-  
+
   embed.setDescription(description);
-  embed.setFooter({ text: `Klik op de knoppen bij een weddenschap om te stemmen` });
-  
+  embed.setFooter({ text: 'Zet in met de knoppen bij een weddenschap, of maak er zelf een met /weddenschap' });
+
   return embed;
 }
 
@@ -894,7 +1058,7 @@ function buildResolveEmbed(result) {
     : 'Niemand';
 
   const losersField = result.losers.length > 0
-    ? result.losers.map(l => `${l.username} (-${BET_AMOUNT})`).join('\n')
+    ? result.losers.map(l => `${l.username} (-${l.amount})`).join('\n')
     : 'Niemand';
 
   const embed = new EmbedBuilder()
@@ -911,7 +1075,7 @@ function buildResolveEmbed(result) {
   if (result.excessBurned > 0) {
     embed.addFields({
       name: '🔥 Overschot Verbrand',
-      value: `${result.excessBurned} punten (max uitbetaling: ${MAX_PAYOUT})`,
+      value: `${result.excessBurned} punten (max uitbetaling: ${BET_PAYOUT_CAP}x je inzet)`,
       inline: false
     });
   }
@@ -919,36 +1083,11 @@ function buildResolveEmbed(result) {
   return embed;
 }
 
-/**
- * Bouw gesloten bet embed voor het originele bet bericht
- */
-function buildClosedBetEmbed(result) {
-  const betWithEntries = getBetWithEntries(result.bet.id);
-  const jaCount = betWithEntries.jaVotes.length;
-  const neeCount = betWithEntries.neeVotes.length;
-
-  const jaNames = betWithEntries.jaVotes.map(e => e.username).join(', ') || 'Nog niemand';
-  const neeNames = betWithEntries.neeVotes.map(e => e.username).join(', ') || 'Nog niemand';
-
-  const embed = new EmbedBuilder()
-    .setTitle(`🎲 Weddenschap #${result.bet.id} (Afgelopen)`)
-    .setDescription(`**${result.bet.question}**\n\nUitslag: **${result.outcome}**`)
-    .setColor(result.winners.length > 0 ? '#00FF00' : '#FF0000')
-    .addFields(
-      { name: `✅ JA (${jaCount})`, value: jaNames, inline: true },
-      { name: `❌ NEE (${neeCount})`, value: neeNames, inline: true }
-    )
-    .setFooter({ text: `💰 Pot: ${betWithEntries.totalPool} punten • Inzet: ${BET_AMOUNT} punten` })
-    .setTimestamp();
-
-  return embed;
-}
-
 module.exports = {
   // Constants
-  BET_AMOUNT,
-  TAX_RATE,
-  MAX_PAYOUT,
+  BET_AMOUNTS,
+  BET_PAYOUT_CAP,
+  BET_MAX_PER_DAY,
   HARIBO_PRICE,
   QUIZ_REWARD,
   START_BONUSES,
@@ -970,12 +1109,21 @@ module.exports = {
   
   // Bet functions
   createBet,
+  createUserBet,
+  betsCreatedToday,
   updateBetMessageId,
   getOpenBets,
   getBetWithEntries,
+  isBetOpen,
   placeBet,
+  closeDueBets,
+  proposeOutcome,
+  rejectProposal,
+  approveProposal,
   resolveBet,
-  expireOpenBets,
+  deleteBet,
+  getPublicBets,
+  betEvents,
   
   // Shop functions
   getShopInventory,
@@ -994,7 +1142,7 @@ module.exports = {
   buildCasinoStatusEmbed,
   buildBetEmbed,
   buildBetButtons,
+  buildBetMessage,
   buildSaldoEmbed,
-  buildResolveEmbed,
-  buildClosedBetEmbed
+  buildResolveEmbed
 };

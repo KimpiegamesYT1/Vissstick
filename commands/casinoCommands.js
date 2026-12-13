@@ -577,9 +577,7 @@ async function sendLog(client, logChannelId, message, embed = null) {
 // Handle casino commands
 async function handleCasinoCommands(interaction, client, config) {
   const { commandName } = interaction;
-  const casinoChannelId = config.CASINO_CHANNEL_ID;
   const logChannelId = config.LOG_CHANNEL_ID;
-  const winnersChannelId = '1414596895191334925';
 
   // /casino
   if (commandName === 'casino') {
@@ -598,6 +596,7 @@ async function handleCasinoCommands(interaction, client, config) {
             '**/tafel** — Online blackjack aan één tafel met maximaal 7 spelers',
             '**/galgje** — Raad het Nederlandse woord met een inzet',
             '**/4opeenrij** `<tegenstander>` — Daag iemand uit met een inzet',
+            '**/weddenschap** — Alle weddenschappen op de website, of maak er zelf een',
             '**/bet status** — Bekijk de actieve JA/NEE weddenschappen'
           ].join('\n')
         },
@@ -670,9 +669,7 @@ async function handleCasinoCommands(interaction, client, config) {
       await interaction.deferReply();
       
       for (const bet of bets) {
-        const { embed } = casino.buildBetEmbed(bet);
-        const buttons = casino.buildBetButtons(bet.id);
-        await interaction.followUp({ embeds: [embed], components: [buttons] });
+        await interaction.followUp(casino.buildBetMessage(bet.id));
       }
       
       return true;
@@ -842,127 +839,38 @@ async function handleCasinoCommands(interaction, client, config) {
       return true;
     }
     
-    // /admin bet create
+    // /admin bet create (het bericht in het weddenschappenkanaal komt via casino.betEvents, zie attachBetEvents)
     if (subCommandGroup === 'bet' && subCommand === 'create') {
       const vraag = interaction.options.getString('vraag');
-      
-      const betId = casino.createBet(vraag, interaction.user.id);
-      
-      // Stuur bet embed met buttons naar casino kanaal
-      try {
-        const casinoChannel = await client.channels.fetch(casinoChannelId);
-        if (casinoChannel) {
-          const bet = { id: betId, question: vraag };
-          const { embed } = casino.buildBetEmbed(bet);
-          const buttons = casino.buildBetButtons(betId);
-          const message = await casinoChannel.send({ embeds: [embed], components: [buttons] });
-          
-          // Sla message ID op voor later updaten
-          casino.updateBetMessageId(betId, message.id);
-        }
-      } catch (error) {
-        console.error('Fout bij sturen bet naar casino kanaal:', error);
-      }
-      
-      await interaction.reply({ 
-        content: `✅ Weddenschap #${betId} aangemaakt: "${vraag}"`, 
-        flags: 64 
-      });
-      
-      // Log
-      await sendLog(client, logChannelId, `📝 Nieuwe weddenschap #${betId} aangemaakt door ${interaction.user.username}: "${vraag}"`);
-      
+      const betId = casino.createBet(vraag, interaction.user.id, { creatorName: interaction.user.username });
+      await interaction.reply({ content: `✅ Weddenschap #${betId} aangemaakt: "${vraag}"`, flags: 64 });
       return true;
     }
-    
+
     // /admin bet resolve
     if (subCommandGroup === 'bet' && subCommand === 'resolve') {
       const betId = interaction.options.getInteger('id');
       const uitslag = interaction.options.getString('uitslag');
-      
-      await interaction.deferReply();
-      
       const result = casino.resolveBet(betId, uitslag);
-      
       if (!result.success) {
-        await interaction.editReply({ content: `❌ ${result.error}` });
+        await interaction.reply({ content: `❌ ${result.error}`, flags: 64 });
         return true;
       }
-      
-      const embed = casino.buildResolveEmbed(result);
-      const closedEmbed = casino.buildClosedBetEmbed(result);
-      
-      await interaction.editReply({ embeds: [embed] });
-      
-      // Update het originele bet bericht in het casino kanaal
-      try {
-        const casinoChannel = await client.channels.fetch(casinoChannelId);
-        if (casinoChannel && result.bet.message_id) {
-          const betMessage = await casinoChannel.messages.fetch(result.bet.message_id).catch(() => null);
-          if (betMessage) {
-            await betMessage.edit({ embeds: [closedEmbed], components: [] });
-          } else {
-            console.warn(`Bet bericht niet gevonden voor message_id ${result.bet.message_id}`);
-          }
-        }
-      } catch (error) {
-        console.error('Fout bij updaten bet embed in casino kanaal:', error);
-      }
-
-      // Plaats overzicht van winnaars in apart kanaal
-      try {
-        const winnersChannel = await client.channels.fetch(winnersChannelId);
-        if (winnersChannel) {
-          await winnersChannel.send({ embeds: [embed] });
-        }
-      } catch (error) {
-        console.error('Fout bij sturen naar winnaars kanaal:', error);
-      }
-      
-      // Update casino embed
-      await updateCasinoEmbed(client, casinoChannelId);
-      
-      // Log
-      await sendLog(client, logChannelId, `🎲 Weddenschap #${betId} resolved met uitslag: ${uitslag}. Winnaars: ${result.winners.length}, Verliezers: ${result.losers.length}`);
-      
+      await interaction.reply({ embeds: [casino.buildResolveEmbed(result)] });
       return true;
     }
-    
+
     // /admin bet delete
     if (subCommandGroup === 'bet' && subCommand === 'delete') {
       const betId = interaction.options.getInteger('id');
-      
-      // Gebruik expire functie om inzetten terug te geven
-      const { getDatabase } = require('../database');
-      const db = getDatabase();
-      
-      const bet = casino.getBetWithEntries(betId);
-      if (!bet) {
-        await interaction.reply({ content: '❌ Weddenschap niet gevonden!', flags: 64 });
-        return true;
-      }
-      
-      if (bet.status !== 'open') {
-        await interaction.reply({ content: '❌ Deze weddenschap is al gesloten!', flags: 64 });
-        return true;
-      }
-      
-      // Geef inzetten terug
-      bet.entries.forEach(entry => {
-        casino.addBalance(entry.user_id, entry.username, entry.amount, `Terugbetaling verwijderde bet #${betId}`);
+      const result = casino.deleteBet(betId);
+      await interaction.reply({
+        content: result.success ? `✅ Weddenschap #${betId} verwijderd. ${result.bet.entries.length} inzetten terugbetaald.` : `❌ ${result.error}`,
+        flags: 64
       });
-      
-      // Verwijder bet
-      db.prepare('DELETE FROM bets WHERE id = ?').run(betId);
-      
-      await interaction.reply({ content: `✅ Weddenschap #${betId} verwijderd. ${bet.entries.length} inzetten terugbetaald.`, flags: 64 });
-      
-      // Update casino embed
-      await updateCasinoEmbed(client, casinoChannelId);
-      
       return true;
     }
-    
+
     // /admin keys *
     if (subCommandGroup === 'keys') {
       await interaction.deferReply({ flags: 64 });
@@ -1432,55 +1340,189 @@ async function handleDoubleOrNothingButton(interaction, client, config) {
 }
 
 /**
- * Handle bet button interactions
+ * Handle bet button interactions: bet_<id>_<JA|NEE>_<bedrag>
+ * (oude berichten hebben nog bet_<id>_<JA|NEE>: dan eerst een bedrag kiezen)
  */
 async function handleBetButton(interaction, client, config) {
   const customId = interaction.customId;
-  
-  // Check of het een bet button is
   if (!customId.startsWith('bet_')) return false;
-  
+
   const parts = customId.split('_');
-  if (parts.length !== 3) return false;
-  
-  const betId = parseInt(parts[1]);
+  if (parts.length !== 3 && parts.length !== 4) return false;
+
+  const betId = parseInt(parts[1], 10);
   const choice = parts[2]; // JA of NEE
-  
-  // Haal bet op
   const bet = casino.getBetWithEntries(betId);
   if (!bet) {
     await interaction.reply({ content: '❌ Deze weddenschap bestaat niet meer!', flags: 64 });
     return true;
   }
-  
-  if (bet.status !== 'open') {
-    await interaction.reply({ content: '❌ Deze weddenschap is al gesloten!', flags: 64 });
+
+  if (parts.length === 3) {
+    if (!casino.isBetOpen(bet)) {
+      await interaction.reply({ content: '❌ Het inzetten op deze weddenschap is gesloten!', flags: 64 });
+      return true;
+    }
+    const row = new ActionRowBuilder().addComponents(casino.BET_AMOUNTS.map(amount =>
+      new ButtonBuilder()
+        .setCustomId(`bet_${betId}_${choice}_${amount}`)
+        .setLabel(`${amount} punten`)
+        .setStyle(choice === 'JA' ? ButtonStyle.Success : ButtonStyle.Danger)
+    ));
+    await interaction.reply({ content: `Hoeveel zet je in op **${choice}**?`, components: [row], flags: 64 });
     return true;
   }
-  
-  // Probeer bet te plaatsen
-  const result = casino.placeBet(betId, interaction.user.id, interaction.user.username, choice);
-  
+
+  const amount = parseInt(parts[3], 10);
+  const result = casino.placeBet(betId, interaction.user.id, interaction.user.username, choice, amount);
   if (!result.success) {
     await interaction.reply({ content: `❌ ${result.error}`, flags: 64 });
     return true;
   }
-  
+
+  // Het bericht zelf wordt bijgewerkt via casino.betEvents ('updated'), net als bij een inzet op de website
   const newBalance = casino.getUserBalance(interaction.user.id);
-  await interaction.reply({ 
-    content: `✅ Je hebt **${casino.BET_AMOUNT} punten** ingezet op **${choice}**!\n💰 Nieuw saldo: ${newBalance} punten`, 
-    flags: 64 
+  await interaction.reply({
+    content: `✅ Je hebt **${amount} punten** ingezet op **${choice}**!\n💰 Nieuw saldo: ${newBalance} punten`,
+    flags: 64
   });
-  
-  // Update de embed met nieuwe data
-  try {
-    const { embed } = casino.buildBetEmbed({ id: betId, question: bet.question });
-    const buttons = casino.buildBetButtons(betId);
-    await interaction.message.edit({ embeds: [embed], components: [buttons] });
-  } catch (error) {
-    console.error('Fout bij updaten bet embed:', error);
+  return true;
+}
+
+// =====================================================
+// WEDDENSCHAPPEN IN SYNC MET DISCORD
+// =====================================================
+// Alles wat met een weddenschap gebeurt (Discord-knop, website, admin-commando, sluittijd) komt binnen als
+// casino.betEvents. Hier wordt het bericht in het weddenschappenkanaal (CASINO_CHANNEL_ID) gemaakt of bijgewerkt.
+const BET_WINNERS_CHANNEL_ID = '1414596895191334925';
+const betQueues = new Map(); // betId -> promise: bewerkingen per bericht na elkaar, nooit door elkaar
+
+function queueBet(betId, task) {
+  const previous = betQueues.get(betId) || Promise.resolve();
+  const next = previous.then(task).catch(error => console.error(`[BETS] Discord-bericht #${betId} bijwerken mislukt:`, error));
+  betQueues.set(betId, next);
+  next.then(() => { if (betQueues.get(betId) === next) betQueues.delete(betId); });
+  return next;
+}
+
+async function syncBetMessage(client, config, betId) {
+  const bet = casino.getBetWithEntries(betId);
+  if (!bet || !config.CASINO_CHANNEL_ID) return;
+  const channel = await client.channels.fetch(config.CASINO_CHANNEL_ID);
+  if (!channel) return;
+  const payload = casino.buildBetMessage(betId);
+  const existing = bet.message_id ? await channel.messages.fetch(bet.message_id).catch(() => null) : null;
+  if (existing) {
+    await existing.edit(payload);
+  } else if (bet.status === 'open' || bet.status === 'closed') {
+    const message = await channel.send(payload);
+    casino.updateBetMessageId(betId, message.id);
   }
-  
+}
+
+function betApprovalButtons(betId) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`betok_${betId}`).setLabel('✅ Goedkeuren en uitbetalen').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`betdeny_${betId}`).setLabel('❌ Afwijzen').setStyle(ButtonStyle.Danger)
+  );
+}
+
+function attachBetEvents(client, config) {
+  const refreshOverview = () => updateCasinoEmbed(client, config.CASINO_CHANNEL_ID);
+
+  casino.betEvents.on('created', betId => queueBet(betId, async () => {
+    await syncBetMessage(client, config, betId);
+    await refreshOverview();
+    const bet = casino.getBetWithEntries(betId);
+    if (bet) await sendLog(client, config.LOG_CHANNEL_ID, `📝 Nieuwe weddenschap #${betId} van ${bet.creator_name || bet.created_by}: "${bet.question}"`);
+  }));
+
+  casino.betEvents.on('updated', betId => queueBet(betId, () => syncBetMessage(client, config, betId)));
+
+  // De maker gaf een uitslag door: een admin moet goedkeuren (in het logkanaal, met ping naar de super admin)
+  casino.betEvents.on('proposed', betId => queueBet(betId, async () => {
+    const bet = casino.getBetWithEntries(betId);
+    if (!bet || !config.LOG_CHANNEL_ID) return;
+    const channel = await client.channels.fetch(config.LOG_CHANNEL_ID);
+    if (!channel) return;
+    const embed = new EmbedBuilder()
+      .setTitle(`🎲 Uitslag weddenschap #${betId} goedkeuren`)
+      .setDescription(`**${bet.question}**`)
+      .addFields(
+        { name: 'Gemaakt door', value: bet.creator_name || `<@${bet.created_by}>`, inline: true },
+        { name: 'Doorgegeven uitslag', value: `**${bet.proposed_outcome}**`, inline: true },
+        { name: 'Inzetten', value: `JA: ${bet.jaVotes.length} (${bet.jaPool}) • NEE: ${bet.neeVotes.length} (${bet.neePool})`, inline: false }
+      )
+      .setColor('#FFA500')
+      .setTimestamp();
+    await channel.send({ content: `<@${SUPER_ADMIN_ID}>`, embeds: [embed], components: [betApprovalButtons(betId)] });
+  }));
+
+  casino.betEvents.on('resolved', result => queueBet(result.bet.id, async () => {
+    await syncBetMessage(client, config, result.bet.id);
+    try {
+      const winnersChannel = await client.channels.fetch(BET_WINNERS_CHANNEL_ID);
+      if (winnersChannel) await winnersChannel.send({ embeds: [casino.buildResolveEmbed(result)] });
+    } catch (error) {
+      console.error('Fout bij sturen naar winnaars kanaal:', error);
+    }
+    await refreshOverview();
+    await sendLog(client, config.LOG_CHANNEL_ID, `🎲 Weddenschap #${result.bet.id} afgelopen met uitslag: ${result.outcome}. Winnaars: ${result.winners.length}, Verliezers: ${result.losers.length}`);
+  }));
+
+  casino.betEvents.on('deleted', bet => queueBet(bet.id, async () => {
+    if (bet.message_id && config.CASINO_CHANNEL_ID) {
+      const channel = await client.channels.fetch(config.CASINO_CHANNEL_ID);
+      const message = channel ? await channel.messages.fetch(bet.message_id).catch(() => null) : null;
+      if (message) await message.delete().catch(() => {});
+    }
+    await refreshOverview();
+    await sendLog(client, config.LOG_CHANNEL_ID, `🗑️ Weddenschap #${bet.id} verwijderd, ${bet.entries.length} inzetten terugbetaald: "${bet.question}"`);
+  }));
+}
+
+/**
+ * Goedkeuren/afwijzen van een doorgegeven uitslag: betok_<id> / betdeny_<id>
+ * Admins mogen dat, maar niet voor hun eigen weddenschap (behalve de super admin).
+ */
+async function handleBetApprovalButton(interaction, client, config) {
+  const match = interaction.customId.match(/^bet(ok|deny)_(\d+)$/);
+  if (!match) return false;
+  const betId = parseInt(match[2], 10);
+  const isSuperAdmin = interaction.user.id === SUPER_ADMIN_ID;
+  const isAdmin = isSuperAdmin || Boolean(interaction.memberPermissions && interaction.memberPermissions.has('Administrator'));
+  if (!isAdmin) {
+    await interaction.reply({ content: '❌ Alleen admins kunnen een uitslag goedkeuren.', flags: 64 });
+    return true;
+  }
+  const bet = casino.getBetWithEntries(betId);
+  if (bet && bet.created_by === interaction.user.id && !isSuperAdmin) {
+    await interaction.reply({ content: '❌ Je kunt de uitslag van je eigen weddenschap niet goedkeuren.', flags: 64 });
+    return true;
+  }
+
+  if (match[1] === 'ok') {
+    const result = casino.approveProposal(betId);
+    if (!result.success) {
+      await interaction.update({ content: `❌ ${result.error}`, components: [] });
+      return true;
+    }
+    await interaction.update({ content: `✅ Uitslag **${result.outcome}** goedgekeurd door ${interaction.user.username}, uitbetaald.`, components: [] });
+    return true;
+  }
+
+  const result = casino.rejectProposal(betId);
+  if (!result.success) {
+    await interaction.update({ content: `❌ ${result.error}`, components: [] });
+    return true;
+  }
+  await interaction.update({ content: `❌ Uitslag afgewezen door ${interaction.user.username}. De maker kan een nieuwe uitslag doorgeven.`, components: [] });
+  try {
+    const creator = await client.users.fetch(result.bet.created_by);
+    await creator.send(`❌ De uitslag die je doorgaf voor weddenschap #${betId} ("${result.bet.question}") is afgewezen door een admin. Geef op de website opnieuw de juiste uitslag door.`);
+  } catch (error) {
+    console.log('Kon DM niet sturen naar maker van de weddenschap');
+  }
   return true;
 }
 
@@ -1540,91 +1582,28 @@ async function handleApprovalButton(interaction, client, config) {
       components: [] 
     });
     
-    const casinoChannelId = config.CASINO_CHANNEL_ID;
     const logChannelId = config.LOG_CHANNEL_ID;
-    const winnersChannelId = '1414596895191334925';
     
     const { subCommandGroup, subCommand, options } = approval;
     
     try {
       // Execute the approved command
       if (subCommandGroup === 'bet' && subCommand === 'create') {
-        const betId = casino.createBet(options.vraag, approval.requesterId);
-        
-        try {
-          const casinoChannel = await client.channels.fetch(casinoChannelId);
-          if (casinoChannel) {
-            const bet = { id: betId, question: options.vraag };
-            const { embed } = casino.buildBetEmbed(bet);
-            const buttons = casino.buildBetButtons(betId);
-            const message = await casinoChannel.send({ embeds: [embed], components: [buttons] });
-            casino.updateBetMessageId(betId, message.id);
-          }
-        } catch (error) {
-          console.error('Fout bij sturen bet naar casino kanaal:', error);
-        }
-        
-        await interaction.followUp({ 
-          content: `✅ Weddenschap #${betId} aangemaakt: "${options.vraag}"` 
-        });
-        
-        await sendLog(client, logChannelId, `📝 Nieuwe weddenschap #${betId} aangemaakt door ${approval.requesterName} (goedgekeurd door super admin): "${options.vraag}"`);
-        
+        const betId = casino.createBet(options.vraag, approval.requesterId, { creatorName: approval.requesterName });
+        await interaction.followUp({ content: `✅ Weddenschap #${betId} aangemaakt: "${options.vraag}"` });
+
       } else if (subCommandGroup === 'bet' && subCommand === 'resolve') {
         const result = casino.resolveBet(options.betId, options.uitslag);
-        
         if (!result.success) {
           await interaction.followUp({ content: `❌ ${result.error}` });
         } else {
-          const embed = casino.buildResolveEmbed(result);
-          const closedEmbed = casino.buildClosedBetEmbed(result);
-          
-          await interaction.followUp({ embeds: [embed] });
-          
-          try {
-            const casinoChannel = await client.channels.fetch(casinoChannelId);
-            if (casinoChannel && result.bet.message_id) {
-              const betMessage = await casinoChannel.messages.fetch(result.bet.message_id).catch(() => null);
-              if (betMessage) {
-                await betMessage.edit({ embeds: [closedEmbed], components: [] });
-              }
-            }
-          } catch (error) {
-            console.error('Fout bij updaten bet embed:', error);
-          }
-          
-          try {
-            const winnersChannel = await client.channels.fetch(winnersChannelId);
-            if (winnersChannel) {
-              await winnersChannel.send({ embeds: [embed] });
-            }
-          } catch (error) {
-            console.error('Fout bij sturen naar winnaars kanaal:', error);
-          }
-          
-          await updateCasinoEmbed(client, casinoChannelId);
-          await sendLog(client, logChannelId, `🎲 Weddenschap #${options.betId} resolved door ${approval.requesterName} (goedgekeurd door super admin) met uitslag: ${options.uitslag}`);
+          await interaction.followUp({ embeds: [casino.buildResolveEmbed(result)] });
         }
-        
+
       } else if (subCommandGroup === 'bet' && subCommand === 'delete') {
-        const db = getDatabase();
-        const bet = casino.getBetWithEntries(options.betId);
-        
-        if (!bet) {
-          await interaction.followUp({ content: '❌ Weddenschap niet gevonden!' });
-        } else if (bet.status !== 'open') {
-          await interaction.followUp({ content: '❌ Deze weddenschap is al gesloten!' });
-        } else {
-          bet.entries.forEach(entry => {
-            casino.addBalance(entry.user_id, entry.username, entry.amount, `Terugbetaling verwijderde bet #${options.betId}`);
-          });
-          
-          db.prepare('DELETE FROM bets WHERE id = ?').run(options.betId);
-          
-          await interaction.followUp({ content: `✅ Weddenschap #${options.betId} verwijderd. ${bet.entries.length} inzetten terugbetaald.` });
-          await updateCasinoEmbed(client, casinoChannelId);
-        }
-        
+        const result = casino.deleteBet(options.betId);
+        await interaction.followUp({ content: result.success ? `✅ Weddenschap #${options.betId} verwijderd. ${result.bet.entries.length} inzetten terugbetaald.` : `❌ ${result.error}` });
+
       } else if (subCommandGroup === 'keys') {
         const message = await runKeysAdmin(client, config, subCommand, options, `${approval.requesterName} (goedgekeurd door super admin)`);
         await interaction.followUp({ content: message });
@@ -1761,6 +1740,8 @@ module.exports = {
   handleBetButton,
   handleDoubleOrNothingButton,
   handleApprovalButton,
+  handleBetApprovalButton,
+  attachBetEvents,
   updateCasinoEmbed,
   handleAdminWebAction,
   sendLog

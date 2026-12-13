@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weddenschap maken · Vissstick</title>
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --field: #111315;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --radius: 14px;
+    --accent: #f2c14e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #17201b, var(--bg) 65%) fixed; }
+  button, input, textarea { font: inherit; color: inherit; }
+  .app { max-width: 1280px; margin: 0 auto; padding: 14px 16px 32px; }
+  [hidden] { display: none !important; }
+
+  /* Kopregel (zelfde als de andere pagina's) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color .2s, transform .2s; display: inline-block; }
+  .user .balance.up { color: var(--green); transform: scale(1.15); }
+  .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
+  .user button:hover { background: var(--raise); color: var(--text); }
+
+  main { max-width: 620px; margin: 0 auto; }
+  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 700; margin: 0 2px 12px; }
+  .back:hover { color: var(--text); }
+  .back svg { width: 14px; height: 14px; }
+  .card { background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012)), var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; }
+  h1 { margin: 0 0 4px; font-size: 24px; font-weight: 900; }
+  .sub { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+  .sub b { color: var(--text); }
+  label.field { display: block; font-size: 13px; font-weight: 800; letter-spacing: .5px; margin: 0 0 6px; }
+  .hint { color: var(--muted); font-size: 12px; font-weight: 600; margin-top: 6px; display: flex; justify-content: space-between; gap: 10px; }
+  textarea, input[type=datetime-local] { width: 100%; background: var(--field); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 12px 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  textarea { resize: vertical; min-height: 84px; font-size: 17px; font-weight: 700; line-height: 1.35; }
+  textarea:focus, input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242,193,78,.15); }
+  input[type=datetime-local] { color-scheme: dark; font-size: 15px; font-weight: 700; }
+  .group { margin-bottom: 20px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .preset { border: 1px solid var(--line); background: var(--raise); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .preset[aria-pressed="true"] { background: rgba(242,193,78,.16); border-color: var(--gold); color: var(--gold); }
+
+  .preview { border-radius: 14px; background: var(--field); border: 1px dashed rgba(255,255,255,.12); padding: 14px; margin-bottom: 18px; }
+  .preview small { display: block; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 6px; }
+  .preview .q { font-size: 17px; font-weight: 800; overflow-wrap: anywhere; min-height: 1.3em; }
+  .preview .q.ph { color: var(--muted); font-weight: 600; }
+  .preview .ans { display: flex; gap: 8px; margin-top: 10px; }
+  .preview .ans span { flex: 1; text-align: center; border-radius: 10px; padding: 7px; font-weight: 900; font-size: 14px; }
+  .preview .ja { background: rgba(76,212,123,.14); color: var(--green); }
+  .preview .nee { background: rgba(239,91,76,.14); color: var(--red); }
+
+  .submit { width: 100%; border: 0; border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 900; cursor: pointer;
+    background: linear-gradient(180deg, #ffe29a, var(--accent)); color: #241600; box-shadow: 0 10px 28px rgba(242,193,78,.3), inset 0 -3px 0 rgba(0,0,0,.18); transition: filter .15s, transform .15s; }
+  .submit:not(:disabled):hover { filter: brightness(1.08); }
+  .submit:not(:disabled):active { transform: scale(.98); }
+  .submit:disabled { background: rgba(255,255,255,.06); color: var(--muted); box-shadow: none; cursor: default; }
+  .message { margin-top: 10px; min-height: 18px; font-weight: 700; font-size: 14px; }
+  .message.good { color: var(--green); }
+  .message.bad { color: #f0867b; }
+  .rules { margin: 16px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .rules b { color: var(--text); }
+  .login { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .login h3 { margin: 0 0 8px; font-size: 16px; }
+  .login p { margin: 0; color: var(--muted); font-size: 14px; }
+  code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+
+  @media (max-width: 520px) {
+    .app { padding: 10px; }
+    header { flex-wrap: wrap; }
+    .brand .word { display: none; }
+    .user { margin-left: auto; }
+    .nav { order: 3; width: 100%; margin: 0; }
+    .card { padding: 16px; }
+  }
+</style>
+<script src="/skins.js?v=2"></script>
+<script src="/connection.js?v=36"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/weddenschappen" aria-label="Vissstick Weddenschappen">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#4cd47b"/>
+        <rect x="9" y="9" width="22" height="22" rx="6" fill="#0d2416"/>
+        <circle cx="15" cy="15" r="2.4" fill="#4cd47b"/><circle cx="25" cy="15" r="2.4" fill="#4cd47b"/>
+        <circle cx="20" cy="20" r="2.4" fill="#4cd47b"/>
+        <circle cx="15" cy="25" r="2.4" fill="#4cd47b"/><circle cx="25" cy="25" r="2.4" fill="#4cd47b"/>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>Weddenschappen</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main>
+    <a class="back" href="/weddenschappen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Alle weddenschappen</a>
+
+    <div class="login" id="login" hidden>
+      <h3>Niet ingelogd</h3>
+      <p>Typ <code>/weddenschap</code> in Discord voor je persoonlijke link.</p>
+    </div>
+
+    <form class="card" id="form" hidden novalidate>
+      <h1>Weddenschap maken</h1>
+      <p class="sub" id="sub">Gratis. Je kunt er <b>3 per dag</b> maken.</p>
+
+      <div class="group">
+        <label class="field" for="question">Vraag (JA of NEE)</label>
+        <textarea id="question" maxlength="200" placeholder="Bijvoorbeeld: Komt Stijn morgen te laat?" required></textarea>
+        <div class="hint"><span>Stel hem zo dat het antwoord duidelijk JA of NEE is.</span><span id="count">0/200</span></div>
+      </div>
+
+      <div class="group">
+        <label class="field" for="closes">Inzetten sluit</label>
+        <div class="presets" id="presets"></div>
+        <input type="datetime-local" id="closes" required>
+        <div class="hint"><span id="closes-hint"></span></div>
+      </div>
+
+      <div class="preview" aria-hidden="true">
+        <small>Zo ziet hij eruit</small>
+        <div class="q ph" id="preview-q">Je vraag</div>
+        <div class="ans"><span class="ja">JA</span><span class="nee">NEE</span></div>
+      </div>
+
+      <button class="submit" id="submit" type="submit">Weddenschap plaatsen</button>
+      <p class="message" id="message" role="status"></p>
+
+      <p class="rules">
+        Je weddenschap staat meteen live op de website én in Discord. Je mag er zelf ook op inzetten.
+        Na de sluittijd geef jij de uitslag door en een admin keurt die goed. Daarna wordt er uitbetaald.
+      </p>
+    </form>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const points = n => `${Number(n).toLocaleString('nl-NL')} punten`;
+  const MIN_MS = 10 * 60 * 1000;
+  const MAX_MS = 90 * 24 * 60 * 60 * 1000;
+  let status = null;
+  let busy = false;
+
+  // datetime-local werkt in lokale tijd zonder seconden: 2026-12-13T18:30
+  const pad = n => String(n).padStart(2, '0');
+  const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const fromInput = value => { const ms = new Date(value).getTime(); return Number.isNaN(ms) ? null : ms; };
+
+  function atTime(daysAhead, hours, minutes) {
+    const d = new Date();
+    d.setDate(d.getDate() + daysAhead);
+    d.setHours(hours, minutes, 0, 0);
+    return d;
+  }
+  // Snelle keuzes; "vanavond" alleen als dat nog minstens een uur weg is
+  function presets() {
+    const now = Date.now();
+    const list = [
+      ['Over 1 uur', new Date(Math.ceil((now + 3600000) / 300000) * 300000)],
+      ['Vanavond 20:00', atTime(0, 20, 0)],
+      ['Morgen 08:00', atTime(1, 8, 0)],
+      ['Morgen 20:00', atTime(1, 20, 0)],
+      ['Over 1 week', atTime(7, 20, 0)]
+    ];
+    return list.filter(([, d]) => d.getTime() - now >= 3600000 - 60000);
+  }
+
+  function renderPresets() {
+    const current = $('closes').value;
+    $('presets').replaceChildren(...presets().map(([label, date]) => {
+      const value = toLocalInput(date);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(value === current));
+      b.addEventListener('click', () => { $('closes').value = value; update(); });
+      return b;
+    }));
+  }
+
+  function check() {
+    const q = $('question').value.replace(/\s+/g, ' ').trim();
+    const closes = fromInput($('closes').value);
+    const now = Date.now();
+    if (q.length < 5) return { ok: false, why: 'Typ een vraag (minstens 5 tekens).' };
+    if (!closes) return { ok: false, why: 'Kies wanneer het inzetten sluit.' };
+    if (closes < now + MIN_MS) return { ok: false, why: 'Het inzetten moet minstens 10 minuten open blijven.' };
+    if (closes > now + MAX_MS) return { ok: false, why: 'Het inzetten mag maximaal 90 dagen open blijven.' };
+    return { ok: true, q, closes };
+  }
+
+  function update() {
+    const q = $('question').value;
+    $('count').textContent = `${q.length}/200`;
+    const shown = q.replace(/\s+/g, ' ').trim();
+    $('preview-q').textContent = shown || 'Je vraag';
+    $('preview-q').classList.toggle('ph', !shown);
+
+    const closes = fromInput($('closes').value);
+    $('closes-hint').textContent = closes
+      ? `Sluit ${new Date(closes).toLocaleString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
+      : '';
+    renderPresets();
+
+    const leftToday = status && !status.isAdmin ? Math.max(0, status.maxPerDay - status.createdToday) : null;
+    const full = leftToday === 0;
+    $('sub').replaceChildren(...(leftToday === null
+      ? ['Gratis.']
+      : full
+        ? ['Je hebt vandaag al ', Object.assign(document.createElement('b'), { textContent: `${status.maxPerDay} weddenschappen` }), ' gemaakt. Morgen kun je weer.']
+        : ['Gratis. Je kunt er vandaag nog ', Object.assign(document.createElement('b'), { textContent: `${leftToday} van de ${status.maxPerDay}` }), ' maken.']));
+    $('submit').disabled = busy || full;
+  }
+
+  function renderUser(me) {
+    const box = $('user');
+    box.hidden = !me.linked;
+    if (!me.linked) return;
+    const img = document.createElement('img');
+    img.src = me.user.avatar || 'data:,';
+    img.alt = '';
+    const text = document.createElement('div');
+    for (const [cls, value] of [['name', me.user.username], ['balance', points(me.balance)]]) {
+      const line = text.appendChild(document.createElement('div'));
+      line.className = cls;
+      line.textContent = value;
+    }
+    box.replaceChildren(VSkin.wrap(img, me.user.skin), text);
+  }
+
+  async function load() {
+    let me;
+    try {
+      me = await (await fetch('/api/bets/status', { credentials: 'same-origin' })).json();
+    } catch (error) {
+      return;
+    }
+    status = me;
+    renderUser(me);
+    $('login').hidden = me.linked;
+    $('form').hidden = !me.linked;
+    update();
+  }
+
+  $('question').addEventListener('input', update);
+  $('closes').addEventListener('input', update);
+  $('closes').min = toLocalInput(new Date(Date.now() + MIN_MS));
+  $('closes').value = toLocalInput(presets()[2] ? presets()[2][1] : atTime(1, 20, 0));
+
+  $('form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const valid = check();
+    const message = $('message');
+    if (!valid.ok) { message.className = 'message bad'; message.textContent = valid.why; return; }
+    if (busy) return;
+    busy = true;
+    update();
+    let result = { ok: false, message: 'Er ging iets mis. Probeer het opnieuw.' };
+    try {
+      const res = await fetch('/api/bets/create', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: valid.q, closesAt: valid.closes }) });
+      result = await res.json();
+    } catch (error) { /* melding hieronder */ }
+    busy = false;
+    message.className = `message ${result.ok ? 'good' : 'bad'}`;
+    message.textContent = result.message;
+    if (result.ok) {
+      setTimeout(() => { location.href = `/weddenschappen#bet-${result.id}`; }, 700);
+      return;
+    }
+    await load();
+  });
+
+  // Presets en "minstens 10 minuten" blijven kloppen als de pagina lang open staat
+  setInterval(() => { $('closes').min = toLocalInput(new Date(Date.now() + MIN_MS)); if (status && status.linked) update(); }, 30000);
+
+  load();
+})();
+</script>
+</body>
+</html>

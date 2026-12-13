@@ -15,7 +15,7 @@ const { handleCountingMessage } = require('./modules/tellen.js');
 const { allCommands, handleCommands } = require('./commands');
 const { handleChatResponse } = require('./modules/chatResponses.js');
 const { createHokPublicApiHandler } = require('./api/hokPublicApi');
-const { updateCasinoEmbed, sendLog, handleBetButton, handleDoubleOrNothingButton, handleApprovalButton, handleAdminWebAction } = require('./commands/casinoCommands.js');
+const { updateCasinoEmbed, sendLog, handleBetButton, handleBetApprovalButton, attachBetEvents, handleDoubleOrNothingButton, handleApprovalButton, handleAdminWebAction } = require('./commands/casinoCommands.js');
 const adminPanel = require('./modules/adminPanel.js');
 const { handleConnectFourButton } = require('./commands/connectFourCommands.js');
 const { handleHangmanButton } = require('./commands/hangmanCommands.js');
@@ -809,6 +809,11 @@ client.on('interactionCreate', async (interaction) => {
       await handleApprovalButton(interaction, client, config);
       return;
     }
+    // Uitslag van een weddenschap goedkeuren/afwijzen
+    if (interaction.customId.startsWith('betok_') || interaction.customId.startsWith('betdeny_')) {
+      await handleBetApprovalButton(interaction, client, config);
+      return;
+    }
     // Try bet buttons
     if (interaction.customId.startsWith('bet_')) {
       await handleBetButton(interaction, client, config);
@@ -870,6 +875,12 @@ client.once("clientReady", async () => {
     }
     rocketGame.init(client, config);
     dailySpin.init(client, config);
+    // Weddenschappen: Discord-berichten volgen alles wat er gebeurt (ook op de website), sluittijden elke 30 s
+    attachBetEvents(client, config);
+    casino.closeDueBets();
+    setInterval(() => {
+      try { casino.closeDueBets(); } catch (error) { console.error('[BETS] Sluiten mislukt:', error); }
+    }, 30000).unref();
   } catch (error) {
     console.error('❌ Database initialisatie mislukt:', error);
     process.exit(1);
@@ -970,28 +981,7 @@ client.once("clientReady", async () => {
       console.log('Showing monthly scoreboard...');
       const quizTopScorers = await showMonthlyScoreboard(client, SCOREBOARD_CHANNEL_ID);
       
-      // Expire all open bets (geef inzetten terug)
-      console.log('Expiring open bets...');
-      const expiredBets = casino.expireOpenBets();
-      if (expiredBets.length > 0) {
-        await sendLog(client, LOG_CHANNEL_ID, `🔄 ${expiredBets.length} weddenschap(pen) automatisch verlopen aan einde van de maand. Inzetten zijn terugbetaald.`);
-        
-        // Stuur melding naar casino kanaal
-        try {
-          const casinoChannel = await client.channels.fetch(CASINO_CHANNEL_ID);
-          if (casinoChannel) {
-            const expiredEmbed = new EmbedBuilder()
-              .setTitle('⏰ Weddenschappen Verlopen')
-              .setColor('#FFA500')
-              .setDescription(`${expiredBets.length} weddenschap(pen) zijn automatisch verlopen omdat de maand voorbij is.\n\nAlle inzetten zijn terugbetaald.`)
-              .setTimestamp();
-            await casinoChannel.send({ embeds: [expiredEmbed] });
-          }
-        } catch (error) {
-          console.error('Fout bij sturen expired bets melding:', error);
-        }
-      }
-      
+      // Weddenschappen lopen door over de reset heen (de winst komt bij het nieuwe saldo)
       // Update casino embed
       await updateCasinoEmbed(client, CASINO_CHANNEL_ID);
 

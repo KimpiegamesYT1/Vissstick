@@ -71,6 +71,13 @@ function runMigrations(db) {
   ensureColumn(db, 'rooster_pause_reminders', 'channel_id', 'TEXT');
   ensureColumn(db, 'rooster_pause_reminders', 'starts_at', 'TEXT');
   ensureColumn(db, 'rooster_meta', 'subscribe_message_id', 'TEXT');
+  // Weddenschappen van gebruikers: sluittijd, maker, limiet per dag en de uitslag die wacht op een admin
+  ensureColumn(db, 'bets', 'closes_at', 'INTEGER');
+  ensureColumn(db, 'bets', 'creator_name', 'TEXT');
+  ensureColumn(db, 'bets', 'created_day', 'TEXT');
+  ensureColumn(db, 'bets', 'proposed_outcome', 'TEXT');
+  ensureColumn(db, 'bets', 'proposed_by', 'TEXT');
+  ensureColumn(db, 'bets', 'proposed_at', 'INTEGER');
 }
 
 /**

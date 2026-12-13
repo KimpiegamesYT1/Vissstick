@@ -150,7 +150,13 @@ CREATE TABLE IF NOT EXISTS bets (
     message_id TEXT, -- Discord message ID voor embed updates
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     resolved_at DATETIME,
-    created_by TEXT NOT NULL
+    created_by TEXT NOT NULL,
+    creator_name TEXT,
+    created_day TEXT, -- Format: YYYY-MM-DD (Europe/Amsterdam), voor max weddenschappen per dag
+    closes_at INTEGER, -- ms; daarna kan er niet meer ingezet worden (NULL: oude bets, open tot de uitslag)
+    proposed_outcome TEXT, -- uitslag doorgegeven door de maker, wacht op goedkeuring van een admin
+    proposed_by TEXT,
+    proposed_at INTEGER
 );
 
 -- Dagelijkse rekensom challenge (persistente daily reactie test)

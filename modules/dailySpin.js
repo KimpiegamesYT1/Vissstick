@@ -173,13 +173,17 @@ function spin(user) {
   };
 }
 
+const DEFAULT_NOTIFY_CHANNEL_ID = '1469228875623170048';
+
 /**
  * Meld een MEGA of JACKPOT in het casinokanaal
  */
 async function announceBigWin(user, prize) {
-  if (!discordClient || !botConfig.CASINO_CHANNEL_ID) return;
+  // Casinokanaal voor meldingen, niet CASINO_CHANNEL_ID (dat is het weddenschappenkanaal)
+  const channelId = botConfig.CASINO_NOTIFY_CHANNEL_ID || DEFAULT_NOTIFY_CHANNEL_ID;
+  if (!discordClient || !channelId) return;
   try {
-    const channel = await discordClient.channels.fetch(botConfig.CASINO_CHANNEL_ID);
+    const channel = await discordClient.channels.fetch(channelId);
     const jackpot = prize.tier === 'jackpot';
     const webUrl = (botConfig.ROCKET_WEB_URL || '').replace(/\/+$/, '');
     const embed = new EmbedBuilder()
