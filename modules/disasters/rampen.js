@@ -22,6 +22,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { BlokWereld, maakBlokBericht, maakAllesLijf, maakControleBericht, wereldHash, BLOK } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
+const { stroomWek } = require('../../web/disasters/js/stroming.js');
 
 const TPS = 20;
 const CONTROLE_ELKE = 5 * TPS;   // ticks tussen twee controles
@@ -89,7 +90,7 @@ class ServerRampen {
 
   ctxVoor(entry) {
     const r = this;
-    return {
+    const ctx = {
       world: this.world,
       tps: TPS,
       random: this.random,
@@ -97,6 +98,7 @@ class ServerRampen {
       change(list, { settle = 0 } = {}) {
         const plat = r.world.applyChanges(list);
         if (plat.length) r.stuurBlokken(Buffer.from(maakBlokBericht(plat, settle)));
+        stroomWek(ctx, list);   // water/lava naast een leeg geworden blok komt wakker (js/stroming.js)
       },
       zend(b) { r.stuurAlle({ t: 'ramp', id: entry.def.id, b }); },
       zendNaar(spelerId, b) { r.stuurNaar(spelerId, { t: 'ramp', id: entry.def.id, b }); },
@@ -118,6 +120,7 @@ class ServerRampen {
       // gewone uitslag laten lopen. De haak hoort bij deze ramp en verdwijnt als de ramp stopt.
       bijEinde(fn) { if (typeof fn === 'function') r.eindeHaken.push({ id: entry.def.id, fn }); },
     };
+    return ctx;
   }
 
   start(id) {

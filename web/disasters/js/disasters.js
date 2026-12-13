@@ -49,6 +49,8 @@
 // { explosie(x, y, z, straal), brokken(...) } voor vuurbal, vonken, rook, brokstukken, flits en schudden (zie js/effecten.js en js/explosie.js). Alleen rampen veranderen de wereld, via ctx.change
 // ([[x, y, z, blok], ...]): dat werkt het licht en de chunks rond de veranderingen bij (world.applyChanges).
 
+import { stroomWek } from './stroming.js';
+
 export const TPS = 20;
 
 export class DisasterManager {
@@ -104,7 +106,7 @@ export class DisasterManager {
   // Wat het server-deel ziet. In de oefenmodus: de eigen speler en zend() meteen naar ontvang().
   serverCtx(entry) {
     const m = this;
-    return {
+    const sctx = {
       get world() { return m.ctx.world; },
       tps: TPS,
       random: Math.random,
@@ -114,7 +116,8 @@ export class DisasterManager {
         return [{ id: 'jij', naam: 'jij', levend: true,
           pos: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.invoer?.yaw ?? 0, pitch: p.pitch ?? 0, grond: !!p.onGround, sluip: !!p.sneaking } }];
       },
-      change: (list, opts) => m.ctx.world.applyChanges(list, opts),
+      // Daarna maakt stroomWek water/lava wakker waar een blok ernaast leeg werd (js/stroming.js).
+      change: (list, opts) => { const uit = m.ctx.world.applyChanges(list, opts); stroomWek(sctx, list); return uit; },
       zend: bericht => entry.def.ontvang?.(m.ctx, entry.state, bericht),
       zendNaar: (id, bericht) => { if (id === 'jij') entry.def.ontvang?.(m.ctx, entry.state, bericht); },
       zendAls: (naam, bericht) => m.luisteraars.get(naam)?.(bericht),
@@ -136,6 +139,7 @@ export class DisasterManager {
       },
       bijEinde: fn => { if (typeof fn === 'function') m.eindeHaken.push({ id: entry.def.id, fn }); },
     };
+    return sctx;
   }
 
   // Menu/toets: online vragen we de server om rampen met een server-deel (die stuurt het naar iedereen).

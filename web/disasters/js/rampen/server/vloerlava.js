@@ -7,6 +7,7 @@
 // toestand() geeft dezelfde lijst voor alle blokken die nu gekleurd zijn (laatkomer, herladen).
 
 import { blokkenOnderVoeten, veranderbaar, maakKode } from '../voeten.js';
+import { stroomVast } from '../../stroming.js';
 
 export const id = 'vloerlava';
 
@@ -53,7 +54,9 @@ export function maakServer() {
         if (fase < 3) { (m ||= []).push(maakKode(i, fase + 1)); continue; }
         s.blokken.delete(i);
         if (w.blocks[i] !== b.id) { (m ||= []).push(maakKode(i, 0)); continue; }   // intussen al iets anders (ramp)
-        lijst.push([b.x, b.y, b.z, this.naastWater(w, s, b) ? w.header.blok.obsidiaan : w.header.blok.lava]);
+        const obs = this.naastWater(w, s, b);
+        lijst.push([b.x, b.y, b.z, obs ? w.header.blok.obsidiaan : w.header.blok.lava]);
+        if (!obs) stroomVast(w, b.x, b.y, b.z);   // deze lava stroomt niet ("lava source which does not flow", js/stroming.js)
         s.nagloei.push([i, b.x, b.y, b.z, VLOERLAVA.naNa]);
       }
       for (let k = s.nagloei.length - 1; k >= 0; k--) {

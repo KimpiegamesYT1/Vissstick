@@ -16,13 +16,14 @@ export async function loadMap(url) {
   return { header, blocks };
 }
 
-// Blokken die rampen neerzetten maar die niet in elke map staan (De vloer is lava: lava en obsidiaan).
+// Blokken die rampen neerzetten maar die niet in elke map staan (De vloer is lava: lava en obsidiaan; stromend water/lava: ook cobble).
 // Komen achteraan in het palet; header.blok geeft hun nummers. Moet vóór VoxelWorld en collisionTable gebeuren.
 export function extraBlokken(header) {
   const mat = key => header.materials.findIndex(m => m.key === key);
   const nodig = {
     lava: [mat('lava'), 0xffffff, 'vol', 'lava'],
     obsidiaan: [mat('onbreekbaar'), 0x241a33, 'vol', 'obsidiaan'],
+    cobble: [mat('steen'), 0x8a8a8a, 'vol', 'cobble'],   // water op gestroomde lava (js/stroming.js)
   };
   header.blok = {};
   for (const [naam, entry] of Object.entries(nodig)) {
