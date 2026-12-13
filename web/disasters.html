@@ -117,6 +117,7 @@ import { overstroming } from '/disasters/js/rampen/overstroming.js';
 import { zuurregen } from '/disasters/js/rampen/zuurregen.js';
 import { Regen } from '/disasters/js/regen.js';
 import { Effecten } from '/disasters/js/effecten.js';
+import { Vuurwerk } from '/disasters/js/vuurwerk.js';
 import { explodeer } from '/disasters/js/explosie.js';
 import { tntregen } from '/disasters/js/rampen/tntregen.js';
 import { LOGO_URL } from '/disasters/js/logo.js';
@@ -602,6 +603,7 @@ let spawnGroup = null;
 function toggleSpawns() { if (spawnGroup) spawnGroup.visible = !spawnGroup.visible; }
 
 let wezens = null;    // blokkige dieren en later andere wezens (js/wezens.js), ctx.wezens
+let vuurwerk = null;   // vuurwerkshow bij de uitslag (js/vuurwerk.js)
 let effecten = null;   // vuurbal, rook en schudden voor explosies (js/effecten.js)
 let world, clouds, rampen, hudStatic = '', hudHelp = '';
 
@@ -838,6 +840,8 @@ function maakRegen() {
 function maakSysteem() {
   effecten = new Effecten(camera, world);
   scene.add(effecten.group);
+  vuurwerk = new Vuurwerk(geluid);
+  scene.add(vuurwerk.group);
   wezens = new Wezens({ max: 128 });
   scene.add(wezens.group);
   // Online rekent de server de rampen (plan-multiplayer.md stap 6): het menu vraagt de server, die stuurt het naar iedereen.
@@ -897,6 +901,7 @@ function koppelSysteem() {
 function ruimWereldOp() {
   if (!world) return;
   rampen?.stopAll();
+  vuurwerk?.stop();
   if (rampen?.ctx.vuur) { rampen.ctx.vuur.dispose(); rampen.ctx.vuur = null; }   // vlambeeld van deze wereld weg
   if (rampen?.ctx.val) { rampen.ctx.val.dispose(); rampen.ctx.val = null; }
   wezens?.kuddes.clear();
@@ -984,7 +989,8 @@ async function bouwWereld(id, voortgang = loadProgress) {
   const s = world.stats();
   if (DEBUG) {
     window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
-    window.__disasters = { world, player, hud, geluid, rampen, effecten, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+    window.__disasters = { world, player, hud, geluid, rampen, effecten, vuurwerk, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+    if (params.has('vuurwerk')) vuurwerk.start(world, camera);   // ?vuurwerk: meteen een show (testen)
   }
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
     `${s.triangles.toLocaleString('nl-NL')} driehoeken · ${s.meshes} meshes<br>` +
@@ -1119,6 +1125,7 @@ function ontvangBlokken(buf) {
 
 function onlineToestand(t) {
   laatsteToestand = t;
+  if (t.fase !== 'uitslag' && vuurwerk?.t > 0.5) vuurwerk.stop();
   sch.toestand(t, net.resterend());
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
   if (andere && rampen) rampen.ctx.andere = andere;   // PvP (js/pvp.js): dezelfde AndereSpelers als het beeld
@@ -1311,7 +1318,7 @@ if (online) {
     });
     net.on('status', st => sch.verbinding(st));
     net.on('toestand', onlineToestand);
-    net.on('uitslag', m => sch.uitslag(m));
+    net.on('uitslag', m => { sch.uitslag(m); if (m?.overlevers?.length && world) vuurwerk?.start(world, camera); });   // winnaars: vuurwerkshow
     net.on('posities', buf => andere?.ontvang(buf));
     // Rampen van de server: welke aan staan, hun berichten en de blokken die ze veranderen.
     net.on('rampen', m => { if (rondeKlaar()) rampen.synchroniseer(m.actief || [], Array.isArray(m.gehad) ? m.gehad : null); });
@@ -1406,6 +1413,7 @@ renderer.setAnimationLoop(now => {
     rampen?.ctx.vuur?.update(dt);
     rampen?.ctx.val?.update(dt);
   }
+  vuurwerk?.update(dt);
   if (andere) { andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
   if (wezens) wezens.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
