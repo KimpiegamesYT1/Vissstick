@@ -1,7 +1,8 @@
 // Alle schermen van het rondeverloop van Disasters, in stijl B (strak): startscherm, mapstemmen, laadscherm,
 // verspreiden, spel (bossbar + toeschouwer), uitslag en verbindingsmeldingen. Gebouwd met de componenten uit stijl.js.
 //
-//   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId) });
+//   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId), opModus() });
+//   sch.kijkModus(volgen, naam)  toeschouwer: toont of 'speler volgen' (toets 0) aan staat, en wie je volgt
 //   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'elders' | 'vol' | 'vervangen' | 'inactief' | 'gesloten'
 //   sch.toestand(t, resterend)  lobby-snapshot + seconden tot het einde van de fase (vaak aanroepen is goedkoop)
 //   sch.laden(voortgang, tekst) 0..1 tijdens het laden van een map
@@ -34,6 +35,12 @@ const CSS = `
 .sch-top .ds-bossen { top: .6em; }
 .sch-top .ds-ondertitel, .sch-top .ds-boss-tekst { font-weight: 700; text-shadow: 0 0 .5em rgba(0,0,0,.85), 0 1px 3px #000; }
 .sch-toekijk { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 4.3em; padding: .45em 1.2em; font-size: .95em; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; animation: ds-in .35s var(--ease) both; }
+.sch-modus { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; bottom: 5.4em; padding: .35em .9em .35em .4em; font-size: .95em; display: flex; align-items: center; gap: .6em; white-space: nowrap; max-width: 94%; }
+.sch-modus-toets { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; border-radius: .3em; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); font-weight: 800; }
+.sch-modus-tekst b { font-weight: 800; }
+.sch-modus.aan { box-shadow: 0 0 0 .14em #4cb85d inset; }
+.sch-modus.aan .sch-modus-toets { background: #3fae56; border-color: #6fe08a; }
+.sch-modus .uit { opacity: .55; }
 .sch-uitslag { width: min(30em, 96%); max-height: calc(100% - .4em); display: flex; flex-direction: column; }
 .sch-uitslag > div:nth-child(2) { min-height: 0; display: flex; flex-direction: column; }
 .sch-uitslag .sch-scroll { overflow-y: auto; padding: .1em .1em; scrollbar-width: thin; }
@@ -95,8 +102,8 @@ function aftel(label, kleur) {
 }
 
 export class Schermen {
-  constructor({ mobiel = false, opStart, opStem, opTeleport, wortel = document.body } = {}) {
-    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport } });
+  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, wortel = document.body } = {}) {
+    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus } });
     ds.init('b');
     if (!document.getElementById('sch-stijl')) { const s = el('style'); s.id = 'sch-stijl'; s.textContent = CSS; document.head.appendChild(s); }
     this.gestart = false;
@@ -128,8 +135,15 @@ export class Schermen {
     this.bossen = ds.bossbars();
     this.boss = this.bossen.voegToe({ tekst: '', kleur: 'groen', voortgang: 1 });
     this.toekijk = el('div', 'sch-toekijk ds-vlak', 'Je kijkt toe tot de volgende ronde');
-    this.sTop.append(this.titelEl, this.bossen.el, this.toekijk);
-    this.titelEl.hidden = true; this.toekijk.hidden = true;
+    // Toeschouwer: kijkmodus (toets 0 wisselt tussen vrij rondvliegen en een speler volgen in first person).
+    this.modus = el('div', 'sch-modus ds-vlak');
+    this.modusToets = el('span', 'sch-modus-toets', '0');
+    this.modusTekst = el('span', 'sch-modus-tekst');
+    this.modus.append(this.modusToets, this.modusTekst);
+    this.isToekijk = false;
+    this.kijkModus(false, null);
+    this.sTop.append(this.titelEl, this.bossen.el, this.toekijk, this.modus);
+    this.titelEl.hidden = true; this.toekijk.hidden = true; this.modus.hidden = true;
 
     // Hotbar-houder
     this.sHb = el('div', 'sch-hotbar'); this.sHb.hidden = true;
@@ -330,7 +344,22 @@ export class Schermen {
     let levend = 0; for (const s of t.spelers) if (s.levend && s.rol === 'speler') levend++;
     const kleur = rest < 10 ? 'rood' : rest < 30 ? 'oranje' : 'groen';
     this.zetBoss(`Speltijd ${tijd(rest)}  ·  ${levend} ${levend === 1 ? 'speler' : 'spelers'} over`, this.totaal > 0 ? rest / this.totaal : 0, kleur);
-    this.zet(this.toekijk, !!me && me.rol === 'toeschouwer');
+    this.isToekijk = !!me && me.rol === 'toeschouwer';
+    this.zet(this.toekijk, this.isToekijk);
+    this.zet(this.modus, this.isToekijk);
+  }
+
+  // Toeschouwer-kijkmodus in beeld: 'Speler volgen: AAN · Naam' of 'Speler volgen: UIT (vrij vliegen)'.
+  kijkModus(volgen, naam) {
+    this.modus.classList.toggle('aan', !!volgen);
+    const t = this.modusTekst;
+    t.textContent = '';
+    if (volgen) {
+      t.append('Speler volgen: ', Object.assign(el('b'), { textContent: 'AAN' }), ' · ',
+        naam ? Object.assign(el('b'), { textContent: naam }) : Object.assign(el('span', 'uit'), { textContent: 'kies een speler (1-9)' }));
+    } else {
+      t.append('Speler volgen: ', Object.assign(el('b'), { textContent: 'UIT' }), ' ', Object.assign(el('span', 'uit'), { textContent: '(vrij vliegen)' }));
+    }
   }
 
   // ----- uitslag -----
@@ -366,7 +395,7 @@ export class Schermen {
     let lijst = [];
     if (t && me && me.rol === 'toeschouwer') {
       for (const s of t.spelers) if (s.levend && s.rol === 'speler' && s.verbonden !== false) lijst.push(s);
-      if (lijst.length >= 10) lijst = [];
+      if (lijst.length >= 10) lijst = [];   // hooguit 9: toetsen 1-9 (0 is de kijkmodus)
     }
     if (!lijst.length) { this.zet(this.sHb, false); this.hbSig = ''; return; }
     const sig = lijst.map(s => s.id + '\u0001' + s.naam + '\u0001' + (s.avatar || '')).join('\u0002');
@@ -429,8 +458,10 @@ export class Schermen {
       }
       return;
     }
-    if (this.hb && !this.sHb.hidden && cijfer) {
-      const i = cijfer[1] === '0' ? 9 : +cijfer[1] - 1;
+    // Toeschouwer: 0 = speler volgen aan/uit (de hotbar gebruikt alleen 1-9).
+    if (this.isToekijk && cijfer && cijfer[1] === '0') { e.preventDefault(); e.stopPropagation(); this.cb.opModus?.(); return; }
+    if (this.hb && !this.sHb.hidden && cijfer && cijfer[1] !== '0') {
+      const i = +cijfer[1] - 1;
       if (i < this.hbLijst.length) { e.preventDefault(); e.stopPropagation(); this.hb.kies(i); }
     }
   }

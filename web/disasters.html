@@ -1069,6 +1069,9 @@ if (!online) try {
 // doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
 let net = null, sch = null, laatsteToestand = null;
 let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = false, orbit = false, scoreTekst = '';
+// Toeschouwer-kijkmodus (toets 0): volgen = een gekozen speler in first person volgen (blijft aan tussen rondes),
+// anders vrij vliegen. volgId = de laatst gekozen speler (hotbar 1-9 of klik).
+let volgen = false, volgId = null;
 let andere = null, posVolgende = 0;   // andere spelers (js/spelers.js); tijd van de volgende eigen positie
 const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
 
@@ -1180,6 +1183,7 @@ function spawnOpMidden(midden, terug = false) {
   hud.health(player.health, player.maxHealth);
   hud.clearTitle();
   flying = false; orbit = false; toeschouwer = false;
+  volgId = null; if (andere) andere.binnen = null;
   const c = mapCenter;
   yaw = Math.random() * Math.PI * 2; pitch = 0;
   if (c) yaw = Math.atan2(-(c.x - player.pos.x), -(c.z - player.pos.z)) + Math.PI;   // naar buiten kijken: verspreiden
@@ -1189,6 +1193,8 @@ function spawnOpMidden(midden, terug = false) {
 
 // Toeschouwer: vrij vliegen (ook door blokken), kan niet doodgaan; begint boven het midden van de kaart.
 function wordToeschouwer(midden) {
+  volgId = null; if (andere) andere.binnen = null;
+  sch?.kijkModus(volgen, null);
   toeschouwer = true; orbit = false; flying = true;
   if (player) player.dead = true;
   const [x, , z] = midden;
@@ -1204,14 +1210,45 @@ function onlineDood(oorzaak) {
   else if (t?.map) respawnTimer = setTimeout(() => spawnOpMidden(t.map.midden), 2000);   // verspreiden: gewoon opnieuw
 }
 
-// Toeschouwer-hotbar: achter en iets boven de speler, kijkend in zijn richting.
+// Toeschouwer-hotbar: achter en iets boven de speler, kijkend in zijn richting. Staat 'speler volgen' aan (toets 0),
+// dan kijk je vanaf nu door zijn ogen (volgCamera in de frame-loop).
 function teleporteerNaar(id) {
   const p = andere?.positie(id);
   if (!p || !toeschouwer) return;
+  volgId = id;
+  sch?.kijkModus(volgen, volgen ? naamVan(id) : null);
+  if (volgen) return;
   const ax = Math.sin(p.yaw), az = Math.cos(p.yaw);   // achteruit = -(vooruit) = (sin yaw, cos yaw)
   camera.position.set(p.x + ax * 3, p.y + PLAYER.eye + 1.2, p.z + az * 3);
   yaw = p.yaw; pitch = -0.3;
   moveCamera(0);   // binnen de muur houden
+}
+
+function naamVan(id) { return laatsteToestand?.spelers?.find(s => s.id === id)?.naam || null; }
+
+// Toets 0 (toeschouwer): speler volgen aan/uit. Uit = vrij vliegen vanaf waar je nu bent.
+function wisselVolgen() {
+  if (!toeschouwer) return;
+  volgen = !volgen;
+  if (!volgen && andere) andere.binnen = null;
+  sch?.kijkModus(volgen, volgen && volgId ? naamVan(volgId) : null);
+}
+
+// Elk frame als toeschouwer met 'speler volgen' aan: de camera op de ogen van de gevolgde speler, met zijn kijkrichting.
+// Geeft false als er niemand (meer) te volgen is: dan vlieg je gewoon vrij (de modus blijft aan tot je 0 drukt).
+function volgCamera() {
+  if (!volgen || !volgId) return false;
+  const p = andere?.positie(volgId);
+  if (!p || p.geest) {   // weg of dood (dan is hij zelf toeschouwer): niemand meer om te volgen
+    volgId = null; if (andere) andere.binnen = null;
+    sch?.kijkModus(true, null);
+    return false;
+  }
+  andere.binnen = volgId;
+  yaw = p.yaw; pitch = p.pitch;
+  camera.position.set(p.x, p.y + PLAYER.eye - (p.sluip ? 0.3 : 0), p.z);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  return true;
 }
 
 // Eigen positie naar de server, 20× per seconde (de speler tikt ook 20× per seconde). Toeschouwers sturen de camera.
@@ -1270,6 +1307,7 @@ if (online) {
       opStart() { if (mobiel) mobiel.starten(); else renderer.domElement.requestPointerLock()?.catch?.(() => {}); },
       opStem(map) { net.stuur({ t: 'stem', map }); },
       opTeleport(id) { teleporteerNaar(id); },
+      opModus() { wisselVolgen(); },
     });
     net.on('status', st => sch.verbinding(st));
     net.on('toestand', onlineToestand);
@@ -1354,6 +1392,7 @@ renderer.setAnimationLoop(now => {
   if (settings.kwaliteit === 'auto' && !rustig) auto.frame(now - last, settings.maxFps);
   last = now;
   if ((loading || orbit) && mapCenter && !params.has('cam')) orbitCamera(now);
+  else if (toeschouwer && volgCamera()) setFov(FOV, dt);
   else if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
   else walk(dt);
   // Veranderde chunks bouwen; de schaduwkaart alleen opnieuw als er iets veranderde dat schaduw werpt.

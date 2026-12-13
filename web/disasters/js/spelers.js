@@ -5,6 +5,7 @@
 //   andere.ontvang(arrayBuffer);       // binaire posities van de server (zie modules/disasters/lobby.js)
 //   andere.update(dt, servertijd);     // elk frame, vóór wezens.update
 //   andere.positie(id)                 // { x, y, z, yaw, pitch } of null (teleporteren als toeschouwer)
+//   andere.binnen = id | null          // toeschouwer volgt deze speler in first person: zijn lijf, kop en kaartje niet tekenen
 //   maakPositie(x, y, z, yaw, pitch, vlag)  // het bericht dat de browser zelf ±20× per seconde stuurt
 //
 // Beeld: het lijf (armen en benen die lopen) is soort 'speler' in js/wezens.js (één InstancedMesh voor iedereen). De kop
@@ -235,7 +236,9 @@ export class AndereSpelers {
     for (const sp of this.spelers.values()) {
       if ((this.jijLevend && !sp.levend) || !this.stand(sp, t, servertijd)) { sp.kop.visible = sp.kaartje.visible = false; sp.zicht = null; continue; }
       const geest = !!(o.vlag & VLAG.toeschouwer), sluip = !!(o.vlag & VLAG.sluip);
-      sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest };
+      sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest, sluip };
+      // Een toeschouwer kijkt door de ogen van deze speler: dan zie je zijn eigen model niet.
+      if (this.binnen !== null && this.binnen !== undefined && sp.id === this.binnen) { sp.kop.visible = sp.kaartje.visible = false; continue; }
       if (geest !== sp.geest) {
         sp.geest = geest;
         sp.kop.userData.noAO = geest;   // een doorzichtige kop niet in de diepte voor GTAO
