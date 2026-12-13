@@ -107,7 +107,7 @@
   details.list summary::-webkit-details-marker { display: none; }
   details.list summary::after { content: ' ▾'; }
   details.list[open] summary::after { content: ' ▴'; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; }
+  .cols { font-size: 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; }
   .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .a { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -148,7 +148,14 @@
 
   /* Afgelopen: compacte rijen */
   .past { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-  .past-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .past-row { }
+  .past-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; transition: background .15s; }
+  .past-head:hover, .past-row.open .past-head { background: rgba(255,255,255,.025); }
+  .past-head:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .chev { flex: none; color: var(--muted); font-size: 12px; transition: transform .2s; }
+  .past-row.open .chev { transform: rotate(180deg); }
+  .past-body { padding: 4px 16px 16px 74px; }
+  .past-facts { font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
   .past-row + .past-row { border-top: 1px solid var(--line); }
   .badge { flex: none; width: 46px; text-align: center; border-radius: 8px; padding: 5px 0; font-size: 12px; font-weight: 900; letter-spacing: .5px; }
   .badge.ja { background: rgba(76,212,123,.14); color: var(--green); }
@@ -173,7 +180,8 @@
     .amt { flex: 1; }
     .choose { margin-left: 0; width: 100%; }
     .choose .go { flex: 1; }
-    .past-row { padding: 12px; gap: 10px; }
+    .past-head { padding: 12px; gap: 10px; }
+    .past-body { padding: 4px 12px 14px; }
     .past-side .stack { display: none; }
   }
   @media (max-width: 520px) {
@@ -248,6 +256,7 @@
   const chosen = {};       // betId -> gekozen bedrag
   const notes = {};        // betId -> { text, good, until }
   const openLists = new Set(); // betIds waarvan de inzetlijst openstaat (blijft open bij live updates)
+  const openPast = new Set();  // uitgeklapte afgelopen weddenschappen
 
   // Element maken; tekst altijd als textContent (vragen en namen zijn van gebruikers)
   function h(tag, props = {}, children = []) {
@@ -270,6 +279,7 @@
     if (s >= 3600) return `${Math.floor(s / 3600)}u ${Math.floor(s / 60) % 60}m`;
     return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
   }
+  const inzetten = n => `${n} ${n === 1 ? 'inzet' : 'inzetten'}`;
   const day = ms => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 
   function renderUser(me) {
@@ -340,9 +350,7 @@
   }
 
   // Volledige lijst van wie wat inzette, ingeklapt
-  function entriesList(bet) {
-    const all = bet.ja.entries.length + bet.nee.entries.length;
-    if (!all) return null;
+  function entriesCols(bet) {
     const resolved = bet.status === 'resolved';
     const col = (key, label) => {
       const won = resolved && bet.outcome === label;
@@ -355,7 +363,13 @@
     const ja = col('ja', 'JA'), nee = col('nee', 'NEE');
     const cells = [];
     for (let i = 0; i < Math.max(ja.length, nee.length); i++) cells.push(ja[i] || h('div'), nee[i] || h('div'));
-    const details = h('details', { class: 'list' }, [h('summary', { text: `Wie zette in? (${all})` }), h('div', { class: 'cols' }, cells)]);
+    return h('div', { class: 'cols' }, cells);
+  }
+
+  function entriesList(bet) {
+    const all = bet.ja.entries.length + bet.nee.entries.length;
+    if (!all) return null;
+    const details = h('details', { class: 'list' }, [h('summary', { text: `Wie zette in? (${all})` }), entriesCols(bet)]);
     details.open = openLists.has(bet.id);
     details.addEventListener('toggle', () => { if (details.open) openLists.add(bet.id); else openLists.delete(bet.id); });
     return details;
@@ -445,11 +459,36 @@
       const won = mine.choice === bet.outcome;
       sub.push(' · ', h('span', { class: won ? 'me-won' : 'me-lost', text: won ? `jij +${num(mine.payout)}` : `jij -${num(mine.amount)}` }));
     }
-    return h('div', { class: 'past-row', id: `bet-${bet.id}` }, [
+    const open = openPast.has(bet.id);
+    const toggle = () => { if (open) openPast.delete(bet.id); else openPast.add(bet.id); render(); };
+    const head = h('div', {
+      class: 'past-head', role: 'button', tabindex: '0', 'aria-expanded': String(open),
+      onclick: toggle, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }
+    }, [
       h('span', { class: `badge ${bet.outcome.toLowerCase()}`, text: bet.outcome }),
       h('div', { class: 'past-main' }, [h('div', { class: 'past-q', text: bet.question }), h('div', { class: 'past-sub' }, sub)]),
-      h('div', { class: 'past-side' }, [h('span', { class: 'pot', text: `Pot ${num(bet.totalPool)}` }), winners.length ? stack(winners, false, 4) : null])
+      h('div', { class: 'past-side' }, [h('span', { class: 'pot', text: `Pot ${num(bet.totalPool)}` }), winners.length ? stack(winners, false, 4) : null]),
+      h('span', { class: 'chev', 'aria-hidden': 'true', text: '▾' })
     ]);
+    let body = null;
+    if (open) {
+      const total = bet.ja.pool + bet.nee.pool;
+      const jaPct = total ? Math.round((bet.ja.pool / total) * 100) : 50;
+      const facts = [`Gemaakt ${bet.createdAt ? day(bet.createdAt) : ''}`];
+      if (bet.closesAt) facts.push(`gesloten ${day(Math.min(bet.closesAt, bet.resolvedAt || bet.closesAt))}`);
+      if (bet.resolvedAt) facts.push(`uitbetaald ${day(bet.resolvedAt)}`);
+      const nWin = winners.length;
+      body = h('div', { class: 'past-body' }, [
+        h('div', { class: 'odds' }, [
+          h('span', { class: 'ja' }, ['JA ', h('small', { text: `${num(bet.ja.pool)} punten · ${inzetten(bet.ja.entries.length)}` })]),
+          h('span', { class: 'nee' }, [h('small', { text: `${inzetten(bet.nee.entries.length)} · ${num(bet.nee.pool)} punten` }), ' NEE'])
+        ]),
+        h('div', { class: `bar${total ? '' : ' none'}`, 'aria-hidden': 'true' }, [h('i', { class: 'j', style: `width:${jaPct}%` }), h('i', { class: 'n', style: `width:${100 - jaPct}%` })]),
+        h('div', { class: 'past-facts', text: `${facts.join(' · ')} · ${nWin ? `${nWin} winnaar${nWin === 1 ? '' : 's'}` : 'geen winnaars'}` }),
+        total ? entriesCols(bet) : h('div', { class: 'nobody', text: 'Niemand zette in.' })
+      ]);
+    }
+    return h('div', { class: `past-row${open ? ' open' : ''}`, id: `bet-${bet.id}` }, [head, body]);
   }
 
   function render() {
@@ -520,6 +559,9 @@
 
   load().then(() => {
     connect();
+    // Link naar een afgelopen weddenschap: dat tabblad openen en hem uitklappen
+    const linked = Number((location.hash.match(/^#bet-(\d+)$/) || [])[1]);
+    if (linked && status && status.recent.some(b => b.id === linked)) { tab = 'recent'; openPast.add(linked); render(); }
     // Net gemaakt (#bet-12): daarheen scrollen en even oplichten
     const target = location.hash && document.querySelector(location.hash.replace(/[^#\w-]/g, ''));
     if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('flash'); }
