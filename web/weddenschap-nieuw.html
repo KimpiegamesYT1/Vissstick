@@ -108,7 +108,7 @@
         <circle cx="20" cy="20" r="2.4" fill="#4cd47b"/>
         <circle cx="15" cy="25" r="2.4" fill="#4cd47b"/><circle cx="25" cy="25" r="2.4" fill="#4cd47b"/>
       </svg>
-      <span class="word"><small>VISSSTICK</small><b>Weddenschappen</b></span>
+      <span class="word"><small>VISSSTICK</small><b>Wedden</b></span>
     </a>
     <nav class="nav" aria-label="Spellen"></nav>
     <div class="user" id="user" hidden></div>
@@ -176,6 +176,14 @@
     d.setHours(hours, minutes, 0, 0);
     return d;
   }
+  // Zelfde dag over n maanden om 20:00 (31 jan + 1 maand = laatste dag van februari)
+  function inMonths(n) {
+    const d = new Date();
+    const target = new Date(d.getFullYear(), d.getMonth() + n, 1, 20, 0, 0, 0);
+    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(d.getDate(), lastDay));
+    return target;
+  }
   // Snelle keuzes; "vanavond" alleen als dat nog minstens een uur weg is
   function presets() {
     const now = Date.now();
@@ -184,7 +192,10 @@
       ['Vanavond 20:00', atTime(0, 20, 0)],
       ['Morgen 08:00', atTime(1, 8, 0)],
       ['Morgen 20:00', atTime(1, 20, 0)],
-      ['Over 1 week', atTime(7, 20, 0)]
+      ['Over 1 week', atTime(7, 20, 0)],
+      ['Over 2 weken', atTime(14, 20, 0)],
+      ['Over 1 maand', inMonths(1)],
+      ['Over 2 maanden', inMonths(2)]
     ];
     return list.filter(([, d]) => d.getTime() - now >= 3600000 - 60000);
   }

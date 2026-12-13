@@ -44,88 +44,135 @@
   .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
   .user button:hover { background: var(--raise); color: var(--text); }
 
-  main { max-width: 860px; margin: 0 auto; }
-  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 2px 14px; }
+  main { max-width: 760px; margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 2px 18px; }
   .top h1 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: .3px; }
   .top p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-  .make { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 12px; padding: 11px 16px; font-weight: 800; font-size: 15px;
-    background: linear-gradient(180deg, #ffe29a, var(--accent)); color: #241600; box-shadow: 0 8px 22px rgba(242,193,78,.3), inset 0 -3px 0 rgba(0,0,0,.18); transition: filter .15s, transform .15s; }
+  .make { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 12px; padding: 10px 15px; font-weight: 800; font-size: 15px;
+    background: var(--accent); color: #241600; transition: filter .15s, transform .15s; }
   .make:hover { filter: brightness(1.08); }
   .make:active { transform: scale(.98); }
-  .make svg { width: 16px; height: 16px; }
-  .make small { font-weight: 700; opacity: .7; }
-  .make.off { background: var(--raise); color: var(--muted); box-shadow: none; pointer-events: none; }
+  .make svg { width: 15px; height: 15px; }
+  .make small { font-weight: 700; opacity: .65; }
+  .make.off { background: var(--raise); color: var(--muted); pointer-events: none; }
 
-  .login { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
-  .login b { color: var(--text); }
+  .login { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; color: var(--muted); font-size: 14px; }
   code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
 
-  h2 { font-size: 15px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin: 26px 2px 10px; }
-  .empty { background: var(--panel); border: 1px dashed rgba(255,255,255,.12); border-radius: var(--radius); padding: 28px 18px; text-align: center; color: var(--muted); }
+  /* Tabbladen: Lopend / Afgelopen */
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 14px; }
+  .tab { border: 0; background: none; color: var(--muted); font-weight: 800; font-size: 14px; padding: 7px 14px; border-radius: 9px; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--raise); color: var(--text); }
+  .tab span { font-weight: 700; opacity: .6; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .empty { border: 1px dashed rgba(255,255,255,.1); border-radius: var(--radius); padding: 30px 18px; text-align: center; color: var(--muted); }
 
-  .bet { background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012)), var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; scroll-margin-top: 20px; }
+  /* Profielfoto's */
+  .av { width: 26px; height: 26px; border-radius: 50%; flex: none; object-fit: cover; background: var(--raise); display: inline-grid; place-items: center;
+    font-size: 11px; font-weight: 800; color: var(--muted); box-shadow: 0 0 0 2px var(--panel); }
+  .av.lg { width: 30px; height: 30px; font-size: 13px; }
+  .stack { display: flex; align-items: center; }
+  .stack .av + .av { margin-left: -8px; }
+  .stack .more { margin-left: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+
+  /* Lopende weddenschap */
+  .bet { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; scroll-margin-top: 20px; }
   .bet.flash { animation: flash 1.6s ease-out; }
-  @keyframes flash { 0% { box-shadow: 0 0 0 2px var(--gold), 0 0 30px rgba(242,193,78,.35); } 100% { box-shadow: 0 0 0 0 transparent; } }
-  .bet-head { display: flex; align-items: flex-start; gap: 12px; }
-  .bet-id { flex: none; font-size: 12px; font-weight: 800; color: var(--muted); background: var(--raise); border-radius: 8px; padding: 3px 8px; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .bet-q { flex: 1; min-width: 0; font-size: 18px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
-  .bet-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 12px; font-size: 13px; color: var(--muted); }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .pill.open { background: rgba(76,212,123,.12); color: var(--green); }
-  .pill.wait { background: rgba(242,154,78,.13); color: var(--orange); }
-  .pill.done { background: rgba(255,255,255,.07); color: var(--muted); }
+  @keyframes flash { 0% { box-shadow: 0 0 0 2px var(--gold); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .who { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
+  .who b { color: var(--text); font-weight: 700; }
+  .who .state { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .who .state.open { color: var(--green); }
+  .who .state.wait { color: var(--orange); }
+  .q { margin: 10px 0 14px; font-size: 19px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
 
-  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .side { border-radius: 14px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); }
-  .side.ja { --c: var(--green); }
-  .side.nee { --c: var(--red); }
-  .side.won { border-color: var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 25%, transparent); }
-  .side.lost { opacity: .55; }
-  .side-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .side-top b { color: var(--c); font-size: 16px; font-weight: 900; letter-spacing: .5px; }
-  .side-top span { color: var(--muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .side .names { margin-top: 6px; font-size: 13px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
-  .side .names b { color: var(--text); font-weight: 700; }
-  .bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--raise); margin: 12px 0 2px; }
+  .odds { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .odds .ja { color: var(--green); }
+  .odds .nee { color: var(--red); }
+  .odds small { color: var(--muted); font-weight: 700; margin: 0 4px; }
+  .bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--raise); gap: 2px; }
   .bar i { display: block; transition: width .4s; }
   .bar .j { background: var(--green); }
   .bar .n { background: var(--red); }
-  .pot { font-size: 12px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+  .bar.none i { display: none; }
+  .backers .nobody.center { flex: 1; text-align: center; }
+  .backers { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; min-height: 26px; }
+  .backers .stack.right { flex-direction: row-reverse; }
+  .backers .stack.right .av + .av { margin-left: 0; margin-right: -8px; }
+  .backers .stack.right .more { margin: 0 6px 0 0; }
+  .backers .pot { font-size: 12px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .nobody { font-size: 12px; color: var(--muted); }
 
-  .play { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .play .label { font-size: 13px; color: var(--muted); font-weight: 700; margin-right: 2px; }
-  .amounts { display: flex; gap: 6px; }
-  .amt { border: 1px solid var(--line); background: var(--raise); border-radius: 10px; padding: 8px 11px; font-weight: 800; font-size: 14px; cursor: pointer; font-variant-numeric: tabular-nums; }
-  .amt[aria-pressed="true"] { background: rgba(242,193,78,.16); border-color: var(--gold); color: var(--gold); }
-  .amt:disabled { opacity: .35; cursor: default; }
+  details.list { margin-top: 8px; font-size: 13px; }
+  details.list summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: 12px; list-style: none; display: inline-block; }
+  details.list summary::-webkit-details-marker { display: none; }
+  details.list summary::after { content: ' ▾'; }
+  details.list[open] summary::after { content: ' ▴'; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .a { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .row .a.won { color: var(--green); }
+  .row.me .n { color: var(--gold); font-weight: 700; }
+  .cols .head { font-size: 11px; font-weight: 800; letter-spacing: 1px; }
+  .cols .head.ja { color: var(--green); }
+  .cols .head.nee { color: var(--red); }
+
+  .play { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .seg { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: 11px; padding: 3px; }
+  .amt { border: 0; background: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 14px; cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .amt[aria-pressed="true"] { background: var(--raise); color: var(--gold); }
+  .amt:disabled { opacity: .3; cursor: default; }
   .choose { display: flex; gap: 6px; margin-left: auto; }
-  .go { border: 0; border-radius: 10px; padding: 9px 18px; font-weight: 900; font-size: 15px; cursor: pointer; color: #08180e; transition: filter .15s, transform .15s; }
-  .go.ja { background: var(--green); }
-  .go.nee { background: var(--red); color: #250805; }
-  .go:not(:disabled):hover { filter: brightness(1.1); }
+  .go { border: 0; border-radius: 10px; padding: 9px 20px; font-weight: 900; font-size: 15px; cursor: pointer; transition: filter .15s, transform .15s, background .15s; }
+  .go.ja { background: rgba(76,212,123,.16); color: var(--green); }
+  .go.nee { background: rgba(239,91,76,.16); color: #ff7a6c; }
+  .go.ready.ja { background: var(--green); color: #08180e; }
+  .go.ready.nee { background: var(--red); color: #250805; }
+  .go:not(:disabled):hover { filter: brightness(1.12); }
   .go:not(:disabled):active { transform: scale(.97); }
-  .go:disabled { background: var(--raise); color: var(--muted); cursor: default; }
-  .mine { font-size: 14px; font-weight: 700; }
-  .mine b { color: var(--gold); }
-  .owner { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(242,193,78,.07); border: 1px solid rgba(242,193,78,.18); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
-  .owner span { flex: 1; min-width: 200px; color: var(--muted); }
-  .owner span b { color: var(--text); }
-  .msg { width: 100%; font-size: 13px; font-weight: 700; min-height: 0; }
+  .go:disabled { cursor: default; opacity: .55; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .mine { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--muted); }
+  .mine b { color: var(--text); }
+  .mine b.ja { color: var(--green); }
+  .mine b.nee { color: var(--red); }
+  .owner { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,.1); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .owner span { flex: 1; min-width: 200px; }
+  .owner b { color: var(--text); }
+  .owner .go { padding: 7px 14px; font-size: 13px; }
+  .msg { width: 100%; font-size: 13px; font-weight: 700; }
   .msg:empty { display: none; }
   .msg.good { color: var(--green); }
   .msg.bad { color: #f0867b; }
 
-  .rules { margin: 26px 2px 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
-  .rules b { color: var(--text); }
+  /* Afgelopen: compacte rijen */
+  .past { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .past-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .past-row + .past-row { border-top: 1px solid var(--line); }
+  .badge { flex: none; width: 46px; text-align: center; border-radius: 8px; padding: 5px 0; font-size: 12px; font-weight: 900; letter-spacing: .5px; }
+  .badge.ja { background: rgba(76,212,123,.14); color: var(--green); }
+  .badge.nee { background: rgba(239,91,76,.14); color: #ff7a6c; }
+  .past-main { flex: 1; min-width: 0; }
+  .past-q { font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+  .past-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .past-sub .me-won { color: var(--green); font-weight: 700; }
+  .past-sub .me-lost { color: #f0867b; font-weight: 700; }
+  .past-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .past-side .pot { font-size: 12px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .rules { margin: 28px 2px 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .rules summary { cursor: pointer; font-weight: 800; color: var(--text); }
+  .rules p { margin: 8px 0 0; }
 
   @media (max-width: 600px) {
     .bet { padding: 14px; }
-    .bet-q { font-size: 16px; }
+    .q { font-size: 17px; }
+    .play .seg { width: 100%; }
+    .amt { flex: 1; }
     .choose { margin-left: 0; width: 100%; }
     .choose .go { flex: 1; }
-    .amounts { width: 100%; }
-    .amt { flex: 1; padding: 8px 4px; }
+    .past-row { padding: 12px; gap: 10px; }
+    .past-side .stack { display: none; }
   }
   @media (max-width: 520px) {
     .app { padding: 10px; }
@@ -133,7 +180,7 @@
     .brand .word { display: none; }
     .user { margin-left: auto; }
     .nav { order: 3; width: 100%; margin: 0; }
-    .sides { grid-template-columns: 1fr; }
+    .top h1 { font-size: 22px; }
   }
   @media (prefers-reduced-motion: reduce) { .bet.flash { animation: none; } .bar i { transition: none; } }
 </style>
@@ -151,7 +198,7 @@
         <circle cx="20" cy="20" r="2.4" fill="#4cd47b"/>
         <circle cx="15" cy="25" r="2.4" fill="#4cd47b"/><circle cx="25" cy="25" r="2.4" fill="#4cd47b"/>
       </svg>
-      <span class="word"><small>VISSSTICK</small><b>Weddenschappen</b></span>
+      <span class="word"><small>VISSSTICK</small><b>Wedden</b></span>
     </a>
     <nav class="nav" aria-label="Spellen"></nav>
     <div class="user" id="user" hidden></div>
@@ -161,7 +208,7 @@
     <div class="top">
       <div>
         <h1>Weddenschappen</h1>
-        <p>JA of NEE? Zet in op de website of in Discord, alles loopt live gelijk.</p>
+        <p>JA of NEE? Zet in hier of in Discord, alles loopt live gelijk.</p>
       </div>
       <a class="make" id="make" href="/weddenschappen/nieuw">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
@@ -169,18 +216,21 @@
       </a>
     </div>
 
-    <div class="login" id="login" hidden>Je kijkt mee. Om in te zetten of zelf een weddenschap te maken: typ <code>/weddenschap</code> in Discord voor je persoonlijke link.</div>
+    <div class="login" id="login" hidden>Je kijkt mee. Om in te zetten of zelf een weddenschap te maken: typ <code>/weddenschap</code> in Discord.</div>
 
-    <section id="active-list" aria-label="Lopende weddenschappen"></section>
+    <div class="tabs" role="tablist">
+      <button class="tab" id="tab-active" role="tab" type="button" aria-selected="true">Lopend<span id="n-active"></span></button>
+      <button class="tab" id="tab-recent" role="tab" type="button" aria-selected="false">Afgelopen<span id="n-recent"></span></button>
+    </div>
 
-    <h2 id="recent-title" hidden>Net afgelopen</h2>
-    <section id="recent-list" aria-labelledby="recent-title"></section>
+    <section id="list" aria-live="polite"></section>
 
-    <p class="rules">
-      <b>Zo werkt het.</b> Kies een bedrag (<span id="amounts-text">50, 100, 250 of 500</span> punten) en zet in op JA of NEE: één keer per weddenschap, op de site of in Discord.
-      Als de sluittijd voorbij is, kan niemand meer inzetten. De maker geeft de uitslag door en een admin keurt die goed. Daarna krijgen de winnaars hun inzet terug plus een deel van de pot van de verliezers, naar verhouding van hun inzet (maximaal <span id="cap-text">3</span>x je inzet).
-      Weddenschappen lopen gewoon door na de maandreset. De winst komt dan bij je nieuwe saldo.
-    </p>
+    <details class="rules">
+      <summary>Hoe werkt het?</summary>
+      <p>Kies een bedrag (<span id="amounts-text">50, 100, 250 of 500</span> punten) en zet in op JA of NEE. Dat kan één keer per weddenschap, op de site of in Discord.</p>
+      <p>Na de sluittijd kan niemand meer inzetten. De maker geeft de uitslag door en een admin keurt die goed. Daarna krijgen de winnaars hun inzet terug, plus een deel van de pot van de verliezers naar verhouding van hun inzet (maximaal <span id="cap-text">3</span>x je inzet).</p>
+      <p>Weddenschappen lopen door na de maandreset. De winst komt dan bij je nieuwe saldo.</p>
+    </details>
   </main>
 </div>
 
@@ -188,11 +238,14 @@
 (() => {
   const $ = id => document.getElementById(id);
   const points = n => `${Number(n).toLocaleString('nl-NL')} punten`;
+  const num = n => Number(n).toLocaleString('nl-NL');
   let status = null;       // laatste /api/bets/status (met de lopende bets uit de stream erin)
   let clockOffset = 0;     // serverTijd - lokale tijd
   let busy = false;
+  let tab = new URLSearchParams(location.search).get('tab') === 'afgelopen' ? 'recent' : 'active'; // ?tab=afgelopen
   const chosen = {};       // betId -> gekozen bedrag
   const notes = {};        // betId -> { text, good, until }
+  const openLists = new Set(); // betIds waarvan de inzetlijst openstaat (blijft open bij live updates)
 
   // Element maken; tekst altijd als textContent (vragen en namen zijn van gebruikers)
   function h(tag, props = {}, children = []) {
@@ -215,7 +268,7 @@
     if (s >= 3600) return `${Math.floor(s / 3600)}u ${Math.floor(s / 60) % 60}m`;
     return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
   }
-  const when = ms => new Date(ms).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const day = ms => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 
   function renderUser(me) {
     const box = $('user');
@@ -226,11 +279,27 @@
     box.replaceChildren(VSkin.wrap(img, me.user.skin), text);
   }
 
+  // Profielfoto, of de eerste letter als we die niet hebben
+  function avatar(userId, name, size = '') {
+    const url = status.avatars && status.avatars[userId];
+    if (url) {
+      const img = h('img', { class: `av ${size}`, src: url, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy', title: name });
+      img.addEventListener('error', () => img.replaceWith(h('span', { class: `av ${size}`, title: name, text: (name || '?').charAt(0).toUpperCase() })));
+      return img;
+    }
+    return h('span', { class: `av ${size}`, title: name, text: (name || '?').charAt(0).toUpperCase() });
+  }
+
+  function stack(entries, right = false, max = 5) {
+    if (!entries.length) return h('span', { class: 'nobody', text: 'nog niemand' });
+    const shown = entries.slice(0, max).map(e => avatar(e.userId, `${e.name} (${num(e.amount)})`));
+    return h('div', { class: `stack${right ? ' right' : ''}` }, [...shown, entries.length > max ? h('span', { class: 'more', text: `+${entries.length - max}` }) : null]);
+  }
+
   // Wat je terugkrijgt per ingezet punt als die kant wint
-  function multiplier(own, other, extra = 0) {
-    const pool = own + extra;
-    if (pool <= 0) return null;
-    return Math.min(1 + other / pool, status.payoutCap);
+  function multiplier(own, other) {
+    if (own <= 0) return null;
+    return Math.min(1 + other / own, status.payoutCap);
   }
 
   function myEntry(bet) {
@@ -242,35 +311,11 @@
     return null;
   }
 
-  function statePill(bet) {
-    if (bet.status === 'resolved') return h('span', { class: 'pill done', text: `Uitslag: ${bet.outcome}` });
-    if (bet.proposedOutcome) return h('span', { class: 'pill wait', text: `Uitslag ${bet.proposedOutcome} doorgegeven, wacht op admin` });
-    if (!bet.open) return h('span', { class: 'pill wait', text: 'Inzetten gesloten, wacht op uitslag' });
-    if (bet.closesAt) return h('span', { class: 'pill open', 'data-closes': bet.closesAt, text: `Sluit over ${left(bet.closesAt)}` });
-    return h('span', { class: 'pill open', text: 'Open' });
-  }
-
-  function side(bet, key, mine) {
-    const data = bet[key];
-    const resolved = bet.status === 'resolved';
-    const label = key === 'ja' ? 'JA' : 'NEE';
-    const other = bet[key === 'ja' ? 'nee' : 'ja'].pool;
-    const m = multiplier(data.pool, other);
-    let info;
-    if (resolved) info = points(data.pool);
-    else info = `${data.entries.length} · ${points(data.pool)}${m ? ` · ${m.toFixed(1)}x` : ''}`;
-    const names = data.entries.length
-      ? data.entries.flatMap((e, i) => {
-        const shown = resolved && bet.outcome === label ? `+${e.payout}` : e.amount;
-        const name = mine && e.userId === status.user.id ? h('b', { text: 'jij' }) : e.name;
-        return [i ? ', ' : '', name, ` (${shown})`];
-      })
-      : ['Nog niemand'];
-    const cls = ['side', key, resolved ? (bet.outcome === label ? 'won' : 'lost') : ''].filter(Boolean).join(' ');
-    return h('div', { class: cls }, [
-      h('div', { class: 'side-top' }, [h('b', { text: label }), h('span', { text: info })]),
-      h('div', { class: 'names' }, names)
-    ]);
+  function stateText(bet) {
+    if (bet.proposedOutcome) return h('span', { class: 'state wait', text: `Uitslag ${bet.proposedOutcome} wacht op admin` });
+    if (!bet.open) return h('span', { class: 'state wait', text: 'Gesloten · wacht op uitslag' });
+    if (bet.closesAt) return h('span', { class: 'state open', 'data-closes': bet.closesAt, text: `Sluit over ${left(bet.closesAt)}` });
+    return h('span', { class: 'state open', text: 'Open' });
   }
 
   function note(bet) {
@@ -289,53 +334,67 @@
     } catch (error) { /* melding hieronder */ }
     busy = false;
     notes[betId] = { text: result.message, good: Boolean(result.ok), until: Date.now() + 6000 };
-    if (typeof result.balance === 'number' && status) status.balance = result.balance;
     await load();
+  }
+
+  // Volledige lijst van wie wat inzette, ingeklapt
+  function entriesList(bet) {
+    const all = bet.ja.entries.length + bet.nee.entries.length;
+    if (!all) return null;
+    const resolved = bet.status === 'resolved';
+    const col = (key, label) => {
+      const won = resolved && bet.outcome === label;
+      return [h('div', { class: `head ${key}`, text: label }), ...bet[key].entries.map(e => h('div', { class: `row${status.linked && e.userId === status.user.id ? ' me' : ''}` }, [
+        avatar(e.userId, e.name),
+        h('span', { class: 'n', text: e.name }),
+        h('span', { class: `a${won ? ' won' : ''}`, text: won ? `+${num(e.payout)}` : num(e.amount) })
+      ]))];
+    };
+    const ja = col('ja', 'JA'), nee = col('nee', 'NEE');
+    const cells = [];
+    for (let i = 0; i < Math.max(ja.length, nee.length); i++) cells.push(ja[i] || h('div'), nee[i] || h('div'));
+    const details = h('details', { class: 'list' }, [h('summary', { text: `Wie zette in? (${all})` }), h('div', { class: 'cols' }, cells)]);
+    details.open = openLists.has(bet.id);
+    details.addEventListener('toggle', () => { if (details.open) openLists.add(bet.id); else openLists.delete(bet.id); });
+    return details;
   }
 
   function playRow(bet, mine) {
     if (!status.linked) return null;
     if (mine) {
       return h('div', { class: 'play' }, [
-        h('span', { class: 'mine' }, ['Jij: ', h('b', { text: points(mine.amount) }), ` op ${mine.choice}`]),
+        h('span', { class: 'mine' }, ['Je zette ', h('b', { text: points(mine.amount) }), ' in op ', h('b', { class: mine.choice.toLowerCase(), text: mine.choice })]),
         note(bet)
       ]);
     }
     if (!bet.open) return notes[bet.id] ? h('div', { class: 'play' }, [note(bet)]) : null;
 
     const amount = chosen[bet.id] || null;
-    const amountButtons = status.amounts.map(a => h('button', {
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Inzet' }, status.amounts.map(a => h('button', {
       class: 'amt', type: 'button', 'aria-pressed': String(amount === a), disabled: busy || status.balance < a,
       title: status.balance < a ? 'Niet genoeg punten' : null, text: String(a),
       onclick: () => { chosen[bet.id] = a; render(); }
-    }));
-    const go = (choice) => h('button', {
-      class: `go ${choice.toLowerCase()}`, type: 'button', disabled: busy || !amount,
-      text: amount ? `${choice === 'JA' ? 'Ja' : 'Nee'} · ${amount}` : (choice === 'JA' ? 'Ja' : 'Nee'),
+    })));
+    const go = choice => h('button', {
+      class: `go ${choice.toLowerCase()}${amount ? ' ready' : ''}`, type: 'button', disabled: busy || !amount,
+      title: amount ? null : 'Kies eerst een bedrag',
+      text: choice === 'JA' ? 'Ja' : 'Nee',
       onclick: () => {
         if (!amount || busy) return;
         if (!confirm(`${points(amount)} inzetten op ${choice}?\n\n"${bet.question}"\n\nJe kunt maar één keer inzetten.`)) return;
         post('place', { id: bet.id, choice, amount }, bet.id);
       }
     });
-    return h('div', { class: 'play' }, [
-      h('span', { class: 'label', text: 'Inzet' }),
-      h('div', { class: 'amounts' }, amountButtons),
-      h('div', { class: 'choose' }, [go('JA'), go('NEE')]),
-      note(bet)
-    ]);
+    return h('div', { class: 'play' }, [seg, h('div', { class: 'choose' }, [go('JA'), go('NEE')]), note(bet)]);
   }
 
   // De maker (en de beheerder) geeft de uitslag door
   function ownerRow(bet) {
     if (!status.linked || bet.status === 'resolved') return null;
-    const isOwner = bet.creatorId === status.user.id || status.isAdmin;
-    if (!isOwner) return null;
-    if (bet.proposedOutcome) {
-      return h('div', { class: 'owner' }, [h('span', {}, ['Je gaf de uitslag ', h('b', { text: bet.proposedOutcome }), ' door. Een admin keurt hem goed in Discord.'])]);
-    }
+    if (bet.creatorId !== status.user.id && !status.isAdmin) return null;
+    if (bet.proposedOutcome) return null; // staat al in de kopregel
     const propose = outcome => h('button', {
-      class: `go ${outcome.toLowerCase()}`, type: 'button', disabled: busy, text: `Uitslag: ${outcome}`,
+      class: `go ready ${outcome.toLowerCase()}`, type: 'button', disabled: busy, text: outcome,
       onclick: () => {
         const extra = bet.open ? '\n\nHet inzetten sluit dan meteen.' : '';
         if (!confirm(`De uitslag van "${bet.question}" is ${outcome}?${extra}\n\nEen admin keurt hem goed, daarna wordt er uitbetaald.`)) return;
@@ -343,27 +402,46 @@
       }
     });
     const text = bet.open
-      ? ['Jouw weddenschap. Is de uitslag al bekend? Geef hem door, dan sluit het inzetten.']
-      : [h('b', { text: 'Het inzetten is gesloten.' }), ' Geef de uitslag door als hij bekend is.'];
+      ? ['Jouw weddenschap. Uitslag al bekend?']
+      : [h('b', { text: 'Inzetten gesloten.' }), ' Wat is de uitslag?'];
     return h('div', { class: 'owner' }, [h('span', {}, text), propose('JA'), propose('NEE')]);
   }
 
-  function card(bet) {
+  function activeCard(bet) {
     const mine = myEntry(bet);
     const total = bet.ja.pool + bet.nee.pool;
-    const jaPct = total ? (bet.ja.pool / total) * 100 : 50;
-    const meta = [statePill(bet)];
-    if (bet.creatorName) meta.push(h('span', { text: `door ${bet.creatorName}` }));
-    if (bet.status !== 'resolved' && bet.closesAt && bet.open) meta.push(h('span', { text: `sluit ${when(bet.closesAt)}` }));
-    if (bet.status === 'resolved' && bet.resolvedAt) meta.push(h('span', { text: `afgelopen ${when(bet.resolvedAt)}` }));
+    const jaPct = total ? Math.round((bet.ja.pool / total) * 100) : 50;
+    const mJa = multiplier(bet.ja.pool, bet.nee.pool), mNee = multiplier(bet.nee.pool, bet.ja.pool);
     return h('article', { class: 'bet', id: `bet-${bet.id}` }, [
-      h('div', { class: 'bet-head' }, [h('span', { class: 'bet-id', text: `#${bet.id}` }), h('div', { class: 'bet-q', text: bet.question })]),
-      h('div', { class: 'bet-meta' }, meta),
-      h('div', { class: 'sides' }, [side(bet, 'ja', mine), side(bet, 'nee', mine)]),
-      h('div', { class: 'bar', 'aria-hidden': 'true' }, [h('i', { class: 'j', style: `width:${jaPct}%` }), h('i', { class: 'n', style: `width:${100 - jaPct}%` })]),
-      h('div', { class: 'pot', text: `Pot: ${points(bet.totalPool)}` }),
-      bet.status === 'resolved' ? null : playRow(bet, mine),
+      h('div', { class: 'who' }, [avatar(bet.creatorId, bet.creatorName, 'lg'), h('span', {}, [h('b', { text: bet.creatorName || 'Admin' })]), stateText(bet)]),
+      h('div', { class: 'q', text: bet.question }),
+      h('div', { class: 'odds' }, [
+        h('span', { class: 'ja' }, ['JA ', h('small', { text: total ? `${jaPct}%${mJa ? ` · ${mJa.toFixed(1)}x` : ''}` : '' })]),
+        h('span', { class: 'nee' }, [h('small', { text: total ? `${mNee ? `${mNee.toFixed(1)}x · ` : ''}${100 - jaPct}%` : '' }), ' NEE'])
+      ]),
+      h('div', { class: `bar${total ? '' : ' none'}`, 'aria-hidden': 'true' }, [h('i', { class: 'j', style: `width:${jaPct}%` }), h('i', { class: 'n', style: `width:${100 - jaPct}%` })]),
+      h('div', { class: 'backers' }, total
+        ? [stack(bet.ja.entries), h('span', { class: 'pot', text: `Pot ${num(total)}` }), stack(bet.nee.entries, true)]
+        : [h('span', { class: 'nobody center', text: 'Nog geen inzetten' })]),
+      entriesList(bet),
+      playRow(bet, mine),
       ownerRow(bet)
+    ]);
+  }
+
+  function pastRow(bet) {
+    const mine = myEntry(bet);
+    const winners = bet[bet.outcome === 'JA' ? 'ja' : 'nee'].entries;
+    const sub = [`door ${bet.creatorName || 'Admin'}`];
+    if (bet.resolvedAt) sub.push(` · ${day(bet.resolvedAt)}`);
+    if (mine) {
+      const won = mine.choice === bet.outcome;
+      sub.push(' · ', h('span', { class: won ? 'me-won' : 'me-lost', text: won ? `jij +${num(mine.payout)}` : `jij -${num(mine.amount)}` }));
+    }
+    return h('div', { class: 'past-row', id: `bet-${bet.id}` }, [
+      h('span', { class: `badge ${bet.outcome.toLowerCase()}`, text: bet.outcome }),
+      h('div', { class: 'past-main' }, [h('div', { class: 'past-q', text: bet.question }), h('div', { class: 'past-sub' }, sub)]),
+      h('div', { class: 'past-side' }, [h('span', { class: 'pot', text: `Pot ${num(bet.totalPool)}` }), winners.length ? stack(winners, false, 4) : null])
     ]);
   }
 
@@ -371,24 +449,27 @@
     if (!status) return;
     $('login').hidden = status.linked;
     const make = $('make');
-    if (status.linked) {
-      const leftToday = status.isAdmin ? null : Math.max(0, status.maxPerDay - status.createdToday);
-      make.classList.toggle('off', leftToday === 0);
-      $('make-left').textContent = leftToday === null ? '' : leftToday === 0 ? '(morgen weer)' : `(${leftToday}/${status.maxPerDay} vandaag)`;
-    } else {
-      make.classList.remove('off');
-      $('make-left').textContent = '';
-    }
+    const leftToday = status.linked && !status.isAdmin ? Math.max(0, status.maxPerDay - status.createdToday) : null;
+    make.classList.toggle('off', leftToday === 0);
+    $('make-left').textContent = leftToday === null ? '' : leftToday === 0 ? '(morgen weer)' : `(${leftToday}/${status.maxPerDay})`;
     $('amounts-text').textContent = status.amounts.slice(0, -1).join(', ') + ' of ' + status.amounts[status.amounts.length - 1];
     $('cap-text').textContent = status.payoutCap;
+    $('n-active').textContent = status.active.length || '';
+    $('n-recent').textContent = '';
+    $('tab-active').setAttribute('aria-selected', String(tab === 'active'));
+    $('tab-recent').setAttribute('aria-selected', String(tab === 'recent'));
 
-    // Open bets eerst (sluiten het eerst bovenaan), daarna die op een uitslag wachten
-    const active = [...status.active].sort((a, b) => (b.open - a.open) || ((a.closesAt || Infinity) - (b.closesAt || Infinity)) || (b.id - a.id));
-    $('active-list').replaceChildren(...(active.length
-      ? active.map(card)
-      : [h('div', { class: 'empty', text: 'Er lopen nu geen weddenschappen. Maak de eerste!' })]));
-    $('recent-title').hidden = !status.recent.length;
-    $('recent-list').replaceChildren(...status.recent.map(card));
+    if (tab === 'active') {
+      // Open eerst (wat het eerst sluit bovenaan), daarna die op een uitslag wachten
+      const active = [...status.active].sort((a, b) => (b.open - a.open) || ((a.closesAt || Infinity) - (b.closesAt || Infinity)) || (b.id - a.id));
+      $('list').replaceChildren(...(active.length
+        ? active.map(activeCard)
+        : [h('div', { class: 'empty', text: 'Er lopen nu geen weddenschappen. Maak de eerste!' })]));
+    } else {
+      $('list').replaceChildren(status.recent.length
+        ? h('div', { class: 'past' }, status.recent.map(pastRow))
+        : h('div', { class: 'empty', text: 'Nog geen afgelopen weddenschappen.' }));
+    }
   }
 
   async function load() {
@@ -411,19 +492,20 @@
       if (!status) return;
       const data = JSON.parse(event.data);
       clockOffset = data.serverNow - Date.now();
-      Object.assign(status, { active: data.active, recent: data.recent });
+      Object.assign(status, { active: data.active, recent: data.recent, avatars: data.avatars });
       if (!busy) render();
     };
   }
 
-  // Aftellen; voorbij een sluittijd opnieuw laden (de server sluit hem binnen 30 s)
+  for (const name of ['active', 'recent']) $(`tab-${name}`).addEventListener('click', () => { tab = name; render(); });
+
+  // Aftellen en meldingen weghalen
   setInterval(() => {
     if (!status || busy) return;
-    for (const pill of document.querySelectorAll('.pill[data-closes]')) {
-      const closes = Number(pill.dataset.closes);
-      pill.textContent = closes > Date.now() + clockOffset ? `Sluit over ${left(closes)}` : 'Sluit nu…';
+    for (const el of document.querySelectorAll('[data-closes]')) {
+      const closes = Number(el.dataset.closes);
+      el.textContent = closes > Date.now() + clockOffset ? `Sluit over ${left(closes)}` : 'Sluit nu…';
     }
-    // Meldingen na een paar seconden weghalen
     for (const [id, n] of Object.entries(notes)) if (n.until <= Date.now()) { delete notes[id]; render(); }
   }, 1000);
 

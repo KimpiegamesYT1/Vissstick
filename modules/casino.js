@@ -564,6 +564,30 @@ function publicBet(bet) {
 }
 
 /**
+ * Profielfoto's van iedereen in deze bets (laatste websessie, zelfde bron als de statspagina).
+ * Wie de website nooit opende heeft er geen: de pagina toont dan een letter.
+ */
+function betAvatars(bets) {
+  const ids = new Set();
+  for (const bet of bets) {
+    ids.add(bet.creatorId);
+    for (const e of [...bet.ja.entries, ...bet.nee.entries]) ids.add(e.userId);
+  }
+  if (!ids.size) return {};
+  const list = [...ids];
+  try {
+    const rows = getDatabase().prepare(`
+      SELECT user_id, avatar_url FROM rocket_web_sessions s
+      WHERE avatar_url IS NOT NULL AND user_id IN (${list.map(() => '?').join(',')})
+        AND last_seen = (SELECT MAX(last_seen) FROM rocket_web_sessions WHERE user_id = s.user_id)
+    `).all(...list);
+    return Object.fromEntries(rows.map(r => [r.user_id, r.avatar_url]));
+  } catch (error) {
+    return {};
+  }
+}
+
+/**
  * Alles voor de weddenschappenpagina: lopende bets + de laatste afgelopen
  */
 function getPublicBets() {
@@ -571,13 +595,16 @@ function getPublicBets() {
   const recent = db.prepare(`
     SELECT * FROM bets WHERE status = 'resolved' ORDER BY resolved_at DESC, id DESC LIMIT 10
   `).all();
+  const active = getOpenBets().map(publicBet);
+  const recentBets = recent.map(publicBet);
   return {
     serverNow: Date.now(),
     amounts: BET_AMOUNTS,
     maxPerDay: BET_MAX_PER_DAY,
     payoutCap: BET_PAYOUT_CAP,
-    active: getOpenBets().map(publicBet),
-    recent: recent.map(publicBet)
+    active,
+    recent: recentBets,
+    avatars: betAvatars([...active, ...recentBets])
   };
 }
 
