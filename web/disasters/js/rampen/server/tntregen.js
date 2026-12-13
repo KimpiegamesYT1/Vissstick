@@ -12,6 +12,7 @@
 // TNT die de map uitvalt verdwijnt bij allebei vanzelf (geen bericht).
 
 import { explosieBlokken, EXPLOSIE } from '../../explosie.js';
+import { valExplosie } from '../../valblokken.js';
 import { shapeBoxes } from '../../shapes.js';
 
 export const id = 'tntregen';
@@ -122,7 +123,11 @@ export function maakServer() {
           t.weg = weg = true;
           const cx = t.x, cy = t.y + 0.5, cz = t.z;
           const sloop = !t.nat;
-          if (sloop) explosieBlokken(w, cx, cy, cz, { straal: TNTREGEN.straal, verzamel: lijst, random: ctx.random });
+          if (sloop) {
+            const van = lijst.length;
+            explosieBlokken(w, cx, cy, cz, { straal: TNTREGEN.straal, verzamel: lijst, random: ctx.random });
+            valExplosie(ctx, cx, cy, cz, lijst, van);   // een paar blokken vliegen weg (blokken staan nog)
+          }
           // Kettingreactie: TNT in de buurt wegslingeren; een lont die al loopt, loopt gewoon door.
           const kick = [];
           for (const o of s.tnt) {

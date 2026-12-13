@@ -8,6 +8,7 @@
 // Doel: "de speler" is een willekeurige levende speler; "stil" geldt per speler (wie 3 s stilstaat, krijgt de volgende).
 
 import { explosieBlokken } from '../../explosie.js';
+import { valExplosie } from '../../valblokken.js';
 
 export const id = 'bliksem';
 
@@ -116,10 +117,12 @@ export function maakServer() {
         if (top) {
           if (!lijst) lijst = [];
           ctx.zend({ slag: [x, top, z], soort: s.qsoort[i] });   // eerst het bericht, de blokken zijn nog heel
+          const van = lijst.length;
           explosieBlokken(w, x + 0.5, top, z + 0.5, {
             straal: BLIKSEM.sloopStraal, diepte: BLIKSEM.sloopDiepte, diepteStraal: BLIKSEM.sloopDiepteStraal,
             verzamel: lijst, random: rnd,
           });
+          valExplosie(ctx, x + 0.5, top, z + 0.5, lijst, van);   // een paar blokken vliegen weg (blokken staan nog)
           s.laatsteDoel = s.qsoort[i];
         }
         s.n--;

@@ -12,6 +12,7 @@
 //   toestand(): { w, sch: [[…], …] } voor laatkomers.
 
 import { explosieBlokken } from '../../explosie.js';
+import { valExplosie } from '../../valblokken.js';
 
 export const id = 'withers';
 
@@ -259,7 +260,9 @@ function vlieg(sctx, s, sp) {
   if (!knallen.length) return;
   // Eerst alle berichten (de blokken zijn dan nog heel: schade en brokken), dan de blokken in één keer.
   for (const [nr, ix, iy, iz, blauw] of knallen) {
+    const van = s.lijst.length;
     explosieBlokken(w, ix, iy, iz, { straal: blauw ? S.straalBlauw : S.straal, verzamel: s.lijst, random: sctx.random });
+    valExplosie(sctx, ix, iy, iz, s.lijst, van);   // een paar blokken vliegen weg (blokken staan nog)
     sctx.zend({ knal: [nr, r2(ix), r2(iy), r2(iz), blauw] });
   }
 }

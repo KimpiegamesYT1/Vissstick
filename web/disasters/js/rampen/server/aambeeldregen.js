@@ -2,19 +2,18 @@
 // laadt deze map vanzelf) en in de oefenmodus in de browser. Uitleg over het gedrag: ../aambeeldregen.js.
 //
 // Wat draait waar:
-// - Server: kiest waar en wanneer een aambeeld valt (om de 4-8 ticks, hooguit `max`), rekent elke tick de val, beslist het
-//   landen en breekt het blok (sctx.change). De val zelf is voorspelbaar, dus er gaat maar één bericht per aambeeld heen.
-//   Een aambeeld landt op het eerste vaste blok onder zich, ook in een gat of onder een overhang en bij de hoogste
-//   valsnelheid. Het slaat een klein kratervlak: het landingblok plus 2-3 buren en de blokken direct eronder, in een
-//   halve bol met straal ±1,5 (alleen hetzelfde niveau en één laag eronder, nooit omhoog), samen ±4-7 breekbare blokken
-//   en hard begrensd op 7. Planten boven weggehaalde blokken gaan mee; materiaal- en onbreekbare blokken blijven heel
+// - Server: kiest waar en wanneer een aambeeld valt (om de 1-3 ticks, ±10 per seconde zoals op Hypixel, hooguit `max`),
+//   rekent elke tick de val, beslist het landen en breekt het blok (sctx.change). De val zelf is voorspelbaar, dus er
+//   gaat maar één bericht per aambeeld heen. Een aambeeld landt op het eerste vaste blok onder zich, ook in een gat of
+//   onder een overhang en bij de hoogste valsnelheid. Het breekt precies ÉÉN blok: het blok waar het op landt (zoals op
+//   Hypixel; de massa doet het werk). Een plant erboven gaat mee; materiaal- en onbreekbare blokken blijven heel
 //   (dan verdwijnt het aambeeld). Zit het al in een blok, dan gaat het naar de bovenkant in plaats van erdoorheen; is
 //   er niets om op te landen, dan verdwijnt het onderaan.
 // - Browser: rekent met dezelfde `val()` de val na voor het beeld (en voor de treffer op de eigen speler: schade blijft
 //   daar), en haalt het aambeeld weg als de server zegt dat het geland is. Een treffer telt één keer per aambeeld.
 //
 // Berichten (server -> browser, naar ontvang(); alles in arrays, getallen afgerond):
-//   { a: [[nr, x, y, z, draai, vy], …] }   nieuwe aambeelden (hooguit één per 4-8 ticks); ook de toestand voor laatkomers
+//   { a: [[nr, x, y, z, draai, vy], …] }   nieuwe aambeelden (hooguit één per 1-3 ticks); ook de toestand voor laatkomers
 //   { w: [[nr, bx, by, bz, soort], …] }    aambeelden die weg zijn; soort 0 = blok gebroken, 1 = materiaal (heel), -1 = de kaart uit
 
 import { shapeBoxes } from '../../shapes.js';
@@ -22,8 +21,8 @@ import { shapeBoxes } from '../../shapes.js';
 export const id = 'aambeeldregen';
 
 export const AAMBEELDREGEN = {
-  elke: [4, 8],         // ticks tussen twee aambeelden (0,2-0,4 s)
-  max: 32,              // zoveel aambeelden tegelijk, hooguit
+  elke: [1, 3],         // ticks tussen twee aambeelden (gemiddeld 2: ±10 per seconde)
+  max: 64,              // zoveel aambeelden tegelijk, hooguit
   materiaal: 4,         // blokken met sterkte >= dit (klei, kwarts, metaal) of onbreekbaar breken niet: het aambeeld verdwijnt
   breed: 0.5,           // halve breedte van het aambeeld (voor de treffer)
   hoog: 1,              // hoogte van het aambeeld (voor de treffer)
@@ -63,7 +62,7 @@ const KRATER = [
   [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1],             // één laag eronder, naast
   [1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1],              // zelfde niveau, schuin
 ];
-const KRATER_MAX = 7;
+const KRATER_MAX = 1;   // alleen het landingblok (de rest van KRATER doet zo niet mee; laten staan voor als het weer groter moet)
 
 // Eén tick van de val van aambeeld t (server en browser rekenen hetzelfde). Zet t.px/py/pz (vorige plek), t.vyOud,
 // t.nat, t.plons (net in het water gevallen), t.vy en t.ny (de hoogte als er niets in de weg zit). Landt hij, dan is

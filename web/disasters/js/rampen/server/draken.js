@@ -1,9 +1,11 @@
 // Draken, server-deel (plan-rampen-server.md): de banen, de duiken en het slopen. Zonder Three.js: draait op de server
 // (modules/disasters/rampen.js laadt deze map vanzelf) en in de oefenmodus in de browser. Uitleg: ../draken.js.
 //
-// - 3 draken vliegen blijvend op dakhoogte tussen willekeurige punten over de hele map; elke draak duikt af en toe (om de
-//   30-55 s, hooguit één tegelijk) op een speler af (het dichtstbijzijnde doel uit sctx.spelers(), hij blijft die speler
-//   kort volgen) en klimt daarna weer.
+// - 3 draken vliegen blijvend dwars over de HELE map, zoals op Hypixel: elke vlucht gaat door een willekeurig punt in de
+//   map (op de hoogte van de daken daar, dus dwars door gebouwen heen) en eindigt buiten de map aan de overkant. Daar
+//   maakt de draak een grote bocht en begint aan de volgende vlucht. Af en toe (om de 30-55 s, hooguit één tegelijk)
+//   duikt een draak op een speler af (het dichtstbijzijnde doel uit sctx.spelers()) en vliegt daarna weer verder.
+// - Een paar van de gesloopte blokken vallen als echt blok naar beneden (js/valblokken.js): de map vervormt.
 // - Slopen: een bal rond het lijf en een kleinere rond de kop. Cellen komen in een wachtrij (typed array, geen dubbele);
 //   elke `flushTikken` ticks (of elke tick als er veel ligt) gaat een kleine portie (`maxPerWijziging`) via sctx.change.
 //   De porties zijn klein gehouden: in de browser kost applyChanges tijd (6-25 ms voor een grote sloop).
@@ -11,6 +13,8 @@
 //     { p: [x, y, z, yaw, pitch, ...] }   per draak 5 getallen (2 decimalen), in vaste volgorde; ook toestand()
 //     { b: [x, y, z, ...] }               een paar blokken die zo weg gaan (voor de brokstukken, vóór de blokwijziging)
 // - De schade aan de speler rekent de browser (op de posities).
+
+import { valLos } from '../../valblokken.js';
 
 export const id = 'draken';
 
@@ -22,10 +26,12 @@ export const DRAKEN = {
   bocht: 0.05, duikBocht: 0.07, stijgBocht: 0.04,   // rad per tick (yaw en pitch)
   maxPitch: 0.75,
   versnel: 0.015,
-  aankomst: 8,              // afstand waarop het volgende punt gekozen wordt
-  hoogteBoven: [3, 17],     // vlieghoogte boven het dak van het gekozen punt
-  rand: 3,                  // punten in de map kiezen op minstens zoveel blokken van de rand
-  uitMap: 24,               // verder dan dit buiten de map buigt het doel naar binnen (clamp van de plek)
+  aankomst: 12,             // afstand tot het eindpunt waarop de volgende vlucht begint
+  hoogteDak: [-4, 3],       // vlieghoogte rond het dak van het punt waar de vlucht door gaat (negatief: door het gebouw)
+  rand: 8,                  // het punt waar de vlucht door gaat ligt minstens zoveel blokken van de rand
+  minAfstand: 20,           // ... en minstens zo ver van de draak (anders is de richting toevallig)
+  buiten: 14,               // het eindpunt van een vlucht ligt zoveel blokken buiten de map, aan de overkant
+  uitMap: 40,               // verder dan dit buiten de map komt een draak niet (clamp van de plek)
   // Duiken (zeldzaam: de draken vliegen vooral rond; af en toe een korte duik)
   duikTussen: [30, 55],     // s tot de volgende duik van een draak
   duikMax: 4,               // s hooguit duiken
@@ -35,6 +41,7 @@ export const DRAKEN = {
   lijfStraal: 2.8, kopStraal: 2.0, kopVoor: 5.8,
   wachtrij: 1600, maxPerWijziging: 100, flushTikken: 4, flushMin: 200,
   bezinken: 10, brokkenStraal: 4, brokkenAantal: 4,
+  vallen: 3, vallenVanaf: 12,   // per portie zoveel blokken als vallend blok (bij minder gesloopte blokken naar verhouding)
   // Speler (browser)
   lijfRaak: 2.7, kopRaak: 2.3,
   schade: [3, 6], duw: 1.3, duwOmhoog: 0.65, immuun: 1.5,
@@ -52,7 +59,7 @@ const klem = (v, a, b) => v < a ? a : v > b ? b : v;
 const PI2 = Math.PI * 2;
 const hoekVerschil = d => { d %= PI2; return d > Math.PI ? d - PI2 : d < -Math.PI ? d + PI2 : d; };
 const r2 = v => Math.round(v * 100) / 100;
-const ROND = 0, DUIK = 1, KLIM = 2;
+const ROND = 0, DUIK = 1, KLIM = 2, UIT = 3;   // ROND/KLIM: naar het punt P in de map; UIT: van P naar buiten
 
 // Celverschuivingen van een bal met straal r, plat in een Int8Array (dx, dy, dz, ...).
 function bal(r) {
@@ -82,7 +89,8 @@ export function maakServer() {
       s.x = new Float32Array(N); s.y = new Float32Array(N); s.z = new Float32Array(N);
       s.yaw = new Float32Array(N); s.pitch = new Float32Array(N); s.v = new Float32Array(N);
       s.tx = new Float32Array(N); s.ty = new Float32Array(N); s.tz = new Float32Array(N);
-      s.mode = new Uint8Array(N); s.tot = new Int32Array(N); s.duikVolgende = new Int32Array(N);
+      s.mode = new Uint8Array(N); s.tot = new Int32Array(N); s.duikVolgende = new Int32Array(N); s.vluchtTot = new Int32Array(N);
+      s.ex = new Float32Array(N); s.ez = new Float32Array(N);   // eindpunt van de vlucht (buiten de map)
       s.doel = new Array(N).fill(null);   // spelerId van wie er gedoken wordt
       s.hx = new Float32Array(N); s.hy = new Float32Array(N); s.hz = new Float32Array(N);   // vliegrichting (eenheidsvector)
       s.tikken = 0; s.laatsteFlush = 0;
@@ -134,16 +142,34 @@ function positie(s) {
 
 // --- Vliegen ---
 
-// Kiest een nieuw doel voor draak i. `hoog`: na een duik, hoog.
+// Een nieuwe vlucht voor draak i: door een willekeurig punt P in de map, naar een eindpunt buiten de map aan de
+// overkant (de lijn van de draak door P, doorgetrokken tot `buiten` blokken voorbij de rand). `hoog`: na een duik.
 function kiesDoel(sctx, s, i, hoog) {
-  const w = sctx.world, [sx, sy, sz] = w.size, m = S.rand;
-  const x = m + sctx.random() * (sx - 2 * m), z = m + sctx.random() * (sz - 2 * m);
+  const w = sctx.world, [sx, sy, sz] = w.size, m = Math.min(S.rand, sx / 4, sz / 4);
+  let px = sx / 2, pz = sz / 2;
+  for (let k = 0; k < 8; k++) {
+    px = m + sctx.random() * (sx - 2 * m); pz = m + sctx.random() * (sz - 2 * m);
+    if (Math.hypot(px - s.x[i], pz - s.z[i]) >= S.minAfstand) break;
+  }
   // De hoogte volgt het dak van dit punt (de complex-map heeft twee niveaus), geen mediaan van de hele kaart.
-  const dak = w.roof[(z | 0) * sx + (x | 0)];
-  const y = dak + (hoog ? S.hoogteBoven[1] : s.rnd(S.hoogteBoven));
-  s.tx[i] = x; s.ty[i] = klem(y, 4, sy - 4); s.tz[i] = z;
+  const dak = w.roof[(pz | 0) * sx + (px | 0)];
+  const y = klem(dak + (hoog ? S.hoogteDak[1] : s.rnd(S.hoogteDak)), 4, sy - 4);
+  let dx = px - s.x[i], dz = pz - s.z[i];
+  const l = Math.hypot(dx, dz) || 1;
+  dx /= l; dz /= l;
+  if (l < 1) { const a = sctx.random() * PI2; dx = Math.cos(a); dz = Math.sin(a); }
+  // Waar de lijn vanaf P de (vergrote) rechthoek verlaat.
+  const b = S.buiten;
+  const tx = dx > 1e-6 ? (sx + b - px) / dx : dx < -1e-6 ? (-b - px) / dx : Infinity;
+  const tz = dz > 1e-6 ? (sz + b - pz) / dz : dz < -1e-6 ? (-b - pz) / dz : Infinity;
+  const t = Math.min(tx, tz);
+  // Eerst naar P (dan klopt de hoogte daar), daarna rechtdoor naar het eindpunt (vlieg: UIT).
+  s.tx[i] = px; s.ty[i] = y; s.tz[i] = pz;
+  s.ex[i] = px + dx * t; s.ez[i] = pz + dz * t;
   s.mode[i] = hoog ? KLIM : ROND;
   s.doel[i] = null;
+  // Noodrem: komt hij er niet (bocht te krap), dan na deze tijd toch een nieuwe vlucht.
+  s.vluchtTot[i] = s.tikken + Math.round(((l + t) / S.snelheid) * 1.5) + 3 * sctx.tps;
 }
 
 // Het dichtstbijzijnde levende doel bij draak i (of null).
@@ -183,7 +209,9 @@ function vlieg(sctx, s, i) {
   const hor = Math.hypot(dx, dz), af = Math.hypot(hor, dy);
   if (mode === DUIK) {
     if (af < S.duikKlaar || s.tikken >= s.tot[i]) kiesDoel(sctx, s, i, true);
-  } else if (af < S.aankomst) kiesDoel(sctx, s, i, false);
+  } else if (s.tikken >= s.vluchtTot[i]) kiesDoel(sctx, s, i, false);
+  else if (mode !== UIT && hor < S.aankomst) { s.tx[i] = s.ex[i]; s.tz[i] = s.ez[i]; mode = s.mode[i] = UIT; }   // door P: rechtdoor
+  else if (mode === UIT && hor < S.aankomst) kiesDoel(sctx, s, i, false);   // buiten de map: grote bocht, volgende vlucht
 
   // Sturen: yaw naar het doel (begrensd), pitch naar de hoogte van het doel.
   const dyaw = hoekVerschil(Math.atan2(dz, dx) - s.yaw[i]);
@@ -249,5 +277,11 @@ function flush(sctx, s, alles) {
   const b = [], nb = Math.min(n, S.brokkenAantal);
   for (let j = 0; j < nb; j++) { const e = uit[Math.floor(sctx.random() * n)]; b.push(e[0], e[1], e[2]); }
   sctx.zend({ b });
+  // Een paar blokken vallen als echt blok (vóór de wijziging: dan weten we nog wat ze waren). Met een zetje opzij.
+  const nv = n >= S.vallenVanaf ? S.vallen : sctx.random() < n / S.vallenVanaf ? 1 : 0;
+  for (let j = 0; j < nv; j++) {
+    const e = uit[Math.floor(sctx.random() * n)], a = sctx.random() * PI2, v = 0.05 + sctx.random() * 0.15;
+    valLos(sctx, e[0], e[1], e[2], Math.cos(a) * v, 0.05 + sctx.random() * 0.2, Math.sin(a) * v);
+  }
   sctx.change(uit, { settle: S.bezinken });
 }

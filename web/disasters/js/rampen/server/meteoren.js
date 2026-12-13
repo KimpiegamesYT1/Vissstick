@@ -3,6 +3,7 @@
 // oefenmodus in de browser. Uitleg en berichten: ../meteoren.js.
 
 import { explosieBlokken } from '../../explosie.js';
+import { valExplosie } from '../../valblokken.js';
 import { vuurVoor, vuurToestand, vuurOntvang } from '../../vuurlogica.js';
 
 export const id = 'meteoren';
@@ -132,7 +133,9 @@ export function maakServer() {
         for (let k = 0; k < n; k++) {
           const t = knallen[k];
           m.splice(m.indexOf(t), 1);
+          const van = lijst.length;
           explosieBlokken(w, t.x, t.y, t.z, { straal: METEOREN.straal, sloop: !t.nat, verzamel: lijst, random: rnd });
+          valExplosie(ctx, t.x, t.y, t.z, lijst, van);   // een paar blokken vliegen weg (blokken staan nog)
           knal.push(t.nr, r3(t.x), r3(t.y), r3(t.z), t.nat ? 1 : 0);
         }
         ctx.zend({ knal });

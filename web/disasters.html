@@ -149,6 +149,7 @@ import { Pvp } from '/disasters/js/pvp.js';
 import { Wezens } from '/disasters/js/wezens.js';
 import { AndereSpelers, maakPositie, VLAG } from '/disasters/js/spelers.js';
 import { Vuur } from '/disasters/js/vuur.js';
+import { ValBeeld } from '/disasters/js/valbeeld.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
@@ -846,6 +847,8 @@ function maakSysteem() {
   // Vuur dat zich verspreidt: de logica draait als server-deel (js/vuurlogica.js, Meteorenregen en Zonnevlam), dit is het
   // beeld en de eigen speler (js/vuur.js). Tikt mee met de rampen, ook als er geen ramp meer aan is, zodat brand uitbrandt.
   rampen.ctx.vuur = new Vuur(world, effecten, rampen.ctx);
+  // Vallende blokken (explosies, Draken): de logica is een server-deel (js/valblokken.js), dit is het beeld.
+  rampen.ctx.val = new ValBeeld(world, effecten, rampen.ctx);
   rampen.ctx.wezens = wezens;
   rampen.ctx.slaan = new Slaan();   // klikken op wezens (js/slaan.js)
   rampen.ctx.pvp = new Pvp();       // klikken op andere spelers (js/pvp.js); ctx.andere komt online zodra die bestaat
@@ -886,6 +889,7 @@ function koppelSysteem() {
   effecten.zetWereld(world);
   rampen.ctx.world = world;
   rampen.ctx.vuur = new Vuur(world, effecten, rampen.ctx);
+  rampen.ctx.val = new ValBeeld(world, effecten, rampen.ctx);
   maakRegen();
 }
 
@@ -894,6 +898,7 @@ function ruimWereldOp() {
   if (!world) return;
   rampen?.stopAll();
   if (rampen?.ctx.vuur) { rampen.ctx.vuur.dispose(); rampen.ctx.vuur = null; }   // vlambeeld van deze wereld weg
+  if (rampen?.ctx.val) { rampen.ctx.val.dispose(); rampen.ctx.val = null; }
   wezens?.kuddes.clear();
   if (weer.regen) { weer.regen.mesh.removeFromParent(); weer.regen.dispose(); weer.regen = null; }
   if (spawnGroup) { spawnGroup.removeFromParent(); spawnGroup.children[0]?.geometry.dispose(); spawnGroup = null; }
@@ -1360,6 +1365,7 @@ renderer.setAnimationLoop(now => {
   if (effecten) {
     effecten.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
     rampen?.ctx.vuur?.update(dt);
+    rampen?.ctx.val?.update(dt);
   }
   if (andere) { andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
   if (wezens) wezens.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);

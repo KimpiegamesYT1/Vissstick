@@ -5,7 +5,7 @@
 // 2. val() op een diepe kolom met een overhang en hoge valsnelheid: een aambeeld landt altijd op het eerste vaste blok
 //    onder zich, ook als het al in een blok zit, en zakt er nooit doorheen (het tunnelde vroeger door een blok als het
 //    daar dieper dan 0,6 in zat).
-// 3. Het kratervlak op een vlakke plaat: landing + buren in een halve bol, samen 4-7 breekbare blokken, nooit omhoog en
+// 3. Het kratervlak op een vlakke plaat: alleen het landingblok (1 blok), nooit omhoog en
 //    nooit dieper dan één laag; planten boven weggehaalde blokken gaan mee. Een materiaalblok als landing blijft heel.
 // 4. De echte server op een kolom met een gat: overhang, vloer en een materiaalblok. Ook met veel aambeelden mag er
 //    nooit een blok buiten het kratervlak verdwijnen (geen radius-verwoesting, niets dieper dan één laag onder een
@@ -48,7 +48,7 @@ const { testKaarten } = require('./test/kaart');
         if (t.ly >= 0) { t.land = k; t.y = t.ly + t.lh; } else t.y = t.ny;
       }
     }
-    check('server en narekende browser landen binnen 3 ticks', afw <= 3, `grootste verschil ${afw}, ${nW} aambeelden weg`);
+    check('server en narekende browser landen binnen 8 ticks (bij ±10/s wacht een verre landing soms een paar ticks: één change per tick)', afw <= 8, `grootste verschil ${afw}, ${nW} aambeelden weg`);
     check('elk bericht "weg" hoort bij een bekend aambeeld', onbekend === 0, `${onbekend} onbekend`);
     check('er zijn aambeelden geweest', nW > 0, `${nW} weg`);
     r.stop('aambeeldregen');
@@ -103,7 +103,7 @@ const { testKaarten } = require('./test/kaart');
 
   // ---------- 3. Kratervlak op een vlakke plaat ----------
   // Een plaat met daaronder een plusvorm: landing op y 5, buren op y 4 en steun op y 3. Zo kan het kratervlak precies
-  // 6 breekbare blokken halen (landing + 5 eronder) en testen we dat y 3 blijft staan.
+  // alleen de landing halen (1 blok) en testen we dat de rest blijft staan.
   const maakPlaat = landingId => {
     const [sx, sy, sz] = [11, 20, 11];
     const blocks = new Uint16Array(sx * sy * sz);
@@ -139,11 +139,11 @@ const { testKaarten } = require('./test/kaart');
     const solids = uit.wijzig.flatMap(w => w.changes.map((c, i) => [c, w.voor[i]])).filter(([c, id]) => uit.tab.top[id] > 0);
     const planten = uit.wijzig.flatMap(w => w.changes.map((c, i) => [c, w.voor[i]])).filter(([c, id]) => uit.tab.vormloos[id] === 1);
     const soort = uit.ber.find(w => w[2] === 5 && w[4] === 0);
-    check('kratervlak: landing + 2-3 buren, samen 4-7 breekbare blokken', solids.length >= 4 && solids.length <= 7, `${solids.length} breekbare blokken`);
+    check('kratervlak: precies één blok (het landingblok)', solids.length === 1, `${solids.length} breekbare blokken`);
     check('kratervlak: landing op y 5 is gemeld', !!soort && soort[4] === 0, JSON.stringify(soort));
     check('kratervlak: geen blok dieper dan één laag (y >= 4)', solids.every(([[, y]]) => y >= 4), solids.map(([c]) => c.join(',')).join(' '));
     check('kratervlak: niets omhoog de lucht in (alleen planten boven weggehaalde blokken)',
-      uit.wijzig.flatMap(w => w.changes).every(([, y]) => y <= 6) && planten.length === 2, `${planten.length} planten`);
+      uit.wijzig.flatMap(w => w.changes).every(([, y]) => y <= 6) && planten.length === 1, `${planten.length} planten`);
     check('kratervlak: alles in één ctx.change', uit.wijzig.length === 1, `${uit.wijzig.length} changes`);
     check('kratervlak: geen materiaal/onbreekbaar of vloeistof weg', solids.every(([c, id]) => !uit.tab.sterk[id] && !uit.tab.nat[id]), '');
     uit.r.stop('aambeeldregen');

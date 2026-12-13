@@ -17,6 +17,7 @@
 
 import { maakVeld } from '../../zombieveld.js';
 import { explosieBlokken } from '../../explosie.js';
+import { valExplosie } from '../../valblokken.js';
 
 export const id = 'zombies';
 
@@ -572,6 +573,7 @@ function aanval(ctx, s, i, sp) {
 function knal(ctx, s, i) {
   const x = s.x[i], y = s.y[i] + 0.8, z = s.z[i];
   const lijst = explosieBlokken(ctx.world, x, y, z, { straal: S.tntStraal, random: ctx.random });
+  valExplosie(ctx, x, y, z, lijst);   // een paar blokken vliegen weg (blokken staan nog)
   ctx.zend({ knal: [x, y, z, S.tntStraal] });   // eerst het bericht (de blokken staan dan nog)
   if (lijst.length) { ctx.change(lijst, { settle: S.bezinken }); s.veld.vuil = true; }
 }
