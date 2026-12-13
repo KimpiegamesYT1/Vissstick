@@ -1,6 +1,7 @@
 // Test vallende blokken (js/valblokken.js) en de vluchten van de Draken op een echte map (server-deel):
 // - een explosie (TNT-regen) laat een paar blokken wegvliegen die ergens anders als echt blok landen;
 // - Draken vliegen dwars over de hele map (komen aan meerdere kanten buiten de map) en laten blokken vallen;
+// - Stormloop en Tornado slingeren ook een paar blokken weg;
 // - de servertick blijft snel.
 //   node scripts/disasters/test-valblokken.js
 const { ServerRampen, TPS } = require('../../modules/disasters/rampen');
@@ -74,6 +75,23 @@ const check = (n, v, extra = '') => eisen.push([n + (extra ? ` (${extra})` : '')
   check('draken: slopen', st.verwijderd > 200, `${st.verwijderd} blokken`);
   check('draken: een paar blokken vallen (niet alle)', nieuw > 5 && nieuw < st.verwijderd * 0.2, `${nieuw} van ${st.verwijderd}`);
   check('draken: servertick p95 < 1 ms', p95 < 1, `${p95.toFixed(3)} ms`);
+}
+// ---- 3. Stormloop en Tornado: een paar blokken vliegen weg en landen ----
+for (const [id, sec] of [['stormloop', 60], ['tornado', 40]]) {
+  zendVal.length = 0;
+  r.nieuweWereld(kaart.laad());
+  r.start(id);
+  const st = r.active.get(id).state;
+  const tijden = [];
+  for (let k = 0; k < sec * TPS; k++) { const t0 = performance.now(); r.tick(); tijden.push(performance.now() - t0); }
+  r.stop(id);
+  for (let k = 0; k < 15 * TPS && r.nalopers.has('valblokken'); k++) r.tick();
+  tijden.sort((a, b) => a - b);
+  const nieuw = zendVal.filter(b => b.n).reduce((a, b) => a + b.n.length / 8, 0);
+  const geland = zendVal.filter(b => b.l).reduce((a, b) => a + b.l.length, 0);
+  const weg = st.verwijderd ?? st.weg ?? 0;
+  check(`${id}: een paar blokken vliegen weg en landen allemaal`, nieuw > 3 && geland === nieuw, `${nieuw} vallend, ${geland} geland${weg ? `, ${weg} gesloopt` : ''}`);
+  check(`${id}: servertick p95 < 1 ms`, tijden[Math.floor(tijden.length * 0.95)] < 1, `${tijden[Math.floor(tijden.length * 0.95)].toFixed(3)} ms`);
 }
 check('geen fouten', !fouten);
 

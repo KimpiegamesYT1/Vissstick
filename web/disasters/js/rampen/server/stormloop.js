@@ -8,8 +8,11 @@
 //   { knal: [x, y, z, …] }          explosies van de TNT-golf (beeld; alleen dicht bij een speler)
 //   { einde: 1 }                     de kudde is weg
 // toestand() geeft hetzelfde bericht (w of k, met de huidige a) aan wie later binnenkomt.
+// Een paar gesloopte blokken (±2,5%, hooguit 3 per wijziging) worden vooruit weggeslingerd en landen verderop als echt
+// blok (js/valblokken.js, gooi()).
 
 import { bereik, EXPLOSIE } from '../../explosie.js';
+import { valEnkele, valAantal } from '../../valblokken.js';
 
 export const id = 'stormloop';
 
@@ -27,6 +30,7 @@ export const STORMLOOP = {
   boven: 2,                 // blokken boven y0 die meedoen (… y0 + 2); samen 5 hoog
   perPlek: 3,               // dieren per plek over de breedte; elk op een willekeurige hoogte in de 5 lagen
   // Slopen als een TNT-golf: per lijn een paar kleine explosies op blokken in de 5 lagen.
+  vallen: 0.025, vallenMax: 3,   // deel van de gesloopte blokken dat als echt blok vooruit weggeslingerd wordt (js/valblokken.js)
   knal: 3.4,                // straal van elke explosie (TNT is 4)
   knalPerStrook: 4,         // explosies per lijn per strook van 16 kolommen
   knalPogingen: 8,          // proberen een blok in de band te vinden voor het middelpunt
@@ -60,6 +64,14 @@ export const STORMLOOP = {
 
 const S = STORMLOOP;
 // Richtingen: +x, -x, +z, -z. as 0 = langs x, 1 = langs z; tekens.
+// Een paar gesloopte blokken vooruit wegslingeren (in de looprichting, omhoog): ze landen verderop als echt blok.
+// Vóór ctx.change aanroepen (de blokken staan dan nog).
+function gooi(ctx, s, lijst) {
+  const d = s.dir, rnd = ctx.random;
+  valEnkele(ctx, lijst, valAantal(ctx, lijst.length, S.vallen, S.vallenMax), () => [
+    d.dx * (0.3 + rnd() * 0.3) + (rnd() - 0.5) * 0.15, 0.25 + rnd() * 0.25, d.dz * (0.3 + rnd() * 0.3) + (rnd() - 0.5) * 0.15]);
+}
+
 export const RICHT = [
   { as: 0, tek: 1, dx: 1, dz: 0, hoek: 0, naam: 'oosten' },
   { as: 0, tek: -1, dx: -1, dz: 0, hoek: Math.PI, naam: 'westen' },
@@ -136,6 +148,7 @@ export function maakServer() {
         }
         if (totaal.length) {
           stuurKnal(ctx, s);
+          gooi(ctx, s, totaal);
           s.verwijderd += totaal.length; s.wijzigingen++;
           ctx.change(totaal, { settle: S.bezinken });
         }
@@ -269,6 +282,7 @@ function sloop(ctx, s, _x, alles) {
   s.sEerste[beste] = tik;
   if (uit.length) {
     stuurKnal(ctx, s);
+    gooi(ctx, s, uit);
     s.verwijderd += uit.length;
     s.wijzigingen++;
     ctx.change(uit, { settle: S.bezinken });

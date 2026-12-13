@@ -208,3 +208,23 @@ export function valExplosie(sctx, x, y, z, lijst, van = 0) {
   }
   return gelukt;
 }
+
+// Een paar blokken uit lijst[van..] (nog vóór het weghalen) los met een snelheid uit snelheid(bx, by, bz) → [vx, vy, vz].
+// aantal: zoveel hooguit; geeft de gelukte terug als lijst van indexen in `lijst` (handig om ze ergens anders over te slaan).
+export function valEnkele(sctx, lijst, aantal, snelheid, van = 0) {
+  const n = lijst.length - van, rnd = sctx.random || Math.random, gelukt = [];
+  if (n <= 0 || aantal <= 0) return gelukt;
+  const v = valVoor(sctx);
+  for (let k = 0; k < aantal * 3 && gelukt.length < aantal; k++) {
+    const i = van + Math.floor(rnd() * n), [bx, by, bz] = lijst[i];
+    const [vx, vy, vz] = snelheid(bx, by, bz);
+    if (v.los(bx, by, bz, vx, vy, vz)) gelukt.push(i);
+  }
+  return gelukt;
+}
+
+// Hoeveel blokken van een portie van n vallen: een deel (`deel`), hooguit `max`; bij een kleine portie soms 1.
+export function valAantal(sctx, n, deel, max) {
+  const rnd = sctx.random || Math.random, a = n * deel;
+  return Math.min(max, Math.floor(a) + (rnd() < a - Math.floor(a) ? 1 : 0));
+}

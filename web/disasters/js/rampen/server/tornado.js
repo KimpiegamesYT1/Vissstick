@@ -4,10 +4,13 @@
 // - Pad: begint aan de rand van de map, trekt van doel naar doel (30% een kolom bij een willekeurige levende speler,
 //   sctx.spelers()), draait hooguit 3 graden per tick met een lichte slinger. De voet volgt de grond, de top loopt achter.
 // - Opzuigen: per tick 60 willekeurige cellen in een cilinder rond de trechter; elke 4 ticks één sctx.change met hooguit 40 blokken.
+//   Een paar daarvan (±8%, hooguit 3) worden eruit geslingerd en landen verderop als echt blok (js/valblokken.js).
 // Berichten naar de browser (sctx.zend), samen hooguit 10 per seconde, ±1 kB/s plus ±3 kB/s bij zwaar opzuigen:
 //   { p: [x, z, bodem, topX, topZ] }   de trechter (elke 2 ticks, 2 decimalen); de browser tekent ±100 ms achter, tussen twee updates in
 //   { w: [x, y, z, blok, ...] }        de blokken die net weggehaald zijn (platte lijst van 4), de browser laat ze meevliegen
 // toestand(): { p } voor wie later binnenkomt.
+
+import { valEnkele, valAantal } from '../../valblokken.js';
 
 export const id = 'tornado';
 
@@ -37,6 +40,7 @@ export const TORNADO = {
   trekBereik: 10, trekKracht: 0.45, draaiKracht: 0.5,
   vangStraal: 2.5, vangBaan: 2, vangOmhoog: 0.6, vangHoogte: [28, 36], vangDraai: 0.35, vangMaxTicks: 140,
   wegSnelheid: 1.1, wegOmhoog: 0.25,
+  vallen: 0.08, vallenMax: 3,   // deel van de opgezogen blokken dat eruit geslingerd wordt en ergens als echt blok landt
   immuun: 2,                // s na het wegslingeren
   doodTijd: 10,             // s na het wegslingeren dat val/void op de Tornado komt
   tint: 0x5d635a,
@@ -112,11 +116,21 @@ export function maakServer() {
       if (s.tikken % TORNADO.elkeTicks === 0 && s.nWacht) {
         const uit = s.uit;
         uit.length = 0;
-        weg = new Array(s.nWacht * 4);
+        // Een paar blokken vliegen eruit (naar buiten, langs de draairichting en omhoog) en landen verderop als echt
+        // blok (js/valblokken.js). Die gaan niet mee in `w` (anders zie je ze twee keer).
+        for (let k = 0; k < s.nWacht; k++) uit.push(s.lijst[k]);
+        const rnd = sctx.random, los = new Set(valEnkele(sctx, uit, valAantal(sctx, s.nWacht, TORNADO.vallen, TORNADO.vallenMax), (bx, by, bz) => {
+          let dx = bx + 0.5 - t.x, dz = bz + 0.5 - t.z;
+          const l = Math.hypot(dx, dz) || 1;
+          dx /= l; dz /= l;
+          const uitw = 0.3 + rnd() * 0.25, rond = 0.25 + rnd() * 0.2;
+          return [dx * uitw - dz * rond, 0.4 + rnd() * 0.3, dz * uitw + dx * rond];
+        }));
+        weg = [];
         for (let k = 0; k < s.nWacht; k++) {
+          if (los.has(k)) continue;
           const e = s.lijst[k];
-          uit.push(e);
-          weg[k * 4] = e[0]; weg[k * 4 + 1] = e[1]; weg[k * 4 + 2] = e[2]; weg[k * 4 + 3] = s.wachtB[k];
+          weg.push(e[0], e[1], e[2], s.wachtB[k]);
         }
         sctx.change(uit, { settle: TORNADO.bezinken });
         s.nWacht = 0;
