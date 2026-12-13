@@ -42,7 +42,7 @@
  */
 
 const { ServerRampen } = require('./rampen');
-const { Golven, leesSoorten } = require('./golven');
+const { Golven, leesSoorten, planGolven, GOLVEN } = require('./golven');
 
 const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
 
@@ -51,7 +51,7 @@ const STANDAARD = {
   stemmen: 20,          // s
   laden: 20,            // s, langer wachten we niet op trage browsers
   verspreiden: 10,      // s
-  spel: 180,            // s, speltijd (Hypixel: 3:00 met 3 golven)
+  spel: 0,              // s, vaste speltijd; 0 = volgens de golven (3 × 50-80 s, zoals Hypixel; zonder golven 180)
   golven: true,         // de server kiest zelf de rampen (golven.js); uit = alleen het testmenu
   golfCfg: {},          // overschrijft GOLVEN uit golven.js (momenten, kansSecundair, eindfase)
   uitslag: 8,           // s
@@ -361,14 +361,17 @@ class Lobby {
 
   /** Zijn er minstens twee echte spelers die nu meedoen? Voor de PvP-rampen: alleen spelen moet ook leuk zijn.
    *  Bots en weggevallen spelers tellen niet mee (die houden hooguit hun plek even vast). */
-  pvpMogelijk() {
+  pvpMogelijk() { return this.pvpSpelers() >= 2; }
+
+  /** Hoeveel echte spelers doen nu mee (voor de minimums per PvP-ramp, golven.js PVP_MIN)? */
+  pvpSpelers() {
     let n = 0;
     for (const s of this.spelers.values()) {
       // Net als de PvP-rampen zelf: levend, verbonden en met een positie (zonder positie kan niemand mikken).
       if (s.bot || !s.deelnemer || !s.levend || !s.verbonden || !s.pos) continue;
-      if (++n >= 2) return true;
+      n++;
     }
-    return false;
+    return n;
   }
 
   // ---------- Testmenu ----------
@@ -476,7 +479,10 @@ class Lobby {
   }
 
   naarSpel() {
-    this.fase = 'spel'; this.zetTimer(this.cfg.spel); this.spelBegon = this.nu;
+    // Speltijd: met golven en zonder vaste tijd bepalen de golven hoe lang het spel duurt (planGolven).
+    this.plan = this.cfg.golven && !this.cfg.spel ? planGolven(this.random, { ...GOLVEN, ...this.cfg.golfCfg }) : null;
+    this.speltijd = this.plan ? this.plan.speltijd : (this.cfg.spel || 180);
+    this.fase = 'spel'; this.zetTimer(this.speltijd); this.spelBegon = this.nu;
     let n = 0, telt = 0;
     for (const s of this.spelers.values()) {
       // Alleen wie de map heeft en speler is doet mee; de rest kijkt toe.
@@ -501,7 +507,8 @@ class Lobby {
       uit: id => uit.has(id),
       // Alleen spelen: geen PvP-rampen (die vragen om een tweede speler). Per golf gekeken, want spelers kunnen
       // tussendoor weggaan of bijkomen.
-      pvp: () => this.pvpMogelijk(),
+      pvp: () => this.pvpSpelers(),
+      plan: this.plan,
       log: this.log,
       opGolf: (nr, van, ids) => { this.stuurAlle({ t: 'golf', nr, van, rampen: ids }); this.vuil = true; },
     });
@@ -576,7 +583,7 @@ class Lobby {
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
       golf: this.golven && this.cfg.golven && this.fase === 'spel' ? { nr: this.golven.nr, van: this.golven.van } : null,
       golvenAan: !!this.cfg.golven,
-      instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.cfg.spel, uitslag: this.cfg.uitslag },
+      instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.speltijd || this.cfg.spel || 180, uitslag: this.cfg.uitslag },
       spelers: [...this.spelers.values()].map(s => ({
         id: s.id, nr: s.nr, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, gast: s.gast, rol: s.rol, levend: s.levend,
         deelnemer: s.deelnemer, geladen: s.geladen, stem: s.stem, verbonden: s.verbonden,

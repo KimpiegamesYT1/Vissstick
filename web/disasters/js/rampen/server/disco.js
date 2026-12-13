@@ -6,6 +6,8 @@ export const id = 'disco';
 
 export const DISCO = {
   venster: 20,          // ticks (1 s) waarover de verplaatsing gemeten wordt
+  terug: 3,             // ook je plekken van 2 en 3 s geleden tellen: terug naar een recente plek = stilstaan (Hypixel:
+                        // tegen rondjes lopen in een klein cirkeltje)
   minAfstand: 1.8,      // blokken horizontaal verplaatst in dat venster (lopen is ±4,3 blok/s, sprinten ±5,6)
   speling: 60,          // ticks (3 s) speling na de start en na een respawn
   wacht: 20,            // ticks tussen twee klappen (1 s) bij blijven stilstaan

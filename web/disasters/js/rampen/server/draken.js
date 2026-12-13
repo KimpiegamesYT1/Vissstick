@@ -44,7 +44,7 @@ export const DRAKEN = {
   vallen: 3, vallenVanaf: 12,   // per portie zoveel blokken als vallend blok (bij minder gesloopte blokken naar verhouding)
   // Speler (browser)
   lijfRaak: 2.7, kopRaak: 2.3,
-  schade: [3, 6], duw: 1.3, duwOmhoog: 0.65, immuun: 1.5,
+  schade: [4, 4], duw:   /* altijd 2 hartjes (Hypixel sinds v0.2) */ 1.3, duwOmhoog: 0.65, immuun: 1.5,
   doodTijd: 8,
   // Beeld
   wiekTempo: 4.2,

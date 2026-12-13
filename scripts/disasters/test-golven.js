@@ -3,7 +3,7 @@
 // 1. De regels, los: 2000 spellen met kiesGolf (elke golf 1 primaire, ±75% een secundaire, nooit twee keer dezelfde,
 //    nooit een verboden paar tegelijk, golframpen stoppen bij de volgende golf).
 // 2. Echte spellen in de lobby op de echte map, met twee nep-browsers die rondlopen: 3 golven op de juiste momenten,
-//    berichten golf/rampen/toestand, golframpen gestopt, einde na 3:00, wereld van de browser = server.
+//    berichten golf/rampen/toestand, golframpen gestopt, einde na 2:35-4:05 (3 × 50-80 s), wereld van de browser = server.
 // 3. Alleen spelen: nooit een PvP-ramp, maar wel gewoon golven met de andere rampen.
 // 4. De beheerder: Overstroming al aan in het verspreiden → de golven kiezen er niets bij dat ermee botst, en in de
 //    eindfase stijgt het water door. Golven uit/aan en "volgende golf nu".
@@ -14,7 +14,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { Lobby } = require('../../modules/disasters/lobby');
 const { testKaarten } = require('./test/kaart');
-const { kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN, PVP_RAMPEN } = require('../../modules/disasters/golven');
+const { kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN, PVP_RAMPEN, PVP_MIN } = require('../../modules/disasters/golven');
 const { laadServerDelen } = require('../../modules/disasters/rampen');
 const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
@@ -67,6 +67,14 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
   check('per map uitgezet: komt niet', !Array.from({ length: 200 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, uit: id => id === 'overstroming' })).flat().includes('overstroming'));
   check('zonder PvP: geen PvP-ramp in 2000 golven', !Array.from({ length: 2000 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, pvp: false })).flat().some(id => PVP_RAMPEN.has(id)));
   check('met PvP: PvP-rampen doen weer mee', Array.from({ length: 500 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, pvp: true })).flat().some(id => PVP_RAMPEN.has(id)));
+  // Minimums per PvP-ramp (golven.js PVP_MIN) en golven waarin een ramp nooit komt (NIET_IN_GOLF).
+  const trek = (pvp, golf = 1) => new Set(Array.from({ length: 3000 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, pvp, golf })).flat());
+  for (const n of [2, 3, 4]) {
+    const t = trek(n);
+    const fout = [...PVP_RAMPEN].filter(id => soorten[id] && (t.has(id) !== (n >= (PVP_MIN[id] || 2))));
+    check(`met ${n} spelers: precies de PvP-rampen met minimum <= ${n}`, !fout.length, fout.join());
+  }
+  check('Weerwolf nooit in golf 3', !trek(20, 3).has('weerwolf') && trek(20, 2).has('weerwolf'));
 }
 
 // ---------- 2 + 3. Echte spellen in de lobby ----------
@@ -140,10 +148,11 @@ for (const seed of [11, 22, 33, 44]) {
   const g = A.golven;
   check(`spel ${seed}: 3 golven`, g.length === 3 && g.map(x => x.nr).join() === '1,2,3', g.map(x => x.nr).join());
   const s = g.map(x => (x.t - begon) / 1000);
-  check(`spel ${seed}: golven op het goede moment`, s[0] >= 4.95 && s[0] <= 5.05 && s[1] >= 30 && s[1] <= 60.05 && s[2] >= 100 && s[2] <= 130.05, s.map(x => x.toFixed(1)).join(', '));
+  const duur = (t - begon) / 1000, tussen = [s[1] - s[0], s[2] - s[1], duur - s[2]];
+  check(`spel ${seed}: golven op het goede moment (golf 1 na 5 s, elke golf 50-80 s)`, s[0] >= 4.95 && s[0] <= 5.05 && tussen.every(d => d >= 49.9 && d <= 80.2), s.map(x => x.toFixed(1)).join(', ') + ` · einde ${duur.toFixed(1)}`);
   check(`spel ${seed}: elke golf een primaire ramp`, g.every(x => x.rampen.some(id => soorten[id] === 'primair')));
   check(`spel ${seed}: beide spelers horen de golven`, B.golven.length === 3);
-  check(`spel ${seed}: einde na 3:00`, Math.abs((t - begon) / 1000 - 180) < 0.1 && lobby.fase === 'uitslag', ((t - begon) / 1000).toFixed(1));
+  check(`spel ${seed}: einde na 2:35-4:05`, duur >= 154.9 && duur <= 245.2 && lobby.fase === 'uitslag', duur.toFixed(1));
   const alle = g.flatMap(x => x.rampen);
   check(`spel ${seed}: gehad = alle golframpen in volgorde`, A.gehad.join() === alle.join() || alle.every(id => A.gehad.includes(id)), `${A.gehad} / ${alle}`);
   // Golframpen van golf 1 en 2 zijn bij de volgende golf gestopt: na golf 3 staan ze niet meer in 'actief'.
