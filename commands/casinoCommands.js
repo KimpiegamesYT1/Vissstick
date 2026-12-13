@@ -1363,13 +1363,7 @@ async function handleBetButton(interaction, client, config) {
       await interaction.reply({ content: '❌ Het inzetten op deze weddenschap is gesloten!', flags: 64 });
       return true;
     }
-    const row = new ActionRowBuilder().addComponents(casino.BET_AMOUNTS.map(amount =>
-      new ButtonBuilder()
-        .setCustomId(`bet_${betId}_${choice}_${amount}`)
-        .setLabel(`${amount} punten`)
-        .setStyle(choice === 'JA' ? ButtonStyle.Success : ButtonStyle.Danger)
-    ));
-    await interaction.reply({ content: `Hoeveel zet je in op **${choice}**?`, components: [row], flags: 64 });
+    await interaction.reply({ content: `Hoeveel zet je in op **${choice}**?`, components: casino.buildBetAmountRows(betId, choice), flags: 64 });
     return true;
   }
 

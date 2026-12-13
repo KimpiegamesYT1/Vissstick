@@ -8,7 +8,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('
 const { getDatabase } = require('../database');
 
 // Constanten
-const BET_AMOUNTS = [50, 100, 250, 500]; // vaste inzetten (Discord-knoppen en website)
+const BET_AMOUNTS = [50, 100, 250, 500, 1000, 2000]; // vaste inzetten (Discord-knoppen en website)
 const BET_PAYOUT_CAP = 3; // max uitbetaling: 3x je eigen inzet
 const BET_MAX_PER_DAY = 3; // nieuwe weddenschappen per persoon per dag (website)
 const BET_QUESTION_MIN = 5;
@@ -982,19 +982,29 @@ function buildBetEmbed(bet) {
 }
 
 /**
+ * Knoppen voor de bedragen, in rijen van max 3 (Discord: max 5 knoppen per rij, 5 rijen per bericht)
+ */
+function buildBetAmountRows(betId, choice, labelPrefix = '') {
+  const style = choice === 'JA' ? ButtonStyle.Success : ButtonStyle.Danger;
+  const rows = [];
+  for (let i = 0; i < BET_AMOUNTS.length; i += 3) {
+    rows.push(new ActionRowBuilder().addComponents(BET_AMOUNTS.slice(i, i + 3).map(amount =>
+      new ButtonBuilder()
+        .setCustomId(`bet_${betId}_${choice}_${amount}`)
+        .setLabel(`${labelPrefix}${amount}`)
+        .setStyle(style)
+    )));
+  }
+  return rows;
+}
+
+/**
  * Bouw buttons voor een bet: per kant een knop per bedrag. Leeg als het inzetten dicht is.
  */
 function buildBetButtons(betId) {
   const bet = getDatabase().prepare('SELECT * FROM bets WHERE id = ?').get(betId);
   if (!isBetOpen(bet)) return [];
-  return [['JA', 'Ja', ButtonStyle.Success], ['NEE', 'Nee', ButtonStyle.Danger]].map(([choice, label, style]) =>
-    new ActionRowBuilder().addComponents(BET_AMOUNTS.map(amount =>
-      new ButtonBuilder()
-        .setCustomId(`bet_${betId}_${choice}_${amount}`)
-        .setLabel(`${label} · ${amount}`)
-        .setStyle(style)
-    ))
-  );
+  return [...buildBetAmountRows(betId, 'JA', 'Ja · '), ...buildBetAmountRows(betId, 'NEE', 'Nee · ')];
 }
 
 /**
@@ -1169,6 +1179,7 @@ module.exports = {
   buildCasinoStatusEmbed,
   buildBetEmbed,
   buildBetButtons,
+  buildBetAmountRows,
   buildBetMessage,
   buildSaldoEmbed,
   buildResolveEmbed

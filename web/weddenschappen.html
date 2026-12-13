@@ -119,7 +119,7 @@
 
   .play { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .seg { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: 11px; padding: 3px; }
-  .amt { border: 0; background: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 14px; cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .amt { border: 0; background: none; border-radius: 8px; padding: 7px 11px; font-weight: 800; font-size: 14px; cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
   .amt[aria-pressed="true"] { background: var(--raise); color: var(--gold); }
   .amt:disabled { opacity: .3; cursor: default; }
   .choose { display: flex; gap: 6px; margin-left: auto; }
@@ -237,7 +237,7 @@
 
     <details class="rules">
       <summary>Hoe werkt het?</summary>
-      <p>Kies een bedrag (<span id="amounts-text">50, 100, 250 of 500</span> punten) en zet in op JA of NEE. Dat kan één keer per weddenschap, op de site of in Discord.</p>
+      <p>Kies een bedrag (<span id="amounts-text">50, 100, 250, 500, 1000 of 2000</span> punten) en zet in op JA of NEE. Dat kan één keer per weddenschap, op de site of in Discord.</p>
       <p>Na de sluittijd kan niemand meer inzetten. De maker geeft de uitslag door en een admin keurt die goed. Daarna krijgen de winnaars hun inzet terug, plus een deel van de pot van de verliezers naar verhouding van hun inzet (maximaal <span id="cap-text">3</span>x je inzet).</p>
       <p>Weddenschappen lopen door na de maandreset. De winst komt dan bij je nieuwe saldo.</p>
     </details>
