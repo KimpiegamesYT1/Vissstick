@@ -18,7 +18,7 @@ export const ZUURREGEN = {
   kruimelBereik: 24,    // blokken: binnen dit bereik valt er bij de eerste barst al een stukje af (browser)
   flushElke: 4,         // ticks tussen het weghalen van twee tegels
   bezinken: 1200,       // ms: chunks pas herbouwen als er even niets meer in verandert
-  schade: 2,            // een heel hartje, meteen als je in het zuur komt ...
+  schade: 1,            // een half hartje (zoals Hypixel), meteen als je in het zuur komt ...
   schadeElke: 20,       // ... en daarna elke zoveel ticks. De wachttijd loopt door onder een dak,
                         // dus even schuilen en weer de regen in helpt niet om schade te ontlopen.
   kleur: 0x9ee86a,      // kleur van de regen

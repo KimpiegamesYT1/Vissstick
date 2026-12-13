@@ -32,15 +32,17 @@ export function maakServer() {
       const w = ctx.world, [sx, , sz] = w.size, P = VLOERLAVA.perKleur;
       let m = null;   // wat er deze tick te melden valt (alleen aanmaken als er iets is)
 
-      // Onder de voeten van elke levende speler op de grond: alle blokken die hem dragen (sta je op een rand, dan
-      // twee; op een hoekpunt vier), zodat je niet op de rand kunt blijven staan terwijl er maar één lava wordt.
+      // Onder de voeten van elke levende speler op de grond: per speler ÉÉN blok tegelijk. Sta je op een rand (twee
+      // blokken) of hoekpunt (vier), dan eerst het blok onder je midden; pas als dat klaar is het volgende. Zo kun je
+      // niet op de rand blijven staan, maar gaan ze ook niet allemaal tegelijk.
       for (const sp of ctx.spelers()) {
         if (!sp.pos.grond) continue;
-        for (const b of blokkenOnderVoeten(w, sp)) {
-          if (s.blokken.has(b.i) || !s.kan[b.id]) continue;
-          s.blokken.set(b.i, { x: b.x, y: b.y, z: b.z, id: b.id, t: 0 });
-          (m ||= []).push(maakKode(b.i, 1));
-        }
+        const onder = blokkenOnderVoeten(w, sp);
+        if (onder.some(b => s.blokken.has(b.i))) continue;   // er is er al een bezig onder deze speler
+        const b = onder.find(b => s.kan[b.id]);              // het midden eerst (blokkenOnderVoeten begint daar)
+        if (!b) continue;
+        s.blokken.set(b.i, { x: b.x, y: b.y, z: b.z, id: b.id, t: 0 });
+        (m ||= []).push(maakKode(b.i, 1));
       }
 
       const lijst = [];
