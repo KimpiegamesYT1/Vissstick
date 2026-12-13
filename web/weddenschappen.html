@@ -132,6 +132,7 @@
   .go:not(:disabled):active { transform: scale(.97); }
   .go:disabled { cursor: default; opacity: .55; }
   .hint { font-size: 12px; color: var(--muted); }
+  .play .label { font-size: 13px; font-weight: 800; color: var(--muted); }
   .mine { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--muted); }
   .mine b { color: var(--text); }
   .mine b.ja { color: var(--green); }
@@ -168,6 +169,7 @@
     .bet { padding: 14px; }
     .q { font-size: 17px; }
     .play .seg { width: 100%; }
+    .play .label { width: 100%; }
     .amt { flex: 1; }
     .choose { margin-left: 0; width: 100%; }
     .choose .go { flex: 1; }
@@ -378,14 +380,19 @@
     const go = choice => h('button', {
       class: `go ${choice.toLowerCase()}${amount ? ' ready' : ''}`, type: 'button', disabled: busy || !amount,
       title: amount ? null : 'Kies eerst een bedrag',
-      text: choice === 'JA' ? 'Ja' : 'Nee',
+      text: `${choice === 'JA' ? 'Ja' : 'Nee'}${amount ? ` · ${amount}` : ''}`,
       onclick: () => {
         if (!amount || busy) return;
         if (!confirm(`${points(amount)} inzetten op ${choice}?\n\n"${bet.question}"\n\nJe kunt maar één keer inzetten.`)) return;
         post('place', { id: bet.id, choice, amount }, bet.id);
       }
     });
-    return h('div', { class: 'play' }, [seg, h('div', { class: 'choose' }, [go('JA'), go('NEE')]), note(bet)]);
+    return h('div', { class: 'play' }, [
+      h('span', { class: 'label', text: amount ? 'Inzet' : 'Kies je inzet' }),
+      seg,
+      h('div', { class: 'choose' }, [go('JA'), go('NEE')]),
+      note(bet)
+    ]);
   }
 
   // De maker (en de beheerder) geeft de uitslag door
