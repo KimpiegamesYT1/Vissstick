@@ -228,7 +228,7 @@ let dome = null, sunDisk = null;
 }
 
 const [AO_RADIUS, AO_THICKNESS, AO_SCALE, AO_DEPTHPHI] = (DEBUG ? (params.get('aot') || '1,0.7,1.2,0.4') : '1,0.7,1.2,0.4').split(',').map(Number), PD_RADIUS = 6, AO_REF_FOV = 95;
-const FOV = (DEBUG && Number(params.get('fov'))) || 95;   // ?fov=109 om het sprinten na te bootsen
+const FOV = (DEBUG && Number(params.get('fov'))) || 100;   // ?fov=115 om het sprinten na te bootsen
 // Nabij clipvlak klein: de speler is maar 0,6 breed, met 0,1 keken de hoeken bij een brede FOV door muren heen.
 const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 0.04, 600);
 
