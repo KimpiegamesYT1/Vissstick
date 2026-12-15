@@ -12,7 +12,7 @@
 
 'use strict';
 
-const { shade, n1 } = require('./art');
+const { shade, n1, drawFigure, randomPerson } = require('./art');
 
 const W = 2000;
 const H = 1250;
@@ -34,6 +34,7 @@ function obj(S, y, svg, block, cover) {
  *   spin    - draait om pivot (px, py), periode in ms (negatief = andersom)
  *   orbit   - het ankerpunt loopt over een ellips (cx, cy, rx, ry) vanaf hoek ang0; het plaatje blijft rechtop (bob = op en neer)
  *   bob     - zweeft heen en weer (ax, ay), draait (rot, rad) en rekt (sy) om (px, py)
+ *   slide   - schuift in een rechte lijn (dx, dy) en begint dan opnieuw (phase = 0..1); buiten het bord wordt afgeknipt
  */
 function anim(S, box, svg, params) {
   S.anims.push({ x0: Math.floor(box[0]), y0: Math.floor(box[1]), w: Math.ceil(box[2]), h: Math.ceil(box[3]), svg, ...params });
@@ -301,8 +302,7 @@ function lifeguard(S, x, y) {
   obj(S, y, svg, [x - 22, y - 6, x + 22, y + 3], [x - 24, y - 112, x + 40, y]);
 }
 
-function trainCars(S, x0, x1, y, color, stripe) {
-  const { r } = S;
+function trainSvg(r, x0, x1, y, color, stripe) {
   let svg = '';
   const carW = 300;
   for (let x = x0; x < x1; x += carW + 8) {
@@ -323,7 +323,39 @@ function trainCars(S, x0, x1, y, color, stripe) {
     }
     svg += rect(x + w - 26, y - 62, 18, 52, shade(color, -0.2), 'rx="2"');
   }
-  obj(S, y, svg, [x0, y - 30, x1, y + 3], [x0, y - 74, x1, y]);
+  return svg;
+}
+
+function trainCars(S, x0, x1, y, color, stripe) {
+  obj(S, y, trainSvg(S.r, x0, x1, y, color, stripe), [x0, y - 30, x1, y + 3], [x0, y - 74, x1, y]);
+}
+
+// Trein die over een leeg spoor voorbijkomt (en na een pauze weer)
+function passingTrain(S, y, color, stripe) {
+  const { r } = S;
+  const len = r.range(900, 1400), speed = r.range(220, 320), gap = r.range(1500, 3500);
+  const ltr = r.chance(0.5);
+  const x0 = ltr ? -len - 20 : W + 20;
+  const dist = (W + len + 40 + gap) * (ltr ? 1 : -1);
+  anim(S, [x0, y - 78, len, 84], trainSvg(r, x0, x0 + len, y, color, stripe), { type: 'slide', dx: dist, dy: 0, period: Math.abs(dist) / speed * 1000, phase: r.range(0, 1) });
+}
+
+// Losse figuur (geen speler: niet aanklikbaar als JSON) voor bewegende onderdelen
+function figureAt(x, y, spec, s) {
+  return shadow(x, y, 8 * s, 2.4 * s) + `<g transform="translate(${n1(x)} ${n1(y)}) scale(${s.toFixed(3)})">${drawFigure(spec)}</g>`;
+}
+const persp = y => 0.84 + 0.28 * (y / H);
+
+// Meeuwen die rondjes vliegen
+function gulls(S, n, area, color = '#f2f2ee') {
+  const { r } = S;
+  for (let i = 0; i < n; i++) {
+    const rx = r.range(60, 220), ry = r.range(25, 90);
+    const cx = r.range(area[0] + rx, area[2] - rx), cy = r.range(area[1] + ry, area[3] - ry);
+    const ang0 = r.range(0, Math.PI * 2), x = cx + Math.cos(ang0) * rx, y = cy + Math.sin(ang0) * ry;
+    const svg = path(`M${n1(x - 8)} ${n1(y)}Q${n1(x - 4)} ${n1(y - 5)} ${n1(x)} ${n1(y)}Q${n1(x + 4)} ${n1(y - 5)} ${n1(x + 8)} ${n1(y)}`, 'none', `stroke="${color}" stroke-width="1.8"`);
+    anim(S, [x - 10, y - 7, 20, 10], svg, { type: 'orbit', cx, cy, rx, ry, ang0, period: (r.chance(0.5) ? 1 : -1) * r.range(7000, 15000), bob: 4 });
+  }
 }
 
 function table(S, x, y, round = true, color = '#c9a27a', chairColor = '#d94b3d') {
@@ -579,8 +611,18 @@ THEMES.strand = {
       if (r.chance(0.35)) swim += `<ellipse cx="${n1(x)}" cy="${n1(y)}" rx="10" ry="4" fill="none" stroke="${r.pick(['#d94b3d', '#f3c623', '#e8508a', '#f2f2ee'])}" stroke-width="4"/>`;
       swim += circle(x, y - 2, 4.4, r.pick(['#f6d3b3', '#e0ac7e', '#a8714a', '#6b4026'])) + path(`M${n1(x - 4.6)} ${n1(y - 3)}Q${n1(x)} ${n1(y - 10)} ${n1(x + 4.6)} ${n1(y - 3)}Z`, r.pick(['#1c1410', '#5a3b22', '#c08a45', '#e2c27a']));
       swim += path(`M${n1(x - 8)} ${n1(y + 2)}Q${n1(x)} ${n1(y + 5)} ${n1(x + 8)} ${n1(y + 2)}`, 'none', 'stroke="#fff" stroke-width="1.2" opacity=".6"');
+      anim(S, [x - 16, y - 12, 32, 20], swim, { type: 'bob', px: x, py: y, period: r.range(2200, 3600), phase: r.range(0, 6), ax: r.range(2, 8), ay: 1.6, rot: 0.06, sy: 0 });
+      swim = '';
     }
-    S.ground.push(swim);
+    for (let i = r.int(2, 3); i > 0; i--) {
+      const y = r.range(50, seaY - 40), sail = r.pick(['#f2f2ee', '#d94b3d', '#f3c623', '#3d6fd9']);
+      const ltr = r.chance(0.5), x = ltr ? -60 : W + 60;
+      const boat = path(`M${x - 26} ${y - 4}H${x + 26}L${x + 18} ${y + 6}H${x - 18}Z`, '#f2f2ee') + rect(x - 1, y - 52, 2, 48, '#6b4a2a')
+        + path(`M${x + 2} ${y - 50}L${x + 2} ${y - 8}H${x + 30}Z`, sail) + path(`M${x - 2} ${y - 44}L${x - 2} ${y - 8}H${x - 20}Z`, shade(sail, -0.1));
+      const dist = (W + 120 + r.range(200, 900)) * (ltr ? 1 : -1);
+      anim(S, [x - 30, y - 54, 62, 62], boat, { type: 'slide', dx: dist, dy: 0, period: Math.abs(dist) / r.range(25, 45) * 1000, phase: r.range(0, 1) });
+    }
+    gulls(S, r.int(5, 8), [0, 0, W, seaY + 300]);
 
     const colors = [['#d94b3d', '#f2f2ee'], ['#3d6fd9', '#f2f2ee'], ['#f3c623', '#e87d2f'], ['#2f9e5b', '#f3c623'], ['#e8508a', '#f2f2ee'], ['#1fb5a8', '#f2f2ee'], ['#7a4fbf', '#f3c623']];
     for (let i = 0; i < r.int(22, 32); i++) {
@@ -674,8 +716,9 @@ THEMES.festival = {
     speaker(S, cx + stageW / 2 + 50, stageY, 1.3);
     fence(S, cx - stageW / 2 - 80, cx + stageW / 2 + 80, stageY + 40);
     for (let i = 0; i < 5; i++) {
-      const beamX = cx - stageW / 2 + (i + 0.5) * stageW / 5;
-      S.overlay.push(path(`M${n1(beamX)} 30L${n1(beamX + r.range(-260, 260) - 70)} ${n1(r.range(700, 1000))}H${n1(beamX + r.range(-260, 260) + 70)}Z`, r.pick(['#ff3d9a', '#2fd6ff', '#ffd23f', '#9cff8a']), 'opacity=".08"'));
+      const beamX = cx - stageW / 2 + (i + 0.5) * stageW / 5, len = r.range(560, 700), off = r.range(-100, 100);
+      const beam = path(`M${n1(beamX)} 30L${n1(beamX + off - 60)} ${n1(30 + len)}H${n1(beamX + off + 60)}Z`, r.pick(['#ff3d9a', '#2fd6ff', '#ffd23f', '#9cff8a']), 'opacity=".1"');
+      anim(S, [beamX - 165, 28, 330, len + 4], beam, { type: 'bob', px: beamX, py: 30, period: r.range(4200, 7500), phase: r.range(0, 6), ax: 0, ay: 0, rot: r.range(0.18, 0.32), sy: 0 });
     }
     // Foodtrucks rechts, dixi's links, bar
     const truckColors = ['#d94b3d', '#3d6fd9', '#f3c623', '#2f9e5b', '#e87d2f', '#7a4fbf', '#1fb5a8'];
@@ -750,6 +793,12 @@ THEMES.ijsbaan = {
       rink += path(`M${n1(x)} ${n1(y)}q${n1(r.range(-60, 60))} ${n1(r.range(-14, 14))} ${n1(r.range(-120, 120))} ${n1(r.range(-10, 10))}`, 'none', 'stroke="#fff" stroke-width="1.2" opacity=".7"');
     }
     S.ground.push(rink);
+    const dir = r.chance(0.5) ? 1 : -1;
+    for (let i = r.int(12, 18); i > 0; i--) {
+      const k = r.range(0.4, 0.88), ang0 = r.range(0, Math.PI * 2);
+      const x = cx + Math.cos(ang0) * rx * k, y = cy + Math.sin(ang0) * ry * k, s = persp(y);
+      anim(S, [x - 11 * s, y - 45 * s, 22 * s, 49 * s], figureAt(x, y, randomPerson(r, 'winter'), s), { type: 'orbit', cx, cy, rx: rx * k, ry: ry * k, ang0, period: dir * r.range(15000, 26000), bob: 0 });
+    }
     const hutColors = ['#8a5a34', '#a0522d', '#6b4226', '#9a3b2a'];
     let x = r.range(30, 100);
     while (x < W - 160) {
@@ -810,12 +859,15 @@ THEMES.station = {
     speckle(S, 100, ['#a8a39b', '#c2bdb5'], [0, 140, W, H], [8, 30], [0.2, 0.4]);
     // Treinen op een paar sporen
     const trainColors = [['#f3c623', '#2f4b9c'], ['#d94b3d', '#f2f2ee'], ['#3d6fd9', '#f3c623'], ['#2f9e5b', '#f2f2ee']];
-    for (const [a, b] of tracks) {
-      if (!r.chance(0.55)) continue;
+    // Eén spoor (soms twee) is vrij: daar rijdt af en toe een trein voorbij
+    const passIdx = r.int(0, tracks.length - 1);
+    tracks.forEach(([, b], i) => {
       const [c, s] = r.pick(trainColors);
+      if (i === passIdx) return passingTrain(S, b - 22, c, s);
+      if (!r.chance(0.6)) return r.chance(0.5) ? passingTrain(S, b - 22, c, s) : null;
       const start = r.chance(0.5) ? -40 : r.range(200, 800);
       trainCars(S, start, Math.min(W + 40, start + r.range(900, 1700)), b - 22, c, s);
-    }
+    });
     // Perronmeubilair
     for (const [a, b] of bands) {
       if (b - a < 150) continue;
@@ -831,7 +883,7 @@ THEMES.station = {
       const clockX = r.range(300, W - 300);
       obj(S, a + 40, rect(clockX - 2, a - 50, 4, 90, '#2f3439') + circle(clockX, a - 56, 14, '#f2f2ee', 'stroke="#2f3439" stroke-width="3"') + path(`M${clockX} ${a - 56}V${a - 66}M${clockX} ${a - 56}L${clockX + 7} ${a - 52}`, 'none', 'stroke="#222" stroke-width="1.6"'), [clockX - 3, a + 36, clockX + 3, a + 42], [clockX - 14, a - 70, clockX + 14, a + 40]);
     }
-    for (const [a, b] of bands) S.zones.push({ x0: 0, y0: a + 40, x1: W, y1: b - 14, d: b - a < 150 ? 1.6 : 1.45 });
+    for (const [a, b] of bands) S.zones.push({ x0: 0, y0: a + 40, x1: W, y1: b - 14, d: b - a < 150 ? 2 : 1.85 });
   }
 };
 
@@ -955,7 +1007,7 @@ THEMES.haven = {
       const side = r.chance(0.5) ? -1 : 1, bl = r.range(140, 240), bx = side < 0 ? px - bl - 16 : px + pw + 16, by = quay + r.range(60, ph - 20);
       const c = r.pick(['#d94b3d', '#f2f2ee', '#3d6fd9', '#2f9e5b', '#f3c623']);
       if (bx > 0 && bx + bl < W) {
-        S.ground.push(`<ellipse cx="${n1(bx + bl / 2)}" cy="${n1(by + 4)}" rx="${n1(bl / 2 + 6)}" ry="18" fill="#000" opacity=".2"/>` + path(`M${n1(bx)} ${n1(by - 20)}H${n1(bx + bl)}Q${n1(bx + bl + 10)} ${n1(by - 20)} ${n1(bx + bl - 20)} ${n1(by + 12)}H${n1(bx + 16)}Z`, c) + rect(bx + 6, by - 20, bl - 10, 6, shade(c, -0.25)) + rect(bx + bl * 0.3, by - 46, bl * 0.35, 26, '#f2efe6', 'rx="3"') + rect(bx + bl * 0.34, by - 40, bl * 0.27, 8, '#5a6b7a'));
+        anim(S, [bx - 10, by - 50, bl + 24, 76], `<ellipse cx="${n1(bx + bl / 2)}" cy="${n1(by + 4)}" rx="${n1(bl / 2 + 6)}" ry="18" fill="#000" opacity=".2"/>` + path(`M${n1(bx)} ${n1(by - 20)}H${n1(bx + bl)}Q${n1(bx + bl + 10)} ${n1(by - 20)} ${n1(bx + bl - 20)} ${n1(by + 12)}H${n1(bx + 16)}Z`, c) + rect(bx + 6, by - 20, bl - 10, 6, shade(c, -0.25)) + rect(bx + bl * 0.3, by - 46, bl * 0.35, 26, '#f2efe6', 'rx="3"') + rect(bx + bl * 0.34, by - 40, bl * 0.27, 8, '#5a6b7a'), { type: 'bob', px: bx + bl / 2, py: by, period: r.range(2600, 4200), phase: r.range(0, 6), ax: 1.5, ay: 2.5, rot: 0.025, sy: 0 });
       }
       px += pw + r.range(240, 380);
     }
@@ -972,14 +1024,9 @@ THEMES.haven = {
     }
     for (let x = 30; x < W; x += r.range(90, 160)) bollard(S, x, quay - 16);
     for (let i = 0; i < r.int(5, 9); i++) crates(S, r.range(40, W - 80), r.range(100, quay - 30));
-    let gulls = '';
-    for (let i = 0; i < 12; i++) {
-      const x = r.range(0, W), y = r.range(20, H - 20);
-      gulls += path(`M${n1(x - 8)} ${n1(y)}Q${n1(x - 4)} ${n1(y - 5)} ${n1(x)} ${n1(y)}Q${n1(x + 4)} ${n1(y - 5)} ${n1(x + 8)} ${n1(y)}`, 'none', 'stroke="#f2f2ee" stroke-width="1.8"');
-    }
-    S.overlay.push(gulls);
-    S.zones.push({ x0: 0, y0: 70, x1: W, y1: quay - 22, d: 1.25 });
-    for (const [x0, y0, x1, y1] of piers) S.zones.push({ x0: x0 + 10, y0: y0 + 20, x1: x1 - 10, y1: y1 - 6, d: 2.2 });
+    gulls(S, r.int(10, 14), [0, 0, W, H]);
+    S.zones.push({ x0: 0, y0: 70, x1: W, y1: quay - 22, d: 1.65 });
+    for (const [x0, y0, x1, y1] of piers) S.zones.push({ x0: x0 + 10, y0: y0 + 20, x1: x1 - 10, y1: y1 - 6, d: 2.6 });
   }
 };
 
@@ -997,13 +1044,16 @@ THEMES.park = {
     }
     const px = r.range(500, 1500), py = r.range(400, 850), prx = r.range(200, 280), pry = r.range(110, 160);
     let pond = `<ellipse cx="${n1(px)}" cy="${n1(py)}" rx="${n1(prx + 12)}" ry="${n1(pry + 10)}" fill="#8a8f7a"/><ellipse cx="${n1(px)}" cy="${n1(py)}" rx="${n1(prx)}" ry="${n1(pry)}" fill="#4a9ac8"/>`;
+    const ducks = [];
     for (let i = 0; i < 9; i++) {
-      const a = r.range(0, Math.PI * 2), k = r.range(0.2, 0.8);
-      const dx = px + Math.cos(a) * prx * k, dy = py + Math.sin(a) * pry * k;
-      pond += `<ellipse cx="${n1(dx)}" cy="${n1(dy)}" rx="5" ry="3.4" fill="#f2efe6"/>` + circle(dx + 4, dy - 3, 2.4, r.chance(0.5) ? '#2f7a33' : '#f2efe6') + path(`M${n1(dx + 6)} ${n1(dy - 3)}l3 1-3 1z`, '#f2a13a');
+      const left = i % 2 === 0, k = r.range(0.3, 0.7);
+      const dx = px + (left ? -1 : 1) * (40 + prx * 0.5 * k), dy = py + r.range(-0.6, 0.6) * pry * (1 - k * 0.6);
+      const duck = `<ellipse cx="${n1(dx)}" cy="${n1(dy)}" rx="5" ry="3.4" fill="#f2efe6"/>` + circle(dx + 4, dy - 3, 2.4, r.chance(0.5) ? '#2f7a33' : '#f2efe6') + path(`M${n1(dx + 6)} ${n1(dy - 3)}l3 1-3 1z`, '#f2a13a');
+      ducks.push([dx, dy, duck, Math.min(prx * 0.25, 50)]);
     }
     pond += rect(px - 20, py - pry - 10, 40, pry * 2 + 20, '#9a6a3a') + rect(px - 22, py - pry - 10, 4, pry * 2 + 20, '#6b4226') + rect(px + 18, py - pry - 10, 4, pry * 2 + 20, '#6b4226');
     S.ground.push(pond);
+    for (const [dx, dy, duck, ax] of ducks) anim(S, [dx - 7, dy - 7, 18, 12], duck, { type: 'bob', px: dx, py: dy, period: r.range(9000, 16000), phase: r.range(0, 6), ax: r.range(ax * 0.5, ax), ay: r.range(3, 8), rot: 0, sy: 0 });
     const pondBlock = [px - prx - 10, py - pry - 10, px + prx + 10, py + pry + 10];
     const free = (x, y, pad = 30) => !(x > pondBlock[0] - pad && x < pondBlock[2] + pad && y > pondBlock[1] - pad && y < pondBlock[3] + pad);
     for (let i = 0; i < r.int(9, 14); i++) {
@@ -1039,13 +1089,13 @@ THEMES.park = {
       if (free(x, y)) bush(S, x, y, r.range(0.9, 1.4));
     }
     cart(S, r.range(200, W - 200), r.range(300, H - 60), '#f2f2ee', ['#f3c623', '#f2f2ee']);
-    let kites = '';
     for (let i = 0; i < r.int(2, 4); i++) {
-      const kx = r.range(100, W - 100), ky = r.range(60, 400), c = r.pick(['#d94b3d', '#f3c623', '#3d6fd9', '#e8508a']);
-      kites += path(`M${n1(kx)} ${n1(ky - 20)}L${n1(kx + 14)} ${n1(ky)}L${n1(kx)} ${n1(ky + 26)}L${n1(kx - 14)} ${n1(ky)}Z`, c) + path(`M${n1(kx)} ${n1(ky - 20)}V${n1(ky + 26)}M${n1(kx - 14)} ${n1(ky)}H${n1(kx + 14)}`, 'none', 'stroke="#333" stroke-width=".8"');
-      kites += path(`M${n1(kx)} ${n1(ky + 26)}q${n1(r.range(-60, 60))} ${n1(r.range(120, 200))} ${n1(r.range(-120, 120))} ${n1(r.range(250, 400))}`, 'none', 'stroke="#333" stroke-width=".6" opacity=".6"');
+      const kx = r.range(140, W - 140), ky = r.range(60, 400), c = r.pick(['#d94b3d', '#f3c623', '#3d6fd9', '#e8508a']);
+      let kites = path(`M${n1(kx)} ${n1(ky - 20)}L${n1(kx + 14)} ${n1(ky)}L${n1(kx)} ${n1(ky + 26)}L${n1(kx - 14)} ${n1(ky)}Z`, c) + path(`M${n1(kx)} ${n1(ky - 20)}V${n1(ky + 26)}M${n1(kx - 14)} ${n1(ky)}H${n1(kx + 14)}`, 'none', 'stroke="#333" stroke-width=".8"');
+      const sh = r.range(250, 400);
+      kites += path(`M${n1(kx)} ${n1(ky + 26)}q${n1(r.range(-60, 60))} ${n1(r.range(120, 200))} ${n1(r.range(-120, 120))} ${n1(sh)}`, 'none', 'stroke="#333" stroke-width=".6" opacity=".6"');
+      anim(S, [kx - 140, ky - 24, 280, sh + 56], kites, { type: 'bob', px: kx, py: ky + 26 + sh, period: r.range(3000, 5000), phase: r.range(0, 6), ax: 10, ay: 6, rot: 0.06, sy: 0 });
     }
-    S.overlay.push(kites);
     S.zones.push({ x0: 0, y0: 40, x1: W, y1: H, d: 1.05, notRect: pondBlock });
   }
 };

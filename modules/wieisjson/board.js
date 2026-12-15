@@ -20,13 +20,13 @@ const RENDER_SCALE = 2.5;        // achtergrond: 5000 x 3125 px, scherp bij inzo
 const SPRITE_SCALE = 4;
 const SPRITE = { cellW: 30, cellH: 50, originX: 15, originY: 47, cols: 16 };
 const PERSPECTIVE = [0.84, 0.28]; // schaal = a + b * (y / H): achteraan iets kleiner
-const LOOKALIKES = [5, 8];
+const LOOKALIKES = [7, 11];
 const WALKERS = 100;           // wandelronde: iedereen loopt
-const AMBIENT_WALKERS = 40;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
+const AMBIENT_WALKERS = 65;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
 const WALK_STATIC = 55;
 const MIN_GAP_X = 7;
 const MIN_GAP_Y = 4;
-const DENSITY = 1.9;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
+const DENSITY = 2.5;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
 
 const scaleAt = y => PERSPECTIVE[0] + PERSPECTIVE[1] * (y / H);
 
@@ -92,7 +92,7 @@ function zoneArea(z) {
 // =====================================================
 // MENSEN NEERZETTEN
 // =====================================================
-function placeCrowd(scene, r, check, scale = DENSITY, max = 1100) {
+function placeCrowd(scene, r, check, scale = DENSITY, max = 1500) {
   const people = [];
   const grid = new Map();
   const key = (gx, gy) => `${gx},${gy}`;

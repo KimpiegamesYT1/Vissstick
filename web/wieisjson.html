@@ -1082,6 +1082,8 @@
   // Bewegende onderdelen van de plaat (reuzenrad, carrousel, golven, vuur…). Zie scenes.js: anim().
   function drawAnims(now) {
     const S = board.data.animScale || 2;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, board.w, board.h); ctx.clip(); // treinen/boten die van buiten het bord komen
     for (const a of board.data.anims) {
       const k = 2 * Math.PI * now / (a.period || 4000) + (a.phase || 0);
       let dx = 0, dy = 0, rot = 0, sy = 1, px = a.px || 0, py = a.py || 0;
@@ -1091,6 +1093,9 @@
         const ang = a.ang0 + 2 * Math.PI * now / a.period;
         dx = a.rx * (Math.cos(ang) - Math.cos(a.ang0));
         dy = a.ry * (Math.sin(ang) - Math.sin(a.ang0)) + (a.bob ? a.bob * Math.sin(ang * 3) : 0);
+      } else if (a.type === 'slide') {
+        const f = ((now / a.period + (a.phase || 0)) % 1 + 1) % 1;
+        dx = (a.dx || 0) * f; dy = (a.dy || 0) * f;
       } else {
         const sn = Math.sin(k);
         dx = (a.ax || 0) * sn; dy = (a.ay || 0) * Math.sin(k * 0.7 + 1);
@@ -1104,6 +1109,7 @@
       ctx.drawImage(board.anim, a.u * S, a.v * S, a.w * S, a.h * S, a.x0 - px, a.y0 - py, a.w, a.h);
       ctx.restore();
     }
+    ctx.restore();
   }
 
   function draw(now, dt) {
