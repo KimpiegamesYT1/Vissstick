@@ -21,13 +21,13 @@ const HD_SCALE = 4;             // daarna (alleen computers) een scherpere achte
 const SPRITE_SCALE = 4;
 const SPRITE = { cellW: 30, cellH: 50, originX: 15, originY: 47, cols: 16 };
 const PERSPECTIVE = [0.84, 0.28]; // schaal = a + b * (y / H): achteraan iets kleiner
-const LOOKALIKES = [5, 10];
-const WALKERS = 130;           // wandelronde: iedereen loopt
-const AMBIENT_WALKERS = 100;   // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
+const LOOKALIKES = [5, 9];
+const WALKERS = 110;           // wandelronde: iedereen loopt
+const AMBIENT_WALKERS = 60;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
 const WALK_STATIC = 55;
 const MIN_GAP_X = 7;
 const MIN_GAP_Y = 4;
-const DENSITY = 2.2;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
+const DENSITY = 2.0;           // mensen per 10.000 px² = zone.d * DENSITY (de belangrijkste moeilijkheidsknop)
 
 const scaleAt = y => PERSPECTIVE[0] + PERSPECTIVE[1] * (y / H);
 
