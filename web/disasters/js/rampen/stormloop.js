@@ -192,9 +192,13 @@ function waarschuwen(ctx, s, p, levend) {
       s.bordGezet[sl] = 1;
       const x = gx * g, z = gz * g;
       if (x >= sx || z >= sz) continue;
+      // Hoe lang: tot de kudde hier langs is (rest van de waarschuwing + de tijd die de voorkant nodig heeft om hier te
+      // komen) plus `bordNa` s. Eerst was het een vaste 3 s vanaf het neerzetten: dan waren ze weg voor de kudde er was.
+      const langs = d.as === 0 ? x + 0.5 : z + 0.5, af = d.tek > 0 ? langs : (d.as === 0 ? sx : sz) - langs;
+      const duur = (Math.max(0, s.warEind - s.tikken) + (af + S.startVoor) / S.snelheid) / ctx.tps + S.bordNa;
       // Bordjes in de hele sleepsleuf (y0 − onder … y0 + boven), per laag alleen waar lucht is.
       for (let y = y0 - S.onder; y <= y0 + S.boven; y++) {
-        if (isLucht(w, x, y, z)) fx.barriere?.(x + 0.5, y + 0.5, z + 0.5, S.waarschuwing);
+        if (isLucht(w, x, y, z)) fx.barriere?.(x + 0.5, y + 0.5, z + 0.5, duur);
       }
     }
   }

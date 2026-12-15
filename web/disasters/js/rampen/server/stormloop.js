@@ -55,6 +55,7 @@ export const STORMLOOP = {
   // Waarschuwing (browser)
   stofStraal: 24, stofPerTick: 30, stofRand: 6,
   bordRaster: 6, bordStraal: 24,
+  bordNa: 1,                // s dat de bordjes nog blijven staan nadat de kudde voorbij is (15 dec 2026)
   stofSnelheid: 2,
   // Gedreun: [afstand, sterkte], verder weg schudMin
   schud: [[8, 1.3], [20, 0.6], [40, 0.25]], schudMin: 0.1,
