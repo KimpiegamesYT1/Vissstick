@@ -105,7 +105,10 @@ class Lobby {
     this.uitslagBezig = false;       // naarUitslag() is bezig (voorkomt recursie als een einde-haak iemand doodt)
     this.nu = 0;
     this.map = null;                 // gekozen map (object uit maps)
-    this.ronde = 0;
+    // Rondenummer: begint bij de opstarttijd, niet bij 0. Na een herstart (update) verbinden open browsers opnieuw; telden
+    // we weer vanaf 0, dan kon de nieuwe ronde hetzelfde nummer hebben als de ronde die zo'n browser al geladen had. Die
+    // laadde dan niets, meldde nooit 'geladen' en bleef hangen op het laadscherm (en speelde niet mee). 15 dec 2026.
+    this.ronde = Date.now();
     this.botTeller = 0;
     this.vuil = false;               // toestand veranderd → na de tick naar iedereen sturen
     this.rampen = new ServerRampen({
