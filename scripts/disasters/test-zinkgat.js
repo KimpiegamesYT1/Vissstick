@@ -5,7 +5,7 @@
 // barsten (de waarschuwing uit de wiki). Met een bol met een vast, diep middelpunt sloeg het gat in één keer een veel
 // te grote schijf weg: de barsten waren dan nooit op tijd in beeld. Deze test houdt dat tegen.
 (async () => {
-  const { maakServer } = await import('../../web/disasters/js/rampen/server/zinkgat.js');
+  const { maakServer, ZINKGAT: Z } = await import('../../web/disasters/js/rampen/server/zinkgat.js');
 
   let fout = 0;
   const check = (naam, ok, extra = '') => {
@@ -14,7 +14,7 @@
   };
 
   // Vlakke wereld: steen van y = 0 tot en met y = 19, lucht erboven.
-  const sx = 64, sy = 30, sz = 64, grond = 20;
+  const sx = 96, sy = 30, sz = 96, grond = 20;
   const blocks = new Uint8Array(sx * sy * sz);
   for (let y = 0; y < grond; y++) for (let i = 0; i < sx * sz; i++) blocks[y * sx * sz + i] = 1;
   const info = [
@@ -33,8 +33,8 @@
   const srv = maakServer(), s = {};
   srv.start(ctx, s);
 
-  check('het middelpunt ligt in het midden', s.c.x === 32.5 && s.c.z === 32.5, `${s.c.x}, ${s.c.z}`);
-  check('het gat begint klein', s.max === 24 && s.a <= 1, `a ${s.a}, max ${s.max}`);
+  check('het middelpunt ligt in het midden', s.c.x === 48.5 && s.c.z === 48.5, `${s.c.x}, ${s.c.z}`);
+  check('het gat begint klein', Math.abs(s.max - Z.gatBoven) < 1e-6 && s.a <= 1, `a ${s.a}, max ${s.max}`);
   check('bij de start is er nog niets weg', gewijzigd.length === 0, `${gewijzigd.length} blokken`);
 
   // Het gat aan het oppervlak: kolommen waarvan het bovenste blok (y = 19) weg is.
@@ -68,9 +68,10 @@
   check('na 1 s is het gat ±1', groei[1] <= 2, `straal ${groei[1].toFixed(1)}`);
   check('het gat groeit gelijkmatig (nergens een sprong)', groei.every((r, i) => i === 0 || r >= groei[i - 1] - 0.01), '');
   check('na ~5 s is het gat nog klein', groei[5] < 4, `straal ${groei[5].toFixed(1)} na 5 s`);
-  check('na ~40 s is het gat ±9', Math.abs(groei[40] - 9.4) < 1.5, `straal ${groei[40].toFixed(1)} na 40 s`);
-  check('aan het eind is het gat boven ±24', Math.abs(openR(19) - 24) < 1, `straal ${openR(19).toFixed(1)}`);
-  check('aan het eind is de bodem ook open (±24)', Math.abs(openR(0) - 24) < 1.5, `straal ${openR(0).toFixed(1)}`);
+  const na40 = Z.start + 40 * Z.snelheid;
+  check(`na ~40 s is het gat ±${na40.toFixed(0)}`, Math.abs(groei[40] - na40) < 1.5, `straal ${groei[40].toFixed(1)} na 40 s`);
+  check(`aan het eind is het gat boven ±${Z.gatBoven}`, Math.abs(openR(19) - Z.gatBoven) < 1, `straal ${openR(19).toFixed(1)}`);
+  check(`aan het eind is de bodem ook open (±${Z.gatBoven})`, Math.abs(openR(0) - Z.gatBoven) < 1.5, `straal ${openR(0).toFixed(1)}`);
   check('de ramp groeit niet meer na het eind', s.a === s.max, `a ${s.a}`);
 
   // Elk bovenste blok moet eerst minstens één keer gebarsten zijn (het eerste blok valt samen met de start weg).

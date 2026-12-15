@@ -20,12 +20,12 @@ import { vormen } from '../voeten.js';
 export const id = 'zinkgat';
 
 export const ZINKGAT = {
-  snelheid: 0.22,       // blok/s dat de straal van het gat aan het oppervlak groeit (24 na ±1,8 min)
+  snelheid: 0.32,       // blok/s dat de straal van het gat aan het oppervlak groeit (34 na ±1,75 min; 15 dec 2026, was 0,22)
   start: 0.6,           // beginstraal van het gat aan het oppervlak
-  gatBoven: 24,         // grootste straal van het gat aan het oppervlak als de bol zijn grootste straal heeft
+  gatBoven: 34,         // grootste straal van het gat aan het oppervlak als de bol zijn grootste straal heeft (was 24)
   diepte: 0.5,          // op het eind ligt het middelpunt op deze fractie van de hoogte onder het oppervlak
-  bolMax: 40,           // grootste straal van de bol (behalve als de bol anders de bodem niet haalt)
-  rand: 24,             // minstens zoveel kolommen van de rand van het bebouwde deel (zo groot als het gat)
+  bolMax: 52,           // grootste straal van de bol (behalve als de bol anders de bodem niet haalt)
+  rand: 24,             // minstens zoveel kolommen van de rand van het bebouwde deel (het gat mag over de rand heen)
   emmer: 0.25,          // blok: breedte van een afstandsemmer
   waarschuwing: 2,      // blok buiten de straal waar de barsten beginnen
   cel: 12,              // blokken: zijde van de cel (kubus) waarin een ctx.change wordt gedaan
