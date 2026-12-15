@@ -686,7 +686,10 @@ THEMES.markt = {
       pigeons += `<ellipse cx="${n1(x)}" cy="${n1(y)}" rx="4" ry="2.4" fill="#8a8f96"/>` + circle(x + 3.4, y - 1.8, 1.6, '#6b7078');
     }
     S.ground.push(pigeons);
-    S.zones.push({ x0: 0, y0: top + 30, x1: W, y1: H, d: 1.55 });
+    S.zones.push({ x0: 0, y0: top + 30, x1: W, y1: H, d: 1.75 });
+    // Drukte bij de kramen (vlak ervoor) en rond de fontein; zones tellen op
+    for (const ry of rows) S.zones.push({ x0: 0, y0: ry + 12, x1: W, y1: ry + 95, d: 2.6 });
+    S.zones.push({ x0: plazaX - 200, y0: rows[plazaRow] - 120, x1: plazaX + 200, y1: rows[plazaRow] + 120, d: 2.2, ellipse: { cx: plazaX, cy: rows[plazaRow], rx: 200, ry: 120 } });
   }
 };
 
