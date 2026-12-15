@@ -247,7 +247,10 @@ export class Schermen {
       // Nieuwe fase (of nieuwe eindtijd, bijv. door het testmenu): de balk loopt vanaf de totale duur.
       this.faseSleutel = sleutel;
       this.totaal = Math.max(resterend, t.instellingen?.[fase] || 0);
-      if (fase === 'stemmen') { this.lokaleStem = null; this.m = null; this.laadV = -1; }
+      // Alleen bij een echt nieuwe stemronde, niet als de eindtijd verschuift (iedereen gestemd: de klok gaat sneller).
+      const faseRonde = `${t.ronde ?? ''}|${fase}`;
+      if (fase === 'stemmen' && faseRonde !== this.faseRonde) { this.lokaleStem = null; this.m = null; this.laadV = -1; }
+      this.faseRonde = faseRonde;
     } else if (resterend > this.totaal) this.totaal = resterend;
 
     const klaar = this.gestart && !this.terminaal;  // bij een fatale melding verdwijnt de rest

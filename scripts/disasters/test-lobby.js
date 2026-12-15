@@ -47,6 +47,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   lobby.bericht('p2', { t: 'stem', map: 'bestaat-niet' });
   lobby.tick(t);
   check('stemmen geteld', laatst('p1').maps.find(m => m.id === 'b').stemmen === 2);
+  check('iedereen gestemd: de klok krijgt tempo 2', laatst('p1').tempo === 2);
   tik(20);
   check('na 20 s laden, map b gekozen', lobby.fase === 'laden' && lobby.map.id === 'b');
   lobby.bericht('p1', { t: 'geladen', map: 'b' });

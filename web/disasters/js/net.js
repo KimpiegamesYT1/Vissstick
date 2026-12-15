@@ -35,7 +35,8 @@ export class Verbinding {
   zetStatus(s) { if (this.status !== s) { this.status = s; this.emit('status', s); } }
   servertijd() { return Date.now() + this.verschil; }
   // Seconden tot het einde van de huidige fase (0 als er geen timer is).
-  resterend() { const e = this.toestand?.eindigt; return e ? Math.max(0, (e - this.servertijd()) / 1000) : 0; }
+  // Seconden op de klok. Met tempo 2 (iedereen heeft gestemd) loopt de klok 2× zo snel: echte rest × tempo.
+  resterend() { const e = this.toestand?.eindigt; return e ? Math.max(0, (e - this.servertijd()) / 1000) * (this.toestand.tempo || 1) : 0; }
 
   verbind() {
     // Bij een herverbinding 'weg' laten staan (met de melding en de spinner); alleen de eerste keer 'verbinden'.

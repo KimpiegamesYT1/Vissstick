@@ -452,8 +452,9 @@ class Lobby {
     this.vuil = true;
   }
 
-  // Heeft iedereen (verbonden, geen bot) gestemd? Dan gaat de rest van de stemtijd 2× zo snel: eenmalig de resterende
-  // tijd halveren (15 dec 2026), zodat het spel sneller begint zonder dat het stemmen ineens afgekapt wordt.
+  // Heeft iedereen (verbonden, geen bot) gestemd? Dan gaat de rest van de stemtijd 2× zo snel (15 dec 2026): de echte
+  // eindtijd komt op de helft van de rest, en de toestand krijgt `tempo: 2` mee, zodat de browser de klok zichtbaar 2×
+  // zo snel laat aftellen (net.resterend) in plaats van dat hij een stuk overslaat.
   iedereenGestemd() {
     if (this.stemSneller || !this.eindigt) return;
     let n = 0;
@@ -593,6 +594,7 @@ class Lobby {
     return {
       t: 'toestand',
       fase: this.fase, eindigt: this.eindigt, servertijd: this.nu, ronde: this.ronde,
+      tempo: this.fase === 'stemmen' && this.stemSneller ? 2 : 1,
       map: this.map ? { id: this.map.id, naam: this.map.naam, midden: this.map.midden } : null,
       maps: this.maps.map(k => ({ id: k.id, naam: k.naam, stemmen: stemmen.get(k.id) || 0 })),
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',
