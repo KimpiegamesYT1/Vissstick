@@ -273,6 +273,10 @@ export class Schermen {
     if (stem) this.werkStem(t, me, resterend);
     if (versp) this.werkVersp(t, resterend);
     if (spel) this.werkSpel(t, me, resterend);
+    // Buiten het spel geen toeschouwer-balken (ook 'druk op 0' niet): anders bleven ze bij een nieuw potje staan.
+    else if (this.isToekijk || !this.modus.hidden || !this.toekijk.hidden) {
+      this.isToekijk = false; this.zet(this.toekijk, false); this.zet(this.modus, false);
+    }
     if (uit) this.werkUitslag(t, resterend);
     this.werkHotbar(klaar && fase === 'spel' && !laadScherm ? t : null, me);
   }
