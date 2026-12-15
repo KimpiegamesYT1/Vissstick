@@ -9,8 +9,8 @@ import { vuurVoor, vuurToestand, vuurOntvang } from '../../vuurlogica.js';
 export const id = 'meteoren';
 
 export const METEOREN = {
-  wacht: [12, 30],        // ticks tussen twee meteoren (0,6-1,5 s)
-  max: 9,                 // tegelijk in de lucht
+  wacht: [10, 26],        // ticks tussen twee meteoren (0,5-1,3 s; was 0,6-1,5 s)
+  max: 10,                // tegelijk in de lucht (was 9)
   gericht: 0.4,           // kans dat hij binnen `richtStraal` van een speler mikt
   richtStraal: 8,
   helling: [20, 75],      // graden onder de horizon

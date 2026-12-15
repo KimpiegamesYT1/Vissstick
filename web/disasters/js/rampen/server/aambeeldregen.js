@@ -2,7 +2,7 @@
 // laadt deze map vanzelf) en in de oefenmodus in de browser. Uitleg over het gedrag: ../aambeeldregen.js.
 //
 // Wat draait waar:
-// - Server: kiest waar en wanneer een aambeeld valt (om de 1-3 ticks, ±10 per seconde zoals op Hypixel, hooguit `max`),
+// - Server: kiest waar en wanneer een aambeeld valt (om de 1-2 ticks, ±13 per seconde, iets meer dan Hypixel, hooguit `max`),
 //   rekent elke tick de val, beslist het landen en breekt het blok (sctx.change). De val zelf is voorspelbaar, dus er
 //   gaat maar één bericht per aambeeld heen. Een aambeeld landt op het eerste vaste blok onder zich, ook in een gat of
 //   onder een overhang en bij de hoogste valsnelheid. Het breekt precies ÉÉN blok: het blok waar het op landt (zoals op
@@ -21,8 +21,8 @@ import { shapeBoxes } from '../../shapes.js';
 export const id = 'aambeeldregen';
 
 export const AAMBEELDREGEN = {
-  elke: [1, 3],         // ticks tussen twee aambeelden (gemiddeld 2: ±10 per seconde)
-  max: 64,              // zoveel aambeelden tegelijk, hooguit
+  elke: [1, 2],         // ticks tussen twee aambeelden (gemiddeld 1,5: ±13 per seconde; was 1-3)
+  max: 96,              // zoveel aambeelden tegelijk, hooguit (was 64)
   materiaal: 4,         // blokken met sterkte >= dit (klei, kwarts, metaal) of onbreekbaar breken niet: het aambeeld verdwijnt
   breed: 0.5,           // halve breedte van het aambeeld (voor de treffer)
   hoog: 1,              // hoogte van het aambeeld (voor de treffer)

@@ -6,7 +6,7 @@
 //   rand van een blok blijven staan terwijl alleen het blok onder je midden lava wordt.
 // - Grenst het blok aan water (opzij, erboven of eronder), dan wordt het obsidiaan in plaats van lava.
 // - Onbreekbare blokken (en dus obsidiaan) veranderen niet; lucht, water, lava en planten ook niet.
-// - Lava stroomt niet. Schade en brand doet de speler zelf (player.js: in lava 2 hartjes per 0,5 s, daarna 15 s
+// - Lava stroomt niet. Schade en brand doet de speler zelf (player.js: in lava 2 hartjes per 0,5 s, daarna 10 s
 //   in brand, water blust).
 //
 // Server-deel (server/vloerlava.js): kijkt onder de voeten van elke levende speler (pos.grond), telt de tijd per blok en

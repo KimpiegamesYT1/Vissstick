@@ -36,7 +36,7 @@ export const PLAYER = {
   airRefill: 15,     // ticks adem terug per tick boven water (volle balk in 1 s)
   drown: 2,          // schade per seconde als de adem op is (1 hartje)
   lava: 4,           // schade in lava (2 hartjes), door de onkwetsbaarheid hooguit elke 0,5 s, zoals Minecraft
-  burn: 300,         // ticks in brand na lava (15 s, zoals Minecraft); water blust
+  burn: 200,         // ticks in brand na lava (10 s; Minecraft 15 s, was te lang); water blust
   burnDamage: 1,     // schade per seconde in brand (een half hartje)
   maxKnock: 1.2,     // hoogste snelheid door wegslingeren, blokken per tick (24 blok/s)
   // Slijmblok (zoals Minecraft Java): terugstuiteren met dezelfde snelheid, geen valschade; sluipen = gewoon landen.
