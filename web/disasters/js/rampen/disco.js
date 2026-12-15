@@ -2,9 +2,10 @@
 // move around. If the player stops moving or does not move enough, they will take half a heart of damage. Disco is a
 // temporary disaster and will only last until the end of the wave." Bij stilstaan: "DISCO! You took damage because you
 // stopped moving!"
-// - Elke tick wordt de horizontale afstand gemeten tussen waar je nu bent en waar je 1, 2 en 3 s geleden was (glijdend
+// - Elke tick wordt de horizontale afstand gemeten tussen waar je nu bent en waar je 1 en 2 s geleden was (glijdend
 //   venster). Te dicht bij één daarvan telt als stilstaan: zo helpt ook rondjes lopen in een klein cirkeltje niet (Hypixel).
-//   Minder dan `minAfstand` blokken = niet genoeg bewegen: ½ hart (1 hp), daarna `wacht` ticks rust voor de volgende klap.
+//   Minder dan `minAfstand` blokken, `marge` ticks achter elkaar = niet genoeg bewegen: ½ hart (1 hp), daarna `wacht`
+//   ticks rust voor de volgende klap.
 //   Heen en weer op één plek of op en neer springen telt dus niet: alleen echt verplaatsen telt.
 // - Na de start en na een respawn heb je `speling` ticks de tijd om op gang te komen (het venster vult zich dan ook).
 // - Tijdelijk: duurt tot het einde van de golf (er zijn nog geen golven: tot hij uitgezet wordt).
@@ -34,13 +35,14 @@ export function disco() {
       s.n = 0;               // ticks gemeten (tot het venster vol is)
       s.speling = DISCO.speling;
       s.wacht = 0;
+      s.stil = 0;            // ticks achter elkaar te weinig bewogen
       s.tik = 0;
     },
 
     tick(ctx, s) {
       const p = ctx.player();
       if (!p) return;
-      if (p.dead) { s.n = 0; s.speling = DISCO.speling; s.wacht = 0; return; }   // na de respawn weer van voren af aan
+      if (p.dead) { s.n = 0; s.speling = DISCO.speling; s.wacht = 0; s.stil = 0; return; }   // na de respawn weer van voren af aan
 
       // Ring met de plekken van de laatste `terug` seconden. Te dicht bij je plek van 1, 2 of 3 s geleden = stilstaan
       // (ook als je ertussen rondliep: terug naar een recente plek telt niet als bewegen).
@@ -55,9 +57,10 @@ export function disco() {
       s.xs[k] = p.pos.x; s.zs[k] = p.pos.z;
       if (s.n < R) s.n++;
 
+      s.stil = stil ? s.stil + 1 : 0;
       if (s.speling > 0) s.speling--;
       else if (s.wacht > 0) s.wacht--;
-      else if (stil) {
+      else if (s.stil >= DISCO.marge) {
         if (p.damage(DISCO.schade, 'disco') > 0) {
           s.wacht = DISCO.wacht;
           ctx.melding([['DISCO! ', 'rood'], ['Je kreeg schade omdat je stilstond!', 'geel']], DISCO.waarschuwing);

@@ -6,9 +6,11 @@ export const id = 'disco';
 
 export const DISCO = {
   venster: 20,          // ticks (1 s) waarover de verplaatsing gemeten wordt
-  terug: 3,             // ook je plekken van 2 en 3 s geleden tellen: terug naar een recente plek = stilstaan (Hypixel:
-                        // tegen rondjes lopen in een klein cirkeltje)
-  minAfstand: 1.8,      // blokken horizontaal verplaatst in dat venster (lopen is ±4,3 blok/s, sprinten ±5,6)
+  terug: 2,             // ook je plek van 2 s geleden telt: terug naar een recente plek = stilstaan (Hypixel: tegen rondjes
+                        // lopen in een klein cirkeltje). 15 dec 2026: was 3 s, toen telde een bocht of omkeren al als stilstaan
+  minAfstand: 1.2,      // blokken horizontaal verplaatst in dat venster (lopen is ±4,3 blok/s, sprinten ±5,6; was 1,8)
+  marge: 15,            // ticks (0,75 s) achter elkaar te weinig bewegen voordat het schade kost: even omkeren of tegen
+                        // een muur lopen mag (15 dec 2026)
   speling: 60,          // ticks (3 s) speling na de start en na een respawn
   wacht: 20,            // ticks tussen twee klappen (1 s) bij blijven stilstaan
   schade: 1,            // hp = ½ hart
