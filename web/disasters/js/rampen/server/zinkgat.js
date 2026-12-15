@@ -120,10 +120,13 @@ export function maakServer() {
       ctx.zend({ ...this.toestand(ctx, s), nieuw: 1 });
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; },   // groeit 2× zo snel door
+
     tick(ctx, s) {
       const w = ctx.world, Z = ZINKGAT, [sx, , sz] = w.size, rnd = ctx.random;
       s.t++;
-      s.a = Math.min(s.max, s.a + Z.snelheid / ctx.tps);
+      s.a = Math.min(s.max, s.a + Z.snelheid * (s.eind ? 2 : 1) / ctx.tps);
       s.r = s.a * Math.hypot(1, s.k);
       s.cy = s.y0 - s.k * s.a;
 

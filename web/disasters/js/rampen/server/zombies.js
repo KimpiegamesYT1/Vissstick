@@ -142,6 +142,9 @@ export function maakServer() {
       s.gezienTik = 0;
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; s.volgendeGolf = Math.min(s.volgendeGolf, s.tikken); },   // meteen een dubbele golf, daarna 2× zo vaak
+
     tick(ctx, s) {
       s.tikken++;
       const sp = ctx.spelers();
@@ -266,9 +269,9 @@ function raakt(w, s, x, y, z, sc = 1) {
 // van een willekeurige levende speler. Zo komt niet elke golf uit één hoek bij de spelers vandaan.
 function spawnen(ctx, s, sp) {
   if (s.tikken >= s.volgendeGolf) {
-    s.nogSpawnen += Math.min(S.golfMax, S.golfBasis + s.golf * S.golfGroei);
+    s.nogSpawnen += Math.min(S.golfMax, S.golfBasis + s.golf * S.golfGroei) * (s.eind ? 2 : 1);
     s.golf++;
-    s.volgendeGolf = s.tikken + Math.round(S.golfTussen * ctx.tps);
+    s.volgendeGolf = s.tikken + Math.round(S.golfTussen * ctx.tps / (s.eind ? 2 : 1));
     ctx.zend({ golf: s.golf });
   }
   if (s.tikken < s.spawnWacht || s.nogSpawnen <= 0 || s.n >= S.max || !sp.length) return;

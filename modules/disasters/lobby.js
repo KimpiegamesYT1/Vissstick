@@ -511,7 +511,7 @@ class Lobby {
     this.log(`spel gestart met ${n} deelnemers (punten ${this.puntenRonde ? 'aan' : 'uit'})`);
     this.vuil = true;
     if (!n) { this.naarUitslag(); return; }
-    this.golven = null;
+    this.golven = null; this.eindfaseAan = false;
     if (this.cfg.golven) this.startGolven();
   }
 
@@ -527,6 +527,7 @@ class Lobby {
       plan: this.plan,
       log: this.log,
       opGolf: (nr, van, ids) => { this.stuurAlle({ t: 'golf', nr, van, rampen: ids }); this.vuil = true; },
+      opEindfase: s => { this.eindfaseAan = true; this.stuurAlle({ t: 'eindfase', s }); this.vuil = true; },
     });
     this.golven.start(this.spelBegon);
   }
@@ -595,6 +596,7 @@ class Lobby {
       t: 'toestand',
       fase: this.fase, eindigt: this.eindigt, servertijd: this.nu, ronde: this.ronde,
       tempo: this.fase === 'stemmen' && this.stemSneller ? 2 : 1,
+      eind: this.fase === 'spel' && !!this.eindfaseAan,   // laatste 20 s (rode rand, ook na herladen)
       map: this.map ? { id: this.map.id, naam: this.map.naam, midden: this.map.midden } : null,
       maps: this.maps.map(k => ({ id: k.id, naam: k.naam, stemmen: stemmen.get(k.id) || 0 })),
       puntenAan: this.puntenAan, puntenRonde: !!this.puntenRonde && this.fase !== 'stemmen',

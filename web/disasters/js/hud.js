@@ -57,6 +57,11 @@ const CSS = `
           background: radial-gradient(ellipse at center, transparent 50%, rgba(150,0,0,.75) 100%); }
 .dh-low.l1 { opacity: .25; } .dh-low.l2 { opacity: .5; } .dh-low.l3 { opacity: .8; animation: dh-pulse 1.1s infinite; }
 @keyframes dh-pulse { 0%, 100% { opacity: .8; } 50% { opacity: .55; } }
+/* Laatste 20 s van het spel: een dunne rode rand die rustig klopt (hud.eindfase). */
+.dh-eind { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s; pointer-events: none;
+           box-shadow: inset 0 0 60px 12px rgba(220,20,20,.55); }
+.dh-eind.on { opacity: 1; animation: dh-eindpuls 1s ease-in-out infinite; }
+@keyframes dh-eindpuls { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .dh-board { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); min-width: 0; max-width: 220px;
             background: linear-gradient(180deg, rgba(14,18,26,.58), rgba(10,13,19,.46)); border: 1px solid rgba(255,255,255,.07);
             border-radius: 8px; padding: 7px 12px 9px; font-size: 13px; line-height: 1.5;
@@ -151,6 +156,7 @@ export class Hud {
     this.lowEl = el('div', 'dh-low', this.root);
     this.zonEl = el('div', 'dh-zon', this.root);
     this.fireEl = el('div', 'dh-fire', this.root);
+    this.eindEl = el('div', 'dh-eind', this.root);
     this.vignette = el('div', 'dh-vignette', this.root);
     this.titleBox = el('div', 'dh-title', this.root);
     this.titleK = el('div', 'k', this.titleBox);
@@ -171,6 +177,9 @@ export class Hud {
   }
 
   // Grote titel in het midden. Tijden in seconden. accent = kleur van de titel; kicker wordt (nu) niet getoond.
+  // Laatste 20 s van het spel: kloppende rode rand aan/uit.
+  eindfase(aan) { this.eindEl.classList.toggle('on', !!aan); }
+
   title(title, subtitle = '', { fadeIn = 0.35, stay = 2.5, fadeOut = 0.6, accent = 'geel', kicker = '' } = {}) {
     clearTimeout(this.timers.title);
     this.titleBox.style.setProperty('--acc', COLORS[accent] || accent);

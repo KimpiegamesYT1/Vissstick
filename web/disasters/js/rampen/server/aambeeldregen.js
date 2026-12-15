@@ -109,13 +109,16 @@ export function maakServer() {
       s.rot = 0;
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; },   // 2× zoveel aambeelden
+
     tick(ctx, s) {
       const w = ctx.world, [sx, sy, sz] = w.size, A = AAMBEELDREGEN, tab = s.tab;
 
       // Nieuw aambeeld boven de map.
       let nieuw = null;
       if (--s.random <= 0) {
-        s.random = A.elke[0] + Math.floor(ctx.random() * (A.elke[1] - A.elke[0] + 1));
+        s.random = s.eind ? 1 : A.elke[0] + Math.floor(ctx.random() * (A.elke[1] - A.elke[0] + 1));   // eind: elke tick (2×)
         if (s.lijst.length < A.max) for (let k = 0; k < 20; k++) {   // een kolom zoeken waar iets staat
           const x = Math.floor(ctx.random() * sx), z = Math.floor(ctx.random() * sz);
           if (!w.roofAt(x, z)) continue;

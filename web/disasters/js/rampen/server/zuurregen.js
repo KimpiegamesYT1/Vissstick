@@ -45,6 +45,9 @@ export function maakServer() {
       s.perHit = 1 / (ZUURREGEN.seconden * ctx.tps * ZUURREGEN.raak);
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; },   // 2× zoveel zuur (blokken gaan 2× zo snel)
+
     tick(ctx, s) {
       const w = ctx.world;
       const [sx, , sz] = w.size;
@@ -52,7 +55,7 @@ export function maakServer() {
       let m = null, change = null;   // m: barstberichten; change: blokken die nu echt weg mogen
 
       // Zuur op willekeurige kolommen.
-      const hits = Math.ceil(area * ZUURREGEN.raak);
+      const hits = Math.ceil(area * ZUURREGEN.raak * (s.eind ? 2 : 1));
       for (let h = 0; h < hits; h++) {
         const c = (random() * area) | 0;
         const top = w.roof[c];

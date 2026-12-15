@@ -12,7 +12,8 @@
  *  - Nooit samen: zie NOOIT_SAMEN (Hypixel plus wat elkaar tegenspreekt).
  *  - PvP-rampen alleen met genoeg levende spelers (PVP_MIN; Hypixel heeft hogere minimums, wij lager omdat er vaak
  *    weinig spelers zijn): Zuivering en Weerwolf 4, Hete aardappel 3, Wisselen 2. Weerwolf nooit in golf 3 (Hypixel).
- *  - Laatste 20 s: de eindfase (Overstroming stijgt door, rampen/server/overstroming.js).
+ *  - Laatste 20 s: de eindfase. Elke ramp die aan staat wordt heftiger (server.eindfase in rampen/server/*.js:
+ *    Overstroming stijgt door, regens 2× zoveel, draken sneller, ...; 15 dec 2026), en de browsers krijgen een melding.
  *  - Geen ramp twee keer in één spel.
  *  - Zet de beheerder de golven halverwege het spel aan, dan slaan we de golven die al voorbij zijn over
  *    (hooguit één golf per tick): geen inhaalslag van twee golven tegelijk.
@@ -131,9 +132,9 @@ class Golven {
    * @param {() => boolean|number} [o.pvp]  aantal levende spelers voor PvP-rampen (of true/false)
    * @param {{ momenten: number[] }} [o.plan]  uit planGolven(); zonder plan de vaste momenten uit cfg
    */
-  constructor({ rampen, soorten, speltijd, cfg = {}, random = Math.random, opGolf = () => {}, uit = () => false, pvp = () => true, plan = null, log = () => {} }) {
+  constructor({ rampen, soorten, speltijd, cfg = {}, random = Math.random, opGolf = () => {}, opEindfase = () => {}, uit = () => false, pvp = () => true, plan = null, log = () => {} }) {
     this.rampen = rampen; this.soorten = soorten; this.speltijd = speltijd; this.plan = plan;
-    this.cfg = { ...GOLVEN, ...cfg }; this.random = random; this.opGolf = opGolf; this.uit = uit; this.pvp = pvp; this.log = log;
+    this.cfg = { ...GOLVEN, ...cfg }; this.random = random; this.opGolf = opGolf; this.opEindfase = opEindfase; this.uit = uit; this.pvp = pvp; this.log = log;
     this.nr = 0; this.momenten = []; this.eind = 0; this.eindfaseGedaan = false;
     this.golfRampen = [];   // rampen met duur 'golf' van de huidige golf
   }
@@ -160,6 +161,7 @@ class Golven {
     if (!this.eindfaseGedaan && this.eind && nu >= this.eind - this.cfg.eindfase * 1000) {
       this.eindfaseGedaan = true;
       this.rampen.eindfase();
+      this.opEindfase(this.cfg.eindfase);
     }
   }
 

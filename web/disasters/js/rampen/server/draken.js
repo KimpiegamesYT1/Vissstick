@@ -110,6 +110,12 @@ export function maakServer() {
       sctx.zend(positie(s));
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): 1,3× zo snel, 3× zo vaak duiken, twee tegelijk. 15 dec 2026.
+    eindfase(sctx, s) {
+      s.eind = true;
+      for (let i = 0; i < s.n; i++) s.duikVolgende[i] = Math.min(s.duikVolgende[i], s.tikken + Math.round((2 + 3 * i) * sctx.tps));
+    },
+
     tick(sctx, s) {
       s.tikken++;
       s.spelers = sctx.spelers();
@@ -196,13 +202,13 @@ function vlieg(sctx, s, i) {
   } else if (heeftSpeler && mode === ROND && s.tikken >= s.duikVolgende[i]) {
     let duikers = 0;
     for (let j = 0; j < s.n; j++) if (s.mode[j] === DUIK) duikers++;
-    if (duikers < S.maxDuikers) {
+    if (duikers < S.maxDuikers * (s.eind ? 2 : 1)) {
       const p = dichtstbij(s, i);
       s.mode[i] = DUIK; mode = DUIK; s.doel[i] = p.id;
       s.tot[i] = s.tikken + Math.round(S.duikMax * sctx.tps);
       s.tx[i] = p.pos.x; s.ty[i] = p.pos.y + 1; s.tz[i] = p.pos.z;
-      s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps);
-    } else s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps);
+      s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps / (s.eind ? 3 : 1));
+    } else s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps / (s.eind ? 3 : 1));
   }
 
   const dx = s.tx[i] - s.x[i], dy = s.ty[i] - s.y[i], dz = s.tz[i] - s.z[i];
@@ -220,7 +226,7 @@ function vlieg(sctx, s, i) {
   const wens = klem(Math.atan2(dy, Math.max(hor, 4)), -S.maxPitch, S.maxPitch);
   s.pitch[i] += klem(wens - s.pitch[i], -S.stijgBocht, S.stijgBocht);
   // Een scherpe bocht remt af.
-  const basis = mode === DUIK ? S.duikSnelheid : S.snelheid;
+  const basis = (mode === DUIK ? S.duikSnelheid : S.snelheid) * (s.eind ? 1.3 : 1);
   const doel = basis * (1 - 0.45 * Math.min(1, Math.abs(dyaw) / 1.2));
   s.v[i] += klem(doel - s.v[i], -S.versnel, S.versnel);
 

@@ -25,8 +25,11 @@ export function maakServer() {
       s.vorm = vormen(w);
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; },   // blokken breken 2× zo snel
+
     tick(ctx, s) {
-      const w = ctx.world, P = BREKENDEGROND.perStap;
+      const w = ctx.world, P = s.eind ? Math.round(BREKENDEGROND.perStap / 2) : BREKENDEGROND.perStap;
       let m = null;   // wat er deze tick te melden valt (alleen aanmaken als er iets is)
 
       // Onder de voeten van elke levende speler op de grond: per speler ÉÉN blok tegelijk. Sta je op een rand (twee
@@ -61,7 +64,7 @@ export function maakServer() {
     },
 
     toestand(ctx, s) {
-      const P = BREKENDEGROND.perStap, m = [];
+      const P = s.eind ? Math.round(BREKENDEGROND.perStap / 2) : BREKENDEGROND.perStap, m = [];
       for (const [i, b] of s.blokken) m.push(maakKode(i, Math.min(2, Math.floor(b.t / P)) + 1));
       return m.length ? { m } : null;
     },

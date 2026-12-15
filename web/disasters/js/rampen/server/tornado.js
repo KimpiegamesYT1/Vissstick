@@ -90,6 +90,9 @@ export function maakServer() {
       sctx.zend({ p: pos(s.t) });
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(sctx, s) { s.eind = true; },   // sneller (1,8×) en 2× zoveel slopen
+
     tick(sctx, s) {
       const w = sctx.world, t = s.t;
       const [sx, sy, sz] = w.size;
@@ -102,8 +105,9 @@ export function maakServer() {
       verschil = Math.atan2(Math.sin(verschil), Math.cos(verschil));
       const m = TORNADO.draaiMax * DEG;
       s.hoek += Math.max(-m, Math.min(m, verschil)) + Math.sin(s.tikken * 0.07) * TORNADO.slinger * DEG;
-      t.x = Math.max(1, Math.min(sx - 2, t.x + Math.cos(s.hoek) * TORNADO.snelheid));
-      t.z = Math.max(1, Math.min(sz - 2, t.z + Math.sin(s.hoek) * TORNADO.snelheid));
+      const v = TORNADO.snelheid * (s.eind ? 1.8 : 1);
+      t.x = Math.max(1, Math.min(sx - 2, t.x + Math.cos(s.hoek) * v));
+      t.z = Math.max(1, Math.min(sz - 2, t.z + Math.sin(s.hoek) * v));
       // De voet volgt de grond onder de kolom (zie grondKaart), niet het dak: anders springt hij op elk gebouw.
       const gx = Math.floor(t.x), gz = Math.floor(t.z);
       if (gx >= 0 && gz >= 0 && gx < sx && gz < sz) t.bodem += (s.grond[gz * sx + gx] - t.bodem) * TORNADO.bodemVolg;
@@ -175,7 +179,7 @@ function kiesDoel(sctx, s) {
 // gebouw heen (eerst zocht hij vanaf een willekeurige hoogte omlaag naar het eerste blok, dan bleef er veel staan).
 function zuig(sctx, s, t, w, sx, sy, sz) {
   const blocks = w.blocks, mag = s.mag, lijst = s.lijst, area = sx * sz, rand = sctx.random;
-  for (let k = 0; k < TORNADO.pogingen && s.nWacht < TORNADO.maxPerWijziging; k++) {
+  for (let k = 0, n = TORNADO.pogingen * (s.eind ? 2 : 1); k < n && s.nWacht < TORNADO.maxPerWijziging; k++) {
     const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * TORNADO.zuigBoven;
     const bx = Math.floor(t.x + Math.cos(a) * r), bz = Math.floor(t.z + Math.sin(a) * r);
     if (bx < 0 || bz < 0 || bx >= sx || bz >= sz) continue;

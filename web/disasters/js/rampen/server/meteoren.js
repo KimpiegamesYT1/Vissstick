@@ -92,14 +92,17 @@ export function maakServer() {
       s.nr = 0;
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; s.wacht = Math.min(s.wacht, 1); },   // 2× zoveel meteoren
+
     tick(ctx, s) {
       const w = ctx.world, [sx, sy, sz] = w.size, rnd = ctx.random;
       const m = s.m;
 
       // Nieuwe meteoor: één bericht met de hele vlucht (de browser rekent hem zelf).
       if (--s.wacht <= 0) {
-        s.wacht = METEOREN.wacht[0] + rnd() * (METEOREN.wacht[1] - METEOREN.wacht[0]);
-        if (m.length < METEOREN.max) {
+        s.wacht = (METEOREN.wacht[0] + rnd() * (METEOREN.wacht[1] - METEOREN.wacht[0])) / (s.eind ? 2 : 1);
+        if (m.length < METEOREN.max * (s.eind ? 2 : 1)) {
           const t = nieuw(ctx, s);
           if (t) ctx.zend({ m: alsLijst(t) });
         }

@@ -112,6 +112,9 @@ export function maakServer() {
       sctx.zend(positie(s));
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(sctx, s) { s.eind = true; },   // 2× zo vaak schieten
+
     tick(sctx, s) {
       s.tikken++;
       const w = sctx.world, n = s.n, sp = sctx.spelers();
@@ -127,7 +130,7 @@ export function maakServer() {
       // Schieten.
       if (sp.length) for (let i = 0; i < n; i++) {
         if (--s.cd[i] > 0) continue;
-        s.cd[i] = Math.round(s.rnd(S.wacht));
+        s.cd[i] = Math.round(s.rnd(S.wacht) / (s.eind ? 2 : 1));
         const d = speler(sp, s.doel[i]);
         if (d && s.zicht[i]) schiet(sctx, s, i, d);
       }

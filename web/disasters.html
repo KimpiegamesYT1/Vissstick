@@ -1125,6 +1125,7 @@ function ontvangBlokken(buf) {
 
 function onlineToestand(t) {
   laatsteToestand = t;
+  hud?.eindfase(t.fase === 'spel' && !!t.eind);
   if (t.fase !== 'uitslag' && vuurwerk?.t > 0.5) vuurwerk.stop();
   sch.toestand(t, net.resterend());
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
@@ -1323,6 +1324,8 @@ if (online) {
     // Rampen van de server: welke aan staan, hun berichten en de blokken die ze veranderen.
     net.on('rampen', m => { if (rondeKlaar()) rampen.synchroniseer(m.actief || [], Array.isArray(m.gehad) ? m.gehad : null); });
     net.on('golf', m => { if (rondeKlaar()) rampen.golfTitel(m.nr, m.van, Array.isArray(m.rampen) ? m.rampen : []); });
+    // Laatste 20 s: alles wordt heftiger (de rampen zelf regelt de server). De rode rand volgt toestand.eind.
+    net.on('eindfase', m => { if (rondeKlaar()) hud.title([['LAATSTE ' + (m.s | 0) + ' SECONDEN!', 'rood']], [['Alles wordt heftiger!', 'geel']], { stay: 2.5, accent: 'rood' }); });
     net.on('ramp', m => { if (rondeKlaar()) rampen.ontvang(m.id, m.b || {}); });
     net.on('blokken', ontvangBlokken);
     net.on('terug', onlineTerug);

@@ -53,6 +53,9 @@ export function maakServer() {
       s.laatsteDoel = -1;           // soort doel van de laatste inslag
     },
 
+    // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
+    eindfase(ctx, s) { s.eind = true; s.wacht = Math.min(s.wacht, 1); },   // 2× zo vaak
+
     tick(ctx, s) {
       const w = ctx.world;
       const [sx, , sz] = w.size;
@@ -74,7 +77,7 @@ export function maakServer() {
       // Nieuwe inslag plannen.
       if (--s.wacht <= 0 && s.n < BLIKSEM.maxTegelijk) {
         const t = BLIKSEM.elke;
-        s.wacht = Math.round((t[0] + rnd() * (t[1] - t[0])) * ctx.tps);
+        s.wacht = Math.max(1, Math.round((t[0] + rnd() * (t[1] - t[0])) * ctx.tps / (s.eind ? 2 : 1)));
         let soort = BLIKSEM_DOEL.willekeurig, c = -1;
         if (stilste) {
           soort = BLIKSEM_DOEL.stil;
