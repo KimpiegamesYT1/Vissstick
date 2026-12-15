@@ -13,7 +13,7 @@ import { valExplosie } from '../../valblokken.js';
 export const id = 'bliksem';
 
 export const BLIKSEM = {
-  elke: [0.5, 2],       // s tussen twee inslagen (13 dec 2026; was 0,6–1,4)
+  elke: [0.2, 1.5],     // s tussen twee inslagen (15 dec 2026; was 0,5–2)
   maxTegelijk: 6,       // inslagen tegelijk in de waarschuwing
   waarschuwing: 1,      // s gele vonken voor de inslag
   vonkenPerTick: 4,     // duidelijker: meer vonken per tick
