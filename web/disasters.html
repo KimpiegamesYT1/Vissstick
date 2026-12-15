@@ -1407,7 +1407,7 @@ function setUnderwater(on) {
 // Frame limiter: frames die te vroeg komen worden overgeslagen; dt bij het tekenen is de echte tijd sinds de vorige getekende frame.
 let last = performance.now(), nextFrame = 0, frames = 0, fpsTime = last, fps = 0;
 // Rustig aan als niemand speelt: staat "Klik om te spelen" (of het online startscherm) open, dan 15 fps, en 10 fps als
-// het venster ook geen focus heeft. Niet tijdens het laden of in de instellingen. Zodra je klikt
+// het venster ook geen focus heeft (via een overgang van 5 s, zie rustFpsNu). Niet tijdens het laden of in de instellingen. Zodra je klikt
 // (pointer lock) is de volgende frame weer op volle snelheid: de lus loopt gewoon door, hij slaat alleen frames over.
 // 10 fps is precies de dt-grens van 0,1 s, dus de wereld en de rampen lopen niet trager.
 const klikBox = $('msg').parentElement.parentElement;
@@ -1418,9 +1418,25 @@ function rustFps() {
   if (!startOpen && klikBox.hidden) return 0;
   return document.hasFocus() ? 15 : 10;
 }
+// Niet in één klap naar 15 of 10 fps: in RUST_FADE ms glijdt de fps er rustig naartoe (vanaf wat er net getekend werd).
+// Omhoog (weer focus, of klikken om te spelen) gaat meteen.
+const RUST_FADE = 5000;
+let rustDoel = 0, rustVan = 0, rustStart = 0, rustNu = 0;
+function rustFpsNu(now) {
+  const doel = rustFps();
+  if (!doel) { rustDoel = rustNu = 0; return 0; }
+  if (doel !== rustDoel) {
+    const vol = settings.maxFps ? Math.min(settings.maxFps, 1000 / auto.verversMs) : 1000 / auto.verversMs;
+    rustVan = Math.max(doel, rustDoel ? rustNu : vol);
+    if (doel > rustNu && rustDoel) rustVan = doel;   // omhoog: niet langzaam
+    rustDoel = doel; rustStart = now;
+  }
+  const k = Math.min(1, (now - rustStart) / RUST_FADE);
+  return rustNu = rustVan + (doel - rustVan) * k;
+}
 renderer.setAnimationLoop(now => {
   auto.tik(now);
-  const rust = rustFps();
+  const rust = rustFpsNu(now);
   if (rust !== 0 !== rustig) { rustig = rust !== 0; if (!rustig) auto.reset(); }   // na de rust niet meteen kwaliteit meten
   const interval = rust ? 1000 / rust : settings.maxFps ? 1000 / settings.maxFps : 0;
   if (interval) {
