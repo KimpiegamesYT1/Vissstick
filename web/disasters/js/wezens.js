@@ -232,7 +232,7 @@ function bouwSoort(delen) {
   map.colorSpace = THREE.SRGBColorSpace;
 
   // 3. Alle boxen samen in één geometrie.
-  const pos = [], nor = [], uv = [], dp = [], zw = [], as = [];
+  const pos = [], nor = [], uv = [], dp = [], zw = [], as = [], md = [];
   delen.forEach((d, di) => {
     const b = new THREE.BoxGeometry(d.maat[0] * PX, d.maat[1] * PX, d.maat[2] * PX).toNonIndexed();
     const p = b.attributes.position, n = b.attributes.normal, t = b.attributes.uv;
@@ -246,6 +246,7 @@ function bouwSoort(delen) {
       dp.push(d.draaipunt[0] * PX, d.draaipunt[1] * PX, d.draaipunt[2] * PX);
       zw.push(d.zwaai[0], d.zwaai[1]);
       as.push(d.as === 'z' ? 1 : 0);
+      md.push(d.midden[0] * PX, d.midden[1] * PX, d.midden[2] * PX);   // voor de omlijning (markeer)
     }
     b.dispose();
   });
@@ -256,6 +257,7 @@ function bouwSoort(delen) {
   geo.setAttribute('aDraaipunt', new THREE.Float32BufferAttribute(dp, 3));
   geo.setAttribute('aZwaai', new THREE.Float32BufferAttribute(zw, 2));
   geo.setAttribute('aAs', new THREE.Float32BufferAttribute(as, 1));
+  geo.setAttribute('aMidden', new THREE.Float32BufferAttribute(md, 3));
   return { geo, map };
 }
 
@@ -299,6 +301,26 @@ function maakMateriaal(map, tijd) {
   return mat;
 }
 
+// Omlijning van één gemarkeerd wezen (markeer): dezelfde boxen en dezelfde loopanimatie, maar elke box `uDik` groter
+// (per as, vanaf het midden van de box). xray = false: alleen de achterkanten, ondoorzichtig → een rand om het lijf waar
+// je het ziet. xray = true: de boxen zelf, alleen waar er iets VOOR zit (GreaterDepth), doorzichtig → silhouet door muren.
+function maakOmlijning(tijd, kleur, xray) {
+  const mat = new THREE.MeshBasicMaterial({ color: kleur, side: xray ? THREE.FrontSide : THREE.BackSide, fog: false,
+    transparent: xray, opacity: xray ? 0.35 : 1, depthWrite: false, depthFunc: xray ? THREE.GreaterDepth : THREE.LessEqualDepth });
+  const dik = { value: xray ? 0 : 0.045 };
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTijd = tijd;
+    shader.uniforms.uDik = dik;
+    shader.vertexShader = KOP_GLSL + 'attribute vec3 aMidden;\nuniform float uDik;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed += sign(transformed - aMidden) * uDik;
+  transformed = wezenDraai(transformed, aDraaipunt, wezenHoek(), aAs);
+  vRood = aRood;`);
+  };
+  mat.customProgramCacheKey = () => 'vissstick-omlijning-' + (xray ? 'x' : 'r');
+  return mat;
+}
+
 // ---------- Wezens ----------
 
 export class Wezens {
@@ -313,6 +335,8 @@ export class Wezens {
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion();
     this.pos = new THREE.Vector3(); this.schaal = new THREE.Vector3();
     this.loopArr = [];
+    this.mark = null;          // markeer(): { id, i, kleur }
+    this.kleurTmp = new THREE.Color();
     this.roodArr = [];
     this.roodVuil = false;   // stond er vorig frame rood in de buffers (dan nog één keer nullen)
     this.meshes = SOORT_NAMEN.map(naam => {
@@ -354,6 +378,33 @@ export class Wezens {
     if (kudde) this.kuddes.set(id, kudde); else this.kuddes.delete(id);
   }
 
+  // Eén wezen markeren met een omlijning (toeschouwer: de gekozen speler), of markeer(null) = geen.
+  // id = de kudde, i = de index in die kudde. Kleur: hex. Kost twee extra draw calls, alleen als er iets gemarkeerd is.
+  markeer(id, i = 0, kleur = 0xffd23f) {
+    this.mark = id ? { id, i, kleur } : null;
+  }
+
+  // De twee omlijningsmeshes voor soort s (bij het eerste gebruik): eigen geometrie die de boxen deelt, met eigen
+  // aLoop/aRood voor één exemplaar.
+  omlijning(s) {
+    this.omlijn ||= [];
+    if (this.omlijn[s]) return this.omlijn[s];
+    const bron = this.meshes[s].geometry, geo = new THREE.BufferGeometry();
+    for (const naam of ['position', 'normal', 'uv', 'aDraaipunt', 'aZwaai', 'aAs', 'aMidden']) geo.setAttribute(naam, bron.attributes[naam]);
+    geo.setAttribute('aLoop', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+    geo.setAttribute('aRood', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
+    const paar = [false, true].map(xray => {
+      const me = new THREE.InstancedMesh(geo, maakOmlijning(this.uTijd, 0xffd23f, xray), 1);
+      me.frustumCulled = false; me.castShadow = me.receiveShadow = false;
+      me.userData.noAO = true;
+      me.renderOrder = xray ? 17 : 0;
+      me.visible = false;
+      this.group.add(me);
+      return me;
+    });
+    return (this.omlijn[s] = paar);
+  }
+
   // Elk frame. alpha: hoever we tussen de vorige en de huidige ramp-tick zijn (0..1).
   update(dt, alpha = 1) {
     this.uTijd.value += dt;
@@ -361,6 +412,9 @@ export class Wezens {
     const { tel, m, q, pos, schaal, meshes, max } = this;
     tel.fill(0);
     const loopArr = this.loopArr, roodArr = this.roodArr;
+    // Gemarkeerd wezen: onthouden waar het staat (in de lus hieronder), daarna de omlijning erop zetten.
+    const mark = this.mark && this.kuddes.get(this.mark.id) ? (this.markTmp ||= { m: new THREE.Matrix4() }) : null;
+    if (mark) { mark.k = this.kuddes.get(this.mark.id); mark.i = this.mark.i; mark.s = -1; }
     let heeftRood = false;
     for (const k of this.kuddes.values()) if (k.rood) { heeftRood = true; break; }
     const roodSchrijf = heeftRood || this.roodVuil;
@@ -384,6 +438,7 @@ export class Wezens {
         const sc = k.schaal[i];
         schaal.set(sc, sc, sc);
         meshes[s].setMatrixAt(idx, m.compose(pos, q, schaal));
+        if (mark && mark.k === k && mark.i === i) { mark.s = s; mark.m.copy(m); mark.fase = k.fase[i]; mark.tempo = k.tempo[i]; }
         loopArr[s][idx * 2] = k.fase[i];
         loopArr[s][idx * 2 + 1] = k.tempo[i];
         if (roodSchrijf) roodArr[s][idx] = k.rood ? k.rood[i] : 0;
@@ -404,6 +459,17 @@ export class Wezens {
       }
     }
     this.roodVuil = heeftRood;
+    // Omlijning: alleen op de soort van het gemarkeerde wezen.
+    if (this.omlijn) for (let s = 0; s < this.omlijn.length; s++) if (this.omlijn[s] && (!mark || mark.s !== s)) for (const me of this.omlijn[s]) me.visible = false;
+    if (mark && mark.s >= 0) {
+      for (const me of this.omlijning(mark.s)) {
+        me.setMatrixAt(0, mark.m); me.instanceMatrix.needsUpdate = true;
+        const l = me.geometry.attributes.aLoop;
+        l.array[0] = mark.fase; l.array[1] = mark.tempo; l.needsUpdate = true;
+        if (!me.material.color.equals(this.kleurTmp.setHex(this.mark.kleur))) me.material.color.setHex(this.mark.kleur);
+        me.count = 1; me.visible = true;
+      }
+    }
   }
 
   // Meshes uit de scene en geheugen vrij.

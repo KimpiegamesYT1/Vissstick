@@ -1417,7 +1417,8 @@ renderer.setAnimationLoop(now => {
     rampen?.ctx.val?.update(dt);
   }
   vuurwerk?.update(dt);
-  if (andere) { andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
+  // Toeschouwer: de speler die je met 1-9 koos krijgt een omlijning (js/spelers.js, gemarkeerd).
+  if (andere) { andere.gemarkeerd = toeschouwer ? volgId : null; andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
   if (wezens) wezens.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {
