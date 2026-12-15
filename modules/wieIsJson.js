@@ -162,6 +162,7 @@ function getPublicState() {
         walk: r.mode === 'walk',
         walkers: Boolean(r.assets.meta.walkers),
         anim: Boolean(r.assets.anim),
+        hd: Boolean(r.assets.hd), // scherpere achtergrond (bg-hd.webp), komt een paar seconden later
         sizes: r.assets.sizes,
         // Pas vanaf het aftellen: de sleutel waarmee de al gedownloade bestanden open gaan
         key: showBoard ? r.assets.key.toString('base64') : null,
@@ -204,13 +205,14 @@ function sealAssets(assets) {
   assets.key = key;
   assets.enc = {};
   assets.sizes = {};
-  for (const [name, body] of Object.entries(files)) {
-    if (!body) continue;
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-    assets.enc[name] = Buffer.concat([iv, cipher.update(body), cipher.final(), cipher.getAuthTag()]);
-    assets.sizes[name] = assets.enc[name].length;
-  }
+  for (const [name, body] of Object.entries(files)) if (body) sealFile(assets, name, body);
+}
+
+function sealFile(assets, name, body) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', assets.key, iv);
+  assets.enc[name] = Buffer.concat([iv, cipher.update(body), cipher.final(), cipher.getAuthTag()]);
+  assets.sizes[name] = assets.enc[name].length;
 }
 
 /** Bestanden van het huidige bord. Platte bestanden pas vanaf het aftellen, versleutelde (.enc) al in de lobby. */
@@ -226,6 +228,7 @@ function getAsset(roundId, token, name) {
   const r = round;
   if (!r || r.id !== roundId || !r.assets || r.assets.token !== token || !SHOW_BOARD.has(r.phase)) return null;
   if (name === 'bg.webp') return { body: r.assets.bg, type: 'image/webp' };
+  if (name === 'bg-hd.webp' && r.assets.hd) return { body: r.assets.hd, type: 'image/webp' };
   if (name === 'fg.webp' && r.assets.fg) return { body: r.assets.fg, type: 'image/webp' };
   if (name === 'sprites.webp' && r.assets.sprites) return { body: r.assets.sprites, type: 'image/webp' };
   if (name === 'anim.webp' && r.assets.anim) return { body: r.assets.anim, type: 'image/webp' };
@@ -289,14 +292,28 @@ function startRound(user, body = {}) {
   r.renderJob = (async () => {
     const board = boards.generateBoard(seed, { walking, themeKey, apple: Math.random() < APPLE_CHANCE, durationMs: SEARCH_MS[mode] + COMET_MS + RESULT_MS + 10000 });
     const img = await boards.renderBoard(board);
-    board.scene = null; // de SVG-onderdelen zijn niet meer nodig
     board.anims = null;
     r.board = board;
     r.assets = { token: crypto.randomBytes(9).toString('base64url'), ...img };
     sealAssets(r.assets);
     emitUpdate(); // clients kunnen het (versleutelde) bord nu alvast downloaden
+    return board;
   })();
   r.renderJob.catch(error => console.error('[WIEISJSON] Bord renderen mislukt:', error));
+  // Daarna (los, de ronde wacht er niet op) een scherpere achtergrond; wie die binnen heeft, wisselt hem stil om
+  r.renderJob.then(async board => {
+    try {
+      const hd = await boards.renderHd(board);
+      if (round === r && r.phase !== 'cancelled') {
+        r.assets.hd = hd;
+        sealFile(r.assets, 'bg-hd.webp', hd);
+        emitUpdate();
+      }
+    } catch (error) {
+      console.error('[WIEISJSON] HD-bord renderen mislukt:', error);
+    }
+    board.scene = null; // de SVG-onderdelen zijn niet meer nodig
+  }, () => {});
 
   let joined = null;
   if (body && body.amount !== undefined) joined = join(user, body.amount);

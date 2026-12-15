@@ -704,7 +704,7 @@
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const b64bytes = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
 
-  async function downloadFile(b, name) {
+  async function downloadFile(b, name, track = true) {
     for (let attempt = 0; attempt < 4; attempt++) {
       if (board !== b) return null;
       try {
@@ -718,18 +718,18 @@
             const { done, value } = await reader.read();
             if (done) break;
             chunks.push(value); got += value.length;
-            b.progress[name] = got;
+            if (track) b.progress[name] = got;
           }
         } else {
           const buf = new Uint8Array(await res.arrayBuffer());
-          chunks.push(buf); got = buf.length; b.progress[name] = got;
+          chunks.push(buf); got = buf.length; if (track) b.progress[name] = got;
         }
         const out = new Uint8Array(got);
         let at = 0;
         for (const c of chunks) { out.set(c, at); at += c.length; }
         return out;
       } catch (error) {
-        b.progress[name] = 0;
+        if (track) b.progress[name] = 0;
         await sleep(500 * (attempt + 1));
       }
     }
@@ -753,7 +753,11 @@
 
   function ensureBoard(r) {
     const a = r.assets;
-    if (board && board.roundId === r.id) { if (a.key && board.setKey) board.setKey(a.key); return; }
+    if (board && board.roundId === r.id) {
+      if (a.key && board.setKey) board.setKey(a.key);
+      if (a.hd) loadHd(board);
+      return;
+    }
     board = { roundId: r.id, w: a.width, h: a.height, walk: a.walk, base: a.base, ready: false, failed: false, bg: null, fg: null, sprites: null, anim: null, data: null, progress: {}, total: 0, key: null };
     const b = board;
     b.keyReady = new Promise(resolve => { b.setKey = k => { if (!b.key) { b.key = k; resolve(k); } }; });
@@ -783,12 +787,37 @@
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
       await finish(name, slot, plain);
     });
-    Promise.all(jobs).then(() => { if (board === b) { b.ready = true; renderAll(); } }).catch(() => {
+    b.mainDone = Promise.all(jobs);
+    b.mainDone.then(() => { if (board === b) { b.ready = true; renderAll(); } }).catch(() => {
       b.failed = true;
       // Nog één keer proberen
       setTimeout(() => { if (board === b) { board = null; const cur = rnd(); if (cur && cur.assets) ensureBoard(cur); } }, 1500);
     });
     resetCamera();
+    if (a.hd) loadHd(b);
+  }
+
+  // Scherpere achtergrond (8000 x 5000): pas als het gewone bord binnen is, en niet op telefoons/tablets
+  // (zo'n groot plaatje kost daar te veel geheugen). Mislukt het, dan blijft gewoon het gewone bord staan.
+  const wantHd = !(window.matchMedia && matchMedia('(pointer: coarse)').matches) && (navigator.deviceMemory || 8) >= 4;
+  async function loadHd(b) {
+    if (!wantHd || b.hdStarted) return;
+    b.hdStarted = true;
+    try {
+      await b.mainDone;
+      let img;
+      if (canCrypto) {
+        const bytes = await downloadFile(b, 'bg-hd.webp', false);
+        if (!bytes) return;
+        const k = await b.keyReady;
+        const key = await crypto.subtle.importKey('raw', b64bytes(k), 'AES-GCM', false, ['decrypt']);
+        img = await decodeImage(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12)));
+      } else {
+        await b.keyReady;
+        img = await loadImage(`${b.base}/bg-hd.webp`);
+      }
+      if (board === b && img) b.bg = img;
+    } catch (error) { /* gewone achtergrond blijft staan */ }
   }
 
   function prepWalk(data) {

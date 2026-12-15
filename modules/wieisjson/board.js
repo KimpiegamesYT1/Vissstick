@@ -17,6 +17,7 @@ const art = require('./art');
 const { W, H, THEME_KEYS, buildScene } = require('./scenes');
 
 const RENDER_SCALE = 2.5;        // achtergrond: 5000 x 3125 px, scherp bij inzoomen
+const HD_SCALE = 4;             // daarna (alleen computers) een scherpere achtergrond: 8000 x 5000 px
 const SPRITE_SCALE = 4;
 const SPRITE = { cellW: 30, cellH: 50, originX: 15, originY: 47, cols: 16 };
 const PERSPECTIVE = [0.84, 0.28]; // schaal = a + b * (y / H): achteraan iets kleiner
@@ -386,7 +387,13 @@ async function renderBoard(board) {
   };
 }
 
+/** Scherpere achtergrond, los gerenderd nadat het gewone bord al klaar staat */
+function renderHd(board) {
+  return rasterize(sceneSvg(board, { overlay: false }), HD_SCALE, 82);
+}
+
 module.exports = {
+  renderHd,
   W,
   H,
   THEME_KEYS,
