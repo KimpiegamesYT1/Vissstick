@@ -20,9 +20,9 @@ const RENDER_SCALE = 2.5;        // achtergrond: 5000 x 3125 px, scherp bij inzo
 const SPRITE_SCALE = 4;
 const SPRITE = { cellW: 30, cellH: 50, originX: 15, originY: 47, cols: 16 };
 const PERSPECTIVE = [0.84, 0.28]; // schaal = a + b * (y / H): achteraan iets kleiner
-const LOOKALIKES = [4, 10];
-const WALKERS = 100;           // wandelronde: iedereen loopt
-const AMBIENT_WALKERS = 65;    // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
+const LOOKALIKES = [6, 13];
+const WALKERS = 130;           // wandelronde: iedereen loopt
+const AMBIENT_WALKERS = 100;   // zoekplaat: een deel van het volk loopt ook rond (JSON staat stil)
 const WALK_STATIC = 55;
 const MIN_GAP_X = 7;
 const MIN_GAP_Y = 4;
