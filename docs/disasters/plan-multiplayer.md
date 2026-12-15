@@ -13,7 +13,7 @@ fases met een **testmenu**.
 - **Punten** alleen als er bij de start van het spel **minstens 2 deelnemers** waren: **200 punten** voor wie tot het einde overleeft.
 - **Dood** = je wordt **toeschouwer** in het midden van de kaart, tot de volgende ronde begint.
 - **Onzichtbare muur** rond de map, ook voor toeschouwers: niemand komt ver uit de wereld.
-- **Verloop:** site openen → (mobiel: "Start mobiele weergave" = volledig scherm + liggend) → **map stemmen (20 s)**, tegels met
+- **Verloop:** site openen → (mobiel: "Start mobiele weergave" = volledig scherm + liggend) → **map stemmen (20 s; heeft iedereen gestemd, dan gaat de rest 2× zo snel)**, tegels met
   een preview in de stijl van een server-navigator (zie hieronder) → iedereen op **één centrale plek** in de map → **10 s
   verspreiden** (joinen mag nog; valschade staat dan uit, zodat een val van je spawnpunt je niet doodt — dat staat nergens
   op het scherm) → **spel** (wie dan joint wordt toeschouwer en wacht op de volgende ronde).

@@ -248,7 +248,7 @@ class Lobby {
     s.laatstActief = nu;
     switch (m.t) {
       case 'stem':
-        if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; }
+        if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; this.iedereenGestemd(); }
         break;
       case 'geladen':
         // Al geladen (pagina herladen tijdens de ronde): alleen de rampen en blokken opnieuw sturen.
@@ -444,11 +444,23 @@ class Lobby {
   zetTimer(s) { this.eindigt = s ? this.nu + s * 1000 : 0; }
 
   naarStemmen() {
-    this.fase = 'stemmen'; this.zetTimer(this.cfg.stemmen); this.map = null;
+    this.fase = 'stemmen'; this.zetTimer(this.cfg.stemmen); this.map = null; this.stemSneller = false;
     this.rampen.nieuweWereld(null);
     for (const s of this.spelers.values()) {
       s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null; s.pos = null;
     }
+    this.vuil = true;
+  }
+
+  // Heeft iedereen (verbonden, geen bot) gestemd? Dan gaat de rest van de stemtijd 2× zo snel: eenmalig de resterende
+  // tijd halveren (15 dec 2026), zodat het spel sneller begint zonder dat het stemmen ineens afgekapt wordt.
+  iedereenGestemd() {
+    if (this.stemSneller || !this.eindigt) return;
+    let n = 0;
+    for (const s of this.spelers.values()) if (s.verbonden && !s.bot) { if (!s.stem) return; n++; }
+    if (!n) return;
+    this.stemSneller = true;
+    this.eindigt = this.nu + Math.max(0, this.eindigt - this.nu) / 2;
     this.vuil = true;
   }
 
