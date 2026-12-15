@@ -8,8 +8,10 @@ export const id = 'zonnevlam';
 
 export const ZONNEVLAM = {
   kolommen: 40,         // willekeurige kolommen per tick
-  seconden: 60,         // zo lang houdt sterkte 1 het gemiddeld vol; brandbaar gaat `brandbaarSneller` keer zo snel
-                        // (hout ±20 s, bladeren/wol ±10 s), steen ±3 min, metaal ±6 min
+  seconden: 20,         // zo lang houdt sterkte 1 het gemiddeld vol. Telt met de wortel van de sterkte (sterke blokken
+                        // houden het niet minuten vol: een golf duurt maar 50-80 s); brandbaar gaat `brandbaarSneller`
+                        // keer zo snel. Aarde ±20 s, steen ±35 s, metaal ±50 s, hout ±7 s, bladeren/wol ±3-5 s
+                        // (15 dec 2026; was 60 s met de hele sterkte: steen ±3 min, metaal ±6 min)
   brandbaarSneller: 3,
   vuurMax: 240,         // brandbaar vliegt in brand (gedeeld vuur, max 320), maar de Zonnevlam neemt er hooguit zoveel
   tegel: 16,
@@ -42,7 +44,7 @@ export function maakServer() {
       // Per paletblok: hoeveel dosis nodig is (Infinity = nooit: lucht, water, lava, onbreekbaar) en de snelheid (brandbaar sneller).
       s.sterkte = Float32Array.from(w.info, b => {
         const st = b.material?.sterkte;
-        return b.air || b.material?.vloeibaar || !(st > 0) ? Infinity : st;
+        return b.air || b.material?.vloeibaar || !(st > 0) ? Infinity : Math.sqrt(st);
       });
       s.snel = zonSnel(w);
       s.dose = new Float32Array(sx * sz);
