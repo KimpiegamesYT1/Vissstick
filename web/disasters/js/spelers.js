@@ -23,6 +23,9 @@ const VERTRAGING = 100;     // ms achter de server tekenen: dan liggen er bijna 
 const OUD = 1500;           // ms zonder nieuwe positie: niet meer tekenen (weg, of in een andere fase)
 const NEK = 1.5, NEK_SLUIP = 1.2, OOG = 1.62;
 const KAARTJE_VER = 64;     // blokken: verder weg geen naamkaartje (zoals Minecraft)
+// Op afstand groeit het kaartje mee, zodat de naam leesbaar blijft (15 dec 2026): tot KAARTJE_VAST blokken de echte
+// grootte, daarna evenredig met de afstand (dus even groot op het scherm), hooguit KAARTJE_GROEI keer zo groot.
+const KAARTJE_HOOGTE = 0.3, KAARTJE_VAST = 10, KAARTJE_GROEI = 4;
 const MAX = 32;
 
 const YAW_S = 32767 / Math.PI, PITCH_S = 32767 / (Math.PI / 2);
@@ -92,20 +95,23 @@ const AVATAR_OK = /^https:\/\/cdn\.discordapp\.com\//i;   // de enige andere bro
 
 function maakKaartje(naam) {
   const cv = document.createElement('canvas'), g = cv.getContext('2d');
-  const font = '600 30px system-ui, "Segoe UI", sans-serif';
+  // Scherp en duidelijk (15 dec 2026): dubbele resolutie, vet, donkerdere achtergrond en een zwarte rand om de letters.
+  const font = '700 60px system-ui, "Segoe UI", sans-serif';
   g.font = font;
-  const w = Math.ceil(g.measureText(naam).width) + 20, h = 42;
+  const w = Math.ceil(g.measureText(naam).width) + 40, h = 84;
   cv.width = w; cv.height = h;
   g.font = font;
-  g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
-  g.fillText(naam, w / 2, h / 2 + 1);
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, w, h);
+  g.textBaseline = 'middle'; g.textAlign = 'center'; g.lineJoin = 'round';
+  g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(naam, w / 2, h / 2 + 2);
+  g.fillStyle = '#fff'; g.fillText(naam, w / 2, h / 2 + 2);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   const mat = new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false });
   const sp = new THREE.Sprite(mat);
-  const hoogte = 0.3;
-  sp.scale.set(hoogte * w / h, hoogte, 1);
+  sp.userData.breed = w / h;
+  sp.scale.set(KAARTJE_HOOGTE * w / h, KAARTJE_HOOGTE, 1);
   sp.renderOrder = 20;
   sp.userData.noAO = true;
   return sp;
@@ -257,7 +263,10 @@ export class AndereSpelers {
       sp.kop.rotation.set(o.pitch, o.yaw, 0);
       sp.kop.visible = true;
       const ver = camera ? camera.position.distanceTo(sp.kop.position) : 0;
-      sp.kaartje.position.set(o.x, o.y + nek + 0.75, o.z);
+      // Verder weg groter (even groot op het scherm) en iets hoger, zodat het niet in de kop zakt.
+      const groei = Math.min(KAARTJE_GROEI, Math.max(1, ver / KAARTJE_VAST)), hk = KAARTJE_HOOGTE * groei;
+      sp.kaartje.scale.set(hk * sp.kaartje.userData.breed, hk, 1);
+      sp.kaartje.position.set(o.x, o.y + nek + 0.6 + hk / 2, o.z);
       sp.kaartje.visible = ver < KAARTJE_VER;
       // Sluipen: kaartje niet door muren heen en vager (zoals Minecraft).
       const mat = sp.kaartje.material;
