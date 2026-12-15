@@ -90,15 +90,15 @@ export function maakServer() {
     },
 
     // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
-    eindfase(ctx, s) { s.eind = true; },   // 2× zoveel TNT
+    eindfase(ctx, s) { s.eind = true; },   // 4× zoveel TNT (was 2×; per beurt 4 in plaats van 1)
 
     tick(ctx, s) {
       const w = ctx.world, [sx, sy, sz] = w.size;
 
       // Nieuwe TNT boven de map.
       if (--s.random <= 0) {
-        s.random = s.eind ? Math.ceil(TNTREGEN.elke / 2) : TNTREGEN.elke;
-        if (s.tnt.length < TNTREGEN.max) {
+        s.random = TNTREGEN.elke;
+        for (let n = s.eind ? 4 : 1; n > 0 && s.tnt.length < TNTREGEN.max * (s.eind ? 2 : 1); n--) {
           for (let k = 0; k < 20; k++) {   // een kolom zoeken waar iets staat (anders valt hij in de leegte)
             const x = Math.floor(ctx.random() * sx), z = Math.floor(ctx.random() * sz);
             if (w.roofAt(x, z)) {

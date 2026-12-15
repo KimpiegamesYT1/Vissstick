@@ -1059,7 +1059,7 @@ export class Effecten {
     this.knal = new Bollen(EFFECT.maxKnal, knal, geo);
     this.rook = new Bollen(EFFECT.maxRook, rook, geo, true);
     this.brok = new Brokken(EFFECT.maxBrok, world);
-    this.tntBlokken = new TntBlokken(96);
+    this.tntBlokken = new TntBlokken(192);   // TNT-regen: 80, in de eindfase 160
     this.vonk = new Vonken(EFFECT.maxVonk);
     this.spetter = new Spetters(EFFECT.maxSpetter, world);
     this.meteoorBlokken = new MeteoorBlokken(EFFECT.maxMeteoor);
