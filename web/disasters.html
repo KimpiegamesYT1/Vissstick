@@ -132,6 +132,7 @@ import { halfleven } from '/disasters/js/rampen/halfleven.js';
 import { aandegrond } from '/disasters/js/rampen/aandegrond.js';
 import { blackout } from '/disasters/js/rampen/blackout.js';
 import { vissstickzegt } from '/disasters/js/rampen/vissstickzegt.js';
+import { Cinema } from '/disasters/js/cinema.js';
 import { bliksem } from '/disasters/js/rampen/bliksem.js';
 import { zonnevlam } from '/disasters/js/rampen/zonnevlam.js';
 import { meteoren } from '/disasters/js/rampen/meteoren.js';
@@ -1078,6 +1079,9 @@ let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = fal
 // Toeschouwer-kijkmodus (toets 0): volgen = een gekozen speler in first person volgen (blijft aan tussen rondes),
 // anders vrij vliegen. volgId = de laatst gekozen speler (hotbar 1-9 of klik).
 let volgen = false, volgId = null;
+// Cinema (toets 0, derde stand): de camera volgt de gekozen speler als in een film (js/cinema.js). Blijft ook aan tussen rondes.
+let cinema = false, cin = null, cinBeeld = false;
+const cinEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 let andere = null, posVolgende = 0;   // andere spelers (js/spelers.js); tijd van de volgende eigen positie
 const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
 
@@ -1202,7 +1206,8 @@ function spawnOpMidden(midden, terug = false) {
 // Toeschouwer: vrij vliegen (ook door blokken), kan niet doodgaan; begint boven het midden van de kaart.
 function wordToeschouwer(midden) {
   volgId = null; if (andere) andere.binnen = null;
-  sch?.kijkModus(volgen, null);
+  cin?.reset();
+  sch?.kijkModus(stand(), null);
   toeschouwer = true; orbit = false; flying = true;
   if (player) player.dead = true;
   const [x, , z] = midden;
@@ -1224,8 +1229,8 @@ function teleporteerNaar(id) {
   const p = andere?.positie(id);
   if (!p || !toeschouwer) return;
   volgId = id;
-  sch?.kijkModus(volgen, volgen ? naamVan(id) : null);
-  if (volgen) return;
+  sch?.kijkModus(stand(), volgen || cinema ? naamVan(id) : null);
+  if (volgen || cinema) return;
   const ax = Math.sin(p.yaw), az = Math.cos(p.yaw);   // achteruit = -(vooruit) = (sin yaw, cos yaw)
   camera.position.set(p.x + ax * 3, p.y + PLAYER.eye + 1.2, p.z + az * 3);
   yaw = p.yaw; pitch = -0.3;
@@ -1235,11 +1240,35 @@ function teleporteerNaar(id) {
 function naamVan(id) { return laatsteToestand?.spelers?.find(s => s.id === id)?.naam || null; }
 
 // Toets 0 (toeschouwer): speler volgen aan/uit. Uit = vrij vliegen vanaf waar je nu bent.
+// Toets 0 wisselt rond: uit (vrij vliegen) → volgen (door zijn ogen) → cinema → uit.
+function stand() { return cinema ? 'cinema' : volgen; }
 function wisselVolgen() {
   if (!toeschouwer) return;
-  volgen = !volgen;
-  if (!volgen && andere) andere.binnen = null;
-  sch?.kijkModus(volgen, volgen && volgId ? naamVan(volgId) : null);
+  if (!volgen && !cinema) volgen = true;
+  else if (volgen) { volgen = false; cinema = true; cin?.reset(); }
+  else {
+    cinema = false;
+    // Vrij vliegen vanaf waar de cinema-camera nu is, in dezelfde richting.
+    cinEuler.setFromQuaternion(camera.quaternion, 'YXZ'); yaw = cinEuler.y; pitch = cinEuler.x;
+  }
+  if (andere) andere.binnen = null;
+  sch?.kijkModus(stand(), (volgen || cinema) && volgId ? naamVan(volgId) : null);
+}
+
+// Cinema: de gekozen speler, of (niemand gekozen, of hij is dood) vanzelf een levende speler. false = niemand te zien.
+function cinemaCamera(dt) {
+  if (!cinema || !andere) return false;
+  let p = volgId ? andere.positie(volgId) : null;
+  if (!p || p.geest) {
+    const kandidaat = laatsteToestand?.spelers?.find(s => s.levend && s.id !== laatsteToestand.jij && andere.positie(s.id) && !andere.positie(s.id).geest);
+    if (!kandidaat) return false;
+    volgId = kandidaat.id; p = andere.positie(volgId);
+    sch?.kijkModus('cinema', naamVan(volgId));
+  }
+  andere.binnen = null;
+  cin ||= new Cinema(document.body);
+  if (cin.update(dt, { id: volgId, naam: naamVan(volgId), x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch }, camera, world)) updateAoForFov();
+  return true;
 }
 
 // Elk frame als toeschouwer met 'speler volgen' aan: de camera op de ogen van de gevolgde speler, met zijn kijkrichting.
@@ -1402,6 +1431,7 @@ renderer.setAnimationLoop(now => {
   if (settings.kwaliteit === 'auto' && !rustig) auto.frame(now - last, settings.maxFps);
   last = now;
   if ((loading || orbit) && mapCenter && !params.has('cam')) orbitCamera(now);
+  else if (toeschouwer && cinemaCamera(dt)) { /* camera en fov: js/cinema.js */ }
   else if (toeschouwer && volgCamera()) setFov(FOV, dt);
   else if (!player || flying) { moveCamera(dt); setFov(FOV, dt); }
   else walk(dt);
@@ -1418,7 +1448,10 @@ renderer.setAnimationLoop(now => {
   }
   vuurwerk?.update(dt);
   // Toeschouwer: de speler die je met 1-9 koos krijgt een omlijning (js/spelers.js, gemarkeerd).
-  if (andere) { andere.gemarkeerd = toeschouwer ? volgId : null; andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
+  if (andere) { andere.gemarkeerd = toeschouwer && !cinema ? volgId : null; andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
+  // Cinema-balken alleen als je echt in cinema toekijkt.
+  const cinNu = toeschouwer && cinema && !orbit;
+  if (cinNu !== cinBeeld) { cinBeeld = cinNu; if (cinNu) cin ||= new Cinema(document.body); cin?.aan(cinNu); }
   if (wezens) wezens.update(dt, rampen ? Math.min(1, rampen.acc * 20) : 1);
   if (world) { world.update(rampBusy ? 0 : 8, 4); if (world.takeShadowDirty()) renderer.shadowMap.needsUpdate = true; }
   if (clouds && clouds.visible) for (const c of clouds.children) {

@@ -41,6 +41,10 @@ const CSS = `
 .sch-modus.aan { box-shadow: 0 0 0 .14em #4cb85d inset; }
 .sch-modus.aan .sch-modus-toets { background: #3fae56; border-color: #6fe08a; }
 .sch-modus .uit { opacity: .55; }
+.sch-modus.cinema { box-shadow: 0 0 0 .14em #ffd23f inset; }
+.sch-modus.cinema .sch-modus-toets { background: #d9a400; border-color: #ffe27a; }
+/* Naast de hotbar als los blokje (anders viel hij over het naamlabel boven de hotbar). */
+.sch-modus.naast { left: calc(100% + .6em); right: auto; bottom: auto; top: 50%; margin: 0; transform: translateY(-50%); max-width: none; }
 .sch-uitslag { width: min(30em, 96%); max-height: calc(100% - .4em); display: flex; flex-direction: column; }
 .sch-uitslag > div:nth-child(2) { min-height: 0; display: flex; flex-direction: column; }
 .sch-uitslag .sch-scroll { overflow-y: auto; padding: .1em .1em; scrollbar-width: thin; }
@@ -358,10 +362,15 @@ export class Schermen {
 
   // Toeschouwer-kijkmodus in beeld: 'Speler volgen: AAN · Naam' of 'Speler volgen: UIT (vrij vliegen)'.
   kijkModus(volgen, naam) {
-    this.modus.classList.toggle('aan', !!volgen);
+    const cin = volgen === 'cinema';
+    this.modus.classList.toggle('aan', !!volgen && !cin);
+    this.modus.classList.toggle('cinema', cin);
     const t = this.modusTekst;
     t.textContent = '';
-    if (volgen) {
+    if (cin) {
+      t.append('Kijken: ', Object.assign(el('b'), { textContent: 'CINEMA' }), ' · ',
+        naam ? Object.assign(el('b'), { textContent: naam }) : Object.assign(el('span', 'uit'), { textContent: 'wacht op een speler' }));
+    } else if (volgen) {
       t.append('Speler volgen: ', Object.assign(el('b'), { textContent: 'AAN' }), ' · ',
         naam ? Object.assign(el('b'), { textContent: naam }) : Object.assign(el('span', 'uit'), { textContent: 'kies een speler (1-9)' }));
     } else {
@@ -404,7 +413,12 @@ export class Schermen {
       for (const s of t.spelers) if (s.levend && s.rol === 'speler' && s.verbonden !== false) lijst.push(s);
       if (lijst.length >= 10) lijst = [];   // hooguit 9: toetsen 1-9 (0 is de kijkmodus)
     }
-    if (!lijst.length) { this.zet(this.sHb, false); this.hbSig = ''; return; }
+    if (!lijst.length) {
+      this.zet(this.sHb, false); this.hbSig = '';
+      // Geen hotbar: het blokje terug bovenin (gecentreerd), zodat toets 0 zichtbaar blijft.
+      if (this.modus.parentElement !== this.sTop) { this.modus.classList.remove('naast'); this.sTop.appendChild(this.modus); }
+      return;
+    }
     const sig = lijst.map(s => s.id + '\u0001' + s.naam + '\u0001' + (s.avatar || '')).join('\u0002');
     if (sig !== this.hbSig) { this.hbSig = sig; this.bouwHotbar(lijst); }
     this.zet(this.sHb, true);
@@ -433,6 +447,9 @@ export class Schermen {
       slot.addEventListener('pointerleave', () => this.toonNaam(this.hbLijst.findIndex(x => x.id === this.hbKeuze)));
     });
     this.sHb.appendChild(hb.el);
+    // Het toets-0-blokje als los blokje rechts naast de hotbar.
+    this.modus.classList.add('naast');
+    hb.el.appendChild(this.modus);
     this.toonNaam(keuze);
   }
   toonNaam(i) {
