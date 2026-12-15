@@ -20,8 +20,12 @@ export { WITHERS };
 
 const S = WITHERS;
 
-// Zwarte hartjes: één stijlregel, één klasse op de HUD-balk (alleen bij verandering).
-const CSS = '.dh-health.wither .heart svg { filter: brightness(.28) saturate(.2); }';
+// Zwarte hartjes: één stijlregel, één klasse op de HUD-balk (alleen bij verandering). Alleen het VOLLE deel wordt
+// donkergrijs (niet zwart) en de lege hartjes krijgen een lichte rand: eerst werd alles zwart en zag je niet meer
+// hoeveel levens je nog had (15 dec 2026).
+const CSS = '.dh-health.wither .heart .full path:first-of-type { fill: #6e6873; stroke: #111; }' +
+  '.dh-health.wither .heart .full path:last-of-type { stroke: #cfc8d6; }' +
+  '.dh-health.wither .heart svg:first-child path { fill: rgba(0,0,0,.55); stroke: rgba(255,255,255,.45); stroke-opacity: 1; }';
 
 export function withers() {
   return {
