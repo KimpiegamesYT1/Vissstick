@@ -255,7 +255,7 @@ Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
 
 | Wat | Keuze |
 |---|---|
-| Golven | **3**, spel **3:00**. Golf 1 **5 s** na de start (adempauze; 10 dec 2026, was meteen na het verspreiden), golf 2 op **30–60 s**, golf 3 op **100–130 s** (willekeurig binnen het venster; Hypixel volgens de spelersgids). Het moment van de volgende golf zie je niet. |
+| Golven | **3**, spel **3:00**. Golf 1 **meteen** bij de start (15 dec 2026; van 10 tot 15 dec 5 s adempauze), golf 2 op **30–60 s**, golf 3 op **100–130 s** (willekeurig binnen het venster; Hypixel volgens de spelersgids). Het moment van de volgende golf zie je niet. |
 | Per golf | Altijd **1 primaire** ramp en **75%** kans op **1 secundaire** (de vroegere Hypixel-instelling; de wiki zegt nu 50%); golf 1 altijd allebei (15 dec 2026). Geen ramp twee keer in één spel. |
 | Alleen spelen | Met minder dan **2 levende spelers** geen **PvP-rampen** (Hete aardappel, Zuivering, Wisselen, Weerwolf): die vragen om een tweede speler. De andere rampen doen gewoon mee, zodat solo spelen leuk blijft. Per golf gekeken, want spelers kunnen tussendoor weggaan of bijkomen. |
 | Duur | Precies de wiki: de meeste rampen blijven tot het einde. **Tot de volgende golf:** De vloer is lava, Zonnevlam, Black-out, Disco!, Vissstick zegt, Wisselen. **Stoppen zelf:** Atoombom, Aan de grond, Vleermuizen (60 s), Hete aardappel (na de knal), Zuivering (halve groep dood), Weerwolf (wolf dood). Rood licht blijft tot het einde. |

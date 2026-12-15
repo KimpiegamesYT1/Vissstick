@@ -8,6 +8,7 @@
 // - Niet sprinten: player.sprintenUit = true (player.js stopt ook een lopende sprint). spawn()/resetHealth() raken dit
 //   veld niet aan, maar voor de zekerheid zetten we het elke tick opnieuw (ook na een respawn).
 // - Tijdelijk: duurt tot het einde van de golf. ⏸ Er zijn nog geen golven: blijft aan tot hij uitgezet wordt.
+// - Dood of toeschouwer (player.dead): niet blind, dan wil je zien wat er gebeurt. Na een respawn weer blind.
 // - Bij stop: blind(0) en sprintenUit = false. Black-out doodt zelf niet.
 // - Zuinig: geen eigen tekenwerk; alleen een boolean per tick.
 // - ctx.lucht kan ontbreken (buiten de browser): dan is er alleen het sprintverbod.
@@ -16,6 +17,14 @@
 import { BLACKOUT, maakServer } from './server/blackout.js';
 
 export { BLACKOUT };
+
+// Blind zolang je leeft; dood of toeschouwer niet. Alleen bij een wissel naar ctx.lucht (die fadet zelf in ~1 s).
+function zetBlind(ctx, s) {
+  const p = ctx.player(), blind = !p || !p.dead;
+  if (blind === s.blind) return;
+  s.blind = blind;
+  ctx.lucht?.blind(blind ? BLACKOUT.mate : 0, BLACKOUT.ver);
+}
 
 // Online draait een minimaal server-deel (geen gedeelde keuzes); het effect zit hier in de browser.
 export function blackout() {
@@ -29,7 +38,8 @@ export function blackout() {
     server: maakServer(),
 
     start(ctx, s) {
-      ctx.lucht?.blind(BLACKOUT.mate, BLACKOUT.ver);
+      s.blind = null;
+      zetBlind(ctx, s);
       const p = ctx.player();
       if (p) p.sprintenUit = true;
       ctx.melding([['BLACK-OUT! ', 'rood'], ['Je bent verblind en kunt niet sprinten!', 'geel']], BLACKOUT.melding);
@@ -38,6 +48,7 @@ export function blackout() {
     tick(ctx, s) {
       const p = ctx.player();
       if (p) p.sprintenUit = true;   // ook na een respawn
+      zetBlind(ctx, s);              // dood of toeschouwer: weer zien (15 dec 2026)
     },
 
     stop(ctx, s) {

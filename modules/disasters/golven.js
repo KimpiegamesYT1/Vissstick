@@ -3,8 +3,8 @@
  *
  * Keuzes van de gebruiker (10 dec 2026):
  *  - 3 golven. Sinds 13 dec 2026 zoals Hypixel (forum-onderzoek.md, developer): elke golf duurt willekeurig 50-80 s,
- *    dus een spel 2:35-4:05 (golf 1 5 s na de start als adempauze). planGolven() rekent dat uit vóór het spel begint,
- *    de lobby zet de speltijd erop. Met een vaste speltijd (tests, devserver) gelden de oude momenten: golf 1 na 5 s,
+ *    dus een spel 2:35-4:05 (golf 1 meteen bij de start; 15 dec 2026, was 5 s adempauze). planGolven() rekent dat uit vóór het spel begint,
+ *    de lobby zet de speltijd erop. Met een vaste speltijd (tests, devserver) gelden de oude momenten: golf 1 meteen,
  *    golf 2 tussen 30 en 60 s, golf 3 tussen 100 en 130 s.
  *  - Per golf altijd 1 primaire ramp en 75% kans op 1 secundaire; golf 1 altijd allebei (15 dec 2026).
  *  - Duur zoals de wiki: de meeste rampen blijven tot het einde; De vloer is lava, Zonnevlam, Black-out, Disco! en
@@ -26,9 +26,9 @@ const path = require('path');
 
 const GOLVEN = {
   aantal: 3,                                  // golven per spel
-  eersteNa: 5,                                // s na de start: golf 1 (adempauze)
+  eersteNa: 0,                                // s na de start: golf 1 (meteen na het aftellen; was 5)
   duur: [50, 80],                             // s per golf (willekeurig), zoals Hypixel
-  momenten: [[5, 5], [30, 60], [100, 130]],   // alleen bij een vaste speltijd: s na de start, [vroegst, laatst] per golf
+  momenten: [[0, 0], [30, 60], [100, 130]],   // alleen bij een vaste speltijd: s na de start, [vroegst, laatst] per golf
   kansSecundair: 0.75,
   altijdSecundairInGolf: [1],                 // golven met altijd een secundaire ramp (15 dec 2026: golf 1 altijd 2 rampen)
   eindfase: 20,                               // s voor het einde

@@ -152,7 +152,7 @@ for (const seed of [11, 22, 33, 44]) {
   check(`spel ${seed}: 3 golven`, g.length === 3 && g.map(x => x.nr).join() === '1,2,3', g.map(x => x.nr).join());
   const s = g.map(x => (x.t - begon) / 1000);
   const duur = (t - begon) / 1000, tussen = [s[1] - s[0], s[2] - s[1], duur - s[2]];
-  check(`spel ${seed}: golven op het goede moment (golf 1 na 5 s, elke golf 50-80 s)`, s[0] >= 4.95 && s[0] <= 5.05 && tussen.every(d => d >= 49.9 && d <= 80.2), s.map(x => x.toFixed(1)).join(', ') + ` · einde ${duur.toFixed(1)}`);
+  check(`spel ${seed}: golven op het goede moment (golf 1 meteen, elke golf 50-80 s)`, s[0] >= GOLVEN.eersteNa - 0.05 && s[0] <= GOLVEN.eersteNa + 0.1 && tussen.every(d => d >= 49.9 && d <= 80.2), s.map(x => x.toFixed(1)).join(', ') + ` · einde ${duur.toFixed(1)}`);
   check(`spel ${seed}: elke golf een primaire ramp`, g.every(x => x.rampen.some(id => soorten[id] === 'primair')));
   check(`spel ${seed}: beide spelers horen de golven`, B.golven.length === 3);
   check(`spel ${seed}: einde na 2:35-4:05`, duur >= 154.9 && duur <= 245.2 && lobby.fase === 'uitslag', duur.toFixed(1));
