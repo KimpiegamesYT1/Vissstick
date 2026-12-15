@@ -27,6 +27,9 @@ const KAARTJE_VER = 64;     // blokken: verder weg geen naamkaartje (zoals Minec
 // grootte, daarna evenredig met de afstand (dus even groot op het scherm), hooguit KAARTJE_GROEI keer zo groot.
 const KAARTJE_HOOGTE = 0.3, KAARTJE_VAST = 10, KAARTJE_GROEI = 4;
 const MAX = 32;
+// ESP voor toeschouwers (15 dec 2026): een gekleurde omlijning om elke levende speler, door muren heen, zodat je ze
+// makkelijk terugvindt. Breed x hoog x diep in blokken (net ruimer dan het lijf) en de kleur.
+const ESP = { b: 0.8, h: 2.0, kleur: 0xffd23f, vulling: 0.12 };
 
 const YAW_S = 32767 / Math.PI, PITCH_S = 32767 / (Math.PI / 2);
 const hoekIn = a => Math.atan2(Math.sin(a), Math.cos(a));   // naar [-π, π]
@@ -132,6 +135,12 @@ export class AndereSpelers {
     this.jijNr = 0;
     this.kopGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
     this.kopGeo.translate(0, 0.25, 0);   // draaipunt = de nek
+    const espBox = new THREE.BoxGeometry(ESP.b, ESP.h, ESP.b);
+    espBox.translate(0, ESP.h / 2, 0);   // draaipunt = de voeten
+    this.espLijnGeo = new THREE.EdgesGeometry(espBox);
+    this.espVulGeo = espBox;
+    this.espLijnMat = new THREE.LineBasicMaterial({ color: ESP.kleur, depthTest: false, depthWrite: false, transparent: true, fog: false });
+    this.espVulMat = new THREE.MeshBasicMaterial({ color: ESP.kleur, depthTest: false, depthWrite: false, transparent: true, opacity: ESP.vulling, fog: false });
     const f = () => new Float32Array(MAX);
     this.kudde = { n: 0, soort: new Uint8Array(MAX).fill(SPELER), x: f(), y: f(), z: f(), px: f(), py: f(), pz: f(), hoek: f(), schaal: f().fill(1), fase: f(), tempo: f() };
     this.tmp = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vlag: 0, snel: 0 };
@@ -168,8 +177,13 @@ export class AndereSpelers {
     kop.visible = false;
     const kaartje = maakKaartje(s.naam);
     kaartje.visible = false;
-    this.groep.add(kop, kaartje);
-    const sp = { id: s.id, naam: s.naam, avatar: s.avatar, kop, mats, gezicht, kaartje, monsters: [], fase: s.nr * 1.7, geest: false, zicht: null };
+    const esp = new THREE.LineSegments(this.espLijnGeo, this.espLijnMat);
+    esp.add(new THREE.Mesh(this.espVulGeo, this.espVulMat));
+    esp.renderOrder = 19; esp.children[0].renderOrder = 18;
+    esp.userData.noAO = true; esp.children[0].userData.noAO = true;
+    esp.visible = false;
+    this.groep.add(kop, kaartje, esp);
+    const sp = { id: s.id, naam: s.naam, avatar: s.avatar, kop, mats, gezicht, kaartje, esp, monsters: [], fase: s.nr * 1.7, geest: false, zicht: null };
     // Profielfoto als gezicht, op KOP_N x KOP_N (32 x 32): meer detail dan de oude 16 x 16, nog steeds blokkig.
     if (s.avatar && AVATAR_OK.test(s.avatar)) {
       const im = new Image();
@@ -189,7 +203,7 @@ export class AndereSpelers {
   verwijder(nr) {
     const sp = this.spelers.get(nr);
     if (!sp) return;
-    sp.kop.removeFromParent(); sp.kaartje.removeFromParent();
+    sp.kop.removeFromParent(); sp.kaartje.removeFromParent(); sp.esp.removeFromParent();
     for (const m of sp.mats) m.dispose();
     sp.gezicht.dispose();
     sp.kaartje.material.map.dispose(); sp.kaartje.material.dispose();
@@ -240,11 +254,14 @@ export class AndereSpelers {
     const t = servertijd - VERTRAGING, k = this.kudde, o = this.tmp;
     let n = 0;
     for (const sp of this.spelers.values()) {
-      if ((this.jijLevend && !sp.levend) || !this.stand(sp, t, servertijd)) { sp.kop.visible = sp.kaartje.visible = false; sp.zicht = null; continue; }
+      if ((this.jijLevend && !sp.levend) || !this.stand(sp, t, servertijd)) { sp.kop.visible = sp.kaartje.visible = sp.esp.visible = false; sp.zicht = null; continue; }
       const geest = !!(o.vlag & VLAG.toeschouwer), sluip = !!(o.vlag & VLAG.sluip);
       sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest, sluip };
       // Een toeschouwer kijkt door de ogen van deze speler: dan zie je zijn eigen model niet.
-      if (this.binnen !== null && this.binnen !== undefined && sp.id === this.binnen) { sp.kop.visible = sp.kaartje.visible = false; continue; }
+      if (this.binnen !== null && this.binnen !== undefined && sp.id === this.binnen) { sp.kop.visible = sp.kaartje.visible = sp.esp.visible = false; continue; }
+      // ESP: alleen als jij toekijkt (niet levend), om levende spelers (geen andere toeschouwers).
+      sp.esp.visible = !this.jijLevend && !geest;
+      if (sp.esp.visible) sp.esp.position.set(o.x, o.y - (sluip ? 0.15 : 0), o.z);
       if (geest !== sp.geest) {
         sp.geest = geest;
         sp.kop.userData.noAO = geest;   // een doorzichtige kop niet in de diepte voor GTAO
