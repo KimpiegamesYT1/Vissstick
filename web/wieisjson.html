@@ -377,7 +377,7 @@
         <button class="tbtn" id="zfit" type="button" title="Heel bord" aria-label="Heel bord">⤢</button>
         <button class="tbtn" id="fs" type="button" title="Volledig scherm" aria-label="Volledig scherm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       </div>
-      <div class="minihelp" id="minihelp">Scroll of knijp om te zoomen · sleep of veeg met twee vingers om te schuiven · klik op JSON</div>
+      <div class="minihelp" id="minihelp">Scroll of knijp om te zoomen · sleep om te schuiven · klik op JSON</div>
 
       <div class="intro" id="intro">
         <div class="wrap">
@@ -907,13 +907,14 @@
     camAnim = null;
     const rect = cv.getBoundingClientRect();
     const sx = event.clientX - rect.left, sy = event.clientY - rect.top;
-    // Trackpad: knijpen komt binnen als wheel met ctrlKey (zoomen), twee vingers schuiven = verschuiven.
-    // Muiswiel: grote losse stappen (of regels) = zoomen.
-    const mouseWheel = event.deltaMode === 1 || (event.deltaX === 0 && Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50);
+    // Scrollen = zoomen (muiswiel én trackpad omhoog/omlaag), net als bij een kaart. Knijpen op een trackpad komt
+    // binnen als wheel met ctrlKey (ook zoomen). Alleen duidelijk zijwaarts vegen op een trackpad verschuift het bord.
+    // (Het wiel herkennen aan hele getallen werkt niet: met schermschaling geeft een muiswiel bv. 53,33.)
+    const dy = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaMode === 2 ? event.deltaY * 400 : event.deltaY;
     if (event.ctrlKey) {
-      zoomAt(Math.exp(-event.deltaY * 0.012), sx, sy);
-    } else if (mouseWheel) {
-      zoomAt(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0016)), sx, sy);
+      zoomAt(Math.exp(-clamp(dy, -60, 60) * 0.012), sx, sy);
+    } else if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) {
+      zoomAt(Math.exp(-clamp(dy, -200, 200) * 0.0016), sx, sy);
     } else {
       cam.x += event.deltaX / cam.z;
       cam.y += event.deltaY / cam.z;
@@ -1546,7 +1547,7 @@
       }
       $('countSub').textContent = board && board.ready ? `${r.theme} · ${r.mode === 'walk' ? 'iedereen loopt rond!' : 'zoek JSON!'}` : `Bord laden… ${boardPercent()}%`;
     } else {
-      if (!count.hidden && lastCountNum !== null) { sfx.beep(true); setHelp('Scroll of knijp om te zoomen · sleep of veeg met twee vingers om te schuiven · klik op JSON'); }
+      if (!count.hidden && lastCountNum !== null) { sfx.beep(true); setHelp('Scroll of knijp om te zoomen · sleep om te schuiven · klik op JSON'); }
       count.hidden = true;
       lastCountNum = null;
     }
