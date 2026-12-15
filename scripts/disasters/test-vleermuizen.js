@@ -20,7 +20,7 @@ const sctx = { world, tps: 20, random: Math.random, spelers: () => spelers, zend
 const srv = maakServer(), s = {};
 srv.start(sctx, s);
 let pos0 = berichten[0].p;
-eis('start stuurt posities (4 getallen per vleermuis)', pos0.length === V.aantal * 4 && pos0.every(Number.isInteger));
+eis('start stuurt posities (4 getallen per vleermuis)', pos0.length === s.n * 4 && s.n === Math.min(V.aantal, Math.max(V.minAantal, V.perSpeler * sctx.spelers().length)) && pos0.every(Number.isInteger));
 for (let t = 0; t < 400; t++) srv.tick(sctx, s);
 const dichtst = i => spelers.reduce((b, q) => Math.hypot(q.pos.x - s.x[i], q.pos.z - s.z[i]) < Math.hypot(b.pos.x - s.x[i], b.pos.z - s.z[i]) ? q : b);
 let dicht = 0; for (let i = 0; i < s.n; i++) if (Math.hypot(dichtst(i).pos.x - s.x[i], dichtst(i).pos.z - s.z[i]) < 45) dicht++;

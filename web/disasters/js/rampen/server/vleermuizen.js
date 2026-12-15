@@ -17,7 +17,8 @@
 export const id = 'vleermuizen';
 
 export const VLEERMUIZEN = {
-  aantal: 20,
+  aantal: 20,               // hooguit (de browser maakt er zoveel plekken voor)
+  perSpeler: 4, minAantal: 6,   // zoveel per levende speler, minstens minAantal (15 dec 2026: was altijd 20; 1 speler 6, 2 → 8, 5+ → 20)
   duur: 60,                 // s, daarna vliegt de zwerm weg (ramp klaar)
   spawnAfstand: [12, 34],   // blokken van de speler bij de start
   schaal: 1.4, tempo: 30,   // beeld: groter dan het model (pixels) en vleugelslag (rad/s)
@@ -74,8 +75,9 @@ export function maakServer() {
 
   return {
     start(sctx, s) {
-      const w = sctx.world, N = V.aantal, [sx, sy, sz] = w.size, rnd = sctx.random;
+      const w = sctx.world, [sx, sy, sz] = w.size, rnd = sctx.random;
       const sp = sctx.spelers();
+      const N = Math.min(V.aantal, Math.max(V.minAantal, V.perSpeler * sp.length));
       s.n = N;
       s.x = new Float32Array(N); s.y = new Float32Array(N); s.z = new Float32Array(N);
       s.hdg = new Float32Array(N); s.vy = new Float32Array(N);
