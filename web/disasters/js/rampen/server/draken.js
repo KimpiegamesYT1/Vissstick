@@ -27,7 +27,7 @@ export const DRAKEN = {
   maxPitch: 0.75,
   versnel: 0.015,
   aankomst: 12,             // afstand tot het eindpunt waarop de volgende vlucht begint
-  hoogteDak: [-4, 3],       // vlieghoogte rond het dak van het punt waar de vlucht door gaat (negatief: door het gebouw)
+  hoogteDak: [-6, 2],       // vlieghoogte rond het dak van het punt waar de vlucht door gaat (negatief: door het gebouw)
   rand: 8,                  // het punt waar de vlucht door gaat ligt minstens zoveel blokken van de rand
   minAfstand: 20,           // ... en minstens zo ver van de draak (anders is de richting toevallig)
   buiten: 14,               // het eindpunt van een vlucht ligt zoveel blokken buiten de map, aan de overkant
@@ -38,10 +38,10 @@ export const DRAKEN = {
   duikKlaar: 4,             // afstand tot de speler waarop de duik klaar is
   maxDuikers: 1,
   // Slopen
-  lijfStraal: 2.8, kopStraal: 2.0, kopVoor: 5.8,
-  wachtrij: 1600, maxPerWijziging: 100, flushTikken: 4, flushMin: 200,
+  lijfStraal: 3.8, kopStraal: 2.8, kopVoor: 5.8,
+  wachtrij: 3000, maxPerWijziging: 130, flushTikken: 3, flushMin: 260,
   bezinken: 10, brokkenStraal: 4, brokkenAantal: 4,
-  vallen: 3, vallenVanaf: 12,   // per portie zoveel blokken als vallend blok (bij minder gesloopte blokken naar verhouding)
+  vallen: 5, vallenVanaf: 12,   // per portie zoveel blokken als vallend blok (bij minder gesloopte blokken naar verhouding)
   // Speler (browser)
   lijfRaak: 2.7, kopRaak: 2.3,
   schade: [4, 4], duw:   /* altijd 2 hartjes (Hypixel sinds v0.2) */ 1.3, duwOmhoog: 0.65, immuun: 1.5,
