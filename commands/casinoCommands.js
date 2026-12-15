@@ -605,7 +605,7 @@ async function handleCasinoCommands(interaction, client, config) {
           value: [
             '**/balance** `[user]` — Bekijk een saldo',
             '**/leaderboard** — Top 10 spelers',
-            '**/shop** — Koop Haribo of een lolly op de website',
+            '**/shop** — Koop een lolly of een skin op de website',
             '**/stats** `[user]` — Alle statistieken'
           ].join('\n')
         }

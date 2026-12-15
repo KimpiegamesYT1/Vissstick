@@ -15,14 +15,14 @@ const BET_QUESTION_MIN = 5;
 const BET_QUESTION_MAX = 200;
 const BET_MIN_OPEN_MS = 10 * 60 * 1000; // inzetten minstens 10 minuten open
 const BET_MAX_OPEN_MS = 90 * 24 * 60 * 60 * 1000; // en hoogstens 90 dagen
-const HARIBO_PRICE = 5000;
-// Voorraad en limieten per maand. cooldownMs: wachttijd per persoon tussen twee aankopen, zodat anderen ook kans hebben
+const HARIBO_PRICE = 10000;
+// Voorraad en limieten per maand. cooldownMs: wachttijd per persoon tussen twee aankopen, zodat anderen ook kans hebben.
+// available: false haalt een product tijdelijk uit het assortiment (niet te koop en niet zichtbaar in de shop)
 const SHOP_ITEMS = {
-  haribo: { name: 'Haribo', price: HARIBO_PRICE, stock: 3, maxPerUser: 2, cooldownMs: 24 * 60 * 60 * 1000 },
-  lolly: { name: 'lolly', price: 2000, stock: 10, maxPerUser: null, cooldownMs: 24 * 60 * 60 * 1000 }
+  haribo: { name: 'Haribo', price: HARIBO_PRICE, stock: 3, maxPerUser: 2, cooldownMs: 24 * 60 * 60 * 1000, available: false },
+  lolly: { name: 'lolly', price: 4000, stock: 20, maxPerUser: null, cooldownMs: 24 * 60 * 60 * 1000, available: true }
 };
 const SHOP_STOCK_COLUMNS = { haribo: 'haribo_stock', lolly: 'lolly_stock' }; // vaste kolomnamen per product
-const SOLD_OUT = { '2026-12': ['haribo'] }; // eenmalig: in deze maand niet meer te koop
 const SHOP_ADMIN_ID = '617675043735863327'; // @kimpiegamesyt, ziet alle aankopen
 const shopEvents = new EventEmitter(); // 'purchase' na een aankoop (bot.js logt die in Discord)
 const QUIZ_REWARD = 150; // Punten per goed quiz antwoord
@@ -632,7 +632,17 @@ function getShopInventory() {
     inventory = db.prepare('SELECT * FROM shop_inventory WHERE id = 1').get();
   }
 
-  for (const item of SOLD_OUT[monthKey] || []) inventory[`${item}_stock`] = 0;
+  // Voorraad = maandvoorraad min wat er deze maand al verkocht is. Zo werkt het ophogen van een
+  // maandvoorraad meteen, ook halverwege de maand (bijv. van 10 naar 20 met 10 al verkocht: nog 10)
+  const soldStmt = db.prepare('SELECT COUNT(*) AS n FROM shop_purchases WHERE item = ? AND month_key = ?');
+  for (const [item, { stock }] of Object.entries(SHOP_ITEMS)) {
+    const column = SHOP_STOCK_COLUMNS[item];
+    const left = Math.max(0, stock - soldStmt.get(item, monthKey).n);
+    if (inventory[column] !== left) {
+      db.prepare(`UPDATE shop_inventory SET ${column} = ? WHERE id = 1`).run(left);
+      inventory[column] = left;
+    }
+  }
   
   return inventory;
 }
@@ -661,7 +671,7 @@ function getShopStatus(userId) {
   const restockAt = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
 
   const items = {};
-  for (const [item, { price, stock: maxStock, maxPerUser, cooldownMs }] of Object.entries(SHOP_ITEMS)) {
+  for (const [item, { price, stock: maxStock, maxPerUser, cooldownMs, available }] of Object.entries(SHOP_ITEMS)) {
     const stock = inventory[`${item}_stock`];
     const own = history.filter(p => p.item === item);
     const boughtThisMonth = own.filter(p => p.month_key === monthKey).length;
@@ -670,7 +680,9 @@ function getShopStatus(userId) {
     // waitUntil: wanneer deze reden vanzelf verdwijnt (de pagina toont er een aftelklok voor)
     let reason = null;
     let waitUntil = null;
-    if (stock <= 0) {
+    if (!available) {
+      reason = 'Tijdelijk uit het assortiment';
+    } else if (stock <= 0) {
       reason = 'Uitverkocht deze maand';
       waitUntil = restockAt;
     } else if (maxPerUser && boughtThisMonth >= maxPerUser) {
@@ -683,7 +695,7 @@ function getShopStatus(userId) {
       reason = `Nog ${price - balance} punten tekort`;
     }
 
-    items[item] = { price, stock, maxStock, maxPerUser, boughtThisMonth, cooldownMs, reason, waitUntil };
+    items[item] = { price, stock, maxStock, maxPerUser, boughtThisMonth, cooldownMs, reason, waitUntil, available };
   }
 
   return {

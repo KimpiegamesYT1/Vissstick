@@ -75,7 +75,7 @@ const webCommands = [
   { name: 'fuik', description: 'Zet je fuiken uit en haal elk kwartier je vangst op voor punten' },
   { name: 'keys', description: 'Open je kisten met keys en draai aan het rad voor punten' },
   { name: 'weddenschap', description: 'Bekijk de weddenschappen op de website, zet in of maak er zelf een' },
-  { name: 'shop', description: 'Koop Haribo of een lolly in de shop op de website' },
+  { name: 'shop', description: 'Koop een lolly of een skin in de shop op de website' },
   { name: 'afwassen', description: 'Blut? Was borden af in de keuken voor punten (onder 50 punten)' }
 ];
 
