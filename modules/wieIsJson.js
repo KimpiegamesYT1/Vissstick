@@ -15,7 +15,7 @@
  *   5. result    - uitslag. Na RESULT_MS kan de volgende ronde.
  *
  * Twee soorten rondes: een zoekplaat (iedereen staat stil) en een wandelronde (iedereen loopt rond).
- * Borden worden met een willekeurige seed uit tien thema's opgebouwd (zie wieisjson/scenes.js).
+ * Borden worden met een willekeurige seed uit vijftien thema's opgebouwd (zie wieisjson/scenes.js).
  */
 
 'use strict';
