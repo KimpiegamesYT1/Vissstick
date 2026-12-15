@@ -62,6 +62,9 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
   check('2000 spellen volgen de regels', !fout, fout);
   const kans = metSec / golven;
   check('±75% van de golven heeft een secundaire ramp', Math.abs(kans - GOLVEN.kansSecundair) < 0.03, kans.toFixed(3));
+  let golf1 = true;
+  for (let k = 0; k < 500; k++) if (kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, golf: 1 }).length !== 2) golf1 = false;
+  check('golf 1 heeft altijd 2 rampen', golf1);
   const p = kiesGolf({ soorten, actief: new Set(), gehad: new Set(prim), random: r });
   check('alle primaire rampen al geweest: dan geen primaire', !p.some(id => soorten[id] === 'primair'));
   check('per map uitgezet: komt niet', !Array.from({ length: 200 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, uit: id => id === 'overstroming' })).flat().includes('overstroming'));

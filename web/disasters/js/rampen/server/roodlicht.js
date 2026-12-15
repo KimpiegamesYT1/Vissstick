@@ -8,8 +8,8 @@ export const id = 'roodlicht';
 export const ROODLICHT = {
   groen: [80, 200],     // ticks (4-10 s)
   rood: [60, 120],      // ticks (3-6 s)
-  speling: 10,          // ticks aan het begin van rood waarin bewegen nog mag (0,5 s; Hypixel heeft geen marge, wij een
-                        // halve seconde voor de netwerkvertraging)
+  speling: 20,          // ticks aan het begin van rood waarin bewegen nog mag (1 s, zoals de wiki; 15 dec 2026, was 0,5 s)
+  marge: 6,             // ticks achter elkaar bewegen voordat het schade kost (0,3 s): even uitglijden of tikken mag
   schade: 6,            // 3 hartjes
   wachtNaSchade: 20,    // ticks tussen twee keer schade
   drempel: 0.01,        // blokken per tick horizontaal (lopen ~0,1, sluipen ~0,045, wegglijden zonder invoer telt toch niet)

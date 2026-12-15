@@ -6,8 +6,8 @@
 // Hypixel noemt hem "persistent"; in rampen.md staat hij als secundair. Blijft tot het einde van het potje.
 // - Begint groen; groen duurt 4-10 s, rood 3-6 s (willekeurig). Bij elke wissel een titel; zolang de ramp loopt staat
 //   de huidige fase in de actiebalk onderin (balk(), gedeeld met andere rampen zoals Disco!).
-// - Rood: de eerste 10 ticks (0,5 s) mag je nog uitlopen. Daarna kost bewegen 6 schade (3 hartjes), hooguit eens per
-//   seconde zolang je blijft bewegen.
+// - Rood: de eerste 20 ticks (1 s) mag je nog uitlopen. Daarna kost bewegen 6 schade (3 hartjes) als je `marge` ticks
+//   (0,3 s) achter elkaar beweegt, hooguit eens per seconde zolang je blijft bewegen.
 // - Bewegen = zelf een toets of sprong geven (player.invoerTicks) EN echt verplaatst (horizontaal of omhoog), dus ook
 //   sluipen of springen telt, maar tegen een muur duwen en rondkijken met de muis niet. Vallen, afglijden en
 //   weggeslingerd worden door een andere ramp zonder invoer wordt niet bestraft (dat kun je zelf niet stoppen).
@@ -38,7 +38,7 @@ export function roodlicht() {
     server: maakServer(),
 
     start(ctx, s) {
-      s.wacht = 0; s.vorig = null; s.inv = 0;
+      s.wacht = 0; s.vorig = null; s.inv = 0; s.beweeg = 0;
       s.rood = false; s.fase = 0;   // de server zegt de rest (ontvang)
     },
 
@@ -59,9 +59,10 @@ export function roodlicht() {
       s.vorig = { x, y, z };
       const gaf = inv !== s.inv;
       s.inv = inv;
-      if (!s.rood || !v || !gaf || s.fase < ROODLICHT.speling || s.wacht > 0) return;
-      const bewoog = Math.hypot(x - v.x, z - v.z) > ROODLICHT.drempel || y - v.y > ROODLICHT.drempelOmhoog;
-      if (bewoog && p.damage(ROODLICHT.schade, 'roodlicht') > 0) s.wacht = ROODLICHT.wachtNaSchade;
+      if (!s.rood || !v || s.fase < ROODLICHT.speling || s.wacht > 0) { s.beweeg = 0; return; }
+      const bewoog = gaf && (Math.hypot(x - v.x, z - v.z) > ROODLICHT.drempel || y - v.y > ROODLICHT.drempelOmhoog);
+      s.beweeg = bewoog ? s.beweeg + 1 : 0;
+      if (s.beweeg >= ROODLICHT.marge && p.damage(ROODLICHT.schade, 'roodlicht') > 0) { s.wacht = ROODLICHT.wachtNaSchade; s.beweeg = 0; }
     },
 
     balk(ctx, s) {

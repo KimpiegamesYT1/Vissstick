@@ -6,7 +6,7 @@
  *    dus een spel 2:35-4:05 (golf 1 5 s na de start als adempauze). planGolven() rekent dat uit vóór het spel begint,
  *    de lobby zet de speltijd erop. Met een vaste speltijd (tests, devserver) gelden de oude momenten: golf 1 na 5 s,
  *    golf 2 tussen 30 en 60 s, golf 3 tussen 100 en 130 s.
- *  - Per golf altijd 1 primaire ramp en 75% kans op 1 secundaire.
+ *  - Per golf altijd 1 primaire ramp en 75% kans op 1 secundaire; golf 1 altijd allebei (15 dec 2026).
  *  - Duur zoals de wiki: de meeste rampen blijven tot het einde; De vloer is lava, Zonnevlam, Black-out, Disco! en
  *    Vissstick zegt alleen tot de volgende golf; Atoombom, Aan de grond en Vleermuizen stoppen zelf.
  *  - Nooit samen: zie NOOIT_SAMEN (Hypixel plus wat elkaar tegenspreekt).
@@ -30,6 +30,7 @@ const GOLVEN = {
   duur: [50, 80],                             // s per golf (willekeurig), zoals Hypixel
   momenten: [[5, 5], [30, 60], [100, 130]],   // alleen bij een vaste speltijd: s na de start, [vroegst, laatst] per golf
   kansSecundair: 0.75,
+  altijdSecundairInGolf: [1],                 // golven met altijd een secundaire ramp (15 dec 2026: golf 1 altijd 2 rampen)
   eindfase: 20,                               // s voor het einde
 };
 
@@ -114,7 +115,7 @@ function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair 
   };
   const p = trek('primair');
   if (p) gekozen.push(p);
-  if (random() < kansSecundair) { const s = trek('secundair'); if (s) gekozen.push(s); }
+  if (GOLVEN.altijdSecundairInGolf.includes(golf) || random() < kansSecundair) { const s = trek('secundair'); if (s) gekozen.push(s); }
   return gekozen;
 }
 
