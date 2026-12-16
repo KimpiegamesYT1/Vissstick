@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vissstick FreeCell</title>
+<title>Vissstick Baker's Game</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2040%2040%27%3E%3Crect%20width%3D%2740%27%20height%3D%2740%27%20rx%3D%2711%27%20fill%3D%27%23f2c14e%27/%3E%3Cg%20transform%3D%27rotate(-8%2017%2021%27%29%3E%3Crect%20x%3D%278%27%20y%3D%2711%27%20width%3D%2713%27%20height%3D%2718%27%20rx%3D%272.5%27%20fill%3D%27%2316181b%27%20stroke%3D%27%23f2c14e%27%20stroke-width%3D%271.4%27/%3E%3C/g%3E%3Cg%20transform%3D%27rotate(8%2024%2020%27%29%3E%3Crect%20x%3D%2717%27%20y%3D%2710%27%20width%3D%2713%27%20height%3D%2718%27%20rx%3D%272.5%27%20fill%3D%27%2316181b%27%20stroke%3D%27%23f2c14e%27%20stroke-width%3D%271.4%27/%3E%3Cpath%20d%3D%27M23.5%2014c-2.4%201.7-3.4%203.2-3.4%204.8%200%201.5%201%202.4%202.1%202.4.6%200%201.1-.2%201.3-.6%200%201.1-.3%202-.9%202.9h1.8c-.6-.9-.9-1.9-.9-2.9.3.4.8.6%201.3.6%201.1%200%202.1-.9%202.1-2.4%200-1.6-1-3.1-3.4-4.8Z%27%20fill%3D%27%23f2c14e%27/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root {
@@ -74,6 +74,9 @@
   .second:hover:not(:disabled) { filter: brightness(1.2); }
   .second:active:not(:disabled) { transform: scale(.98); }
   .second:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .btn-row .second { margin-top: 0; padding: 11px 8px; font-size: 13px; }
+  .finish-btn { margin-top: 8px; }
   button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
   .login { text-align: center; padding: 10px 4px; }
@@ -92,6 +95,14 @@
   .readout { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-width: 0; }
   .readout small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
   .readout b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .deal-badge {
+    display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 800; line-height: 1.25;
+    padding: 2px 6px; border-radius: 999px; background: var(--raise); color: var(--muted); max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .deal-badge.win { background: rgba(76, 212, 123, .14); color: #9ee8b7; }
+  .deal-badge.random { background: rgba(242, 193, 78, .13); color: #f6dd9b; }
+  .deal-badge.unknown { background: rgba(141, 146, 153, .14); color: var(--muted); }
 
   .notice {
     margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.45;
@@ -213,6 +224,19 @@
     box-shadow: 0 0 14px rgba(76, 212, 123, .22);
   }
 
+  /* Hint-highlight (bron en bestemming) */
+  .card.hint-source { z-index: 5; filter: drop-shadow(0 0 8px rgba(76, 212, 123, .95)); }
+  .card.hint-source::after { box-shadow: inset 0 0 0 2px var(--green), 0 0 12px rgba(76, 212, 123, .5); }
+  .col.hint-target > .card:last-child,
+  .pile.hint-target > .card { filter: drop-shadow(0 0 10px rgba(76, 212, 123, .96)); }
+  .col.hint-target > .card:last-child::after,
+  .pile.hint-target > .card::after { box-shadow: inset 0 0 0 2px var(--green), 0 0 12px rgba(76, 212, 123, .55); }
+  .col.hint-target > .slot,
+  .pile.hint-target > .slot {
+    border-color: var(--green); background-color: rgba(76, 212, 123, .18);
+    box-shadow: 0 0 16px rgba(76, 212, 123, .38);
+  }
+
   .board.dealing .card { animation: cardIn .2s ease both; animation-delay: calc(var(--deal-order, 0) * 5ms); }
   @keyframes cardIn { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
   .card.landed { animation: land .17s ease-out; }
@@ -249,6 +273,8 @@
   .toast.ok::before { content: '✓'; background: var(--green); color: #062612; }
   .toast.err { background: #3a1a17; border: 1px solid var(--red); color: #fbd8d3; }
   .toast.err::before { content: '✕'; background: var(--red); color: #fff; }
+  .toast.info { background: #2b2514; border: 1px solid rgba(242, 193, 78, .62); color: #f6e7bd; }
+  .toast.info::before { content: 'i'; background: var(--gold); color: #2a1c03; }
 
   /* Modals */
   .modal-backdrop {
@@ -256,6 +282,7 @@
     background: rgba(5, 8, 7, .74); backdrop-filter: blur(4px);
   }
   #winModal { z-index: 60; }
+  #settingsModal { z-index: 65; }
   #confirmModal { z-index: 70; }
   .modal {
     position: relative; width: min(100%, 420px); overflow: hidden; text-align: center;
@@ -315,6 +342,47 @@
   .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
   .modal-actions .second { margin-top: 0; }
 
+  /* Instellingen */
+  .modal.settingsmodal {
+    width: min(100%, 460px); text-align: left; padding: 20px;
+    background: var(--side); border: 1px solid var(--line); box-shadow: 0 22px 60px rgba(0, 0, 0, .6);
+    max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto;
+  }
+  .settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .settings-head h2 { margin: 0; font-size: 20px; color: var(--text); }
+  .icon-close {
+    width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--raise); color: var(--text); cursor: pointer; padding: 0;
+  }
+  .icon-close svg { width: 16px; height: 16px; }
+  .icon-close:hover { filter: brightness(1.2); }
+  .settings-list { display: flex; flex-direction: column; gap: 8px; }
+  .switch-row {
+    position: relative; display: flex; align-items: center; gap: 12px; padding: 12px;
+    background: var(--field); border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+  }
+  .switch-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .switch-copy b { font-size: 14px; color: var(--text); }
+  .switch-copy small { font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .switch-row input {
+    position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0;
+  }
+  .switch {
+    position: relative; margin-left: auto; flex: none; width: 42px; height: 24px; border-radius: 999px;
+    background: var(--raise); transition: background-color .15s ease;
+  }
+  .switch::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; transition: transform .15s ease;
+  }
+  .switch-row input:checked + .switch { background: var(--green); }
+  .switch-row input:checked + .switch::after { transform: translateX(18px); }
+  .switch-row input:focus-visible + .switch { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .settings-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .settings-actions .second { margin-top: 0; }
+  .settings-close { margin-top: 10px; }
+
   .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -351,7 +419,7 @@
 <body>
 <div class="app">
   <header>
-    <a class="brand" href="/freecell" aria-label="Vissstick FreeCell">
+    <a class="brand" href="/bakers-game" aria-label="Vissstick Baker's Game">
       <svg viewBox="0 0 40 40" aria-hidden="true">
         <rect width="40" height="40" rx="11" fill="#f2c14e"/>
         <g transform="rotate(-8 17 21)">
@@ -362,7 +430,7 @@
           <path d="M23.5 14c-2.4 1.7-3.4 3.2-3.4 4.8 0 1.5 1 2.4 2.1 2.4.6 0 1.1-.2 1.3-.6 0 1.1-.3 2-.9 2.9h1.8c-.6-.9-.9-1.9-.9-2.9.3.4.8.6 1.3.6 1.1 0 2.1-.9 2.1-2.4 0-1.6-1-3.1-3.4-4.8Z" fill="#f2c14e"/>
         </g>
       </svg>
-      <span class="word"><small>VISSSTICK</small><b>FreeCell</b></span>
+      <span class="word"><small>VISSSTICK</small><b>Baker's Game</b></span>
     </a>
     <nav class="nav" aria-label="Spellen"></nav>
     <div class="user" id="user" hidden></div>
@@ -373,17 +441,25 @@
       <div class="sidebox">
         <div class="login" id="login" hidden>
           <h3>Niet ingelogd</h3>
-          <p>Wil je spelen? Typ <code>/freecell</code> in Discord en klik op de link. Dit hoef je maar één keer te doen.</p>
+          <p>Wil je spelen? Typ <code>/bakersgame</code> (of <code>/freecell</code>) in Discord en klik op de link. Dit hoef je maar één keer te doen.</p>
         </div>
         <div id="controls" hidden>
           <div class="reward-pill"><b id="rewardTop">+50</b><span>punten per gewonnen potje</span></div>
           <div class="readouts">
-            <div class="readout"><small>Potnummer</small><b id="potNumber">–</b></div>
+            <div class="readout"><small>Potnummer</small><b id="potNumber">–</b><span class="deal-badge" id="dealBadge" hidden></span></div>
             <div class="readout"><small>Zetten</small><b id="moves">0</b></div>
             <div class="readout"><small>Tijd</small><b id="timer">00:00</b></div>
           </div>
           <button class="play" id="newGame" type="button">Nieuw potje</button>
-          <button class="second" id="undo" type="button" aria-label="Laatste zet ongedaan maken">Ongedaan maken</button>
+          <div class="btn-row">
+            <button class="second" id="undo" type="button" aria-label="Laatste zet ongedaan maken">Ongedaan maken</button>
+            <button class="second" id="redo" type="button" aria-label="Laatste zet opnieuw doen">Opnieuw</button>
+          </div>
+          <div class="btn-row">
+            <button class="second" id="hint" type="button" aria-label="Toon een hint">Hint</button>
+            <button class="second" id="autoHome" type="button" aria-label="Verplaats alle kaarten die nu naar de basisstapels kunnen">Auto naar thuis</button>
+          </div>
+          <button class="play finish-btn" id="finishGame" type="button" hidden>Spel afmaken</button>
           <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
@@ -404,15 +480,18 @@
       <details class="howto">
         <summary>Zo speel je</summary>
         <div class="howto-body">
-          <p><b>Doel:</b> breng alle 52 kaarten naar de vier foundations rechtsboven: per soort oplopend van aas tot heer.</p>
+          <p><b>Doel:</b> breng alle 52 kaarten naar de vier basisstapels rechtsboven: per soort oplopend van aas tot heer.</p>
           <ul>
-            <li><b>Tableau:</b> op de acht kolommen stapel je aflopend en met wisselende kleur (bijv. een zwarte 7 op een rode 8).</li>
-            <li><b>Foundations:</b> vul elke stapel met één soort: aas, 2, 3 … heer.</li>
-            <li><b>Vrije cellen:</b> linksboven zijn vier tijdelijke plekken, elk voor één kaart.</li>
-            <li><b>Supermove:</b> je mag een reeks in één keer verplaatsen als er genoeg ruimte is: (lege vrije cellen + 1) × 2<sup>lege kolommen</sup>. De server controleert elke zet.</li>
-            <li><b>Bediening:</b> klik of tik op een kaart om die of een geldige reeks te selecteren en daarna op de bestemming. Dubbelklik of dubbeltik op de bovenste kaart voor automatisch naar de foundation of een lege vrije cel.</li>
-            <li><b>Sneltoetsen:</b> <kbd>Esc</kbd> deselecteren, <kbd>Ctrl</kbd>+<kbd>Z</kbd> of <kbd>U</kbd> ongedaan maken, <kbd>N</kbd> nieuw potje.</li>
-            <li><b>Beloning:</b> <span id="rewardHowto">+50 punten per gewonnen potje</span>. Een lopend potje met zetten opnieuw starten telt als verlies.</li>
+            <li><b>Tableau:</b> stapel op de acht kolommen aflopend in de <b>zelfde soort</b> (bijv. een 9♥ op een 10♥). Andere soorten passen niet op elkaar. Een lege kolom mag elke kaart of geldige reeks ontvangen.</li>
+            <li><b>Basisstapels:</b> vul elke stapel met één soort: aas, 2, 3 … heer. Net als op Solitaired mag de bovenste kaart van een basisstapel terug naar het tableau of een lege vrije cel.</li>
+            <li><b>Vrije cellen:</b> linksboven zijn vier tijdelijke plekken, elk voor één kaart. Een kaart mag ook van een vrije cel naar een andere lege vrije cel.</li>
+            <li><b>Supermove:</b> een geldige aflopende reeks van dezelfde soort verplaats je in één keer als er genoeg ruimte is: naar een niet-lege kolom maximaal (lege vrije cellen + 1) × 2<sup>lege kolommen</sup>, naar een lege kolom maximaal (lege vrije cellen + 1) × 2<sup>lege kolommen − 1</sup>. De server controleert elke zet.</li>
+            <li><b>Automatisch afspelen:</b> standaard aan. Eén klik of tik op een kaart (tableau, vrije cel of bovenste kaart basisstapel) zoekt de beste bestemming en voert de zet uit: eerst de basisstapel (een aas gaat direct rechtsboven), dan een passende kolom, dan een lege vrije cel. Klik op een lagere kaart in een geldige reeks om de hele reeks te verplaatsen. Is er geen automatische zet, dan selecteer je de kaart alsnog voor handmatige bediening. Dubbelklik of dubbeltik werkt altijd als snelle auto-zet. Zet je automatisch afspelen uit via het tandwiel, dan selecteer je klassiek en klik je daarna op de bestemming.</li>
+            <li><b>Automatische afwerking:</b> standaard aan. Zodra alle resterende kaarten naar de basisstapels kunnen, maakt het spel ze automatisch af. Met <b>Auto naar thuis</b> verzamel je nu alle kaarten die naar de basisstapels kunnen. Staat automatische afwerking uit, dan verschijnt <b>Spel afmaken</b> zodra het kan.</li>
+            <li><b>Hint:</b> klik op <b>Hint</b> of gebruik <kbd>H</kbd>, <kbd>Enter</kbd> of <kbd>S</kbd> voor de beste zet, met highlight van bron en bestemming.</li>
+            <li><b>Ongedaan maken / opnieuw:</b> gebruik de knoppen of <kbd>A</kbd>/<kbd>U</kbd> en <kbd>Ctrl</kbd>+<kbd>Z</kbd> voor ongedaan maken, en <kbd>D</kbd>/<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd> of <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> voor opnieuw.</li>
+            <li><b>Sneltoetsen:</b> <kbd>Esc</kbd> deselecteren, <kbd>N</kbd> nieuw potje.</li>
+            <li><b>Beloning:</b> <span id="rewardHowto">+50 punten per gewonnen potje</span>. Nieuwe potjes zijn standaard gegarandeerd winbaar; daarnaast kun je willekeurig schudden of dezelfde deal opnieuw spelen. Een lopend potje met zetten verlaten of nieuw starten telt als verlies; <b>Huidig potje herstarten</b> reset hetzelfde potje zonder verlies.</li>
           </ul>
         </div>
       </details>
@@ -421,24 +500,28 @@
     <section class="main">
       <div class="sound-btns">
         <button class="snd" id="mute" type="button"></button>
+        <button class="snd" id="settingsBtn" type="button" title="Instellingen" aria-label="Instellingen openen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm8.2 3.8c0-.5 0-1-.1-1.4l2-1.5-2-3.4-2.3.9c-.7-.5-1.5-1-2.3-1.3L15.2 3H8.8l-.3 2.5c-.8.3-1.6.8-2.3 1.3l-2.3-.9-2 3.4 2 1.5c-.1.4-.1.9-.1 1.4s0 1 .1 1.4l-2 1.5 2 3.4 2.3-.9c.7.5 1.5 1 2.3 1.3l.3 2.5h6.4l.3-2.5c.8-.3 1.6-.8 2.3-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </button>
       </div>
 
       <div class="board-area">
         <div class="board-scroll" id="boardScroll">
-          <div class="board" id="board" role="group" aria-label="FreeCell bord"></div>
+          <div class="board" id="board" role="group" aria-label="Baker's Game bord"></div>
         </div>
         <div class="board-overlay" id="boardOverlay" hidden>
           <div class="start-card">
             <h2>Klaar voor een potje?</h2>
-            <p>Start een nieuw potje en breng alle 52 kaarten naar de foundations. Je verdient <b id="overlayReward">+50 punten</b> per gewonnen potje.</p>
+            <p>Start een nieuw potje en breng alle 52 kaarten naar de basisstapels. Nieuwe potjes zijn standaard gegarandeerd winbaar. Je verdient <b id="overlayReward">+50 punten</b> per gewonnen potje.</p>
             <button class="play" id="startBtn" type="button">Nieuw potje</button>
+            <button class="second" id="startRandom" type="button">Willekeurig schudden</button>
           </div>
         </div>
       </div>
 
-      <div class="scroll-hint">Veeg het bord opzij om alle 8 kolommen en de foundations te zien.</div>
+      <div class="scroll-hint">Veeg het bord opzij om alle 8 kolommen en de basisstapels te zien.</div>
       <div class="keyhint" aria-hidden="true">
-        <kbd>Esc</kbd> deselecteren · <kbd>Ctrl</kbd>+<kbd>Z</kbd> of <kbd>U</kbd> ongedaan maken · <kbd>N</kbd> nieuw potje
+        <kbd>H</kbd> hint · <kbd>A</kbd>/<kbd>U</kbd> ongedaan · <kbd>D</kbd>/<kbd>R</kbd> opnieuw · <kbd>N</kbd> nieuw potje · <kbd>Esc</kbd> deselecteren
       </div>
     </section>
   </div>
@@ -466,6 +549,40 @@
       <div><small>Tijd</small><b id="winTime">00:00</b></div>
     </div>
     <button class="play" id="winNew" type="button">Nieuw potje</button>
+    <button class="second" id="winReplay" type="button">Zelfde deal opnieuw</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="settingsModal" hidden>
+  <div class="modal settingsmodal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head">
+      <h2 id="settingsTitle">Instellingen</h2>
+      <button class="icon-close" id="settingsClose" type="button" aria-label="Instellingen sluiten">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="settings-list">
+      <label class="switch-row">
+        <span class="switch-copy"><b>Automatisch afspelen</b><small>Eén klik verplaatst een kaart of geldige reeks naar de beste bestemming.</small></span>
+        <input type="checkbox" id="optAutoplay">
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <label class="switch-row">
+        <span class="switch-copy"><b>Automatische afwerking</b><small>Maak het potje automatisch af zodra alle resterende kaarten naar de basisstapels kunnen.</small></span>
+        <input type="checkbox" id="optAutoFinish">
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <label class="switch-row">
+        <span class="switch-copy"><b>Geluidseffecten</b><small>Zet de geluidseffecten aan of uit.</small></span>
+        <input type="checkbox" id="optSound">
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+    </div>
+    <div class="settings-actions">
+      <button class="second" id="optRandom" type="button">Willekeurig schudden</button>
+      <button class="second" id="optRestart" type="button">Huidig potje herstarten</button>
+    </div>
+    <button class="play settings-close" id="settingsCloseBottom" type="button">Sluiten</button>
   </div>
 </div>
 
@@ -489,13 +606,59 @@
   const DEFAULT_SUITS = ['S', 'H', 'D', 'C'];
   const FREE_CELL_COUNT = 4;
   const COLUMN_COUNT = 8;
-  const DEFAULT_CFG = { reward: 50, columns: 8, freeCells: 4, suits: DEFAULT_SUITS.slice() };
+  const DEFAULT_CFG = {
+    reward: 50,
+    columns: 8,
+    freeCells: 4,
+    suits: DEFAULT_SUITS.slice(),
+    variant: 'bakers_game',
+    winnableByDefault: true
+  };
 
   const RANK_FILE = { 1: 'ace', 11: 'jack', 12: 'queen', 13: 'king' };
+  const RANK_LABEL = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
   const SUIT_FILE = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
   const RANK_NL = { 1: 'aas', 11: 'boer', 12: 'vrouw', 13: 'heer' };
   const SUIT_NL = { S: 'schoppen', H: 'harten', D: 'ruiten', C: 'klaveren' };
   const SUIT_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' };
+
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  // =====================================================
+  // INSTELLINGEN (localStorage)
+  // =====================================================
+  function loadSettings() {
+    const out = { autoplay: true, autoFinish: true, sound: true };
+    try {
+      const raw = localStorage.getItem('baker_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.autoplay === 'boolean') out.autoplay = parsed.autoplay;
+          if (typeof parsed.autoFinish === 'boolean') out.autoFinish = parsed.autoFinish;
+          if (typeof parsed.sound === 'boolean') out.sound = parsed.sound;
+        }
+      } else {
+        const legacy = localStorage.getItem('freecell_muted');
+        if (legacy === '1') out.sound = false;
+      }
+    } catch (error) { /* geen opslag */ }
+    return out;
+  }
+
+  let settings = loadSettings();
+  let muted = !settings.sound;
+
+  function persistSettings() {
+    try {
+      localStorage.setItem('baker_settings', JSON.stringify({
+        autoplay: Boolean(settings.autoplay),
+        autoFinish: Boolean(settings.autoFinish),
+        sound: Boolean(settings.sound)
+      }));
+      localStorage.setItem('freecell_muted', settings.sound ? '0' : '1');
+    } catch (error) { /* geen opslag */ }
+  }
 
   // =====================================================
   // STATE
@@ -508,20 +671,27 @@
   let stats = null;
   let game = null;            // lopend potje (publiek)
   let winResult = null;       // gewonnen potje dat nog getoond wordt tot nieuw potje
-  let busy = false;           // er loopt een verzoek
+  let busy = false;           // er loopt een verzoek of automatische sequentie
+  let autoSeq = false;        // automatische afwerk-/naar-thuis-sequentie loopt
   let selection = null;       // { zone, index, start, count, cards }
+  let hint = null;            // { from, to, start, count }
   let lastTap = null;         // { key, t } voor dubbeltik op touch
+  let lastAutoClick = null;   // { x, y, t } negeer tweede snelle klik op dezelfde plek na auto-zet
   let stateVersion = 0;       // maakt verouderde statusresponses ongeldig
   let lastBoardSig = '';
   let confirmOpen = false;
   let confirmPrevFocus = null;
+  let confirmAction = null;
+  let settingsOpen = false;
+  let settingsPrevFocus = null;
   let winModalKey = '';
   let timerBaseMs = 0;
   let timerSyncedAt = performance.now();
   let layoutRaf = 0;
+  let autoTimer = null;
 
   // =====================================================
-  // KAARTEN
+  // KAARTEN EN REGELS (Baker's Game)
   // =====================================================
   const cardCache = new Map();
   function parseCard(code) {
@@ -549,14 +719,19 @@
     const rank = RANK_NL[c.rank] || String(c.rank);
     return `${rank.charAt(0).toUpperCase()}${rank.slice(1)} van ${SUIT_NL[c.suit]}`;
   }
+  function cardText(code) {
+    const c = parseCard(code);
+    if (!c) return String(code || '?');
+    return `${RANK_LABEL[c.rank] || c.rank}${SUIT_SYMBOL[c.suit] || ''}`;
+  }
+
   function isValidRun(run) {
     if (!Array.isArray(run) || !run.length) return false;
     for (let i = 1; i < run.length; i++) {
-      const lower = parseCard(run[i - 1]);
-      const upper = parseCard(run[i]);
-      if (!lower || !upper) return false;
-      if (upper.rank !== lower.rank - 1) return false;
-      if (upper.red === lower.red) return false;
+      const higher = parseCard(run[i - 1]);
+      const lower = parseCard(run[i]);
+      if (!higher || !lower) return false;
+      if (lower.suit !== higher.suit || lower.rank !== higher.rank - 1) return false;
     }
     return true;
   }
@@ -569,6 +744,251 @@
   }
   function getFreeCells() {
     return game && Array.isArray(game.freeCells) ? game.freeCells : [];
+  }
+
+  function makeSelection(zone, index, pos) {
+    if (!game) return { sel: null };
+    if (zone === 'tableau') {
+      const col = getTableau(index);
+      if (!Number.isInteger(pos) || pos < 0 || pos >= col.length) return { sel: null };
+      const run = col.slice(pos);
+      if (!isValidRun(run)) return { sel: null, invalid: true };
+      return { sel: { zone, index, start: pos, count: run.length, cards: run.slice() } };
+    }
+    if (zone === 'free') {
+      const card = getFreeCells()[index];
+      if (!card) return { sel: null };
+      return { sel: { zone, index, start: 0, count: 1, cards: [card] } };
+    }
+    if (zone === 'foundation') {
+      const stack = getFoundation(index);
+      if (!stack.length) return { sel: null };
+      const card = stack[stack.length - 1];
+      return { sel: { zone, index, start: stack.length - 1, count: 1, cards: [card] } };
+    }
+    return { sel: null };
+  }
+
+  function canPlaceOnTableau(cards, targetCol) {
+    if (!Array.isArray(cards) || !cards.length) return false;
+    if (!isValidRun(cards)) return false;
+    const first = parseCard(cards[0]);
+    if (!first) return false;
+    if (!Array.isArray(targetCol) || !targetCol.length) return true;
+    const top = parseCard(targetCol[targetCol.length - 1]);
+    if (!top) return false;
+    return first.suit === top.suit && first.rank === top.rank - 1;
+  }
+
+  function superMoveCapacity(destEmpty) {
+    let emptyCells = 0;
+    const cells = getFreeCells();
+    for (let i = 0; i < FREE_CELL_COUNT; i++) if (!cells[i]) emptyCells++;
+    let emptyCols = 0;
+    for (let i = 0; i < COLUMN_COUNT; i++) if (!getTableau(i).length) emptyCols++;
+    const exponent = destEmpty ? Math.max(0, emptyCols - 1) : emptyCols;
+    return (emptyCells + 1) * Math.pow(2, exponent);
+  }
+
+  function localCanMove(sel, to) {
+    if (!game || !sel || !to || !Array.isArray(sel.cards) || !sel.cards.length) return false;
+    if (to.zone !== 'tableau' && to.zone !== 'free' && to.zone !== 'foundation') return false;
+    if (sel.zone === to.zone && sel.index === to.index) return false;
+    if (sel.zone === 'tableau') {
+      if (!isValidRun(sel.cards) || sel.count !== sel.cards.length) return false;
+    } else if (sel.count !== 1 || sel.cards.length !== 1) {
+      return false;
+    }
+    if (to.zone === 'foundation') {
+      if (sel.zone === 'foundation') return false;
+      if (sel.count !== 1) return false;
+      const card = parseCard(sel.cards[0]);
+      if (!card) return false;
+      if (SUIT_IDX[card.suit] !== to.index) return false;
+      return card.rank === getFoundation(to.index).length + 1;
+    }
+    if (to.zone === 'free') {
+      if (sel.count !== 1) return false;
+      return !getFreeCells()[to.index];
+    }
+    if (to.zone === 'tableau') {
+      if (sel.zone === 'tableau' && sel.index === to.index) return false;
+      const dest = getTableau(to.index);
+      if (!canPlaceOnTableau(sel.cards, dest)) return false;
+      return sel.count <= superMoveCapacity(dest.length === 0);
+    }
+    return false;
+  }
+
+  function autoDestinationFor(sel) {
+    if (!game || !sel) return null;
+    // 1. Basisstapel (niet vanaf een basisstapel)
+    if (sel.zone !== 'foundation' && sel.count === 1) {
+      const card = parseCard(sel.cards[0]);
+      if (card && SUIT_IDX[card.suit] !== undefined) {
+        const to = { zone: 'foundation', index: SUIT_IDX[card.suit] };
+        if (localCanMove(sel, to)) return to;
+      }
+    }
+    // 2. Tableau: eerst een passende niet-lege kolom, anders een lege kolom
+    let emptyTarget = null;
+    for (let i = 0; i < COLUMN_COUNT; i++) {
+      if (sel.zone === 'tableau' && sel.index === i) continue;
+      const dest = getTableau(i);
+      const to = { zone: 'tableau', index: i };
+      if (!localCanMove(sel, to)) continue;
+      if (dest.length > 0) return to;
+      if (!emptyTarget) emptyTarget = to;
+    }
+    if (emptyTarget) {
+      const wholeColumn = sel.zone === 'tableau' && sel.start === 0;
+      if (!wholeColumn) return emptyTarget;
+    }
+    // 3. Lege vrije cel (alleen losse kaart, niet van vrij naar vrij)
+    if (sel.zone !== 'free' && sel.count === 1) {
+      for (let i = 0; i < FREE_CELL_COUNT; i++) {
+        if (getFreeCells()[i]) continue;
+        const to = { zone: 'free', index: i };
+        if (localCanMove(sel, to)) return to;
+      }
+    }
+    return null;
+  }
+
+  // =====================================================
+  // AUTOMATISCH AFWERKEN / NAAR THUIS
+  // =====================================================
+  function findFoundationCollectMove(state) {
+    if (!state || !Array.isArray(state.tableau) || !Array.isArray(state.foundations) || !Array.isArray(state.freeCells)) return null;
+    const targetFor = card => {
+      const c = parseCard(card);
+      if (!c) return null;
+      const idx = SUIT_IDX[c.suit];
+      if (idx === undefined) return null;
+      const pile = Array.isArray(state.foundations[idx]) ? state.foundations[idx] : [];
+      return c.rank === pile.length + 1 ? { zone: 'foundation', index: idx } : null;
+    };
+    for (let i = 0; i < FREE_CELL_COUNT; i++) {
+      const card = state.freeCells[i];
+      if (!card) continue;
+      const to = targetFor(card);
+      if (to) return { from: { zone: 'free', index: i }, to, card };
+    }
+    for (let i = 0; i < COLUMN_COUNT; i++) {
+      const col = state.tableau[i];
+      if (!Array.isArray(col) || !col.length) continue;
+      const card = col[col.length - 1];
+      const to = targetFor(card);
+      if (to) return { from: { zone: 'tableau', index: i }, to, card };
+    }
+    return null;
+  }
+
+  function canAutoFinishLocal(state) {
+    if (!state || !Array.isArray(state.tableau) || !Array.isArray(state.foundations) || !Array.isArray(state.freeCells)) return false;
+    const sim = {
+      tableau: state.tableau.map(col => Array.isArray(col) ? col.slice() : []),
+      freeCells: state.freeCells.slice(),
+      foundations: state.foundations.map(stack => Array.isArray(stack) ? stack.slice() : [])
+    };
+    let guard = 0;
+    while (guard++ < 60) {
+      const mv = findFoundationCollectMove(sim);
+      if (!mv) break;
+      if (mv.from.zone === 'free') sim.freeCells[mv.from.index] = null;
+      else sim.tableau[mv.from.index].pop();
+      sim.foundations[mv.to.index].push(mv.card);
+    }
+    return sim.foundations.length === 4 && sim.foundations.every(stack => stack.length === 13);
+  }
+
+  function cancelAutoFinishTimer() {
+    if (autoTimer) {
+      clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+  }
+
+  function maybeAutoFinish(delay = 220) {
+    cancelAutoFinishTimer();
+    if (!settings.autoFinish) return;
+    if (!me || !me.linked || !game || winResult || busy || autoSeq || confirmOpen || settingsOpen) return;
+    if (!canAutoFinishLocal(game)) return;
+    autoTimer = setTimeout(() => {
+      autoTimer = null;
+      if (!settings.autoFinish || !me || !me.linked || !game || winResult || busy || autoSeq || confirmOpen || settingsOpen) return;
+      if (!canAutoFinishLocal(game)) return;
+      runFoundationSequence({ fromAuto: true });
+    }, delay);
+  }
+
+  async function runFoundationSequence(opts = {}) {
+    const fromAuto = Boolean(opts && opts.fromAuto);
+    if (autoSeq || busy) return;
+    if (!me || !me.linked || !game || winResult || confirmOpen || settingsOpen) return;
+    cancelAutoFinishTimer();
+    clearHint();
+    const firstMove = findFoundationCollectMove(game);
+    if (!firstMove) {
+      if (!fromAuto) {
+        const message = 'Geen kaarten die nu naar de basisstapels kunnen.';
+        toast(message, 'info');
+        setNotice(message, true);
+        announce(message);
+      }
+      return;
+    }
+    autoSeq = true;
+    selection = null;
+    lastTap = null;
+    clearNotice();
+    paintSelection();
+    setBusy(true);
+    try {
+      while (game && !winResult) {
+        const mv = findFoundationCollectMove(game);
+        if (!mv) break;
+        const res = await post('/api/freecell/move', {
+          game: game.id,
+          from: { zone: mv.from.zone, index: mv.from.index },
+          to: { zone: mv.to.zone, index: mv.to.index },
+          count: 1
+        });
+        if (!res.ok) {
+          busy = false;
+          autoSeq = false;
+          await syncAfterError(res, 'Die zet kan niet.');
+          return;
+        }
+        stateVersion++;
+        if (typeof res.balance === 'number') balance = res.balance;
+        if (res.result && res.result.won) {
+          autoSeq = false;
+          busy = false;
+          handleWin(res.result);
+          return;
+        }
+        game = res.game || null;
+        selection = null;
+        lastTap = null;
+        if (!game) break;
+        syncTimer();
+        sfx.move();
+        hideToast();
+        renderAll();
+        syncBoard('move', mv.to);
+        await sleep(95);
+      }
+    } finally {
+      if (autoSeq) {
+        autoSeq = false;
+        if (busy) setBusy(false);
+        if (!winResult) {
+          renderAll();
+          maybeAutoFinish();
+        }
+      }
+    }
   }
 
   // =====================================================
@@ -605,6 +1025,7 @@
     if (version !== stateVersion) return false;
     if (!data || typeof data !== 'object') return false;
     applyStatus(data);
+    maybeAutoFinish();
     return true;
   }
 
@@ -620,7 +1041,9 @@
       reward: Number.isFinite(rawReward) ? rawReward : DEFAULT_CFG.reward,
       columns: Number.isFinite(rawCols) ? rawCols : DEFAULT_CFG.columns,
       freeCells: Number.isFinite(rawFree) ? rawFree : DEFAULT_CFG.freeCells,
-      suits: rawSuits
+      suits: rawSuits,
+      variant: c.variant || 'bakers_game',
+      winnableByDefault: c.winnableByDefault !== false
     };
     FOUND_SUITS = cfg.suits.slice();
     SUIT_IDX = {};
@@ -634,6 +1057,19 @@
       winResult = null;
       selection = null;
       lastTap = null;
+      hint = null;
+      cancelAutoFinishTimer();
+      if (confirmOpen) {
+        confirmOpen = false;
+        confirmAction = null;
+        confirmPrevFocus = null;
+        $('confirmModal').hidden = true;
+      }
+      if (settingsOpen) {
+        settingsOpen = false;
+        settingsPrevFocus = null;
+        $('settingsModal').hidden = true;
+      }
       syncTimer();
       renderUser();
       renderAll();
@@ -648,7 +1084,11 @@
       winResult = null;
       const prevSig = gameSignature();
       game = data.game;
-      if (gameSignature() !== prevSig) selection = null;
+      if (gameSignature() !== prevSig) {
+        selection = null;
+        lastTap = null;
+        hint = null;
+      }
       syncTimer();
       renderUser();
       renderAll();
@@ -661,6 +1101,7 @@
         game = null;
         selection = null;
         lastTap = null;
+        hint = null;
         syncTimer();
       }
       renderUser();
@@ -669,17 +1110,40 @@
     }
   }
 
+  async function syncAfterError(res, fallbackMessage) {
+    const message = (res && res.message) || fallbackMessage;
+    toast(message, false);
+    setNotice(message, false);
+    announce(message);
+    stateVersion++;
+    if (typeof res.balance === 'number') balance = res.balance;
+    selection = null;
+    lastTap = null;
+    hint = null;
+    if (res && Object.prototype.hasOwnProperty.call(res, 'game')) {
+      game = res.game || null;
+      winResult = null;
+      syncTimer();
+      renderAll();
+      syncBoard();
+      if (!game) await loadStatus({ quiet: true });
+    } else {
+      await loadStatus({ quiet: true });
+    }
+  }
+
   // =====================================================
   // UI BASIS
   // =====================================================
   let toastTimer = null;
-  function toast(message, ok) {
+  function toast(message, kind) {
     if (!message) return;
+    const style = kind === 'info' ? 'info' : (kind === true || kind === 'ok' ? 'ok' : 'err');
     const box = $('toast');
     box.textContent = message;
-    box.className = `toast show ${ok ? 'ok' : 'err'}`;
+    box.className = `toast show ${style}`;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { box.className = 'toast'; }, ok ? 2800 : 4500);
+    toastTimer = setTimeout(() => { box.className = 'toast'; }, style === 'err' ? 4500 : 3200);
   }
 
   function hideToast() {
@@ -734,11 +1198,15 @@
       el('button', {
         type: 'button', text: 'Uitloggen', title: 'Ontkoppel dit apparaat',
         onclick: async () => {
-          if (busy) return;
+          if (busy || autoSeq) return;
           await post('/api/logout', {});
+          cancelAutoFinishTimer();
           selection = null;
           winResult = null;
           lastTap = null;
+          hint = null;
+          if (confirmOpen) closeConfirm(false);
+          if (settingsOpen) closeSettings(false);
           await loadStatus({ quiet: true });
         }
       })
@@ -761,8 +1229,15 @@
     const shownReward = Number.isFinite(reward) && reward > 0 ? reward : DEFAULT_CFG.reward;
     $('rewardTop').textContent = `+${fmt(shownReward)}`;
     $('rewardHowto').textContent = `+${fmt(shownReward)} punten per gewonnen potje`;
-    $('newGame').disabled = busy;
-    $('undo').disabled = busy || !game || !game.canUndo;
+    const active = Boolean(game && !winResult);
+    $('newGame').disabled = busy || autoSeq;
+    $('undo').disabled = busy || autoSeq || !active || !game.canUndo;
+    $('redo').disabled = busy || autoSeq || !active || !game.canRedo;
+    $('hint').disabled = busy || autoSeq || !active;
+    $('autoHome').disabled = busy || autoSeq || !active;
+    const finishable = Boolean(active && !settings.autoFinish && canAutoFinishLocal(game));
+    $('finishGame').hidden = !finishable;
+    $('finishGame').disabled = busy || autoSeq;
     renderMatchInfo();
     renderStats();
   }
@@ -771,6 +1246,25 @@
     const shown = game || winResult;
     $('potNumber').textContent = shown && shown.number !== undefined && shown.number !== null ? `#${shown.number}` : '–';
     $('moves').textContent = shown && Number.isFinite(Number(shown.moves)) ? fmt(Number(shown.moves)) : '0';
+    const badge = $('dealBadge');
+    if (!shown) {
+      badge.hidden = true;
+      badge.textContent = '';
+      badge.className = 'deal-badge';
+    } else {
+      let label = 'Onbekende deal';
+      let cls = 'unknown';
+      if (shown.winnable === true) {
+        label = 'Winbaar';
+        cls = 'win';
+      } else if (shown.mode === 'random') {
+        label = 'Willekeurig';
+        cls = 'random';
+      }
+      badge.hidden = false;
+      badge.textContent = label;
+      badge.className = `deal-badge ${cls}`;
+    }
     updateTimerText();
   }
 
@@ -826,14 +1320,18 @@
   function updateBoardState() {
     const board = $('board');
     const linked = Boolean(me && me.linked);
-    const inert = !(linked && game && !winResult && !confirmOpen);
+    const inert = !(linked && game && !winResult && !confirmOpen && !settingsOpen);
     board.classList.toggle('inert', inert);
     board.classList.toggle('busy', busy);
     board.setAttribute('aria-busy', busy ? 'true' : 'false');
-    $('startBtn').disabled = busy;
+    $('startBtn').disabled = busy || !linked;
+    $('startRandom').disabled = busy || !linked;
     $('winNew').disabled = busy;
+    $('winReplay').disabled = busy;
     $('confirmOk').disabled = busy;
-    document.body.classList.toggle('modal-open', Boolean(winResult || confirmOpen));
+    $('optRandom').disabled = busy || !linked;
+    $('optRestart').disabled = busy || !linked || !game || Boolean(winResult);
+    document.body.classList.toggle('modal-open', Boolean(winResult || confirmOpen || settingsOpen));
   }
 
   function renderAll() {
@@ -848,6 +1346,12 @@
     busy = Boolean(value);
     updateBoardState();
     renderSidebar();
+  }
+
+  function syncSettingsUI() {
+    $('optAutoplay').checked = Boolean(settings.autoplay);
+    $('optAutoFinish').checked = Boolean(settings.autoFinish);
+    $('optSound').checked = Boolean(settings.sound);
   }
 
   // =====================================================
@@ -949,7 +1453,7 @@
       span.textContent = markText;
       btn.append(span);
     }
-    btn.addEventListener('click', () => onEmptySlotClick(kind, index));
+    btn.addEventListener('click', ev => onEmptySlotClick(kind, index, ev));
     return btn;
   }
 
@@ -979,7 +1483,7 @@
       const card = stack[stack.length - 1];
       pile.append(makeCardEl(card, 'foundation', i, stack.length - 1, { top: true, dealOrder: dealCounter.n++ }));
     } else {
-      pile.append(makeSlotEl('foundation', i, `Lege foundation ${SUIT_NL[suit] || suit}`, SUIT_SYMBOL[suit] || '?', 'foundation-slot'));
+      pile.append(makeSlotEl('foundation', i, `Lege basisstapel ${SUIT_NL[suit] || suit}`, SUIT_SYMBOL[suit] || '?', 'foundation-slot'));
     }
     return pile;
   }
@@ -1076,10 +1580,234 @@
   addEventListener('resize', scheduleLayout);
 
   // =====================================================
+  // HINT
+  // =====================================================
+  function listHintMoves() {
+    if (!game) return [];
+    const moves = [];
+    const push = (score, sel, to, destEmpty) => {
+      if (!sel || !localCanMove(sel, to)) return;
+      moves.push({
+        score,
+        sel,
+        from: { zone: sel.zone, index: sel.index },
+        to: { zone: to.zone, index: to.index },
+        count: sel.count,
+        cards: sel.cards.slice(),
+        destEmpty: Boolean(destEmpty)
+      });
+    };
+
+    // 9. tableau -> basisstapel
+    for (let i = 0; i < COLUMN_COUNT; i++) {
+      const col = getTableau(i);
+      if (!col.length) continue;
+      const built = makeSelection('tableau', i, col.length - 1);
+      if (!built.sel) continue;
+      const card = parseCard(built.sel.cards[0]);
+      const idx = card ? SUIT_IDX[card.suit] : undefined;
+      if (idx !== undefined) push(9, built.sel, { zone: 'foundation', index: idx }, false);
+    }
+
+    // 8. vrije cel -> basisstapel
+    for (let i = 0; i < FREE_CELL_COUNT; i++) {
+      if (!getFreeCells()[i]) continue;
+      const built = makeSelection('free', i, 0);
+      if (!built.sel) continue;
+      const card = parseCard(built.sel.cards[0]);
+      const idx = card ? SUIT_IDX[card.suit] : undefined;
+      if (idx !== undefined) push(8, built.sel, { zone: 'foundation', index: idx }, false);
+    }
+
+    // 7. vrije cel -> tableau
+    for (let i = 0; i < FREE_CELL_COUNT; i++) {
+      if (!getFreeCells()[i]) continue;
+      const built = makeSelection('free', i, 0);
+      if (!built.sel) continue;
+      for (let d = 0; d < COLUMN_COUNT; d++) {
+        const destEmpty = getTableau(d).length === 0;
+        push(7, built.sel, { zone: 'tableau', index: d }, destEmpty);
+      }
+    }
+
+    // 6. tableau -> tableau
+    for (let i = 0; i < COLUMN_COUNT; i++) {
+      const col = getTableau(i);
+      if (!col.length) continue;
+      for (let start = 0; start < col.length; start++) {
+        const run = col.slice(start);
+        if (!isValidRun(run)) continue;
+        const sel = { zone: 'tableau', index: i, start, count: run.length, cards: run.slice() };
+        for (let d = 0; d < COLUMN_COUNT; d++) {
+          if (d === i) continue;
+          const destEmpty = getTableau(d).length === 0;
+          if (destEmpty && start === 0) continue; // hele kolom naar lege kolom is nutteloos
+          push(6, sel, { zone: 'tableau', index: d }, destEmpty);
+        }
+      }
+    }
+
+    // 5. tableau -> vrije cel
+    for (let i = 0; i < COLUMN_COUNT; i++) {
+      const col = getTableau(i);
+      if (!col.length) continue;
+      const built = makeSelection('tableau', i, col.length - 1);
+      if (!built.sel) continue;
+      for (let d = 0; d < FREE_CELL_COUNT; d++) {
+        if (getFreeCells()[d]) continue;
+        push(5, built.sel, { zone: 'free', index: d }, true);
+      }
+    }
+
+    // 4. basisstapel -> tableau
+    for (let f = 0; f < FOUND_SUITS.length; f++) {
+      const stack = getFoundation(f);
+      if (!stack.length) continue;
+      const built = makeSelection('foundation', f, stack.length - 1);
+      if (!built.sel) continue;
+      for (let d = 0; d < COLUMN_COUNT; d++) {
+        const destEmpty = getTableau(d).length === 0;
+        push(4, built.sel, { zone: 'tableau', index: d }, destEmpty);
+      }
+    }
+
+    // 3. basisstapel -> vrije cel
+    for (let f = 0; f < FOUND_SUITS.length; f++) {
+      const stack = getFoundation(f);
+      if (!stack.length) continue;
+      const built = makeSelection('foundation', f, stack.length - 1);
+      if (!built.sel) continue;
+      for (let d = 0; d < FREE_CELL_COUNT; d++) {
+        if (getFreeCells()[d]) continue;
+        push(3, built.sel, { zone: 'free', index: d }, true);
+      }
+    }
+
+    return moves;
+  }
+
+  function chooseHintMove() {
+    const moves = listHintMoves();
+    if (!moves.length) return null;
+    moves.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (a.to.zone === 'tableau' && b.to.zone === 'tableau' && a.destEmpty !== b.destEmpty) {
+        return a.destEmpty ? 1 : -1;
+      }
+      if (b.count !== a.count) return b.count - a.count;
+      if (a.from.zone !== b.from.zone) return a.from.zone < b.from.zone ? -1 : 1;
+      if (a.from.index !== b.from.index) return a.from.index - b.from.index;
+      return a.to.index - b.to.index;
+    });
+    return moves[0];
+  }
+
+  function hintMessage(move) {
+    const cardStr = cardText(move.cards[0]);
+    const fromCol = move.from.index + 1;
+    const toCol = move.to.index + 1;
+    if (move.to.zone === 'foundation') {
+      if (move.from.zone === 'free') return `Hint: zet ${cardStr} uit vrije cel naar de basisstapel.`;
+      if (move.from.zone === 'foundation') return `Hint: zet ${cardStr} naar de basisstapel.`;
+      return `Hint: zet ${cardStr} naar de basisstapel.`;
+    }
+    if (move.to.zone === 'free') {
+      if (move.from.zone === 'tableau') return `Hint: zet ${cardStr} van kolom ${fromCol} naar een vrije cel.`;
+      if (move.from.zone === 'foundation') return `Hint: zet ${cardStr} van de basisstapel naar een vrije cel.`;
+      return `Hint: zet ${cardStr} naar een vrije cel.`;
+    }
+    const dest = getTableau(move.to.index);
+    const destTop = dest.length ? dest[dest.length - 1] : null;
+    const destEmpty = !destTop;
+    const targetText = destEmpty ? `naar lege kolom ${toCol}` : `op ${cardText(destTop)} in kolom ${toCol}`;
+    if (move.from.zone === 'tableau') {
+      let sourceText;
+      if (move.count > 1) {
+        sourceText = `${cardStr}–${cardText(move.cards[move.cards.length - 1])} (${move.count} kaarten) van kolom ${fromCol}`;
+      } else {
+        sourceText = `${cardStr} van kolom ${fromCol}`;
+      }
+      return `Hint: zet ${sourceText} ${targetText}.`;
+    }
+    if (move.from.zone === 'free') {
+      return `Hint: zet ${cardStr} uit vrije cel ${fromCol} ${targetText}.`;
+    }
+    if (move.from.zone === 'foundation') {
+      return `Hint: zet ${cardStr} van de basisstapel ${targetText}.`;
+    }
+    return `Hint: zet ${cardStr} ${targetText}.`;
+  }
+
+  function showHint() {
+    if (busy || autoSeq || !me || !me.linked || !game || winResult || confirmOpen || settingsOpen) return;
+    const move = chooseHintMove();
+    if (!move) {
+      hint = null;
+      paintHint();
+      const message = 'Geen zetten meer mogelijk. Start een nieuw potje.';
+      toast(message, false);
+      setNotice(message, false);
+      announce(message);
+      return;
+    }
+    hint = {
+      from: { zone: move.from.zone, index: move.from.index },
+      to: { zone: move.to.zone, index: move.to.index },
+      start: move.sel.start,
+      count: move.count
+    };
+    paintHint();
+    const message = hintMessage(move);
+    toast(message, 'info');
+    setNotice(message, true);
+    announce(message);
+    sfx.hint();
+  }
+
+  function paintHint() {
+    const board = $('board');
+    board.querySelectorAll('.hint-source').forEach(node => node.classList.remove('hint-source'));
+    board.querySelectorAll('.hint-target').forEach(node => node.classList.remove('hint-target'));
+    if (!hint || !game) return;
+    const from = hint.from;
+    if (from.zone === 'tableau') {
+      board.querySelectorAll(`.col[data-col="${from.index}"] .card`).forEach(card => {
+        const pos = Number(card.dataset.pos);
+        if (pos >= hint.start && pos < hint.start + hint.count) card.classList.add('hint-source');
+      });
+    } else if (from.zone === 'free') {
+      const card = board.querySelector(`.pile[data-kind="free"][data-index="${from.index}"] .card`);
+      if (card) card.classList.add('hint-source');
+    } else if (from.zone === 'foundation') {
+      const card = board.querySelector(`.pile[data-kind="foundation"][data-index="${from.index}"] .card`);
+      if (card) card.classList.add('hint-source');
+    }
+    const to = hint.to;
+    if (to.zone === 'tableau') {
+      const col = board.querySelector(`.col[data-col="${to.index}"]`);
+      if (col) col.classList.add('hint-target');
+    } else if (to.zone === 'free') {
+      const pile = board.querySelector(`.pile[data-kind="free"][data-index="${to.index}"]`);
+      if (pile) pile.classList.add('hint-target');
+    } else if (to.zone === 'foundation') {
+      const pile = board.querySelector(`.pile[data-kind="foundation"][data-index="${to.index}"]`);
+      if (pile) pile.classList.add('hint-target');
+    }
+  }
+
+  function clearHint() {
+    if (!hint) return;
+    hint = null;
+    const board = $('board');
+    board.querySelectorAll('.hint-source').forEach(node => node.classList.remove('hint-source'));
+    board.querySelectorAll('.hint-target').forEach(node => node.classList.remove('hint-target'));
+  }
+
+  // =====================================================
   // SELECTIE EN ZETTEN
   // =====================================================
   function canInteract() {
-    return Boolean(me && me.linked && game && !busy && !confirmOpen && !winResult);
+    return Boolean(me && me.linked && game && !busy && !autoSeq && !confirmOpen && !settingsOpen && !winResult);
   }
 
   function clearSelection() {
@@ -1089,58 +1817,94 @@
 
   function selectCardAt(zone, index, pos) {
     if (!game) return;
-    if (zone === 'tableau') {
-      const col = getTableau(index);
-      if (pos < 0 || pos >= col.length) return;
-      if (pos === col.length - 1) {
-        selection = { zone, index, start: pos, count: 1, cards: [col[pos]] };
-        sfx.select();
-        paintSelection();
-        return;
-      }
-      const run = col.slice(pos);
-      if (isValidRun(run)) {
-        selection = { zone, index, start: pos, count: run.length, cards: run.slice() };
-        sfx.select();
-        paintSelection();
-      } else {
-        toast('Alleen een aflopende reeks met wisselende kleuren kun je verplaatsen.', false);
-      }
+    const built = makeSelection(zone, index, pos);
+    if (built.invalid) {
+      const message = 'Alleen een aflopende reeks van dezelfde soort kun je verplaatsen.';
+      toast(message, false);
+      setNotice(message, false);
+      announce(message);
       return;
     }
-    if (zone === 'free') {
-      const card = getFreeCells()[index];
-      if (!card) return;
-      selection = { zone, index, start: 0, count: 1, cards: [card] };
-      sfx.select();
-      paintSelection();
-      return;
-    }
-    if (zone === 'foundation') {
-      // De server staat geen zetten terug uit de foundations toe.
-      if (getFoundation(index).length) toast('Kaarten uit de foundation kunnen niet terug.', false);
-    }
+    if (!built.sel) return;
+    selection = built.sel;
+    sfx.select();
+    paintSelection();
   }
 
   function isSelectedPos(zone, index, pos) {
     if (!selection) return false;
     if (selection.zone !== zone || selection.index !== index) return false;
     if (zone === 'tableau') return pos >= selection.start;
+    if (zone === 'foundation') return pos === selection.start;
     return true;
   }
 
+  function isRepeatAutoClick(ev, now) {
+    if (!lastAutoClick || now - lastAutoClick.t > 450) return false;
+    const x = Number(ev && ev.clientX) || 0;
+    const y = Number(ev && ev.clientY) || 0;
+    const dx = x - lastAutoClick.x;
+    const dy = y - lastAutoClick.y;
+    return dx * dx + dy * dy <= 34 * 34;
+  }
+
   function onCardClick(zone, index, pos, ev) {
-    if (!canInteract()) return;
     const now = performance.now();
-    const key = `${zone}:${index}:${pos}`;
-    const mouseLike = Boolean(ev && ev.detail > 0);
-    const isDouble = mouseLike && (ev.detail >= 2 || (lastTap && lastTap.key === key && now - lastTap.t < 320));
-    if (isDouble) {
-      lastTap = null;
-      autoMove(zone, index, pos);
+    if (isRepeatAutoClick(ev, now)) return;
+    if (!canInteract()) return;
+    clearHint();
+    const pointerClick = Boolean(ev && ev.detail > 0);
+
+    if (settings.autoplay) {
+      if (ev && ev.detail >= 2) return;
+      if (selection) {
+        if (isSelectedPos(zone, index, pos)) {
+          clearSelection();
+          sfx.click();
+          return;
+        }
+        if (zone === 'tableau') { attemptMoveTo({ zone: 'tableau', index }); return; }
+        if (zone === 'free') { toast('Die vrije cel is bezet.', false); return; }
+        if (zone === 'foundation') { attemptMoveTo({ zone: 'foundation', index }); return; }
+        return;
+      }
+      const built = makeSelection(zone, index, pos);
+      if (built.invalid) {
+        const message = 'Alleen een aflopende reeks van dezelfde soort kun je verplaatsen.';
+        toast(message, false);
+        setNotice(message, false);
+        announce(message);
+        return;
+      }
+      if (!built.sel) return;
+      const to = autoDestinationFor(built.sel);
+      if (to) {
+        if (pointerClick) {
+          lastAutoClick = { x: Number(ev.clientX) || 0, y: Number(ev.clientY) || 0, t: now };
+        }
+        selection = built.sel;
+        paintSelection();
+        sendMove(to);
+        return;
+      }
+      selection = built.sel;
+      paintSelection();
+      sfx.select();
+      const message = 'Geen automatische zet gevonden; kies een bestemming.';
+      toast(message, 'info');
+      setNotice(message, true);
+      announce(message);
       return;
     }
-    if (mouseLike) lastTap = { key, t: now };
+
+    const key = `${zone}:${index}:${pos}`;
+    const isDouble = pointerClick && (ev.detail >= 2 || (lastTap && lastTap.key === key && now - lastTap.t < 320));
+    if (isDouble) {
+      lastTap = null;
+      quickAutoMove(zone, index, pos);
+      return;
+    }
+    if (pointerClick) lastTap = { key, t: now };
     else lastTap = null;
 
     if (selection) {
@@ -1149,137 +1913,49 @@
         sfx.click();
         return;
       }
-      if (zone === 'tableau') {
-        attemptMoveTo({ zone: 'tableau', index });
-        return;
-      }
-      if (zone === 'free') {
-        toast('Die vrije cel is bezet.', false);
-        return;
-      }
-      if (zone === 'foundation') {
-        attemptMoveTo({ zone: 'foundation', index });
-        return;
-      }
-    } else {
-      selectCardAt(zone, index, pos);
-    }
-  }
-
-  function onEmptySlotClick(kind, index) {
-    if (!canInteract()) return;
-    if (!selection) return;
-    if (kind === 'free') attemptMoveTo({ zone: 'free', index });
-    else if (kind === 'foundation') attemptMoveTo({ zone: 'foundation', index });
-    else if (kind === 'tableau') attemptMoveTo({ zone: 'tableau', index });
-  }
-
-  function autoTargetFor(cardCode, sourceZone) {
-    if (!game) return null;
-    const card = parseCard(cardCode);
-    if (!card) return null;
-    const suitIdx = SUIT_IDX[card.suit];
-    if (suitIdx !== undefined) {
-      const pile = getFoundation(suitIdx);
-      const top = pile.length ? parseCard(pile[pile.length - 1]) : null;
-      const nextRank = top ? top.rank + 1 : 1;
-      if (card.rank === nextRank) return { zone: 'foundation', index: suitIdx };
-    }
-    if (sourceZone === 'tableau') {
-      const cells = getFreeCells();
-      for (let i = 0; i < FREE_CELL_COUNT; i++) {
-        if (!cells[i]) return { zone: 'free', index: i };
-      }
-    }
-    return null;
-  }
-
-  function autoMove(zone, index, pos) {
-    if (!canInteract()) return;
-    if (zone === 'tableau') {
-      const col = getTableau(index);
-      if (!col.length) return;
-      if (pos !== col.length - 1) {
-        toast('Dubbelklik of dubbeltik alleen op de bovenste kaart.', false);
-        return;
-      }
-      const card = col[col.length - 1];
-      const to = autoTargetFor(card, 'tableau');
-      if (to) {
-        selection = { zone: 'tableau', index, start: col.length - 1, count: 1, cards: [card] };
-        paintSelection();
-        sendMove(to);
-      } else {
-        toast('Geen lege vrije cel en de kaart kan nog niet naar de foundation.', false);
-      }
+      if (zone === 'tableau') { attemptMoveTo({ zone: 'tableau', index }); return; }
+      if (zone === 'free') { toast('Die vrije cel is bezet.', false); return; }
+      if (zone === 'foundation') { attemptMoveTo({ zone: 'foundation', index }); return; }
       return;
     }
-    if (zone === 'free') {
-      const card = getFreeCells()[index];
-      if (!card) return;
-      const to = autoTargetFor(card, 'free');
-      if (to) {
-        selection = { zone: 'free', index, start: 0, count: 1, cards: [card] };
-        paintSelection();
-        sendMove(to);
-      } else {
-        toast('Deze kaart kan nog niet naar de foundation.', false);
-      }
+    selectCardAt(zone, index, pos);
+  }
+
+  function onEmptySlotClick(kind, index, ev) {
+    if (isRepeatAutoClick(ev, performance.now())) return;
+    if (!canInteract()) return;
+    clearHint();
+    if (!selection) return;
+    if (kind === 'free' || kind === 'foundation' || kind === 'tableau') {
+      attemptMoveTo({ zone: kind, index });
     }
   }
 
-  function canPlaceOnTableau(cards, targetCol) {
-    if (!cards.length) return false;
-    const first = parseCard(cards[0]);
-    if (!first) return false;
-    if (!targetCol.length) return true;
-    const top = parseCard(targetCol[targetCol.length - 1]);
-    if (!top) return false;
-    return first.rank === top.rank - 1 && first.red !== top.red;
-  }
-
-  function moveCapacity(sel, destZone, destIndex) {
-    if (sel.zone !== 'tableau') return sel.count === 1;
-    if (destZone === 'free' || destZone === 'foundation') return sel.count === 1;
-    if (destZone !== 'tableau') return false;
-    let emptyCells = 0;
-    const cells = getFreeCells();
-    for (let i = 0; i < FREE_CELL_COUNT; i++) if (!cells[i]) emptyCells++;
-    let emptyCols = 0;
-    const tableau = game && Array.isArray(game.tableau) ? game.tableau : [];
-    for (let i = 0; i < COLUMN_COUNT; i++) {
-      if (!Array.isArray(tableau[i]) || !tableau[i].length) emptyCols++;
+  function quickAutoMove(zone, index, pos) {
+    if (!canInteract()) return;
+    const built = makeSelection(zone, index, pos);
+    if (built.invalid) {
+      const message = 'Alleen een aflopende reeks van dezelfde soort kun je verplaatsen.';
+      toast(message, false);
+      setNotice(message, false);
+      announce(message);
+      return;
     }
-    if (getTableau(destIndex).length === 0) emptyCols = Math.max(0, emptyCols - 1);
-    const capacity = (emptyCells + 1) * Math.pow(2, emptyCols);
-    return sel.count <= capacity;
-  }
-
-  function localCanMove(sel, to) {
-    if (!game || !sel) return false;
-    if (to.zone === 'tableau') {
-      if (sel.zone === 'tableau' && sel.index === to.index) return false;
-      const col = getTableau(to.index);
-      if (!canPlaceOnTableau(sel.cards, col)) return false;
-      return moveCapacity(sel, 'tableau', to.index);
+    if (!built.sel) return;
+    const to = autoDestinationFor(built.sel);
+    if (to) {
+      selection = built.sel;
+      paintSelection();
+      sendMove(to);
+      return;
     }
-    if (to.zone === 'free') {
-      if (sel.zone === 'free') return false;
-      if (sel.count !== 1) return false;
-      const cells = getFreeCells();
-      return !cells[to.index];
-    }
-    if (to.zone === 'foundation') {
-      if (sel.count !== 1) return false;
-      const card = parseCard(sel.cards[0]);
-      if (!card) return false;
-      if (SUIT_IDX[card.suit] !== to.index) return false;
-      const pile = getFoundation(to.index);
-      const top = pile.length ? parseCard(pile[pile.length - 1]) : null;
-      const expected = top ? top.rank + 1 : 1;
-      return card.rank === expected;
-    }
-    return false;
+    selection = built.sel;
+    paintSelection();
+    sfx.select();
+    const message = 'Geen automatische zet gevonden; kies een bestemming.';
+    toast(message, 'info');
+    setNotice(message, true);
+    announce(message);
   }
 
   function paintSelection() {
@@ -1287,69 +1963,63 @@
     board.classList.toggle('has-selection', Boolean(selection));
     board.querySelectorAll('.selected').forEach(node => node.classList.remove('selected'));
     board.querySelectorAll('.valid-target').forEach(node => node.classList.remove('valid-target'));
-    if (!selection || !game) return;
+    if (selection && game) {
+      board.querySelectorAll('.card').forEach(node => {
+        const zone = node.dataset.zone;
+        const index = Number(node.dataset.index);
+        const pos = Number(node.dataset.pos);
+        if (zone !== selection.zone || index !== selection.index) return;
+        let selected = false;
+        if (zone === 'tableau') selected = pos >= selection.start;
+        else if (zone === 'free') selected = true;
+        else if (zone === 'foundation') selected = pos === selection.start;
+        if (selected) node.classList.add('selected');
+      });
 
-    board.querySelectorAll('.card').forEach(node => {
-      const zone = node.dataset.zone;
-      const index = Number(node.dataset.index);
-      const pos = Number(node.dataset.pos);
-      if (zone !== selection.zone || index !== selection.index) return;
-      let selected = false;
-      if (zone === 'tableau') selected = pos >= selection.start;
-      else if (zone === 'free') selected = true;
-      else if (zone === 'foundation') selected = pos === selection.start;
-      if (selected) node.classList.add('selected');
-    });
-
-    board.querySelectorAll('.col').forEach(col => {
-      const index = Number(col.dataset.col);
-      if (localCanMove(selection, { zone: 'tableau', index })) col.classList.add('valid-target');
-    });
-    board.querySelectorAll('.pile').forEach(pile => {
-      const kind = pile.dataset.kind;
-      const index = Number(pile.dataset.index);
-      if (kind === 'free' && localCanMove(selection, { zone: 'free', index })) pile.classList.add('valid-target');
-      if (kind === 'foundation' && localCanMove(selection, { zone: 'foundation', index })) pile.classList.add('valid-target');
-    });
+      board.querySelectorAll('.col').forEach(col => {
+        const index = Number(col.dataset.col);
+        if (localCanMove(selection, { zone: 'tableau', index })) col.classList.add('valid-target');
+      });
+      board.querySelectorAll('.pile').forEach(pile => {
+        const kind = pile.dataset.kind;
+        const index = Number(pile.dataset.index);
+        if (kind === 'free' && localCanMove(selection, { zone: 'free', index })) pile.classList.add('valid-target');
+        if (kind === 'foundation' && localCanMove(selection, { zone: 'foundation', index })) pile.classList.add('valid-target');
+      });
+    }
+    paintHint();
   }
 
   function attemptMoveTo(to) {
-    if (!selection || !game || busy) return;
-    if (to.zone === 'tableau') {
-      if (selection.zone === 'tableau' && selection.index === to.index) {
-        toast('Kies een andere kolom als bestemming.', false);
-        return;
-      }
-      sendMove(to);
+    if (!selection || !game || busy || autoSeq) return;
+    if (to.zone === 'tableau' && selection.zone === 'tableau' && selection.index === to.index) {
+      toast('Kies een andere kolom als bestemming.', false);
       return;
     }
     if (to.zone === 'free') {
-      if (selection.zone === 'free') {
-        toast('Je kunt een kaart niet van een vrije cel naar een vrije cel verplaatsen.', false);
-        return;
-      }
+      if (selection.zone === 'free' && selection.index === to.index) return;
       if (selection.count !== 1) {
-        toast('Je kunt maar één kaart tegelijk in een vrije cel verplaatsen.', false);
+        const message = 'Je kunt maar één kaart tegelijk in een vrije cel verplaatsen.';
+        toast(message, false);
+        setNotice(message, false);
         return;
       }
       if (getFreeCells()[to.index]) {
         toast('Die vrije cel is bezet.', false);
         return;
       }
-      sendMove(to);
+    }
+    if (to.zone === 'foundation' && selection.count !== 1) {
+      const message = 'Je kunt maar één kaart tegelijk naar een basisstapel verplaatsen.';
+      toast(message, false);
+      setNotice(message, false);
       return;
     }
-    if (to.zone === 'foundation') {
-      if (selection.count !== 1) {
-        toast('Je kunt maar één kaart tegelijk naar de foundation verplaatsen.', false);
-        return;
-      }
-      sendMove(to);
-    }
+    sendMove(to);
   }
 
   async function sendMove(to) {
-    if (busy || !game || !selection || !me || !me.linked) return;
+    if (busy || autoSeq || !game || !selection || !me || !me.linked) return;
     const sel = selection;
     const body = {
       game: game.id,
@@ -1359,36 +2029,17 @@
     };
     selection = null;
     lastTap = null;
+    hint = null;
     clearNotice();
     paintSelection();
+    cancelAutoFinishTimer();
     setBusy(true);
 
     const res = await post('/api/freecell/move', body);
     busy = false;
     if (!res.ok) {
-      const message = res.message || 'Die zet kan niet.';
-      toast(message, false);
-      setNotice(message, false);
-      stateVersion++;
-      if (Object.prototype.hasOwnProperty.call(res, 'game')) {
-        if (typeof res.balance === 'number') balance = res.balance;
-        game = res.game || null;
-        if (!game) {
-          winResult = null;
-          syncTimer();
-          renderAll();
-          syncBoard();
-          await loadStatus({ quiet: true });
-        } else {
-          syncTimer();
-          renderAll();
-          syncBoard();
-        }
-      } else {
-        updateBoardState();
-        renderSidebar();
-        await loadStatus({ quiet: true });
-      }
+      await syncAfterError(res, 'Die zet kan niet.');
+      maybeAutoFinish();
       return;
     }
 
@@ -1406,6 +2057,7 @@
     renderAll();
     syncBoard('move', to);
     if (!game) await loadStatus({ quiet: true });
+    maybeAutoFinish();
   }
 
   function updateStatsOnWin(result) {
@@ -1424,16 +2076,24 @@
   }
 
   function handleWin(result) {
+    cancelAutoFinishTimer();
     const prev = game;
     stateVersion++;
     const reward = result && Number.isFinite(Number(result.reward)) ? Number(result.reward) : (Number(cfg && cfg.reward) || DEFAULT_CFG.reward);
     const number = result && result.number !== undefined && result.number !== null ? result.number : (prev ? prev.number : null);
     const moves = result && result.moves !== undefined ? result.moves : (prev ? prev.moves + 1 : 0);
     const timeMs = result && result.timeMs !== undefined ? result.timeMs : (prev ? prev.elapsedMs : 0);
-    winResult = { won: true, reward, number, moves, timeMs };
+    winResult = {
+      won: true, reward, number, moves, timeMs,
+      mode: prev ? prev.mode : null,
+      winnable: prev ? prev.winnable : null
+    };
     game = null;
+    busy = false;
+    autoSeq = false;
     selection = null;
     lastTap = null;
+    hint = null;
     updateStatsOnWin(winResult);
     syncTimer();
     clearNotice();
@@ -1445,28 +2105,51 @@
     loadStatus({ quiet: true });
   }
 
-  async function startNewGame() {
-    if (busy || !me || !me.linked) return;
+  function requestStart(mode = 'winnable', opts = {}) {
+    if (busy || autoSeq || !me || !me.linked) return;
+    if (game && Number(game.moves) > 0) {
+      openConfirm({ kind: 'start', mode, seed: opts && opts.seed });
+      return;
+    }
+    if (settingsOpen) closeSettings(false);
+    startNewGame(mode, opts);
+  }
+
+  function requestRestart() {
+    if (busy || autoSeq || !me || !me.linked || !game || winResult) return;
+    if (Number(game.moves) > 0) {
+      openConfirm({ kind: 'restart' });
+      return;
+    }
+    if (settingsOpen) closeSettings(false);
+    restartGame();
+  }
+
+  async function startNewGame(mode = 'winnable', opts = {}) {
+    if (busy || autoSeq || !me || !me.linked) return;
+    const safeMode = mode === 'random' || mode === 'seed' ? mode : 'winnable';
+    let body = { mode: safeMode };
+    if (safeMode === 'seed') {
+      const seed = Number(opts && opts.seed);
+      if (!Number.isSafeInteger(seed) || seed <= 0) {
+        toast('Ongeldig potnummer.', false);
+        return;
+      }
+      body = { mode: 'seed', seed };
+    }
+    cancelAutoFinishTimer();
+    clearHint();
     clearNotice();
+    selection = null;
+    lastTap = null;
+    paintSelection();
     setBusy(true);
-    const res = await post('/api/freecell/start', {});
+
+    const res = await post('/api/freecell/start', body);
     if (!res.ok) {
       busy = false;
-      const message = res.message || 'Kon geen nieuw potje starten.';
-      toast(message, false);
-      setNotice(message, false);
-      stateVersion++;
-      if (Object.prototype.hasOwnProperty.call(res, 'game')) {
-        if (typeof res.balance === 'number') balance = res.balance;
-        game = res.game || null;
-        syncTimer();
-        renderAll();
-        syncBoard();
-      } else {
-        updateBoardState();
-        renderSidebar();
-        await loadStatus({ quiet: true });
-      }
+      await syncAfterError(res, 'Kon geen nieuw potje starten.');
+      maybeAutoFinish();
       return;
     }
     stateVersion++;
@@ -1475,6 +2158,7 @@
     winResult = null;
     selection = null;
     lastTap = null;
+    hint = null;
     syncTimer();
     sfx.move();
     hideToast();
@@ -1486,66 +2170,133 @@
     renderAll();
     updateBoardState();
     const active = document.activeElement;
-    if (active && active.closest && active.closest('#winModal, #confirmModal') && !$('newGame').hidden) {
+    if (active && active.closest && active.closest('#winModal, #confirmModal, #settingsModal') && !$('newGame').hidden) {
       $('newGame').focus({ preventScroll: true });
     }
+    maybeAutoFinish();
   }
 
-  async function undoMove() {
-    if (busy || !me || !me.linked || !game || !game.canUndo) return;
+  async function restartGame() {
+    if (busy || autoSeq || !me || !me.linked || !game) return;
+    const gameId = game.id;
+    cancelAutoFinishTimer();
+    clearHint();
     clearNotice();
     selection = null;
     lastTap = null;
     paintSelection();
     setBusy(true);
+
+    const res = await post('/api/freecell/restart', { game: gameId });
+    busy = false;
+    if (!res.ok) {
+      await syncAfterError(res, 'Kon het potje niet herstarten.');
+      maybeAutoFinish();
+      return;
+    }
+    stateVersion++;
+    if (typeof res.balance === 'number') balance = res.balance;
+    game = res.game || null;
+    winResult = null;
+    selection = null;
+    lastTap = null;
+    hint = null;
+    syncTimer();
+    sfx.move();
+    hideToast();
+    renderAll();
+    syncBoard('deal');
+    maybeAutoFinish();
+  }
+
+  async function undoMove() {
+    if (busy || autoSeq || !me || !me.linked || !game || !game.canUndo) return;
+    cancelAutoFinishTimer();
+    clearHint();
+    clearNotice();
+    selection = null;
+    lastTap = null;
+    paintSelection();
+    setBusy(true);
+
     const res = await post('/api/freecell/undo', { game: game.id });
     busy = false;
     if (!res.ok) {
-      const message = res.message || 'Ongedaan maken lukt niet.';
-      toast(message, false);
-      setNotice(message, false);
-      stateVersion++;
-      if (Object.prototype.hasOwnProperty.call(res, 'game')) {
-        if (typeof res.balance === 'number') balance = res.balance;
-        game = res.game || null;
-        if (!game) winResult = null;
-        syncTimer();
-        renderAll();
-        syncBoard();
-        if (!game) await loadStatus({ quiet: true });
-      } else {
-        updateBoardState();
-        renderSidebar();
-        await loadStatus({ quiet: true });
-      }
+      await syncAfterError(res, 'Ongedaan maken lukt niet.');
+      maybeAutoFinish();
       return;
     }
     stateVersion++;
     if (typeof res.balance === 'number') balance = res.balance;
     game = res.game || null;
     selection = null;
+    lastTap = null;
+    if (!game) winResult = null;
     syncTimer();
     sfx.undo();
     hideToast();
     renderAll();
     syncBoard();
     if (!game) await loadStatus({ quiet: true });
+    maybeAutoFinish();
   }
 
-  function askNewGame() {
-    if (busy || !me || !me.linked) return;
-    if (winResult) { startNewGame(); return; }
-    if (game && Number(game.moves) > 0) { openConfirm(); return; }
-    startNewGame();
+  async function redoMove() {
+    if (busy || autoSeq || !me || !me.linked || !game || !game.canRedo) return;
+    cancelAutoFinishTimer();
+    clearHint();
+    clearNotice();
+    selection = null;
+    lastTap = null;
+    paintSelection();
+    setBusy(true);
+
+    const res = await post('/api/freecell/redo', { game: game.id });
+    busy = false;
+    if (!res.ok) {
+      await syncAfterError(res, 'Opnieuw doen lukt niet.');
+      maybeAutoFinish();
+      return;
+    }
+    stateVersion++;
+    if (typeof res.balance === 'number') balance = res.balance;
+    game = res.game || null;
+    selection = null;
+    lastTap = null;
+    if (!game) winResult = null;
+    syncTimer();
+    sfx.redo();
+    hideToast();
+    renderAll();
+    syncBoard();
+    if (!game) await loadStatus({ quiet: true });
+    maybeAutoFinish();
   }
 
-  function openConfirm() {
+  // =====================================================
+  // MODALS: BEVESTIGEN EN INSTELLINGEN
+  // =====================================================
+  function openConfirm(action) {
     if (!game || !(Number(game.moves) > 0)) return;
+    confirmAction = action;
     confirmOpen = true;
     confirmPrevFocus = document.activeElement;
     const moveCount = Number(game.moves) || 0;
     const num = game.number !== undefined && game.number !== null ? `#${game.number}` : '';
-    $('confirmText').textContent = `Je huidige potje ${num} heeft al ${fmt(moveCount)} ${moveCount === 1 ? 'zet' : 'zetten'}. Als je een nieuw potje start, telt dit als verlies.`;
+    const word = moveCount === 1 ? 'zet' : 'zetten';
+    if (action.kind === 'restart') {
+      $('confirmTitle').textContent = 'Huidig potje herstarten?';
+      $('confirmText').textContent = `Je huidige potje ${num} heeft al ${fmt(moveCount)} ${word}. Het bord, de zetten en de timer worden opnieuw ingesteld. Dit telt niet als verlies.`;
+      $('confirmOk').textContent = 'Herstarten';
+    } else if (action.mode === 'random') {
+      $('confirmTitle').textContent = 'Willekeurig schudden?';
+      $('confirmText').textContent = `Je huidige potje ${num} heeft al ${fmt(moveCount)} ${word}. Als je een nieuw willekeurig potje start, geldt: dit telt als verlies.`;
+      $('confirmOk').textContent = 'Willekeurig potje';
+    } else {
+      $('confirmTitle').textContent = 'Nieuw potje?';
+      $('confirmText').textContent = `Je huidige potje ${num} heeft al ${fmt(moveCount)} ${word}. Als je een nieuw potje start, geldt: dit telt als verlies.`;
+      $('confirmOk').textContent = 'Nieuw potje';
+    }
     $('confirmModal').hidden = false;
     updateBoardState();
     setTimeout(() => { if (confirmOpen) $('confirmCancel').focus(); }, 20);
@@ -1554,6 +2305,7 @@
   function closeConfirm(restoreFocus = true) {
     if (!confirmOpen) return;
     confirmOpen = false;
+    confirmAction = null;
     $('confirmModal').hidden = true;
     updateBoardState();
     const target = confirmPrevFocus;
@@ -1563,9 +2315,35 @@
     }
   }
 
+  function openSettings() {
+    if (settingsOpen || confirmOpen || winResult) return;
+    settingsOpen = true;
+    settingsPrevFocus = document.activeElement;
+    syncSettingsUI();
+    $('settingsModal').hidden = false;
+    updateBoardState();
+    renderSidebar();
+    setTimeout(() => { if (settingsOpen) $('settingsClose').focus(); }, 20);
+  }
+
+  function closeSettings(restoreFocus = true) {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    $('settingsModal').hidden = true;
+    updateBoardState();
+    renderSidebar();
+    const target = settingsPrevFocus;
+    settingsPrevFocus = null;
+    if (restoreFocus && target && typeof target.focus === 'function' && document.contains(target)) {
+      target.focus({ preventScroll: true });
+    }
+    if (!confirmOpen && !winResult && !busy && !autoSeq) maybeAutoFinish();
+  }
+
   function trapFocus(ev, modal) {
-    const nodes = Array.from(modal.querySelectorAll('button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
-      .filter(node => node.offsetParent !== null);
+    const nodes = Array.from(modal.querySelectorAll(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    )).filter(node => node.offsetParent !== null);
     if (!nodes.length) { ev.preventDefault(); return; }
     const first = nodes[0];
     const last = nodes[nodes.length - 1];
@@ -1577,8 +2355,6 @@
   // =====================================================
   // GELUID
   // =====================================================
-  let muted = false;
-  try { muted = localStorage.getItem('freecell_muted') === '1'; } catch (error) { /* geen opslag */ }
   let audioCtx = null;
 
   function tone(freq, start, length, volume, type = 'triangle', slideTo = null) {
@@ -1609,8 +2385,10 @@
   const sfx = {
     click() { tone(1050, 0, 0.035, 0.022, 'square'); },
     select() { tone(740, 0, 0.045, 0.03, 'sine', 880); },
+    hint() { tone(660, 0, 0.06, 0.03, 'sine', 820); },
     move() { tone(520, 0, 0.07, 0.045, 'triangle', 680); },
     undo() { tone(500, 0, 0.075, 0.035, 'triangle', 340); },
+    redo() { tone(470, 0, 0.07, 0.035, 'triangle', 660); },
     win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.26, 0.06)); }
   };
 
@@ -1627,26 +2405,75 @@
     btn.setAttribute('aria-label', btn.title);
     btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
-  $('mute').addEventListener('click', () => {
-    muted = !muted;
-    try { localStorage.setItem('freecell_muted', muted ? '1' : '0'); } catch (error) { /* geen opslag */ }
+  function setSound(on) {
+    const next = Boolean(on);
+    const was = settings.sound;
+    settings.sound = next;
+    muted = !next;
+    persistSettings();
     renderMute();
-    if (!muted) sfx.click();
-  });
+    const opt = $('optSound');
+    if (opt) opt.checked = next;
+    if (next && !was) sfx.click();
+  }
+  $('mute').addEventListener('click', () => setSound(!settings.sound));
   renderMute();
 
   // =====================================================
   // BEDIENING
   // =====================================================
-  $('newGame').addEventListener('click', askNewGame);
-  $('startBtn').addEventListener('click', askNewGame);
-  $('winNew').addEventListener('click', () => { if (!busy) startNewGame(); });
+  $('newGame').addEventListener('click', () => requestStart('winnable'));
+  $('startBtn').addEventListener('click', () => requestStart('winnable'));
+  $('startRandom').addEventListener('click', () => requestStart('random'));
+  $('winNew').addEventListener('click', () => { if (!busy) startNewGame('winnable'); });
+  $('winReplay').addEventListener('click', () => {
+    if (busy) return;
+    const number = winResult && winResult.number;
+    if (number === null || number === undefined) return;
+    startNewGame('seed', { seed: Number(number) });
+  });
   $('undo').addEventListener('click', undoMove);
+  $('redo').addEventListener('click', redoMove);
+  $('hint').addEventListener('click', showHint);
+  $('autoHome').addEventListener('click', () => {
+    if (busy || autoSeq) return;
+    runFoundationSequence({ fromAuto: false });
+  });
+  $('finishGame').addEventListener('click', () => {
+    if (busy || autoSeq) return;
+    runFoundationSequence({ fromAuto: false });
+  });
+  $('settingsBtn').addEventListener('click', openSettings);
+  $('settingsClose').addEventListener('click', () => closeSettings());
+  $('settingsCloseBottom').addEventListener('click', () => closeSettings());
+  $('settingsModal').addEventListener('click', ev => {
+    if (ev.target === $('settingsModal')) closeSettings();
+  });
+  $('optAutoplay').addEventListener('change', ev => {
+    settings.autoplay = ev.target.checked;
+    persistSettings();
+  });
+  $('optAutoFinish').addEventListener('change', ev => {
+    settings.autoFinish = ev.target.checked;
+    persistSettings();
+    if (!settings.autoFinish) cancelAutoFinishTimer();
+    renderSidebar();
+  });
+  $('optSound').addEventListener('change', ev => setSound(ev.target.checked));
+  $('optRandom').addEventListener('click', () => requestStart('random'));
+  $('optRestart').addEventListener('click', () => requestRestart());
   $('confirmCancel').addEventListener('click', () => closeConfirm());
   $('confirmOk').addEventListener('click', () => {
     if (busy) return;
+    const action = confirmAction;
     closeConfirm(false);
-    startNewGame();
+    if (!action) return;
+    if (settingsOpen) closeSettings(false);
+    if (action.kind === 'restart') {
+      restartGame();
+    } else if (action.kind === 'start') {
+      startNewGame(action.mode, action.mode === 'seed' ? { seed: action.seed } : {});
+    }
   });
   $('confirmModal').addEventListener('click', ev => {
     if (ev.target === $('confirmModal')) closeConfirm();
@@ -1655,42 +2482,71 @@
   const typing = target => Boolean(target) && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
 
   addEventListener('keydown', ev => {
-    if (typing(ev.target)) return;
-
     if (confirmOpen) {
       if (ev.key === 'Escape') { ev.preventDefault(); closeConfirm(); return; }
       if (ev.key === 'Tab') trapFocus(ev, $('confirmModal'));
       return;
     }
-
+    if (settingsOpen) {
+      if (ev.key === 'Escape') { ev.preventDefault(); closeSettings(); return; }
+      if (ev.key === 'Tab') trapFocus(ev, $('settingsModal'));
+      return;
+    }
     if (winResult) {
-      if (ev.key === 'Tab') { trapFocus(ev, $('winModal')); return; }
-      if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === 'n' || ev.key === 'N')) {
-        ev.preventDefault();
-        if (!busy) startNewGame();
-      }
+      if (ev.key === 'Tab') trapFocus(ev, $('winModal'));
       return;
     }
+    if (typing(ev.target)) return;
 
-    if (ev.key === 'Escape') {
-      if (selection) { ev.preventDefault(); clearSelection(); }
-      return;
-    }
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) {
-      if (game && game.canUndo && !busy) { ev.preventDefault(); undoMove(); }
-      return;
-    }
-    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-      if (ev.key === 'u' || ev.key === 'U') {
-        if (game && game.canUndo && !busy) { ev.preventDefault(); undoMove(); }
-      } else if (ev.key === 'n' || ev.key === 'N') {
-        if (me && me.linked) { ev.preventDefault(); askNewGame(); }
+    const key = ev.key;
+    if (key === 'Escape') {
+      if (selection || hint) {
+        ev.preventDefault();
+        clearHint();
+        clearSelection();
+        sfx.click();
       }
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+      const k = key.toLowerCase();
+      if (k === 'z' && !ev.shiftKey) {
+        if (game && game.canUndo && !busy && !autoSeq) { ev.preventDefault(); undoMove(); }
+        return;
+      }
+      if (k === 'y' || (k === 'z' && ev.shiftKey)) {
+        if (game && game.canRedo && !busy && !autoSeq) { ev.preventDefault(); redoMove(); }
+        return;
+      }
+      return;
+    }
+    if (ev.altKey) return;
+    if (key === 'Enter') {
+      if (me && me.linked && game && !busy && !autoSeq) {
+        ev.preventDefault();
+        showHint();
+      }
+      return;
+    }
+    if (key === 'h' || key === 'H' || key === 's' || key === 'S') {
+      if (me && me.linked && game && !busy && !autoSeq) { ev.preventDefault(); showHint(); }
+      return;
+    }
+    if (key === 'a' || key === 'A' || key === 'u' || key === 'U') {
+      if (game && game.canUndo && !busy && !autoSeq) { ev.preventDefault(); undoMove(); }
+      return;
+    }
+    if (key === 'd' || key === 'D' || key === 'r' || key === 'R') {
+      if (game && game.canRedo && !busy && !autoSeq) { ev.preventDefault(); redoMove(); }
+      return;
+    }
+    if (key === 'n' || key === 'N') {
+      if (me && me.linked && !busy && !autoSeq) { ev.preventDefault(); requestStart('winnable'); }
     }
   });
 
   addEventListener('focus', () => {
-    if (!me || busy || confirmOpen || winResult) return;
+    if (!me || busy || autoSeq || confirmOpen || settingsOpen || winResult) return;
     loadStatus({ quiet: true });
   });
 
@@ -1698,13 +2554,15 @@
   // START
   // =====================================================
   if (new URLSearchParams(location.search).get('login') === 'invalid') {
-    toast('Deze inloglink is verlopen of al gebruikt. Vraag een nieuwe met /freecell.', false);
+    toast('Deze inloglink is verlopen of al gebruikt. Vraag een nieuwe met /bakersgame.', false);
     history.replaceState(null, '', location.pathname);
   }
 
   renderUser();
   renderAll();
   syncBoard();
+  renderMute();
+  syncSettingsUI();
   loadStatus();
 })();
 </script>

@@ -471,7 +471,7 @@
     { key: 'blackjack', name: 'Blackjack', desc: 'Versla de dealer zonder over de 21 te gaan', live: true },
     { key: 'plinko', name: 'Plinko', desc: 'Laat ballen vallen en jaag op de randen' },
     { key: 'mines', name: 'Mines', desc: 'Zoek de diamanten en cash uit vóór de mijn' },
-    { key: 'freecell', name: 'FreeCell', desc: 'Solitair: speel alle 52 kaarten naar de thuisstapels' },
+    { key: 'freecell', name: "Baker's Game", desc: 'Solitair: bouw aflopend in dezelfde soort, 50 punten per winst' },
     { key: 'slots', name: 'Slots', desc: 'Draai de rollen en mik op drie op een rij' },
     { key: 'roulette', name: 'Roulette', desc: 'Europese roulette: zet in op je geluksgetal', live: true },
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
@@ -753,7 +753,7 @@
       <path d="M-8 96A90 58 0 0 1 168 96" fill="none" stroke="#f2c14e" stroke-opacity=".22" stroke-width="1.2"/>
       <path d="M-8 102A90 58 0 0 1 168 102" fill="none" stroke="#f2c14e" stroke-opacity=".12" stroke-width="1.2"/>
       ${slots}
-      <g filter="url(#vn-fc-sh)">${card(50, 38, -8, '7', HEART, '#d0342c')}${card(82, 38, 8, '6', SPADE, '#16181b')}</g>
+      <g filter="url(#vn-fc-sh)">${card(50, 38, -8, '9', HEART, '#d0342c')}${card(82, 38, 8, '8', HEART, '#d0342c')}</g>
       <circle cx="132" cy="62" r="20" fill="url(#vn-fc-gl)"/>
       <rect x="112" y="52" width="40" height="20" rx="10" fill="#f2c14e" stroke="#fff6d2" stroke-opacity=".7" stroke-width="1"/>
       <text x="132" y="66.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="900" fill="#3a2a05">+50</text>
@@ -1089,7 +1089,8 @@
   }
   window.addEventListener('pagehide', () => saveStore(true));
 
-  const CURRENT = location.pathname.replace(/\/+$/, '').split('/')[1] || 'rocket';
+  const CURRENT_RAW = location.pathname.replace(/\/+$/, '').split('/')[1] || 'rocket';
+  const CURRENT = CURRENT_RAW === 'bakers-game' ? 'freecell' : CURRENT_RAW;
   const fmtPoints = n => `${Number(n).toLocaleString('nl-NL')} punten`;
   // Pagina's met een live spel tonen winst pas na hun eigen animatie: daar wachten we iets langer met bijwerken
   const LIVE_PAGE = GAMES.some(game => game.key === CURRENT && game.live);

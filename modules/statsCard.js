@@ -29,7 +29,7 @@ const GAMES = {
   slots: { name: 'Slots', color: '#ffb347' },
   plinko: { name: 'Plinko', color: '#ff5fa2' },
   mines: { name: 'Mines', color: '#5ec8ff' },
-  freecell: { name: 'FreeCell', color: '#e7c56a' },
+  freecell: { name: "Baker's Game", color: '#e7c56a' },
   bets: { name: 'Weddenschappen', color: '#c49bff' }
 };
 

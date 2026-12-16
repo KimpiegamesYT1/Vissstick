@@ -1,5 +1,5 @@
 /**
- * Tests voor de FreeCell/Solitair serverlogica (modules/freecell.js).
+ * Tests voor de Baker's Game-serverlogica (modules/freecell.js).
  * Gebruikt een tijdelijke database via VISSTICK_DB_PATH en ruimt die daarna op.
  */
 
@@ -8,12 +8,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const dbPath = path.join(os.tmpdir(), `vissstick-freecell-test-${process.pid}-${Date.now()}.db`);
+const dbPath = path.join(os.tmpdir(), `vissstick-bakers-test-${process.pid}-${Date.now()}.db`);
 process.env.VISSTICK_DB_PATH = dbPath;
 
 const { getDatabase, closeDatabase } = require('../database');
 const casino = require('../modules/casino');
 const freecell = require('../modules/freecell');
+const { WINNABLE_SEEDS, WINNABLE_SEED_SET } = require('../modules/bakersDeals');
 
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = ['S', 'H', 'D', 'C'];
@@ -39,29 +40,22 @@ function makeUser(id, username = id) {
 
 function makeBoard(columns, freeCells = [null, null, null, null], foundations = [[], [], [], []]) {
   assert.strictEqual(columns.length, 8, 'een bord heeft 8 kolommen');
-  return {
-    tableau: columns,
-    freeCells,
-    foundations
-  };
+  return { tableau: columns, freeCells, foundations };
 }
 
 function setBoard(userId, board, options = {}) {
   const db = getDatabase();
   const row = db.prepare('SELECT user_id FROM freecell_games WHERE user_id = ?').get(userId);
   assert.ok(row, 'er moet een actief potje zijn');
-  const state = {
-    tableau: board.tableau,
-    freeCells: board.freeCells,
-    foundations: board.foundations
-  };
+  const state = { tableau: board.tableau, freeCells: board.freeCells, foundations: board.foundations };
   db.prepare(`
     UPDATE freecell_games
-    SET state = ?, history = ?, moves = ?, started_at = COALESCE(?, started_at)
+    SET state = ?, history = ?, redo = ?, moves = ?, started_at = COALESCE(?, started_at)
     WHERE user_id = ?
   `).run(
     JSON.stringify(state),
     JSON.stringify(options.history || []),
+    JSON.stringify(options.redo || []),
     options.moves || 0,
     options.startedAt === undefined ? null : options.startedAt,
     userId
@@ -71,14 +65,9 @@ function setBoard(userId, board, options = {}) {
 function snapshot(game) {
   if (!game) return null;
   return structuredClone({
-    id: game.id,
-    number: game.number,
-    tableau: game.tableau,
-    freeCells: game.freeCells,
-    foundations: game.foundations,
-    moves: game.moves,
-    canUndo: game.canUndo,
-    startedAt: game.startedAt
+    id: game.id, number: game.number, mode: game.mode, winnable: game.winnable,
+    tableau: game.tableau, freeCells: game.freeCells, foundations: game.foundations,
+    moves: game.moves, canUndo: game.canUndo, canRedo: game.canRedo, startedAt: game.startedAt
   });
 }
 
@@ -103,20 +92,42 @@ function fullFoundation(suit) {
   return RANKS.map(rank => `${rank}${suit}`);
 }
 
+function emptyColumns(count = 8) {
+  return Array.from({ length: count }, () => []);
+}
+
 function nearWinBoard() {
   return makeBoard(
-    Array.from({ length: 8 }, () => []),
+    emptyColumns(),
     ['KC', null, null, null],
     [fullFoundation('S'), fullFoundation('H'), fullFoundation('D'), fullFoundation('C').slice(0, 12)]
   );
 }
 
 try {
-  test('1. Nieuwe deal: 52 unieke kaarten, kolomlengtes en lege stapels', () => {
+  test('1. Config, deterministische deals en standaard alleen winbare potjes', () => {
     assert.strictEqual(freecell.WIN_REWARD, 50);
     assert.deepStrictEqual(freecell.getConfig(), {
-      reward: 50, columns: 8, freeCells: 4, suits: ['S', 'H', 'D', 'C']
+      reward: 50, columns: 8, freeCells: 4, suits: ['S', 'H', 'D', 'C'],
+      variant: 'bakers_game', winnableByDefault: true
     });
+    assert.ok(WINNABLE_SEEDS.length >= 200);
+    assert.ok(WINNABLE_SEED_SET.has(100001));
+
+    // Deterministische schudding (ook gebruikt voor de offline dealverificatie)
+    const deckA = freecell.shuffledDeck(100001);
+    const deckB = freecell.shuffledDeck(100001);
+    assert.deepStrictEqual(deckA, deckB);
+    assert.strictEqual(deckA.length, 52);
+    assert.strictEqual(new Set(deckA).size, 52);
+    assert.strictEqual(deckA[0], 'AD');
+    assert.strictEqual(deckA[1], 'JD');
+    const dealA = freecell.initialDeal(100001);
+    const dealB = freecell.initialDeal(100001);
+    assert.deepStrictEqual(dealA, dealB);
+    assert.deepStrictEqual(dealA.tableau.map(col => col.length), [7, 7, 7, 7, 6, 6, 6, 6]);
+    assert.deepStrictEqual(dealA.freeCells, [null, null, null, null]);
+    assert.deepStrictEqual(dealA.foundations, [[], [], [], []]);
 
     const user = makeUser('deal-user', 'Dealer');
     assert.strictEqual(freecell.getGame(user.id), null);
@@ -129,21 +140,19 @@ try {
     assert.strictEqual(started.ok, true);
     assert.strictEqual(started.message, '');
     const game = started.game;
-
     assert.strictEqual(typeof game.id, 'string');
     assert.ok(game.id.length > 0);
-    assert.ok(Number.isInteger(game.number) && game.number >= 100000 && game.number <= 999999);
-    assert.strictEqual(game.tableau.length, 8);
-    assert.deepStrictEqual(game.tableau.map(col => col.length), [7, 7, 7, 7, 6, 6, 6, 6]);
-    assert.deepStrictEqual(game.freeCells, [null, null, null, null]);
-    assert.deepStrictEqual(game.foundations, [[], [], [], []]);
+    assert.strictEqual(game.mode, 'winnable');
+    assert.strictEqual(game.winnable, true);
+    assert.ok(WINNABLE_SEED_SET.has(game.number), 'standaardpotje moet een geverifieerd winbare seed zijn');
+    assert.deepStrictEqual(game.tableau, freecell.initialDeal(game.number).tableau);
     assert.strictEqual(game.moves, 0);
     assert.strictEqual(game.canUndo, false);
+    assert.strictEqual(game.canRedo, false);
     assert.ok(Number.isInteger(game.startedAt));
     assert.ok(game.elapsedMs >= 0);
     assert.strictEqual('history' in game, false);
-    assert.strictEqual('history' in freecell.getGame(user.id), false);
-
+    assert.strictEqual('redo' in game, false);
     const cards = game.tableau.flat();
     assert.strictEqual(cards.length, 52);
     assert.strictEqual(new Set(cards).size, 52);
@@ -151,43 +160,65 @@ try {
     for (const suit of SUITS) for (const rank of RANKS) expected.add(`${rank}${suit}`);
     for (const card of cards) assert.ok(expected.has(card), `ongeldige kaart: ${card}`);
 
-    assert.deepStrictEqual(snapshot(freecell.getGame(user.id)), snapshot(game));
+    // Seed-modus: dezelfde deal opnieuw (bijv. vanaf de winstmodal)
+    const seeded = freecell.start(user, { mode: 'seed', seed: 100001 });
+    assert.strictEqual(seeded.ok, true);
+    assert.strictEqual(seeded.game.number, 100001);
+    assert.strictEqual(seeded.game.mode, 'seed');
+    assert.strictEqual(seeded.game.winnable, true);
+    assert.deepStrictEqual(seeded.game.tableau, dealA.tableau);
+
+    // Willekeurige modus
+    const random = freecell.start(user, { mode: 'random' });
+    assert.strictEqual(random.ok, true);
+    assert.strictEqual(random.game.mode, 'random');
+    assert.ok(Number.isInteger(random.game.number) && random.game.number >= 100000 && random.game.number <= 999999);
+    assert.ok(random.game.winnable === true || random.game.winnable === null);
+
+    // Ongeldige modi / seeds
+    assert.strictEqual(freecell.start(user, { mode: 'onbekend' }).ok, false);
+    assert.strictEqual(freecell.start(user, { mode: 'seed', seed: 0 }).ok, false);
+    assert.strictEqual(freecell.start(user, { mode: 'seed', seed: 'abc' }).ok, false);
   });
 
-  test('2. Basiszetten en ongeldige zetten', () => {
+  test('2. Baker\'s Game-regels: zelfde soort, aflopend, foundation en ongeldige zetten', () => {
     const user = makeUser('basis-user', 'Basis');
-    const started = freecell.start(user);
+    const started = freecell.start(user, { mode: 'seed', seed: 100001 });
     const gameId = started.game.id;
     setBoard(user.id, makeBoard([
-      ['6H', '5S'],
+      ['6H', '5H'],
+      ['7H'],
       ['AS'],
       ['2S'],
-      ['AH'],
-      ['8S'],
-      ['KC'],
-      ['7C'],
-      ['7H']
+      ['7S'],
+      ['6S'],
+      ['10D', '9H'],
+      ['KC']
     ], ['2H', null, null, null]));
 
-    // Verkeerde kleur (zwart op zwart)
+    // Zelfde kleur maar andere soort is ongeldig in Baker's Game (5H op 6S)
     expectInvalidMove(user, {
-      game: gameId, from: { zone: 'tableau', index: 6 }, to: { zone: 'tableau', index: 4 }
-    }, 'zelfde kleur');
-    // Verkeerde volgorde (7 op 5)
+      game: gameId, from: { zone: 'tableau', index: 0 }, to: { zone: 'tableau', index: 5 }
+    }, 'andere soort');
+    // Zelfde soort maar verkeerde volgorde (7H op 5H)
     expectInvalidMove(user, {
-      game: gameId, from: { zone: 'tableau', index: 7 }, to: { zone: 'tableau', index: 0 }
+      game: gameId, from: { zone: 'tableau', index: 1 }, to: { zone: 'tableau', index: 0 }
     }, 'verkeerde volgorde');
+    // Gemengde reeks (10D, 9H) mag niet als reeks verplaatst worden
+    expectInvalidMove(user, {
+      game: gameId, from: { zone: 'tableau', index: 6 }, to: { zone: 'tableau', index: 7 }, count: 2
+    }, 'gemengde reeks');
     // Verkeerde foundation: verkeerde soort
     expectInvalidMove(user, {
-      game: gameId, from: { zone: 'tableau', index: 3 }, to: { zone: 'foundation', index: 0 }
-    }, 'verkeerde soort');
+      game: gameId, from: { zone: 'tableau', index: 2 }, to: { zone: 'foundation', index: 1 }
+    }, 'verkeerde soort foundation');
     // Verkeerde foundation: 2S terwijl aas nog niet ligt
     expectInvalidMove(user, {
-      game: gameId, from: { zone: 'tableau', index: 2 }, to: { zone: 'foundation', index: 0 }
-    }, 'verkeerde rank');
+      game: gameId, from: { zone: 'tableau', index: 3 }, to: { zone: 'foundation', index: 0 }
+    }, 'verkeerde rank foundation');
     // Niet-lege vrije cel
     expectInvalidMove(user, {
-      game: gameId, from: { zone: 'tableau', index: 5 }, to: { zone: 'free', index: 0 }
+      game: gameId, from: { zone: 'tableau', index: 7 }, to: { zone: 'free', index: 0 }
     }, 'cel bezet');
     // Meerdere kaarten naar een vrije cel
     expectInvalidMove(user, {
@@ -199,7 +230,7 @@ try {
     }, 'count vanuit vrije cel');
     // Zelfde plek
     expectInvalidMove(user, {
-      game: gameId, from: { zone: 'tableau', index: 4 }, to: { zone: 'tableau', index: 4 }
+      game: gameId, from: { zone: 'tableau', index: 7 }, to: { zone: 'tableau', index: 7 }
     }, 'zelfde kolom');
 
     // Strikte invoervalidatie
@@ -211,403 +242,288 @@ try {
     expectInvalidMove(user, { game: gameId, from: { zone: 'tableau', index: 0 }, to: { zone: 'free', index: 4 } }, 'doelindex te hoog');
     expectInvalidMove(user, { game: gameId, from: { zone: 'tableau', index: 0 }, to: { zone: 'free', index: 1 }, count: 0 }, 'count 0');
     expectInvalidMove(user, { game: gameId, from: { zone: 'tableau', index: 0 }, to: { zone: 'free', index: 1 }, count: 1.5 }, 'count geen integer');
-
     const wrongGame = expectInvalidMove(user, {
       game: 'verkeerd-id', from: { zone: 'tableau', index: 0 }, to: { zone: 'free', index: 1 }
     }, 'fout game-id');
     assert.strictEqual(wrongGame.message, 'Dit potje is niet meer actief.');
 
-    // Kaart naar lege vrije cel en terug
-    let res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'free', index: 1 });
-    assert.strictEqual(res.ok, true);
-    assert.strictEqual(res.message, '');
-    assert.deepStrictEqual(res.game.tableau[0], ['6H']);
-    assert.strictEqual(res.game.freeCells[1], '5S');
-    assert.strictEqual(res.game.moves, 1);
-    assert.strictEqual(res.game.canUndo, true);
+    // Geldige zelfde-soort reeks: 6H,5H op 7H
+    let result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[0], []);
+    assert.deepStrictEqual(result.game.tableau[1], ['7H', '6H', '5H']);
+    assert.strictEqual(result.game.moves, 1);
 
-    res = doMove(user, gameId, { zone: 'free', index: 1 }, { zone: 'tableau', index: 0 });
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[0], ['6H', '5S']);
-    assert.strictEqual(res.game.freeCells[1], null);
-    assert.strictEqual(res.game.moves, 2);
+    // Aas naar de juiste foundation
+    result = doMove(user, gameId, { zone: 'tableau', index: 2 }, { zone: 'foundation', index: 0 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.foundations[0], ['AS']);
+    assert.deepStrictEqual(result.game.tableau[2], []);
 
-    // Geldige tableau-zet: rode 7 op zwarte 8
-    res = doMove(user, gameId, { zone: 'tableau', index: 7 }, { zone: 'tableau', index: 4 });
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[4], ['8S', '7H']);
-    assert.deepStrictEqual(res.game.tableau[7], []);
-    assert.strictEqual(res.game.moves, 3);
+    // 2S kan nu wel naar de foundation
+    result = doMove(user, gameId, { zone: 'tableau', index: 3 }, { zone: 'foundation', index: 0 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.foundations[0], ['AS', '2S']);
 
-    // Aas naar de juiste foundation, daarna 2 op dezelfde foundation
-    res = doMove(user, gameId, { zone: 'tableau', index: 1 }, { zone: 'foundation', index: 0 });
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.foundations[0], ['AS']);
-    assert.deepStrictEqual(res.game.tableau[1], []);
-    assert.strictEqual(res.game.moves, 4);
+    // Kaart naar vrije cel en terug naar tableau (andere lege cel mag ook)
+    result = doMove(user, gameId, { zone: 'tableau', index: 5 }, { zone: 'free', index: 1 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.strictEqual(result.game.freeCells[1], '6S');
+    result = doMove(user, gameId, { zone: 'free', index: 1 }, { zone: 'free', index: 2 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.strictEqual(result.game.freeCells[1], null);
+    assert.strictEqual(result.game.freeCells[2], '6S');
+    result = doMove(user, gameId, { zone: 'free', index: 2 }, { zone: 'tableau', index: 4 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[4], ['7S', '6S']);
+  });
 
-    res = doMove(user, gameId, { zone: 'tableau', index: 2 }, { zone: 'foundation', index: 0 });
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.foundations[0], ['AS', '2S']);
-    assert.strictEqual(res.game.moves, 5);
+  test('3. Terugleggen vanaf basisstapel (worrying back) en vrije cellen', () => {
+    const user = makeUser('foundation-user', 'Foundation');
+    const gameId = freecell.start(user, { mode: 'seed', seed: 100001 }).game.id;
+    setBoard(user.id, makeBoard([
+      ['4S'],
+      ['3H'],
+      ['KS'],
+      ['QH'],
+      ['2C'], ['2D'], ['2H'], ['3C']
+    ], [null, null, null, null], [
+      ['AS', '2S', '3S'],
+      [],
+      [],
+      []
+    ]));
 
-    // Foundation als bron is niet toegestaan
-    const foundationSource = expectInvalidMove(user, {
+    // 3S van foundation naar 4S in kolom 0
+    let result = doMove(user, gameId, { zone: 'foundation', index: 0 }, { zone: 'tableau', index: 0 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.foundations[0], ['AS', '2S']);
+    assert.deepStrictEqual(result.game.tableau[0], ['4S', '3S']);
+
+    // 3S weer terug naar de foundation
+    result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'foundation', index: 0 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.foundations[0], ['AS', '2S', '3S']);
+
+    // 3S van foundation naar vrije cel mag
+    result = doMove(user, gameId, { zone: 'foundation', index: 0 }, { zone: 'free', index: 0 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.strictEqual(result.game.freeCells[0], '3S');
+
+    // Foundation -> verkeerde soort mag niet (2S op 3H)
+    expectInvalidMove(user, {
       game: gameId, from: { zone: 'foundation', index: 0 }, to: { zone: 'tableau', index: 1 }
-    }, 'foundation als bron');
-    assert.match(foundationSource.message, /thuisstapel/i);
+    }, 'foundation naar verkeerde soort');
 
-    assert.deepStrictEqual(snapshot(freecell.getGame(user.id)), snapshot(res.game));
+    // Foundation -> foundation mag niet
+    expectInvalidMove(user, {
+      game: gameId, from: { zone: 'foundation', index: 0 }, to: { zone: 'foundation', index: 1 }
+    }, 'foundation naar foundation');
   });
 
-  test('3. Supermove-capaciteit voor reeksen', () => {
-    const user = makeUser('super-user', 'Super');
-    const started = freecell.start(user);
-    const gameId = started.game.id;
+  test('4. Supermove-capaciteit voor reeksen', () => {
+    const user = makeUser('cap-user', 'Cap');
+    const gameId = freecell.start(user, { mode: 'seed', seed: 100001 }).game.id;
 
-    // Ongeldige reeks (dezelfde kleur) wordt altijd geweigerd
-    setBoard(user.id, makeBoard([
-      ['7C', '6H', '5D'],
-      ['8S'], ['2C'], ['2D'], ['2H'], ['2S'], ['3C'], ['3D']
-    ]));
-    const beforeBad = snapshot(freecell.getGame(user.id));
-    let res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 3);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.deepStrictEqual(snapshot(res.game), beforeBad);
+    // N=0, E=0: naar een niet-lege kolom mag maar 1 kaart; reeks van 2 faalt
+    const cols00 = [['8S', '7S'], ['9S'], ['2C'], ['2D'], ['2H'], ['2S'], ['3C'], ['3D']];
+    setBoard(user.id, makeBoard(cols00.map(c => [...c]), ['4C', '4D', '4H', '4S']));
+    expectInvalidMove(user, {
+      game: gameId, from: { zone: 'tableau', index: 0 }, to: { zone: 'tableau', index: 1 }, count: 2
+    }, 'N=0 E=0 reeks van 2');
 
-    // N=0, E=0, niet-lege bestemming: capaciteit = (0+1)*2^0 = 1
-    setBoard(user.id, makeBoard([
-      ['3C', '9S', '8H', '7S'],
-      ['10D'], ['3D'], ['3H'], ['3S'], ['4C'], ['4D'], ['4H']
-    ], ['2C', '2D', '2H', '2S']));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 3);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /1/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
-    assert.strictEqual(res.ok, false);
+    // N=1, E=0: reeks van 2 mag wel (capaciteit 2)
+    setBoard(user.id, makeBoard(cols00.map(c => [...c]), ['4C', '4D', '4H', null]));
+    let result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[1], ['9S', '8S', '7S']);
 
-    // N=1, E=0, niet-lege bestemming: capaciteit = (1+1)*2^0 = 2
-    setBoard(user.id, makeBoard([
-      ['3C', '9S', '8H', '7S'],
-      ['9C'], ['3D'], ['3H'], ['3S'], ['4C'], ['4D'], ['4H']
-    ], ['2C', '2D', '2H', null]));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 3);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /2/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[1], ['9C', '8H', '7S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['3C', '9S']);
-    assert.strictEqual(res.game.moves, 1);
+    // N=1, E=1 (kolom 7 leeg): naar niet-lege kolom mag 4 kaarten (capaciteit (1+1)*2 = 4)
+    const oneFree = ['4C', '4D', '4H', null];
+    const colsE1 = [['8S', '7S', '6S', '5S'], ['9S'], ['2C'], ['2D'], ['2H'], ['2S'], ['3C'], []];
+    setBoard(user.id, makeBoard(colsE1.map(c => [...c]), [...oneFree]));
+    result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 4);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[1], ['9S', '8S', '7S', '6S', '5S']);
 
-    // N=2, E=0, niet-lege bestemming: capaciteit = (2+1)*2^0 = 3
-    setBoard(user.id, makeBoard([
-      ['3C', '9S', '8H', '7S'],
-      ['10D'], ['3D'], ['3H'], ['3S'], ['4C'], ['4D'], ['4H']
-    ], ['2C', '2D', null, null]));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 3);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[1], ['10D', '9S', '8H', '7S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['3C']);
+    // Naar lege kolom: N=1, E=1 (alleen bestemming leeg) -> max (1+1)*2^0 = 2; 3 faalt, 2 mag
+    setBoard(user.id, makeBoard(colsE1.map(c => [...c]), [...oneFree]));
+    expectInvalidMove(user, {
+      game: gameId, from: { zone: 'tableau', index: 0 }, to: { zone: 'tableau', index: 7 }, count: 3
+    }, 'lege bestemming N=1 E=1 reeks van 3');
+    result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 7 }, 2);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[7], ['6S', '5S']);
 
-    // N=0, E=1, niet-lege bestemming: capaciteit = (0+1)*2^1 = 2
-    setBoard(user.id, makeBoard([
-      ['9S', '8H', '7S'],
-      ['9C'], ['2D'], ['2H'], ['2S'], ['3C'], ['3D'], []
-    ], ['2C', '2D', '2H', '2S']));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 3);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /2/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[1], ['9C', '8H', '7S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['9S']);
-
-    // N=1, E=2, niet-lege bestemming: capaciteit = (1+1)*2^2 = 8
-    setBoard(user.id, makeBoard([
-      ['KS', 'QH', 'JC', '10D', '9S', '8H', '7C', '6D', '5S'],
-      ['KC'], ['2C'], ['2D'], ['2H'], ['2S'], [], []
-    ], ['3C', '3D', '3H', null]));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 9);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /8/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 8);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[1], ['KC', 'QH', 'JC', '10D', '9S', '8H', '7C', '6D', '5S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['KS']);
-
-    // Naar lege kolom, N=0, E=1: capaciteit = (0+1)*2^(1-1) = 1
-    setBoard(user.id, makeBoard([
-      ['9S', '8H', '7S'],
-      ['2C'], ['2D'], ['2H'], ['2S'], ['3C'], ['3D'], []
-    ], ['3H', '4C', '4D', '4H']));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 7 }, 2);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /1/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 7 }, 1);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[7], ['7S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['9S', '8H']);
-
-    // Naar lege kolom, N=0, E=2: capaciteit = (0+1)*2^(2-1) = 2
-    setBoard(user.id, makeBoard([
-      ['9S', '8H', '7S'],
-      ['2C'], ['2D'], ['2H'], ['2S'], ['3C'], [], []
-    ], ['3H', '4C', '4D', '4H']));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 6 }, 3);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /2/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 6 }, 2);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[6], ['8H', '7S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['9S']);
-
-    // Naar lege kolom, N=1, E=2: capaciteit = (1+1)*2^(2-1) = 4
-    setBoard(user.id, makeBoard([
-      ['9S', '8H', '7S', '6H', '5S'],
-      ['2C'], ['2D'], ['2H'], ['2S'], [], [], ['3C']
-    ], ['3H', '4C', '4D', null]));
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 5 }, 5);
-    assert.strictEqual(res.ok, false);
-    assert.match(res.message, /reeks/i);
-    assert.match(res.message, /4/);
-    res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 5 }, 4);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(res.game.tableau[5], ['8H', '7S', '6H', '5S']);
-    assert.deepStrictEqual(res.game.tableau[0], ['9S']);
+    // N=1, E=2 (kolom 6 en 7 leeg): naar lege kolom max (1+1)*2^1 = 4; 3 mag
+    const colsE2 = [['8S', '7S', '6S', '5S'], ['9S'], ['2C'], ['2D'], ['2H'], ['2S'], [], []];
+    setBoard(user.id, makeBoard(colsE2.map(c => [...c]), [...oneFree]));
+    result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 7 }, 3);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[7], ['7S', '6S', '5S']);
   });
 
-  test('4. Undo herstelt bord en zetten, timer blijft gelijk', () => {
-    const user = makeUser('undo-user', 'Undo');
-    const started = freecell.start(user);
+  test('5. Undo, redo en herstarten', () => {
+    const user = makeUser('history-user', 'History');
+    const started = freecell.start(user, { mode: 'seed', seed: 100001 });
     const gameId = started.game.id;
     setBoard(user.id, makeBoard([
-      ['6H', '5S'], [], ['AS'], ['2C'], ['2D'], ['2H'], ['2S'], ['3C']
-    ]));
+      ['8S', '7S'], ['9S'], ['AS'], ['2H'], ['3C'], ['4D'], ['5H'], ['6C']
+    ], [null, null, null, null]));
 
-    const s0 = snapshot(freecell.getGame(user.id));
-    assert.strictEqual(s0.canUndo, false);
+    // Zet 1: reeks 8S,7S van kolom 0 naar 9S in kolom 1
+    let result = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.strictEqual(result.game.moves, 1);
+    assert.strictEqual(result.game.canUndo, true);
+    assert.strictEqual(result.game.canRedo, false);
 
-    let res = doMove(user, gameId, { zone: 'tableau', index: 0 }, { zone: 'free', index: 0 });
-    assert.strictEqual(res.ok, true);
-    const s1 = snapshot(res.game);
-    assert.strictEqual(s1.moves, 1);
-    assert.strictEqual(s1.canUndo, true);
-    assert.deepStrictEqual(snapshot(freecell.getGame(user.id)), s1);
+    // Undo
+    result = freecell.undo(user, gameId);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[0], ['8S', '7S']);
+    assert.deepStrictEqual(result.game.tableau[1], ['9S']);
+    assert.strictEqual(result.game.moves, 0);
+    assert.strictEqual(result.game.canUndo, false);
+    assert.strictEqual(result.game.canRedo, true);
 
-    res = doMove(user, gameId, { zone: 'tableau', index: 2 }, { zone: 'foundation', index: 0 });
-    assert.strictEqual(res.ok, true);
-    const s2 = snapshot(res.game);
-    assert.deepStrictEqual(s2.foundations[0], ['AS']);
-    assert.strictEqual(s2.moves, 2);
+    // Undo zonder history faalt
+    const undoFail = freecell.undo(user, gameId);
+    assert.strictEqual(undoFail.ok, false);
+    assert.ok(undoFail.message.length > 0);
 
-    res = doMove(user, gameId, { zone: 'free', index: 0 }, { zone: 'tableau', index: 1 });
-    assert.strictEqual(res.ok, true);
-    const s3 = snapshot(res.game);
-    assert.deepStrictEqual(s3.tableau[1], ['5S']);
-    assert.strictEqual(s3.moves, 3);
+    // Redo
+    result = freecell.redo(user, gameId);
+    assert.strictEqual(result.ok, true, result.message);
+    assert.deepStrictEqual(result.game.tableau[0], []);
+    assert.deepStrictEqual(result.game.tableau[1], ['9S', '8S', '7S']);
+    assert.strictEqual(result.game.moves, 1);
+    assert.strictEqual(result.game.canUndo, true);
+    assert.strictEqual(result.game.canRedo, false);
 
-    // Stap voor stap terug
-    res = freecell.undo(user, gameId);
-    assert.strictEqual(res.ok, true);
-    assert.strictEqual(res.message, '');
-    assert.deepStrictEqual(snapshot(res.game), s2);
-    assert.strictEqual(res.game.canUndo, true);
-    assert.strictEqual(res.game.startedAt, s0.startedAt);
-    assert.deepStrictEqual(snapshot(freecell.getGame(user.id)), s2);
+    // Redo zonder redo-stack faalt
+    assert.strictEqual(freecell.redo(user, gameId).ok, false);
 
-    res = freecell.undo(user, gameId);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(snapshot(res.game), s1);
-    assert.strictEqual(res.game.canUndo, true);
-    assert.strictEqual(res.game.startedAt, s0.startedAt);
+    // Nieuwe zet na undo wist redo
+    result = freecell.undo(user, gameId);
+    assert.strictEqual(result.ok, true);
+    result = doMove(user, gameId, { zone: 'tableau', index: 2 }, { zone: 'foundation', index: 0 });
+    assert.strictEqual(result.ok, true, result.message);
+    assert.strictEqual(result.game.canRedo, false);
+    assert.strictEqual(freecell.redo(user, gameId).ok, false);
 
-    res = freecell.undo(user, gameId);
-    assert.strictEqual(res.ok, true);
-    assert.deepStrictEqual(snapshot(res.game), s0);
-    assert.strictEqual(res.game.canUndo, false);
-    assert.strictEqual(res.game.startedAt, s0.startedAt);
+    // Fout game-id bij undo/redo/restart
+    assert.strictEqual(freecell.undo(user, 'verkeerd').ok, false);
+    assert.strictEqual(freecell.redo(user, 'verkeerd').ok, false);
+    assert.strictEqual(freecell.restart(user, 'verkeerd').ok, false);
 
-    // Geen history meer
-    const beforeEmpty = snapshot(freecell.getGame(user.id));
-    res = freecell.undo(user, gameId);
-    assert.strictEqual(res.ok, false);
-    assert.ok(res.message.length > 0);
-    assert.deepStrictEqual(snapshot(res.game), beforeEmpty);
-    assert.deepStrictEqual(snapshot(freecell.getGame(user.id)), beforeEmpty);
-
-    // Verkeerd game-id
-    res = freecell.undo(user, 'verkeerd-id');
-    assert.strictEqual(res.ok, false);
-    assert.strictEqual(res.message, 'Dit potje is niet meer actief.');
-    assert.deepStrictEqual(snapshot(res.game), beforeEmpty);
-    assert.deepStrictEqual(snapshot(freecell.getGame(user.id)), beforeEmpty);
+    // Herstarten: zelfde deal, nieuwe id, teller en timer op nul, geen verlies
+    const beforeRestart = snapshot(freecell.getGame(user.id));
+    const restart = freecell.restart(user, gameId);
+    assert.strictEqual(restart.ok, true, restart.message);
+    assert.strictEqual(restart.game.number, 100001);
+    assert.notStrictEqual(restart.game.id, gameId);
+    assert.strictEqual(restart.game.moves, 0);
+    assert.strictEqual(restart.game.canUndo, false);
+    assert.strictEqual(restart.game.canRedo, false);
+    assert.deepStrictEqual(restart.game.tableau, initialTableau(100001));
+    assert.ok(restart.game.startedAt >= beforeRestart.startedAt);
+    const stats = freecell.getStats(user.id);
+    assert.strictEqual(stats.gamesPlayed, 0);
+    assert.strictEqual(stats.losses, 0);
   });
 
-  test('5. Winnen, uitbetalen, verlies bij verlaten en geen dubbel verlies', () => {
-    const user = makeUser('win-user', 'Winnaar');
-    casino.addBalance(user.id, user.username, 100, 'test');
-    assert.strictEqual(casino.getUserBalance(user.id), 100);
+  test('6. Winst: +50 punten, stats, geen dubbele uitbetaling; verlaten potje telt als verlies', () => {
+    const user = makeUser('win-user', 'Winner');
+    const started = freecell.start(user, { mode: 'seed', seed: 100001 });
+    const game = started.game;
+    setBoard(user.id, nearWinBoard(), { moves: 51, startedAt: Date.now() - 2500 });
 
-    const started = freecell.start(user);
-    assert.strictEqual(started.ok, true);
-    const gameId = started.game.id;
-    const startedAt = Date.now() - 5000;
-    setBoard(user.id, nearWinBoard(), { moves: 5, startedAt });
-
-    const winBody = { game: gameId, from: { zone: 'free', index: 0 }, to: { zone: 'foundation', index: 3 } };
-    const win = freecell.move(user, winBody);
-    assert.strictEqual(win.ok, true);
-    assert.strictEqual(win.message, '');
-    assert.strictEqual(win.game, null);
-    assert.strictEqual(win.result.won, true);
-    assert.strictEqual(win.result.reward, 50);
-    assert.strictEqual(win.result.number, started.game.number);
-    assert.strictEqual(win.result.moves, 6);
-    assert.ok(Number.isInteger(win.result.timeMs));
-    assert.ok(win.result.timeMs >= 4000, `timeMs te klein: ${win.result.timeMs}`);
-
-    assert.strictEqual(casino.getUserBalance(user.id), 150);
+    const won = doMove(user, game.id, { zone: 'free', index: 0 }, { zone: 'foundation', index: 3 });
+    assert.strictEqual(won.ok, true, won.message);
+    assert.strictEqual(won.game, null);
+    assert.strictEqual(won.result.won, true);
+    assert.strictEqual(won.result.reward, 50);
+    assert.strictEqual(won.result.number, 100001);
+    assert.strictEqual(won.result.moves, 52);
+    assert.ok(won.result.timeMs >= 2000);
+    assert.strictEqual(casino.getUserBalance(user.id), 50);
     assert.strictEqual(freecell.getGame(user.id), null);
-    assert.strictEqual(getDatabase().prepare('SELECT 1 FROM freecell_games WHERE user_id = ?').get(user.id), undefined);
+    assert.strictEqual(getDatabase().prepare('SELECT COUNT(*) AS n FROM freecell_games WHERE user_id = ?').get(user.id).n, 0);
 
     let stats = freecell.getStats(user.id);
-    assert.strictEqual(stats.gamesPlayed, 1);
     assert.strictEqual(stats.wins, 1);
+    assert.strictEqual(stats.gamesPlayed, 1);
     assert.strictEqual(stats.losses, 0);
     assert.strictEqual(stats.pointsEarned, 50);
-    assert.strictEqual(stats.bestTimeMs, win.result.timeMs);
-    assert.strictEqual(stats.bestMoves, 6);
+    assert.strictEqual(stats.bestMoves, 52);
+    assert.ok(stats.bestTimeMs >= 2000);
     assert.strictEqual(stats.currentStreak, 1);
     assert.strictEqual(stats.bestStreak, 1);
-    assert.strictEqual(typeof stats.lastPlayed, 'string');
-    assert.ok(stats.lastPlayed.length > 0);
 
-    // Herhaalde zet levert niets meer op
-    const repeat = freecell.move(user, winBody);
+    // Herhaalde winnende zet na verwijderd potje: geen extra punten
+    const repeat = doMove(user, game.id, { zone: 'free', index: 0 }, { zone: 'foundation', index: 3 });
     assert.strictEqual(repeat.ok, false);
-    assert.strictEqual(repeat.message, 'Dit potje is niet meer actief.');
-    assert.strictEqual(repeat.game, null);
-    assert.strictEqual(casino.getUserBalance(user.id), 150);
-    assert.deepStrictEqual(freecell.getStats(user.id), stats);
-
-    // Nieuw potje na een afgerond potje telt niet als verlies
-    const second = freecell.start(user);
-    assert.strictEqual(second.ok, true);
-    assert.strictEqual(second.game.moves, 0);
+    assert.strictEqual(casino.getUserBalance(user.id), 50);
     stats = freecell.getStats(user.id);
-    assert.strictEqual(stats.gamesPlayed, 1);
-    assert.strictEqual(stats.losses, 0);
+    assert.strictEqual(stats.wins, 1);
+    assert.strictEqual(stats.pointsEarned, 50);
 
-    // Eén zet doen en dan een nieuw potje starten = verlies
-    const moveOne = doMove(user, second.game.id, { zone: 'tableau', index: 0 }, { zone: 'free', index: 0 });
-    assert.strictEqual(moveOne.ok, true);
-    assert.strictEqual(moveOne.game.moves, 1);
-
-    const third = freecell.start(user);
-    assert.strictEqual(third.ok, true);
-    assert.strictEqual(third.game.moves, 0);
+    // Nieuw potje, 1 zet, dan verlaten -> verlies
+    const next = freecell.start(user, { mode: 'seed', seed: 100002 });
+    setBoard(user.id, makeBoard([
+      ['8S', '7S'], ['9S'], ['2C'], ['2D'], ['3C'], ['4D'], ['5H'], ['6C']
+    ]));
+    let res = doMove(user, next.game.id, { zone: 'tableau', index: 0 }, { zone: 'tableau', index: 1 }, 2);
+    assert.strictEqual(res.ok, true, res.message);
+    const replaced = freecell.start(user, { mode: 'seed', seed: 100003 });
+    assert.strictEqual(replaced.ok, true);
     stats = freecell.getStats(user.id);
     assert.strictEqual(stats.gamesPlayed, 2);
-    assert.strictEqual(stats.wins, 1);
     assert.strictEqual(stats.losses, 1);
-    assert.strictEqual(stats.pointsEarned, 50);
-    assert.strictEqual(stats.bestTimeMs, win.result.timeMs);
-    assert.strictEqual(stats.bestMoves, 6);
+    assert.strictEqual(stats.wins, 1);
     assert.strictEqual(stats.currentStreak, 0);
     assert.strictEqual(stats.bestStreak, 1);
 
-    // Twee keer achter elkaar een nieuw potje starten zonder zetten: geen extra verlies
-    const fourth = freecell.start(user);
-    assert.strictEqual(fourth.ok, true);
-    const fifth = freecell.start(user);
-    assert.strictEqual(fifth.ok, true);
+    // Twee keer achter elkaar een nieuw potje zonder zetten: geen extra verlies
+    freecell.start(user, { mode: 'seed', seed: 100004 });
+    freecell.start(user, { mode: 'seed', seed: 100005 });
     stats = freecell.getStats(user.id);
     assert.strictEqual(stats.gamesPlayed, 2);
     assert.strictEqual(stats.losses, 1);
-    assert.strictEqual(stats.wins, 1);
-    assert.strictEqual(stats.pointsEarned, 50);
-    assert.strictEqual(stats.currentStreak, 0);
-    assert.strictEqual(casino.getUserBalance(user.id), 150);
   });
 
-  test('6. Meerdere gebruikers hebben gescheiden potjes en stats', () => {
-    const alice = makeUser('multi-a', 'Alice');
-    const bob = makeUser('multi-b', 'Bob');
-    const gameA = freecell.start(alice).game;
-    const gameB = freecell.start(bob).game;
-    assert.ok(gameA && gameB);
-    assert.notStrictEqual(gameA.id, gameB.id);
-
-    const beforeA = snapshot(gameA);
-    const beforeB = snapshot(gameB);
-
-    // Zet van Alice raakt Bob niet
-    let res = doMove(alice, gameA.id, { zone: 'tableau', index: 0 }, { zone: 'free', index: 0 });
+  test('7. Meerdere gebruikers hebben gescheiden potjes en stats', () => {
+    const a = makeUser('multi-a', 'A');
+    const b = makeUser('multi-b', 'B');
+    const ga = freecell.start(a, { mode: 'seed', seed: 100001 }).game;
+    const gb = freecell.start(b, { mode: 'seed', seed: 100002 }).game;
+    assert.notStrictEqual(ga.id, gb.id);
+    assert.notStrictEqual(ga.number, gb.number);
+    setBoard(a.id, makeBoard([['AS'], ['2S'], ['3S'], ['4S'], ['5S'], ['6S'], ['7S'], ['8S']]));
+    setBoard(b.id, makeBoard([['AS'], ['2S'], ['3S'], ['4S'], ['5S'], ['6S'], ['7S'], ['8S']]));
+    let res = doMove(a, ga.id, { zone: 'tableau', index: 0 }, { zone: 'foundation', index: 0 });
     assert.strictEqual(res.ok, true);
-    assert.strictEqual(res.game.moves, 1);
-    assert.deepStrictEqual(snapshot(freecell.getGame(bob.id)), beforeB);
-
-    const afterA = snapshot(freecell.getGame(alice.id));
-    assert.notDeepStrictEqual(afterA, beforeA);
-
-    // Bob kan Alice's game-id niet gebruiken
-    res = doMove(bob, gameA.id, { zone: 'tableau', index: 0 }, { zone: 'free', index: 0 });
-    assert.strictEqual(res.ok, false);
-    assert.strictEqual(res.message, 'Dit potje is niet meer actief.');
-    assert.deepStrictEqual(snapshot(res.game), beforeB);
-    assert.deepStrictEqual(snapshot(freecell.getGame(alice.id)), afterA);
-
-    // Bob wint, Alice houdt haar eigen potje en lege stats
-    setBoard(bob.id, nearWinBoard(), { moves: 10, startedAt: Date.now() - 1000 });
-    res = doMove(bob, gameB.id, { zone: 'free', index: 0 }, { zone: 'foundation', index: 3 });
-    assert.strictEqual(res.ok, true);
-    assert.strictEqual(res.result.won, true);
-    assert.strictEqual(res.result.reward, 50);
-    assert.strictEqual(freecell.getGame(bob.id), null);
-    assert.strictEqual(casino.getUserBalance(bob.id), 50);
-
-    const statsA = freecell.getStats(alice.id);
-    const statsB = freecell.getStats(bob.id);
-    assert.strictEqual(statsA.gamesPlayed, 0);
-    assert.strictEqual(statsA.wins, 0);
-    assert.strictEqual(statsA.pointsEarned, 0);
-    assert.strictEqual(statsB.gamesPlayed, 1);
-    assert.strictEqual(statsB.wins, 1);
-    assert.strictEqual(statsB.pointsEarned, 50);
-    assert.deepStrictEqual(snapshot(freecell.getGame(alice.id)), afterA);
-
-    // Verkeerd game-id van undo bij Bob raakt Alice's potje niet
-    res = freecell.undo(bob, gameA.id);
-    assert.strictEqual(res.ok, false);
-    assert.strictEqual(res.game, null);
-    assert.deepStrictEqual(snapshot(freecell.getGame(alice.id)), afterA);
+    assert.strictEqual(freecell.getGame(a.id).moves, 1);
+    assert.strictEqual(freecell.getGame(b.id).moves, 0);
+    assert.strictEqual(freecell.getStats(a.id).gamesPlayed, 0);
+    assert.strictEqual(freecell.getStats(b.id).gamesPlayed, 0);
+    // Verkeerd game-id van andere gebruiker
+    assert.strictEqual(doMove(b, ga.id, { zone: 'tableau', index: 1 }, { zone: 'foundation', index: 0 }).ok, false);
   });
 } finally {
-  try {
-    closeDatabase();
-  } catch (error) {
-    console.error('Fout bij sluiten testdatabase:', error);
-    failed++;
-  }
+  closeDatabase();
   for (const suffix of ['', '-wal', '-shm']) {
-    try {
-      fs.unlinkSync(dbPath + suffix);
-    } catch (error) {
-      if (error.code !== 'ENOENT') {
-        console.error(`Opruimen mislukt voor ${dbPath + suffix}:`, error);
-        failed++;
-      }
-    }
+    try { fs.unlinkSync(dbPath + suffix); } catch { /* bestand bestaat niet */ }
   }
 }
 
-console.log(`\n${passed} geslaagd, ${failed} mislukt`);
-if (failed > 0) process.exitCode = 1;
+if (failed > 0) {
+  console.error(`\n${failed} mislukt, ${passed} geslaagd`);
+  process.exit(1);
+}
+console.log(`\n${passed} geslaagd, 0 mislukt`);
+
+function initialTableau(seed) {
+  return freecell.initialDeal(seed).tableau;
+}

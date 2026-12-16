@@ -1,5 +1,5 @@
 /**
- * Casino website (Rocket + Dagelijkse spin + Blackjack tafel + Roulette + Sterrenrad + Routegok + FreeCell)
+ * Casino website (Rocket + Dagelijkse spin + Blackjack tafel + Roulette + Sterrenrad + Routegok + Baker's Game)
  *   GET  /                          doorsturen naar /rocket
  *   GET  /rocket                    Rocket pagina
  *   GET  /spin, /daily              Dagelijkse spin pagina
@@ -42,9 +42,9 @@
  *   GET  /mines                     Mines
  *   GET  /api/mines/status          instellingen, saldo, eigen stats en lopend potje
  *   POST /api/mines/{start,reveal,cashout,auto}
- *   GET  /freecell                  Solitair FreeCell
+ *   GET  /freecell, /bakers-game    Solitair: Baker's Game (ook via /solitair-alias /freecell)
  *   GET  /api/freecell/status       instellingen, saldo, eigen stats en lopend potje
- *   POST /api/freecell/{start,move,undo}  nieuw potje / kaart(en) verplaatsen / ongedaan maken (50 punten per winst)
+ *   POST /api/freecell/{start,restart,move,undo,redo}  nieuw potje (winbaar/willekeurig/seed) / herstarten / zetten / undo / redo (50 punten per winst)
  *   GET  /api/plinko/status         instellingen, tabellen en eigen stats
  *   POST /api/plinko/drop           laat een bal vallen
  *   GET  /api/slots/status          instellingen, niveaus en eigen voortgang
@@ -146,7 +146,8 @@ const ONLINE_GAMES = {
   blackjack: 'Blackjack',
   plinko: 'Plinko',
   mines: 'Mines',
-  freecell: 'FreeCell',
+  freecell: "Baker's Game",
+  'bakers-game': "Baker's Game",
   slots: 'Slots',
   roulette: 'Roulette',
   sterrenrad: 'Sterrenrad',
@@ -163,7 +164,7 @@ const ONLINE_GAMES = {
   stats: 'Stats',
   weddenschappen: 'Weddenschappen'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/bakers-game', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
 const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
 const VENDOR_FILES = {
   'three.module.js': path.join(THREE_DIR, 'build', 'three.module.js'),
@@ -405,8 +406,8 @@ function createCasinoWebHandler() {
   const plinkoLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
   // Mines: elke geopende tegel is een verzoek
   const minesLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
-  // FreeCell: elke zet en undo is een verzoek (snel achter elkaar doorklikken moet kunnen)
-  const freecellLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 120 });
+  // Baker's Game: elke zet, undo, redo, hint of automatisch uitgevoerde zet is een verzoek
+  const freecellLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 200 });
   // Roulette: elke wijziging op de tafel wordt (gebundeld) naar de server gestuurd
   const rouletteLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 80 });
   // Routegok: een kaart laadt veel tegels tegelijk (per IP, want kijken mag ook zonder inloggen)
@@ -662,7 +663,7 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /freecell, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /bakersgame, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
     const limiter = action === 'plinko/drop' ? plinkoLimiter
@@ -702,9 +703,11 @@ function createCasinoWebHandler() {
       case 'mines/reveal': result = mines.reveal(user, body.game, body.tile); break;
       case 'mines/cashout': result = mines.cashOut(user, body.game); break;
       case 'mines/auto': result = mines.autoBet(user, body.bet, body.mines, body.tiles); break;
-      case 'freecell/start': result = freecell.start(user); break;
+      case 'freecell/start': result = freecell.start(user, body); break;
+      case 'freecell/restart': result = freecell.restart(user, body.game); break;
       case 'freecell/move': result = freecell.move(user, body); break;
       case 'freecell/undo': result = freecell.undo(user, body.game); break;
+      case 'freecell/redo': result = freecell.redo(user, body.game); break;
       case 'slots/spin': result = slots.spin(user, body.bet, body.machine); break;
       case 'roulette/bet': result = roulette.placeBets(user, body.bets); break;
       case 'sterrenrad/bet': result = sterrenrad.placeBets(user, body.bets); break;
@@ -959,6 +962,8 @@ function createCasinoWebHandler() {
         }
         case '/freecell':
         case '/freecell/':
+        case '/bakers-game':
+        case '/bakers-game/':
           sendPage(res, pages.freecell);
           return true;
         case '/api/freecell/status': {
@@ -1397,7 +1402,7 @@ function createCasinoWebHandler() {
       return true;
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|move|undo)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

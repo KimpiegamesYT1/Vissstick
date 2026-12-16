@@ -79,6 +79,10 @@ function runMigrations(db) {
   ensureColumn(db, 'bets', 'proposed_outcome', 'TEXT');
   ensureColumn(db, 'bets', 'proposed_by', 'TEXT');
   ensureColumn(db, 'bets', 'proposed_at', 'INTEGER');
+  // Baker's Game: redo-stack, dealtmodus en of de deal gegarandeerd winbaar is
+  ensureColumn(db, 'freecell_games', 'redo', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'freecell_games', 'mode', "TEXT NOT NULL DEFAULT 'winnable'");
+  ensureColumn(db, 'freecell_games', 'winnable', 'INTEGER');
 }
 
 /**

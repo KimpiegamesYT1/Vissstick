@@ -1,21 +1,25 @@
 /**
- * FreeCell / Solitaire (website)
+ * Baker's Game / Solitair (website) — de variant die op Solitaired "Baker's Game" heet.
  * Gratis potje per speler, één lopend potje tegelijk. De server is de baas: deal, zetten,
- * supermove-capaciteit, undo en uitbetaling. De browser speelt alleen de animaties af.
+ * supermove-capaciteit, undo/redo en uitbetaling. De browser speelt alleen de animaties af.
  *
- * Regels (standaard FreeCell):
+ * Regels (Baker's Game, 1:1 met de Solitaired-variant):
  * - 8 tableau-kolommen (0-3 krijgen 7 kaarten, 4-7 krijgen 6 kaarten, alles open)
- * - 4 vrije cellen en 4 thuisstapels in vaste volgorde S, H, D, C
- * - Tableau aflopend en wisselend van kleur; op een lege kolom mag elke kaart
- * - Thuisstapel per soort oplopend vanaf A; kaarten uit de thuisstapels gaan nooit terug
+ * - 4 vrije cellen en 4 basisstapels (foundations) in vaste volgorde S, H, D, C
+ * - Tableau aflopend in dezelfde soort (een 9♥ op een 10♥); een lege kolom mag elke kaart/reeks
+ * - Basisstapels per soort oplopend vanaf A; net als op Solitaired mag de bovenste kaart van een
+ *   basisstapel terug naar het tableau of een lege vrije cel ("worrying back")
  * - Supermove: (N+1) * 2^E naar een niet-lege kolom, (N+1) * 2^(E-1) naar een lege kolom
  *   (N = lege vrije cellen en E = lege kolommen vóór de zet)
  * - Een gewonnen potje levert 50 punten op, één keer per potje
+ * - Nieuwe potjes zijn standaard gegarandeerd winbaar; daarnaast kan de speler willekeurig
+ *   schudden, een potje herstarten of een specifieke seed opvragen.
  */
 
 const crypto = require('crypto');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
+const { WINNABLE_SEEDS, WINNABLE_SEED_SET } = require('./bakersDeals');
 
 const WIN_REWARD = 50;
 const COLUMNS = 8;
@@ -26,40 +30,47 @@ const RANK_VALUES = Object.fromEntries(RANKS.map((rank, index) => [rank, index +
 const SUIT_INDEX = Object.fromEntries(SUITS.map((suit, index) => [suit, index]));
 const MAX_HISTORY = 500;
 const VALID_ZONES = ['tableau', 'free', 'foundation'];
+const MIN_SEED = 1;
+const MAX_SEED = 2147483647;
 
 /** Kaartstring ("AS", "10H", "KD") naar rank en suit */
 function parseCard(card) {
   return { rank: RANK_VALUES[card.slice(0, -1)], suit: card.slice(-1) };
 }
 
-function isRed(suit) {
-  return suit === 'H' || suit === 'D';
+/** Deterministische PRNG (mulberry32); dezelfde als gebruikt bij de offline dealverificatie. */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-/** Volledig geschud deck van 52 kaarten (Fisher-Yates met crypto) */
-function shuffledDeck() {
+/** Deterministisch geschud deck voor een seed (Fisher-Yates). */
+function shuffledDeck(seed) {
   const deck = [];
   for (const suit of SUITS) {
     for (const rank of RANKS) deck.push(`${rank}${suit}`);
   }
+  const rng = mulberry32(seed);
   for (let i = deck.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(0, i + 1);
+    const j = Math.floor(rng() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
 }
 
-/** Eén voor één uitdelen op kolom i % 8 */
-function dealTableau() {
-  const deck = shuffledDeck();
+/** Beginstand voor een seed: één voor één uitdelen op kolom i % 8. */
+function initialDeal(seed) {
+  const deck = shuffledDeck(seed);
   const tableau = Array.from({ length: COLUMNS }, () => []);
   for (let i = 0; i < deck.length; i++) tableau[i % COLUMNS].push(deck[i]);
-  return tableau;
-}
-
-function emptyState() {
   return {
-    tableau: Array.from({ length: COLUMNS }, () => []),
+    tableau,
     freeCells: Array(FREE_CELLS).fill(null),
     foundations: Array.from({ length: SUITS.length }, () => [])
   };
@@ -73,8 +84,19 @@ function cloneState(state) {
   };
 }
 
+function snapshotOf(state, moves) {
+  return { ...cloneState(state), moves };
+}
+
 function getConfig() {
-  return { reward: WIN_REWARD, columns: COLUMNS, freeCells: FREE_CELLS, suits: [...SUITS] };
+  return {
+    reward: WIN_REWARD,
+    columns: COLUMNS,
+    freeCells: FREE_CELLS,
+    suits: [...SUITS],
+    variant: 'bakers_game',
+    winnableByDefault: true
+  };
 }
 
 function getStats(userId) {
@@ -103,30 +125,37 @@ function loadGame(userId) {
   if (!row) return null;
   const state = JSON.parse(row.state);
   const history = JSON.parse(row.history || '[]');
+  const redo = JSON.parse(row.redo || '[]');
   return {
     id: row.game_id,
     number: row.number,
+    mode: row.mode || 'winnable',
+    winnable: row.winnable === null || row.winnable === undefined ? null : Boolean(row.winnable),
     tableau: state.tableau,
     freeCells: state.freeCells,
     foundations: state.foundations,
     moves: row.moves,
     startedAt: row.started_at,
-    history
+    history,
+    redo
   };
 }
 
-/** Wat de speler van een lopend potje mag zien (zonder history) */
+/** Wat de speler van een lopend potje mag zien (zonder history/redo) */
 function publicGame(game) {
   if (!game) return null;
   const state = cloneState(game);
   return {
     id: game.id,
     number: game.number,
+    mode: game.mode || 'winnable',
+    winnable: (game.mode || 'winnable') === 'winnable' || game.winnable === true ? true : null,
     tableau: state.tableau,
     freeCells: state.freeCells,
     foundations: state.foundations,
     moves: game.moves,
     canUndo: game.history.length > 0,
+    canRedo: game.redo.length > 0,
     startedAt: game.startedAt,
     elapsedMs: Date.now() - game.startedAt
   };
@@ -186,45 +215,111 @@ function recordLoss(user) {
   `).run(user.id, user.username);
 }
 
-/** Nieuw potje; een lopend potje met zetten telt als verlies */
-function start(user) {
+function fail(message, game) {
+  return { ok: false, message, game: publicGame(game) };
+}
+
+/** Kies een seed voor een nieuw potje. */
+function chooseSeed(mode, excludeNumber) {
+  if (mode === 'winnable') {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const seed = WINNABLE_SEEDS[crypto.randomInt(0, WINNABLE_SEEDS.length)];
+      if (seed !== excludeNumber) return { seed, winnable: true };
+    }
+    return { seed: WINNABLE_SEEDS[0], winnable: true };
+  }
+  let seed = crypto.randomInt(100000, 1000000);
+  if (seed === excludeNumber) seed = crypto.randomInt(100000, 1000000);
+  return { seed, winnable: WINNABLE_SEED_SET.has(seed) ? true : null };
+}
+
+/** Nieuw potje; een lopend potje met zetten telt als verlies. */
+function start(user, options = {}) {
   return getDatabase().transaction(() => {
     const db = getDatabase();
     casino.getOrCreateUser(user.id, user.username);
 
-    const running = db.prepare('SELECT moves FROM freecell_games WHERE user_id = ?').get(user.id);
+    const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+    const mode = opts.mode === undefined ? 'winnable' : String(opts.mode);
+    if (mode !== 'winnable' && mode !== 'random' && mode !== 'seed') {
+      return { ok: false, message: 'Onbekende spelmodus.' };
+    }
+
+    let seed;
+    let winnable;
+    if (mode === 'seed') {
+      seed = Number(opts.seed);
+      if (!Number.isSafeInteger(seed) || seed < MIN_SEED || seed > MAX_SEED) {
+        return { ok: false, message: 'Ongeldig potnummer.' };
+      }
+      winnable = WINNABLE_SEED_SET.has(seed) ? true : null;
+    }
+
+    const running = db.prepare('SELECT number, moves FROM freecell_games WHERE user_id = ?').get(user.id);
+    if (mode !== 'seed') {
+      const picked = chooseSeed(mode, running ? running.number : null);
+      seed = picked.seed;
+      winnable = picked.winnable;
+    }
     if (running) {
       if (running.moves > 0) recordLoss(user);
       db.prepare('DELETE FROM freecell_games WHERE user_id = ?').run(user.id);
     }
 
-    const state = emptyState();
-    state.tableau = dealTableau();
+    const state = initialDeal(seed);
     const game = {
       id: crypto.randomBytes(8).toString('hex'),
-      number: crypto.randomInt(100000, 1000000),
+      number: seed,
+      mode,
+      winnable,
       tableau: state.tableau,
       freeCells: state.freeCells,
       foundations: state.foundations,
       moves: 0,
       startedAt: Date.now(),
-      history: []
+      history: [],
+      redo: []
     };
 
     db.prepare(`
-      INSERT INTO freecell_games (user_id, game_id, number, state, history, moves, started_at)
-      VALUES (?, ?, ?, ?, '[]', 0, ?)
-    `).run(user.id, game.id, game.number, JSON.stringify(state), game.startedAt);
+      INSERT INTO freecell_games (user_id, game_id, number, state, history, redo, moves, started_at, mode, winnable)
+      VALUES (?, ?, ?, ?, '[]', '[]', 0, ?, ?, ?)
+    `).run(user.id, game.id, game.number, JSON.stringify(state), game.startedAt, game.mode, game.winnable === true ? 1 : null);
 
     return { ok: true, message: '', game: publicGame(game) };
   })();
 }
 
-function fail(message, game) {
-  return { ok: false, message, game: publicGame(game) };
+/** Huidig potje met dezelfde deal en teller opnieuw beginnen (telt niet als verlies). */
+function restart(user, gameId) {
+  return getDatabase().transaction(() => {
+    const db = getDatabase();
+    const game = loadGame(user.id);
+    if (!game || typeof gameId !== 'string' || gameId !== game.id) {
+      return { ok: false, message: 'Dit potje is niet meer actief.', game: publicGame(game) };
+    }
+    const state = initialDeal(game.number);
+    const fresh = {
+      ...game,
+      id: crypto.randomBytes(8).toString('hex'),
+      tableau: state.tableau,
+      freeCells: state.freeCells,
+      foundations: state.foundations,
+      moves: 0,
+      startedAt: Date.now(),
+      history: [],
+      redo: []
+    };
+    db.prepare(`
+      UPDATE freecell_games
+      SET game_id = ?, state = ?, history = '[]', redo = '[]', moves = 0, started_at = ?, updated_at = datetime('now')
+      WHERE user_id = ?
+    `).run(fresh.id, JSON.stringify(state), fresh.startedAt, user.id);
+    return { ok: true, message: '', game: publicGame(fresh) };
+  })();
 }
 
-/** Eén zet, eventueel een reeks vanaf de bovenkant van een tableau-kolom */
+/** Eén zet, eventueel een reeks vanaf de bovenkant van een tableau-kolom. */
 function move(user, body) {
   return getDatabase().transaction(() => {
     const db = getDatabase();
@@ -253,19 +348,22 @@ function move(user, body) {
     if (!Number.isInteger(to.index) || to.index < 0 || to.index > toMax) {
       return fail('Ongeldige zet: ongeldige bestemming.', game);
     }
-    if (from.zone === 'foundation') {
-      return fail('Kaarten uit de thuisstapels mogen niet terug.', game);
-    }
 
     const count = body.count === undefined ? 1 : body.count;
     if (!Number.isInteger(count) || count < 1) {
       return fail('Kies een geldig aantal kaarten.', game);
     }
     if (from.zone !== 'tableau' && count !== 1) {
-      return fail('Je kunt maar één kaart uit een vrije cel verplaatsen.', game);
+      return fail('Je kunt maar één kaart tegelijk van een vrije cel of basisstapel verplaatsen.', game);
     }
     if (from.zone === to.zone && from.index === to.index) {
       return fail('Je kunt geen kaart naar dezelfde plek verplaatsen.', game);
+    }
+    if (from.zone === 'foundation') {
+      if (to.zone === 'foundation') return fail('Vanuit een basisstapel kun je alleen naar het tableau of een vrije cel.', game);
+      if (to.zone === 'free' && game.freeCells[to.index] !== null) {
+        return fail('Deze vrije cel is niet leeg.', game);
+      }
     }
 
     const state = cloneState(game);
@@ -281,31 +379,34 @@ function move(user, body) {
       for (let i = startIndex; i < column.length - 1; i++) {
         const lower = parseCard(column[i]);
         const higher = parseCard(column[i + 1]);
-        if (lower.rank !== higher.rank + 1 || isRed(lower.suit) === isRed(higher.suit)) {
-          return fail('Deze kaarten vormen geen geldige aflopende reeks met wisselende kleuren.', game);
+        if (lower.suit !== higher.suit || lower.rank !== higher.rank + 1) {
+          return fail('Deze kaarten vormen geen geldige aflopende reeks van dezelfde soort.', game);
         }
       }
       moving = column.slice(startIndex);
-    } else {
+    } else if (from.zone === 'free') {
       const card = state.freeCells[from.index];
       if (!card) return fail('Deze vrije cel is leeg.', game);
       moving = [card];
+    } else {
+      const stack = state.foundations[from.index];
+      if (stack.length === 0) return fail('Deze basisstapel is leeg.', game);
+      moving = [stack[stack.length - 1]];
     }
 
     const first = parseCard(moving[0]);
 
     if (to.zone === 'foundation') {
-      if (count !== 1) return fail('Je kunt maar één kaart naar een thuisstapel verplaatsen.', game);
+      if (count !== 1) return fail('Je kunt maar één kaart naar een basisstapel verplaatsen.', game);
       const foundation = state.foundations[to.index];
       if (SUIT_INDEX[first.suit] !== to.index) {
-        return fail('Deze kaart hoort niet bij deze thuisstapel.', game);
+        return fail('Deze kaart hoort niet bij deze basisstapel.', game);
       }
       if (first.rank !== foundation.length + 1) {
-        return fail('Deze kaart past niet op de thuisstapel.', game);
+        return fail('Deze kaart past niet op de basisstapel.', game);
       }
     } else if (to.zone === 'free') {
       if (count !== 1) return fail('Je kunt maar één kaart in een vrije cel leggen.', game);
-      if (from.zone === 'free') return fail('Je kunt een kaart niet van een vrije cel naar een vrije cel verplaatsen.', game);
       if (state.freeCells[to.index] !== null) return fail('Deze vrije cel is niet leeg.', game);
     } else {
       const emptyFreeCells = state.freeCells.filter(card => card === null).length;
@@ -319,8 +420,8 @@ function move(user, body) {
       }
       if (destination.length > 0) {
         const top = parseCard(destination[destination.length - 1]);
-        if (top.rank !== first.rank + 1 || isRed(top.suit) === isRed(first.suit)) {
-          return fail('Deze kaart past niet op de bovenste kaart van die kolom.', game);
+        if (top.suit !== first.suit || top.rank !== first.rank + 1) {
+          return fail('Deze kaart past niet op de bovenste kaart van die kolom (zelfde soort en één rang hoger nodig).', game);
         }
       }
     }
@@ -328,12 +429,14 @@ function move(user, body) {
     // Geldige zet: snapshot voor undo bewaren en het bord bijwerken
     const history = game.history.slice();
     if (history.length >= MAX_HISTORY) history.shift();
-    history.push({ ...cloneState(state), moves: game.moves });
+    history.push(snapshotOf(state, game.moves));
 
     if (from.zone === 'tableau') {
       state.tableau[from.index].splice(state.tableau[from.index].length - count, count);
-    } else {
+    } else if (from.zone === 'free') {
       state.freeCells[from.index] = null;
+    } else {
+      state.foundations[from.index].pop();
     }
 
     if (to.zone === 'foundation') {
@@ -345,13 +448,14 @@ function move(user, body) {
     }
 
     const moves = game.moves + 1;
+    const redo = [];
     const won = state.foundations.every(stack => stack.length === 13);
 
     if (won) {
       const timeMs = Date.now() - game.startedAt;
       db.prepare('DELETE FROM freecell_games WHERE user_id = ?').run(user.id);
       recordWin(user, timeMs, moves);
-      casino.addBalance(user.id, user.username, WIN_REWARD, 'FreeCell gewonnen');
+      casino.addBalance(user.id, user.username, WIN_REWARD, 'Baker\'s Game gewonnen');
       return {
         ok: true,
         message: '',
@@ -361,19 +465,19 @@ function move(user, body) {
     }
 
     db.prepare(`
-      UPDATE freecell_games SET state = ?, history = ?, moves = ?, updated_at = datetime('now')
+      UPDATE freecell_games SET state = ?, history = ?, redo = ?, moves = ?, updated_at = datetime('now')
       WHERE user_id = ?
-    `).run(JSON.stringify(state), JSON.stringify(history), moves, user.id);
+    `).run(JSON.stringify(state), JSON.stringify(history), JSON.stringify(redo), moves, user.id);
 
     return {
       ok: true,
       message: '',
-      game: publicGame({ ...game, ...state, moves, history })
+      game: publicGame({ ...game, ...state, moves, history, redo })
     };
   })();
 }
 
-/** Laatste zet ongedaan maken (bord en zetten, timer blijft lopen) */
+/** Laatste zet ongedaan maken (bord en zetten; timer blijft lopen). */
 function undo(user, gameId) {
   return getDatabase().transaction(() => {
     const db = getDatabase();
@@ -387,6 +491,10 @@ function undo(user, gameId) {
 
     const history = game.history.slice();
     const snapshot = history.pop();
+    const redo = game.redo.slice();
+    if (redo.length >= MAX_HISTORY) redo.shift();
+    redo.push(snapshotOf(game, game.moves));
+
     const state = {
       tableau: snapshot.tableau,
       freeCells: snapshot.freeCells,
@@ -395,14 +503,52 @@ function undo(user, gameId) {
     const moves = snapshot.moves;
 
     db.prepare(`
-      UPDATE freecell_games SET state = ?, history = ?, moves = ?, updated_at = datetime('now')
+      UPDATE freecell_games SET state = ?, history = ?, redo = ?, moves = ?, updated_at = datetime('now')
       WHERE user_id = ?
-    `).run(JSON.stringify(state), JSON.stringify(history), moves, user.id);
+    `).run(JSON.stringify(state), JSON.stringify(history), JSON.stringify(redo), moves, user.id);
 
     return {
       ok: true,
       message: '',
-      game: publicGame({ ...game, ...state, moves, history })
+      game: publicGame({ ...game, ...state, moves, history, redo })
+    };
+  })();
+}
+
+/** Een ongedaan gemaakte zet opnieuw uitvoeren. */
+function redo(user, gameId) {
+  return getDatabase().transaction(() => {
+    const db = getDatabase();
+    const game = loadGame(user.id);
+    if (!game || typeof gameId !== 'string' || gameId !== game.id) {
+      return { ok: false, message: 'Dit potje is niet meer actief.', game: publicGame(game) };
+    }
+    if (game.redo.length === 0) {
+      return { ok: false, message: 'Er is niets om opnieuw te doen.', game: publicGame(game) };
+    }
+
+    const redo = game.redo.slice();
+    const snapshot = redo.pop();
+    const history = game.history.slice();
+    if (history.length >= MAX_HISTORY) history.shift();
+    history.push(snapshotOf(game, game.moves));
+
+    const state = {
+      tableau: snapshot.tableau,
+      freeCells: snapshot.freeCells,
+      foundations: snapshot.foundations
+    };
+    const moves = snapshot.moves;
+
+    db.prepare(`
+      UPDATE freecell_games SET state = ?, history = ?, redo = ?, moves = ?, updated_at = datetime('now')
+      WHERE user_id = ?
+    `).run(JSON.stringify(state), JSON.stringify(history), JSON.stringify(redo), moves, user.id);
+
+    return {
+      ok: true,
+      message: '',
+      game: publicGame({ ...game, ...state, moves, history, redo })
     };
   })();
 }
@@ -413,6 +559,11 @@ module.exports = {
   getStats,
   getGame,
   start,
+  restart,
   move,
-  undo
+  undo,
+  redo,
+  // Handig voor tests en verificatie
+  initialDeal,
+  shuffledDeck
 };
