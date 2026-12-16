@@ -402,8 +402,10 @@ export class VoxelWorld {
     const now = performance.now();
     let n = 0;
     for (const [key, d] of this.dirty) {
-      // Stoppen als de volgende chunk (geschat op het gemiddelde) niet meer binnen `ms` past; de eerste altijd.
-      if (n >= budget || (n > 0 && performance.now() - now + this.buildAvg >= ms)) break;
+      // Stoppen als de volgende chunk (met een ruime schatting: chunks verschillen in grootte en er kan een
+      // vuilnisophaling tussen zitten) niet meer binnen `ms` past; de eerste altijd. Zo bouwt één frame niet te veel
+      // chunks achter elkaar en blijft de frametijd gelijkmatig.
+      if (n >= budget || (n > 0 && performance.now() - now + Math.max(this.buildAvg * 1.8, 0.8) >= ms)) break;
       if (now - d.last < (d.settle ?? SETTLE) && now - d.first < MAX_WAIT) continue;
       n++;
       this.dirty.delete(key);

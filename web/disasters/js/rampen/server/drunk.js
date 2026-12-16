@@ -8,7 +8,7 @@
 export const id = 'drunk';
 
 export const DRUNK = {
-  duur: [500, 700],   // ticks (25-35 s), willekeurig gekozen bij de start
+  duur: [700, 1000],  // ticks (35-50 s), willekeurig gekozen bij de start (16 dec 2026: was 25-35 s)
   einde: 2.5,         // s dat de melding "weer nuchter" in de actiebalk blijft
 };
 

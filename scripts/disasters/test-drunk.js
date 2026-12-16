@@ -16,7 +16,7 @@ const check = (naam, v, uitleg = '') => {
 {
   check('id = drunk', id === 'drunk');
   const [a, b] = DRUNK.duur;
-  check('duur 25-35 s (500-700 ticks)', a === 500 && b === 700, `${a}-${b}`);
+  check('duur 35-50 s (700-1000 ticks)', a === 700 && b === 1000, `${a}-${b}`);
   const berichten = [];
   let wijzigingen = 0;
   const spelers = [{ id: 'a', naam: 'a', levend: true, pos: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, grond: true, sluip: false } }];
@@ -27,29 +27,29 @@ const check = (naam, v, uitleg = '') => {
   };
   const srv = maakServer(), s = {};
   srv.start(sctx, s);
-  check('random 0 -> 500 ticks', s.duur === 500 && s.nu === 0, `${s.duur}/${s.nu}`);
-  check('startbericht { duur }', berichten.length === 1 && berichten[0].duur === 500 && Object.keys(berichten[0]).length === 1, JSON.stringify(berichten));
-  check('toestand { duur, nu }', JSON.stringify(srv.toestand(sctx, s)) === '{"duur":500,"nu":0}');
+  check('random 0 -> 700 ticks', s.duur === 700 && s.nu === 0, `${s.duur}/${s.nu}`);
+  check('startbericht { duur }', berichten.length === 1 && berichten[0].duur === 700 && Object.keys(berichten[0]).length === 1, JSON.stringify(berichten));
+  check('toestand { duur, nu }', JSON.stringify(srv.toestand(sctx, s)) === '{"duur":700,"nu":0}');
   let klaar = false;
-  for (let i = 0; i < 499; i++) if (srv.tick(sctx, s, (i + 1) / 20) === 'klaar') klaar = true;
-  check('na 499 ticks nog niet klaar', !klaar && s.nu === 499);
-  check('toestand telt mee', srv.toestand(sctx, s).nu === 499);
-  const uit = srv.tick(sctx, s, 25);
-  check('na 500 ticks klaar', uit === 'klaar' && s.nu === 500);
+  for (let i = 0; i < 699; i++) if (srv.tick(sctx, s, (i + 1) / 20) === 'klaar') klaar = true;
+  check('na 699 ticks nog niet klaar', !klaar && s.nu === 699);
+  check('toestand telt mee', srv.toestand(sctx, s).nu === 699);
+  const uit = srv.tick(sctx, s, 35);
+  check('na 700 ticks klaar', uit === 'klaar' && s.nu === 700);
   check('einde-bericht', berichten.length === 2 && berichten[1].einde === true, JSON.stringify(berichten));
   check('geen blokwijzigingen', wijzigingen === 0);
   check('berichten klein', JSON.stringify(berichten).length < 80, JSON.stringify(berichten));
 
-  // Bovengrens en andere random-waarden: altijd 25-35 s.
+  // Bovengrens en andere random-waarden: altijd 35-50 s.
   for (const r of [0.999999, 0.5, 0.123, 0.75]) {
     const s2 = {};
     const c2 = { ...sctx, random: () => r, zend() {} };
     srv.start(c2, s2);
-    check(`random ${r} binnen 500-700`, s2.duur >= 500 && s2.duur <= 700, String(s2.duur));
+    check(`random ${r} binnen 700-1000`, s2.duur >= 700 && s2.duur <= 1000, String(s2.duur));
   }
   const sHi = {};
   srv.start({ ...sctx, random: () => 0.999999, zend() {} }, sHi);
-  check('random ~1 -> 700 ticks (35 s)', sHi.duur === 700, String(sHi.duur));
+  check('random ~1 -> 1000 ticks (50 s)', sHi.duur === 1000, String(sHi.duur));
 
   const sStop = {};
   srv.start(sctx, sStop);
@@ -89,7 +89,7 @@ b.manager.start('drunk');
 const entry = b.manager.active.get('drunk');
 check('drunk gestart', b.manager.isActive('drunk') && !!entry);
 const s = entry.state;
-check('browser kent de duur van de server', Number.isFinite(s.duur) && s.duur >= 500 && s.duur <= 700, s.duur);
+check('browser kent de duur van de server', Number.isFinite(s.duur) && s.duur >= 700 && s.duur <= 1000, s.duur);
 check('mesh in de effecten-groep', b.effecten.group.children.length === basisKinderen + 1 && !!s.mesh);
 check('overlay aangemaakt en verborgen tot leven', !!s.overlay && s.overlay.style.display === 'none');
 const overlay = s.overlay;

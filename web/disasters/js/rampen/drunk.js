@@ -2,17 +2,18 @@
 // - Alleen voor de eigen levende speler (dood of toeschouwer niet): de ramp blijft wel lopen op de server; na een
 //   respawn komen de effecten terug zolang de ramp nog duurt.
 // - Nausea: het beeld wiebelt en kantelt (dosis zwaaien, dutch angle) via een CSS-transform op het
-//   renderer-canvas. 16 dec 2026 op verzoek van de gebruiker heftiger: ±3,25° kantelen en ±0,85° scheef in de basis,
-//   ±0,75% heen-en-weer schuiven. Af en toe (± elke 7-11 s) een korte, sterkere vervormingsgolf (1,5-2,4 s, vloeiend
-//   in en uit): extra kanteling tot ±7°, scheef trekken tot ±3,25° en inzoomen. De schaal groeit mee (nodig voor de
-//   hoeken, ruim onder de bovengrens 1,5) zodat er nooit randen van het canvas in beeld komen. Geen flitsen.
+//   renderer-canvas. 16 dec 2026 (tweede keer) nog heftiger en gevarieerder: per ronde andere frequenties/fases,
+//   basis tot ±5,8° kantelen, ±1,75° scheef en ±1,4% heen-en-weer schuiven, plus een lichte ongelijkmatige
+//   uitrekking (scaleX/scaleY). Af en toe (elke ±4-9 s) een korte, sterkere vervormingsgolf (1,3-2,7 s, vloeiend in
+//   en uit): extra kanteling tot ±10,8°, scheef trekken tot ±5° en inzoomen. De schaal groeit mee met hoeken/skew/
+//   verschuiving/strek (bovengrens 1,9) zodat er nooit randen van het canvas in beeld komen. Geen flitsen.
 // - Kleuren: de kleurtoon draait langzaam rond (CSS hue-rotate, ±16°/s) met een zacht wisselende verzadiging en
 //   helderheid, plus een zachte kleurwaas/vignette-overlay over het beeld (onder de HUD, pointer-events: none).
 // - Hallucineren: af en toe verschijnt een nep-blok in de lucht rond de speler (2,2-4 s, langzaam in- en uitfaden,
 //   maximaal 4 tegelijk). Het ziet eruit als een echt blok uit de map: textuur uit de atlas van de wereld, kleur en
 //   boven/zij/onder-kanten zoals in de chunks (één InstancedMesh aan ctx.effecten.group). Het is ALLEEN beeld: nooit
 //   ctx.change of wereldblokken, geen botsing, geen server-state; andere spelers zien het niet.
-// - Tijdelijk: de server kiest 25-35 s (DRUNK.duur, server/drunk.js) en stopt de ramp zelf. Berichten: { duur } bij de
+// - Tijdelijk: de server kiest 35-50 s (DRUNK.duur, server/drunk.js) en stopt de ramp zelf. Berichten: { duur } bij de
 //   start, { einde: true } vlak voor het stoppen; toestand() voor laatkomers geeft { duur, nu } (ticks).
 // - Geen schade: leuk en desoriënterend, maar eerlijk en speelbaar. De browser rekent dus niets aan de speler.
 // - Zuinig: de servertick is één teller; in de browser geen allocaties in het gewone tick-pad (op de CSS-strings na),
@@ -209,40 +210,51 @@ function golfEnvelope(s) {
     const u = (s.t - s.golfStart) / s.golfDuur;
     if (u >= 1) {
       s.golfStart = -1;
-      s.volgendeGolf = s.t + 6.5 + Math.random() * 4.5;
+      s.volgendeGolf = s.t + 4.2 + Math.random() * 4.5;
     } else if (u > 0) {
       const sn = Math.sin(Math.PI * u);
       golf = sn * sn * s.golfSterkte;                 // vloeiend in en uit, geen sprong
     }
   } else if (s.t >= s.volgendeGolf) {
     s.golfStart = s.t;
-    s.golfDuur = 1.5 + Math.random() * 0.9;
-    s.golfSterkte = 0.8 + Math.random() * 0.2;
+    s.golfDuur = 1.3 + Math.random() * 1.4;
+    s.golfSterkte = 0.65 + Math.random() * 0.45;
     s.golfRichting = Math.random() < 0.5 ? -1 : 1;
+    s.golfKant = Math.random() < 0.5 ? -1 : 1;
   }
   return golf;
 }
 
 // Het wiebelen, kantelen, vervormen en de kleurtoon. Alleen het canvas (en de waas erover) veranderen; de HUD blijft
-// leesbaar. De schaal groeit mee met de hoeken, zodat er nooit randen zichtbaar worden.
+// leesbaar. Elke ronde heeft eigen frequenties/fases (s.variatie), zodat het niet steeds hetzelfde patroon is. De
+// schaal groeit mee met de hoeken, scheefte, verschuiving en strek, zodat er nooit randen zichtbaar worden.
 function pasBeeldToe(s, golf) {
   if (!s.canvas && !s.overlay) return;
-  const t = s.t;
-  const rot = 2.4 * Math.sin(t * 0.68) + 0.85 * Math.sin(t * 1.12 + 1.1) + golf * 3.7 * s.golfRichting;
-  const skew = 0.85 * Math.sin(t * 0.5 + 0.6) + golf * 2.4 * s.golfRichting;
-  const tx = 0.75 * Math.sin(t * 0.66 + 0.4) + golf * 1.15 * Math.sin(t * 0.95 + 1.1);
-  const ty = 0.65 * Math.cos(t * 0.78 + 0.9) + golf * 0.95 * Math.cos(t * 0.86 + 0.2);
-  // Hoeveel de canvas moet inzoomen zodat de gedraaide/geschoven/scheefgetrokken rechthoek de viewport altijd vult:
-  // draaien vraagt (cos + R·sin) met R = max(breedte/hoogte, hoogte/breedte); scheef trekken en verschuiven tellen erbij.
+  const t = s.t, v = s.variatie;
+  const w = v ? v.sterkte : 1;
+  const p = v ? v.fase : [0, 1.1, 0.6, 0.9];
+  const f = v ? v.freq : [0.68, 1.12, 0.5, 1.63];
+  const adem = 0.8 + 0.2 * Math.sin(t * f[3] * 0.45 + p[3]);   // langzame golf in hoe hard het zwalkt
+  const rot = w * adem * (3.4 * Math.sin(t * f[0] + p[0]) + 1.3 * Math.sin(t * f[1] + p[1]) + 0.6 * Math.sin(t * 2.05 + p[2]))
+    + golf * 5.0 * (s.golfKant || s.golfRichting);
+  const skew = w * adem * (1.15 * Math.sin(t * f[0] * 0.78 + p[2]) + 0.45 * Math.sin(t * f[1] * 1.25 + p[3]))
+    + golf * 3.2 * s.golfRichting;
+  const tx = 0.95 * Math.sin(t * f[0] * 0.95 + p[1]) + 0.45 * Math.sin(t * f[1] * 1.1 + p[3]) + golf * 1.5 * Math.sin(t * 1.1 + p[0]);
+  const ty = 0.85 * Math.cos(t * f[0] * 1.12 + p[2]) + 0.4 * Math.cos(t * f[1] * 0.9 + p[0]) + golf * 1.25 * Math.cos(t * 0.95 + p[1]);
+  const strek = 0.04 * Math.sin(t * f[3] + p[1]) + 0.025 * Math.sin(t * 1.7 + p[2]) + golf * 0.06 * s.golfRichting;
+  // Hoeveel de canvas moet inzoomen zodat de gedraaide/geschoven/scheefgetrokken/gestrekte rechthoek de viewport
+  // altijd vult: draaien vraagt (cos + R·sin) met R = max(breedte/hoogte, hoogte/breedte); scheef, verschuiven en
+  // strekken tellen erbij. scaleX/scaleY verschillen licht (strek), dus deel door (1 - |strek|).
   const rad = Math.abs(rot) * Math.PI / 180, R = s.verhouding || 1.78;
   const nodig = Math.cos(rad) + R * Math.sin(rad) + R * 0.0174533 * Math.abs(skew) + 2 * (Math.abs(tx) + Math.abs(ty)) / 100;
-  const scale = Math.min(1.5, Math.max(1.03, nodig + 0.015));
+  const zoom = Math.min(1.9, Math.max(1.03, (nodig + 0.015) / Math.max(0.5, 1 - Math.abs(strek))));
+  const sx = zoom * (1 + strek), sy = zoom * (1 - strek);
   const hue = t * 16 + 25 * Math.sin(t * 0.31 + 0.5);
   const sat = 1.12 + 0.22 * Math.sin(t * 0.47 + 0.8) + 0.16 * golf;
   const bri = 1 + 0.035 * Math.sin(t * 0.6) + 0.025 * golf;
   const filter = `hue-rotate(${hue.toFixed(1)}deg) saturate(${sat.toFixed(2)}) brightness(${bri.toFixed(3)})`;
   if (s.canvas) {
-    s.canvas.style.transform = `translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%) rotate(${rot.toFixed(2)}deg) skewX(${skew.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+    s.canvas.style.transform = `translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%) rotate(${rot.toFixed(2)}deg) skewX(${skew.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
     s.canvas.style.filter = filter;
   }
   if (s.overlay) {
@@ -292,7 +304,7 @@ export function drunk() {
   return {
     id: 'drunk',
     naam: 'Drunk',
-    soort: 'secundair',   // Hypixel: tijdelijk (de wiki noemt geen duur; gekozen 25-35 s)
+    soort: 'secundair',   // Hypixel: tijdelijk (de wiki noemt geen duur; gekozen 35-50 s)
     kleur: 'geel',
     tekst: 'Je bent dronken!',
 
@@ -312,8 +324,13 @@ export function drunk() {
         s.verhouding = Math.max(vr, 1 / vr);
       }
       s.t = 0;
-      s.golfStart = -1; s.volgendeGolf = 2.5 + Math.random() * 2.5;
-      s.golfDuur = 2; s.golfSterkte = 1; s.golfRichting = 1;
+      s.variatie = {
+        fase: [Math.random() * TAU, Math.random() * TAU, Math.random() * TAU, Math.random() * TAU],
+        freq: [0.55 + Math.random() * 0.25, 0.95 + Math.random() * 0.35, 1.35 + Math.random() * 0.4, 0.38 + Math.random() * 0.22],
+        sterkte: 0.85 + Math.random() * 0.25,
+      };
+      s.golfStart = -1; s.volgendeGolf = 2.0 + Math.random() * 2.5;
+      s.golfDuur = 2; s.golfSterkte = 1; s.golfRichting = 1; s.golfKant = 1;
       s.verschijnT = 1.0 + Math.random() * 1.8;
       s.fb = new Uint8Array(MAX_BLOK);
       s.fx = new Float32Array(MAX_BLOK); s.fy = new Float32Array(MAX_BLOK); s.fz = new Float32Array(MAX_BLOK);
@@ -398,8 +415,8 @@ export function drunk() {
         s.levend = true;
         s.t = 0;
         s.golfStart = -1;
-        s.volgendeGolf = 2.5 + Math.random() * 2.5;
-        s.golfDuur = 2; s.golfSterkte = 1; s.golfRichting = 1;
+        s.volgendeGolf = 2.0 + Math.random() * 2.5;
+        s.golfDuur = 2; s.golfSterkte = 1; s.golfRichting = 1; s.golfKant = 1;
         s.verschijnT = 1.0 + Math.random() * 1.8;
         s.fb.fill(0);
         if (s.attrs) { s.attrs.aAlpha.array.fill(0); s.attrs.aAlpha.needsUpdate = true; }
