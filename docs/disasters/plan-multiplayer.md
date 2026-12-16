@@ -99,6 +99,7 @@ WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPR
   geen punten en tellen niet mee voor het minimum van 2 deelnemers. Ze hebben geen voorrang: bij een volle lobby sluit de
   server de gast die het langst niets deed (code 4003). Een gast die `gastInactief` seconden (standaard 300) geen bericht
   stuurt, gaat eruit (code 4004); de browser laat dan "Te lang inactief" zien en verbindt niet opnieuw.
+  Toeschouwers (dood of tijdens het spel binnengekomen) worden nooit om inactiviteit gekickt, ook gasten niet.
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
   speler-natuurkunde is het een botsing zoals tegen een blok (ook bij vliegen). De server zet spelers die er toch buiten komen
   terug. Onder de map blijft de leegte (void) zoals nu.

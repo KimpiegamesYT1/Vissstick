@@ -607,10 +607,12 @@ class Lobby {
 
   tick(nu) {
     this.nu = nu;
-    // Gasten (niet ingelogd) die niets meer doen verlaten de lobby. Ingelogde spelers blijven altijd staan.
+    // Gasten (niet ingelogd) die niets meer doen verlaten de lobby. Ingelogde spelers blijven altijd staan, en
+    // toeschouwers (dood of binnengekomen tijdens het spel) worden nooit om inactiviteit gekickt: wie alleen
+    // meewerkt is niet inactief. Ook gasten dus niet.
     if (this.cfg.gastInactief > 0) {
       for (const s of [...this.spelers.values()]) {
-        if (s.gast && s.verbonden && nu - (s.laatstActief ?? nu) >= this.cfg.gastInactief * 1000) {
+        if (s.gast && s.verbonden && s.rol !== 'toeschouwer' && nu - (s.laatstActief ?? nu) >= this.cfg.gastInactief * 1000) {
           this.verwijder(s, 4004, 'inactief');
         }
       }

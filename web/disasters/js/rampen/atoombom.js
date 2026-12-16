@@ -40,7 +40,7 @@ export function atoombom() {
         s.kant = m.kant;
         // Precies op de blokranden (iets ruimer, anders flikkeren de buitenste vlakken).
         if (mk) mk.uMarkBox.value.set(x0 - 1e-3, z0 - 1e-3, x1 + 1e-3, z1 + 1e-3);
-        if (m.start) ctx.hud?.message([['[Server] ', 'geel'], ['Atoombom: ', 'oranje'], [`het ${s.kant}elijke kwart van de map wordt geraakt!`, 'grijs']]);
+        if (m.start) ctx.hud?.message([['Atoombom: ', 'oranje'], [`het ${s.kant}elijke kwart van de map wordt geraakt!`, 'grijs']]);
       }
       // Toestand voor een laatkomer: fase en knal zoals het server-deel ze had.
       if (m.fase !== undefined && !m.box) this.zetFase(ctx, s, m.fase, 0);
@@ -93,7 +93,7 @@ export function atoombom() {
       if (ctx.world.markering) ctx.world.markering.uMarkMate.value = 0;
       const p = ctx.player();
       if (s.box && p && !p.dead && this.binnen(s, p.pos.x, p.pos.z)) p.damage(Infinity, 'atoombom');
-      ctx.hud?.message([['[Server] ', 'geel'], ['De atoombom is ingeslagen!', 'rood']]);
+      ctx.hud?.message([['De atoombom is ingeslagen!', 'rood']]);
     },
 
     // Een paar blokken bovenin de tegel voor de brokstukken van het knalbeeld (ctx.effecten.brokken).

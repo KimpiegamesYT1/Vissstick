@@ -87,6 +87,7 @@ const CSS = `
 /* Compacte spelerslijst linksboven (online): profielfoto + naam in twee kolommen; toeschouwers/dode spelers grijs. */
 .dh-roster { position: absolute; left: 8px; top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px;
              max-width: min(330px, 44vw); z-index: 2; pointer-events: none; }
+.dh-roster.stem { position: fixed; left: 10px; top: 10px; z-index: 45; max-width: min(320px, 42vw); }
 .dh-roster[hidden] { display: none; }
 .dh-speler { display: flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 1px 6px 1px 2px; box-sizing: border-box;
              background: rgba(8,12,18,.55); border: 1px solid rgba(255,255,255,.08); border-radius: 4px; color: #f4f6f8;
@@ -97,7 +98,10 @@ const CSS = `
                     place-items: center; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; text-shadow: none; }
 .dh-speler .dh-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dh-speler .dh-naam { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 700px) { .dh-roster { grid-template-columns: 1fr; max-width: 160px; } }
+@media (max-width: 700px) {
+  .dh-roster { grid-template-columns: 1fr; max-width: 160px; }
+  .dh-roster.stem { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: min(250px, 72vw); }
+}
 /* Chat/berichten linksonder, als een Minecraft-serverchat: platte donkere regels, harde schaduw, compacte regelhoogte.
    Groter en breder dan eerst, maar met minder padding/gat zodat er meer regels in passen. Nieuwe regels komen van
    onderen en schuiven de oude omhoog. */
@@ -342,11 +346,16 @@ export class Hud {
     }
   }
 
-  // Spelerslijst linksboven (online): pfp + naam, compact in twee kolommen. Alleen tijdens spelen/verspreiden/uitslag.
-  // Toeschouwers (dood of binnengekomen tijdens het spel) en niet-levenden worden grijs; de eigen speler licht op.
+  // Spelerslijst linksboven (online): pfp + naam, compact in twee kolommen. Tijdens het stemmen (boven het menu) en
+  // tijdens spelen/verspreiden/uitslag; toeschouwers en niet-levenden worden grijs, de eigen speler licht op.
   roster(t) {
     const fase = t?.fase;
-    const aan = fase === 'verspreiden' || fase === 'spel' || fase === 'uitslag';
+    const stem = fase === 'stemmen';
+    // Op het stemscherm boven de overlay tonen (z-index 45); in het spel gewoon in de HUD-laag.
+    const doel = stem && typeof document !== 'undefined' ? document.body : this.root;
+    if (this.rosterEl.parentNode !== doel) doel.appendChild(this.rosterEl);
+    this.rosterEl.classList.toggle('stem', stem);
+    const aan = stem || fase === 'verspreiden' || fase === 'spel' || fase === 'uitslag';
     const spelers = aan && Array.isArray(t.spelers)
       ? t.spelers.filter(s => s && s.verbonden !== false)
       : [];
@@ -356,14 +365,16 @@ export class Hud {
       return;
     }
     const eigen = t.jij;
-    const sig = spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${s.rol === 'toeschouwer' || !s.levend ? 1 : 0}\u0001${s.id === eigen ? 1 : 0}`).join('\u0002');
+    const stemming = stem || fase === 'laden' || fase === 'wachten';
+    const isWeg = s => s.rol === 'toeschouwer' || (!stemming && !s.levend);
+    const sig = spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${isWeg(s) ? 1 : 0}\u0001${s.id === eigen ? 1 : 0}`).join('\u0002');
     if (sig === this.rosterSig) return;
     this.rosterSig = sig;
     this.rosterEl.hidden = false;
     this.rosterEl.replaceChildren();
     for (const s of spelers) {
       const naam = String(s.naam || '?');
-      const weg = s.rol === 'toeschouwer' || !s.levend;
+      const weg = isWeg(s);
       const rij = el('div', 'dh-speler' + (weg ? ' weg' : '') + (s.id === eigen ? ' jij' : ''), this.rosterEl);
       rij.title = naam + (weg ? ' · toeschouwer' : '');
       const av = el('div', 'dh-av', rij);
@@ -409,10 +420,10 @@ export class Hud {
       ],
       footer: 'vissstick',
     });
-    this.message([['[Server] ', 'geel'], ['Ramp: ', 'grijs'], ['Overstroming', 'blauw'], [' — het water stijgt!']], 1e6);
-    this.message([['[Server] ', 'geel'], ['Ramp voorbij: ', 'grijs'], ['Zuurregen', 'groen']], 1e6);
+    this.message([['Ramp: ', 'grijs'], ['Overstroming', 'blauw'], [' — het water stijgt!']], 1e6);
+    this.message([['Ramp voorbij: ', 'grijs'], ['Zuurregen', 'groen']], 1e6);
     this.message([['Sam', 'geel'], [' is verdronken', 'grijs']], 1e6);
-    this.message([['[Server] ', 'geel'], ['Golf 3! ', 'geel'], ['Alles wordt heftiger!', 'wit']], 1e6);
+    this.message([['Golf 3! ', 'geel'], ['Alles wordt heftiger!', 'wit']], 1e6);
   }
 
   demoResults() {

@@ -67,7 +67,7 @@ export function zinkgat() {
         s.y0 = bericht.y0; s.k = bericht.k; s.max = bericht.max; s.a = bericht.a;
         s.r = s.a * Math.hypot(1, s.k);
         s.cy = s.y0 - s.k * s.a;
-        if (bericht.nieuw) ctx.hud?.message([['[Server] ', 'geel'], ['Zinkgat: ', 'cyaan'], ['rond (' + Math.floor(bericht.x) + ', ' + Math.floor(bericht.z) + ') zakt de grond weg!', 'grijs']]);
+        if (bericht.nieuw) ctx.hud?.message([['Zinkgat: ', 'cyaan'], ['rond (' + Math.floor(bericht.x) + ', ' + Math.floor(bericht.z) + ') zakt de grond weg!', 'grijs']]);
       }
       if (bericht.m) for (const v of bericht.m) {
         const [i, fase] = leesKode(v);

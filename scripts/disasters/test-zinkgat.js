@@ -78,6 +78,50 @@
   const deel = topGewaarschuwd / Math.max(1, topWeg);
   check('bovenste blokken barsten vóór ze weg zijn', deel >= 0.98, `${topGewaarschuwd} van ${topWeg} (${(100 * deel).toFixed(1)}%)`);
 
+  // De snelle lokale licht-update (world.js/light.js, gebruikt voor het weghalen van blokken) moet exact dezelfde
+  // dag- en lamplichten geven als een volledige herberekening. Kleine kamer met dak, vloer, een lamp en glas/water.
+  const { computeLight, lightRegion, updateLight } = await import('../../web/disasters/js/light.js');
+  const gx = 24, gy = 16, gz = 24, gsize = [gx, gy, gz];
+  const gb = new Uint8Array(gx * gy * gz);
+  const gi = (x, y, z) => (y * gz + z) * gx + x;
+  for (let z = 0; z < gz; z++) for (let x = 0; x < gx; x++) {
+    for (let y = 0; y < 4; y++) gb[gi(x, y, z)] = 1;                 // vloer
+    if (x === 0 || z === 0 || x === gx - 1 || z === gz - 1) for (let y = 4; y < 12; y++) gb[gi(x, y, z)] = 1;  // muren
+    gb[gi(x, 12, z)] = 1;                                             // dak
+  }
+  gb[gi(5, 5, 5)] = 2;                                                // lamp
+  gb[gi(10, 5, 10)] = 3;                                              // dempend blok (glas/water)
+  const gprops = [
+    { blocksLight: false, lightCost: 1, emits: 0 },
+    { blocksLight: true, lightCost: 1, emits: 0 },
+    { blocksLight: false, lightCost: 1, emits: 15 },
+    { blocksLight: false, lightCost: 2, emits: 0 },
+  ];
+  let { sky: gsky, lamp: glamp } = computeLight(gsize, gb, gprops);
+  const lichtProef = (naam, weg, alleenWeg) => {
+    const changed = [], box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -1, y1: -1, z1: -1 };
+    for (const [x, y, z, blok] of weg) {
+      const i = gi(x, y, z);
+      gb[i] = blok; changed.push(i);
+      if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
+      if (y < box.y0) box.y0 = y; if (y > box.y1) box.y1 = y;
+      if (z < box.z0) box.z0 = z; if (z > box.z1) box.z1 = z;
+    }
+    updateLight(gsize, gb, gprops, gsky, glamp, lightRegion(gsize, box), changed, alleenWeg);
+    const ref = computeLight(gsize, gb, gprops);
+    let ds = 0, dl = 0;
+    for (let i = 0; i < gb.length; i++) { if (ref.sky[i] !== gsky[i]) ds++; if (ref.lamp[i] !== glamp[i]) dl++; }
+    check(naam, ds === 0 && dl === 0, `daglicht ${ds}, lamplicht ${dl} verschillen`);
+  };
+  lichtProef('licht-update bij weghalen = volledige herberekening', [
+    [8, 12, 8, 0], [9, 12, 8, 0], [8, 12, 9, 0], [10, 12, 10, 0],       // gaten in het dak
+    [10, 5, 10, 0],                                                     // dempend blok weg
+  ], true);
+  lichtProef('licht-update bij lamp weghalen = volledige herberekening', [[5, 5, 5, 0]], true);
+  lichtProef('licht-update bij plaatsen = volledige herberekening', [
+    [5, 5, 5, 2], [10, 5, 10, 3], [3, 5, 3, 1], [4, 5, 3, 1], [8, 12, 8, 1],
+  ], false);
+
   console.log(fout ? `\n${fout} fout(en)` : '\nalles goed');
   process.exit(fout ? 1 : 0);
 })();

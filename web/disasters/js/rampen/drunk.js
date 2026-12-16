@@ -395,7 +395,7 @@ export function drunk() {
       if (!m || typeof m !== 'object') return;
       if (m.einde) {
         ctx.melding?.([['DRUNK! ', 'geel'], ['Je bent weer nuchter!', 'groen']], DRUNK.einde);
-        ctx.hud?.message?.([['[Server] ', 'geel'], ['DRUNK! ', 'geel'], ['Je bent weer nuchter!', 'groen']]);
+        ctx.hud?.message?.([['DRUNK! ', 'geel'], ['Je bent weer nuchter!', 'groen']]);
         return;
       }
       if (Number.isFinite(m.duur)) s.duur = Math.max(0, Math.round(m.duur));

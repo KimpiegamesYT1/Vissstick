@@ -62,7 +62,7 @@ export function gravityshift() {
       if (!m || typeof m !== 'object') return;
       if (m.einde) {
         ctx.melding?.([['GRAVITY SHIFT! ', 'paars'], ['De zwaartekracht is terug!', 'groen']], GRAVITYSHIFT.einde);
-        ctx.hud?.message?.([['[Server] ', 'geel'], ['GRAVITY SHIFT! ', 'paars'], ['De zwaartekracht is terug!', 'groen']]);
+        ctx.hud?.message?.([['GRAVITY SHIFT! ', 'paars'], ['De zwaartekracht is terug!', 'groen']]);
         return;
       }
       if (Number.isFinite(m.duur)) s.duur = Math.max(0, Math.round(m.duur));

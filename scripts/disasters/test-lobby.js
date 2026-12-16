@@ -181,12 +181,26 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   check('inactieve gast eruit, ingelogde speler blijft', !inact.spelers.has('g1') && inact.spelers.has('p1'));
   check('inactieve gast kreeg sluitcode 4004', dicht.some(([id, , code]) => id === 'g1' && code === 4004));
   // Een gast die iets doet blijft; daarna niets doen = eruit.
-  verbind(inact, 'g2', { gast: true });
+  const g2 = verbind(inact, 'g2', { gast: true });
+  g2.geladen = true; g2.rol = 'speler';   // meedoen als speler (niet als toeschouwer: die wordt niet gekickt)
   inact.bericht('g2', { t: 'stem', map: 'a' });
   t += 50000; inact.tick(t);
   check('actieve gast blijft na 50 s', inact.spelers.has('g2'));
   t += 11000; inact.tick(t);
   check('gast die daarna niets doet gaat eruit', !inact.spelers.has('g2'));
+
+  // Een gast-toeschouwer (dood of binnengekomen tijdens het spel) wordt niet om inactiviteit gekickt.
+  dicht.length = 0;
+  const spec = maak({ max: 5, gastInactief: 60 });
+  const sg = verbind(spec, 'gs', { gast: true });
+  sg.rol = 'toeschouwer'; sg.levend = false;
+  t += 61000; spec.tick(t);
+  check('gast-toeschouwer blijft ondanks inactiviteit', spec.spelers.has('gs'));
+  check('gast-toeschouwer kreeg geen sluitcode', !dicht.some(([id]) => id === 'gs'));
+  // Terug als gewone speler telt de inactiviteit wel weer.
+  sg.rol = 'speler'; sg.levend = true;
+  t += 61000; spec.tick(t);
+  check('gast die weer speler is wordt na inactiviteit gekickt', !spec.spelers.has('gs'));
 }
 
 // Posities: nummers, zichtbaarheid (toeschouwers onzichtbaar voor levenden), muur en snelheid.

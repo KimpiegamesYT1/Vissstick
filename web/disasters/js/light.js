@@ -176,7 +176,7 @@ export function relight(size, blocks, props, sky, lamp, r) {
 // Daglicht in een regio wordt nog steeds vanaf de kolommen opnieuw opgebouwd (dat is klein), maar het lamplicht
 // niet: een gewone blokwijziging raakt maar een handvol lampen/lichtstralen. We werken het lamplicht daarom bij
 // met twee wachtrijen (eerst doven wat wegviel, dan opnieuw verspreiden vanaf de overgebleven bronnen), precies
-// zoals de klassieke bloklicht-update. De uitkomst is gelijk aan een volledige herberekening (zie test-licht).
+// zoals de klassieke bloklicht-update. De uitkomst is gelijk aan een volledige herberekening (zie test-zinkgat.js).
 let OLD_SKY = new Uint8Array(0);
 function relightSky(size, blocks, sky, cost, r, add) {
   const [sx, sy, sz] = size, sxz = sx * sz;
