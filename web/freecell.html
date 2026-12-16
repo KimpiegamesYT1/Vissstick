@@ -1,0 +1,1712 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vissstick FreeCell</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2040%2040%27%3E%3Crect%20width%3D%2740%27%20height%3D%2740%27%20rx%3D%2711%27%20fill%3D%27%23f2c14e%27/%3E%3Cg%20transform%3D%27rotate(-8%2017%2021%27%29%3E%3Crect%20x%3D%278%27%20y%3D%2711%27%20width%3D%2713%27%20height%3D%2718%27%20rx%3D%272.5%27%20fill%3D%27%2316181b%27%20stroke%3D%27%23f2c14e%27%20stroke-width%3D%271.4%27/%3E%3C/g%3E%3Cg%20transform%3D%27rotate(8%2024%2020%27%29%3E%3Crect%20x%3D%2717%27%20y%3D%2710%27%20width%3D%2713%27%20height%3D%2718%27%20rx%3D%272.5%27%20fill%3D%27%2316181b%27%20stroke%3D%27%23f2c14e%27%20stroke-width%3D%271.4%27/%3E%3Cpath%20d%3D%27M23.5%2014c-2.4%201.7-3.4%203.2-3.4%204.8%200%201.5%201%202.4%202.1%202.4.6%200%201.1-.2%201.3-.6%200%201.1-.3%202-.9%202.9h1.8c-.6-.9-.9-1.9-.9-2.9.3.4.8.6%201.3.6%201.1%200%202.1-.9%202.1-2.4%200-1.6-1-3.1-3.4-4.8Z%27%20fill%3D%27%23f2c14e%27/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e0f11;
+    --panel: #16181b;
+    --side: #1b1d21;
+    --field: #111315;
+    --raise: #262a2f;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #eceae6;
+    --muted: #8d9299;
+    --gold: #f2c14e;
+    --green: #4cd47b;
+    --red: #ef5b4c;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden; }
+  body.modal-open { overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .app { max-width: 1320px; margin: 0 auto; padding: 14px 16px 24px; }
+
+  /* Kopregel (zelfde als de andere spelpagina's) */
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand .word { display: flex; flex-direction: column; line-height: 1; }
+  .brand .word small { font-size: 10px; font-weight: 800; letter-spacing: 3px; color: var(--muted); }
+  .brand .word b { font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-top: 3px; }
+  .user { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 4px; }
+  .user[hidden] { display: none; }
+  .user img { width: 30px; height: 30px; border-radius: 50%; background: var(--raise); }
+  .user .name { font-weight: 700; font-size: 14px; line-height: 1.1; }
+  .user .balance { color: var(--gold); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color .2s; }
+  .user .balance.up { color: var(--green); }
+  .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
+  .user button:hover { background: var(--raise); color: var(--text); }
+
+  /* Spelvlak: zijbalk + bord */
+  .game {
+    display: grid; grid-template-columns: 310px minmax(0, 1fr);
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; min-height: clamp(560px, calc(100vh - 90px), 860px);
+  }
+  .sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .sidebox { padding: 16px; border-bottom: 1px solid var(--line); }
+  .main {
+    position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 56px 16px 18px;
+    background: radial-gradient(ellipse at 50% 35%, rgba(76, 212, 123, .07), transparent 65%);
+  }
+
+  /* Knoppen */
+  .play {
+    width: 100%; border: 0; border-radius: 10px; padding: 14px 15px; font-size: 15px; font-weight: 800;
+    cursor: pointer; background: var(--green); color: #062612; transition: transform .06s ease, filter .15s ease;
+    font-variant-numeric: tabular-nums; user-select: none;
+  }
+  .play:hover:not(:disabled) { filter: brightness(1.06); }
+  .play:active:not(:disabled) { transform: scale(.98); }
+  .play:disabled { background: var(--raise); color: var(--muted); cursor: not-allowed; }
+  .second {
+    width: 100%; border: 0; border-radius: 10px; padding: 12px; margin-top: 8px; font-weight: 800; font-size: 14px;
+    background: var(--raise); color: var(--text); cursor: pointer; transition: filter .15s ease, transform .06s ease;
+  }
+  .second:hover:not(:disabled) { filter: brightness(1.2); }
+  .second:active:not(:disabled) { transform: scale(.98); }
+  .second:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  .login { text-align: center; padding: 10px 4px; }
+  .login h3 { margin: 0 0 8px; font-size: 16px; }
+  .login p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .login code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+
+  .reward-pill {
+    display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+    background: rgba(242, 193, 78, .08); border: 1px solid rgba(242, 193, 78, .25);
+    border-radius: 10px; padding: 10px 12px; margin-bottom: 14px;
+    font-size: 13px; font-weight: 700; line-height: 1.3; color: #f6dd9b;
+  }
+  .reward-pill b { color: var(--gold); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .readouts { display: grid; grid-template-columns: 1.25fr .8fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .readout { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-width: 0; }
+  .readout small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
+  .readout b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .notice {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.45;
+    background: rgba(239, 91, 76, .12); border: 1px solid rgba(239, 91, 76, .55); color: #fbd8d3;
+  }
+  .notice.ok { background: rgba(76, 212, 123, .10); border-color: rgba(76, 212, 123, .5); color: #cdeed8; }
+
+  /* Statistieken */
+  .stats { padding: 14px 16px 16px; }
+  .stats h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+  .stat small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .stat b { display: block; font-size: 16px; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .win { color: var(--green); }
+  .loss { color: var(--red); }
+  .alltime { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .alltime:empty { display: none; }
+
+  /* Uitleg */
+  .howto { border-top: 1px solid var(--line); padding: 0 16px 16px; }
+  .howto summary {
+    list-style: none; cursor: pointer; padding: 14px 0 0; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 12px; letter-spacing: 2px; font-weight: 800; color: var(--muted); text-transform: uppercase;
+  }
+  .howto summary::-webkit-details-marker { display: none; }
+  .howto summary::after { content: '+'; font-size: 18px; line-height: 1; letter-spacing: 0; color: var(--muted); }
+  .howto[open] summary { color: var(--text); }
+  .howto[open] summary::after { content: '−'; color: var(--gold); }
+  .howto-body { margin-top: 10px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .howto-body p { margin: 0 0 8px; }
+  .howto-body b { color: var(--text); }
+  .howto-body ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .howto-body code, .howto-body kbd { background: var(--raise); color: var(--text); border-radius: 5px; padding: 1px 6px; font: inherit; font-weight: 700; font-size: 12px; }
+
+  /* Geluid */
+  .sound-btns { position: absolute; top: 12px; left: 12px; z-index: 3; display: flex; gap: 6px; }
+  .snd {
+    width: 36px; height: 36px; display: grid; place-items: center; background: var(--raise); border: 1px solid var(--line);
+    border-radius: 999px; padding: 0; color: var(--gold); cursor: pointer;
+  }
+  .snd svg { width: 18px; height: 18px; }
+  .snd.off { color: var(--muted); }
+  .snd:hover { filter: brightness(1.2); }
+
+  /* Bord */
+  .board-area { position: relative; width: 100%; max-width: 940px; margin: 0 auto; }
+  .board-scroll {
+    overflow-x: auto; overflow-y: hidden; width: 100%;
+    padding: 6px; margin: -6px; border-radius: 12px;
+    scrollbar-width: thin; scrollbar-color: var(--raise) transparent;
+  }
+  .board {
+    --gap: clamp(5px, .75vw, 10px);
+    display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
+    column-gap: var(--gap); row-gap: clamp(14px, 2.2vw, 22px);
+    width: 100%; min-width: 0;
+  }
+  .board.inert, .board.busy { pointer-events: none; }
+  .board.busy { cursor: progress; }
+
+  .pile { position: relative; aspect-ratio: 500 / 726; width: 100%; border-radius: 8px; }
+  .col { position: relative; min-width: 0; min-height: var(--card-h, 140px); }
+
+  .slot {
+    display: flex; align-items: center; justify-content: center; padding: 0;
+    border: 1.5px dashed rgba(255, 255, 255, .16); border-radius: 10px;
+    background:
+      repeating-linear-gradient(135deg, rgba(255, 255, 255, .028) 0 6px, transparent 6px 12px),
+      rgba(255, 255, 255, .025);
+    color: var(--muted); cursor: pointer; position: relative; overflow: hidden;
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease, transform .12s ease;
+  }
+  .slot:disabled { cursor: default; }
+  .pile > .slot { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .col > .col-slot { width: 100%; aspect-ratio: 500 / 726; height: auto; }
+  .slot-mark { font-size: clamp(24px, 3.4vw, 36px); line-height: 1; font-weight: 600; opacity: .32; pointer-events: none; }
+  .free-slot .slot-mark { font-weight: 300; opacity: .26; }
+  .suit-symbol { opacity: .55; }
+  .pile.red .slot { color: rgba(239, 91, 76, .62); border-color: rgba(239, 91, 76, .24); }
+  .pile:not(.red).foundation .slot { color: rgba(160, 166, 174, .65); border-color: rgba(255, 255, 255, .15); }
+  .board:not(.inert):not(.busy) .slot:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, .3); background-color: rgba(255, 255, 255, .055);
+  }
+  .slot:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; z-index: 6; }
+
+  .card {
+    display: block; padding: 0; border: 0; margin: 0; background: none;
+    width: 100%; aspect-ratio: 500 / 726; position: absolute; cursor: pointer;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    transition: filter .12s ease;
+  }
+  .col > .card { left: 0; right: 0; top: 0; }
+  .pile > .card { inset: 0; width: 100%; height: 100%; }
+  .card img {
+    display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+    user-select: none; -webkit-user-select: none; -webkit-user-drag: none;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .38));
+    transition: filter .12s ease;
+  }
+  .card::after {
+    content: ''; position: absolute; inset: 0; border-radius: 7px; pointer-events: none;
+    box-shadow: inset 0 0 0 0 transparent;
+    transition: box-shadow .12s ease;
+  }
+  .card:hover img { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .38)) brightness(1.04); }
+  .card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; z-index: 9; }
+  .card.selected { z-index: 4; filter: drop-shadow(0 0 5px rgba(242, 193, 78, .9)); }
+  .card.selected::after { box-shadow: inset 0 0 0 2px var(--gold), 0 0 10px rgba(242, 193, 78, .45); }
+  .card-text { display: grid; place-items: center; background: #f7f4ec; color: #16181b; border-radius: 7px; font-weight: 800; font-size: 13px; }
+
+  .col.valid-target > .card:last-child,
+  .pile.valid-target > .card { filter: drop-shadow(0 0 8px rgba(76, 212, 123, .95)); }
+  .col.valid-target > .card:last-child::after,
+  .pile.valid-target > .card::after { box-shadow: inset 0 0 0 2px rgba(76, 212, 123, .92); }
+  .col.valid-target > .slot,
+  .pile.valid-target > .slot {
+    border-color: var(--green); background-color: rgba(76, 212, 123, .13);
+    box-shadow: 0 0 14px rgba(76, 212, 123, .22);
+  }
+
+  .board.dealing .card { animation: cardIn .2s ease both; animation-delay: calc(var(--deal-order, 0) * 5ms); }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
+  .card.landed { animation: land .17s ease-out; }
+  @keyframes land { from { transform: translateY(-7px) scale(1.02); } }
+
+  /* Startoverlay op het bord */
+  .board-overlay {
+    position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 12px;
+    background: rgba(14, 15, 17, .58); backdrop-filter: blur(2px); border-radius: 12px;
+  }
+  .start-card {
+    max-width: 340px; width: 100%; text-align: center; background: rgba(27, 29, 33, .97);
+    border: 1px solid var(--line); border-radius: 14px; padding: 20px 18px;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, .5);
+  }
+  .start-card h2 { margin: 0 0 6px; font-size: 19px; }
+  .start-card p { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .start-card p b { color: var(--gold); }
+
+  .scroll-hint { display: none; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.4; }
+  .keyhint { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; }
+  .keyhint kbd { background: var(--raise); border-radius: 5px; padding: 1px 6px; font: inherit; font-weight: 700; color: var(--text); }
+
+  /* Toast */
+  .toast {
+    position: fixed; left: 50%; top: 18px; transform: translateX(-50%) translateY(-12px); opacity: 0; z-index: 80;
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px;
+    font-size: 15px; font-weight: 700; transition: opacity .2s ease, transform .2s ease; pointer-events: none; max-width: calc(100% - 32px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  }
+  .toast::before { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.ok { background: #16301f; border: 1px solid var(--green); color: #cdeed8; }
+  .toast.ok::before { content: '✓'; background: var(--green); color: #062612; }
+  .toast.err { background: #3a1a17; border: 1px solid var(--red); color: #fbd8d3; }
+  .toast.err::before { content: '✕'; background: var(--red); color: #fff; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+    background: rgba(5, 8, 7, .74); backdrop-filter: blur(4px);
+  }
+  #winModal { z-index: 60; }
+  #confirmModal { z-index: 70; }
+  .modal {
+    position: relative; width: min(100%, 420px); overflow: hidden; text-align: center;
+    border-radius: 18px; padding: 26px 22px 22px;
+    animation: modalIn .28s cubic-bezier(.2, 1.4, .4, 1);
+  }
+  @keyframes modalIn { from { transform: translateY(14px) scale(.94); opacity: 0; } }
+  .modal.winmodal {
+    background: linear-gradient(180deg, #1b2820, #151a17 55%, #14171a);
+    border: 1px solid rgba(76, 212, 123, .45);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .65), 0 0 0 1px rgba(242, 193, 78, .08), 0 0 60px rgba(76, 212, 123, .12);
+  }
+  .modal.confirmmodal {
+    background: var(--side); border: 1px solid var(--line); box-shadow: 0 22px 60px rgba(0, 0, 0, .6);
+  }
+  .win-badge {
+    width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 30%, #ffe08a, #f2c14e 55%, #b9861d);
+    color: #2a1c03; box-shadow: 0 6px 24px rgba(242, 193, 78, .35);
+  }
+  .win-badge svg { width: 36px; height: 36px; }
+  .modal h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: .3px; color: #f4fff7; }
+  .win-reward {
+    margin: 6px 0 2px; font-size: 28px; font-weight: 900; color: var(--green);
+    font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(76, 212, 123, .35);
+  }
+  .win-sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .win-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+  .win-stats > div { background: rgba(11, 14, 12, .55); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+  .win-stats small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
+  .win-stats b { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+  .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .confetti i {
+    position: absolute; top: -18px; width: 8px; height: 14px; border-radius: 2px; opacity: 0;
+    animation: confettiFall 1.7s ease-in forwards;
+  }
+  .confetti i:nth-child(1) { left: 6%; background: #4cd47b; --dx: 24px; --rot: 260deg; animation-delay: .02s; }
+  .confetti i:nth-child(2) { left: 13%; background: #f2c14e; --dx: -18px; --rot: -300deg; animation-delay: .12s; width: 6px; }
+  .confetti i:nth-child(3) { left: 21%; background: #ff8a3d; --dx: 32px; --rot: 280deg; animation-delay: .05s; }
+  .confetti i:nth-child(4) { left: 29%; background: #4cd47b; --dx: -24px; --rot: 330deg; animation-delay: .2s; height: 10px; }
+  .confetti i:nth-child(5) { left: 37%; background: #f2c14e; --dx: 14px; --rot: -240deg; animation-delay: .08s; }
+  .confetti i:nth-child(6) { left: 45%; background: #7fb8ff; --dx: -30px; --rot: 300deg; animation-delay: .16s; width: 6px; }
+  .confetti i:nth-child(7) { left: 53%; background: #4cd47b; --dx: 26px; --rot: 250deg; animation-delay: .03s; }
+  .confetti i:nth-child(8) { left: 61%; background: #f2c14e; --dx: -14px; --rot: -320deg; animation-delay: .18s; height: 10px; }
+  .confetti i:nth-child(9) { left: 69%; background: #ef5b4c; --dx: 22px; --rot: 290deg; animation-delay: .07s; width: 6px; }
+  .confetti i:nth-child(10) { left: 77%; background: #4cd47b; --dx: -26px; --rot: -270deg; animation-delay: .14s; }
+  .confetti i:nth-child(11) { left: 85%; background: #f2c14e; --dx: 18px; --rot: 310deg; animation-delay: .04s; height: 10px; }
+  .confetti i:nth-child(12) { left: 92%; background: #7fb8ff; --dx: -20px; --rot: -260deg; animation-delay: .1s; width: 6px; }
+  @keyframes confettiFall {
+    0% { opacity: 0; transform: translate3d(0, -10px, 0) rotate(0deg); }
+    10% { opacity: 1; }
+    100% { opacity: 0; transform: translate3d(var(--dx, 20px), 390px, 0) rotate(var(--rot, 360deg)); }
+  }
+
+  .confirmmodal p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  .modal-actions .second { margin-top: 0; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  @media (max-width: 860px) {
+    .game { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .main { order: -1; border-bottom: 1px solid var(--line); padding: 54px 12px 16px; }
+    .sidebar { border-right: 0; }
+    .board-area { max-width: 100%; }
+    .keyhint { display: none; }
+  }
+  @media (max-width: 700px) {
+    .board { min-width: 740px; }
+    .board-scroll { padding: 6px 4px 10px; margin: -6px -4px -10px; }
+    .scroll-hint { display: block; }
+  }
+  @media (max-width: 520px) {
+    .app { padding: 10px; }
+    header { flex-wrap: wrap; }
+    .brand .word { display: none; }
+    .user { margin-left: auto; }
+    .nav { order: 3; width: 100%; margin: 0; }
+    .modal { padding: 22px 16px 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .confetti { display: none; }
+  }
+</style>
+<script src="/skins.js?v=2"></script>
+<script src="/connection.js?v=37"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/freecell" aria-label="Vissstick FreeCell">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#f2c14e"/>
+        <g transform="rotate(-8 17 21)">
+          <rect x="8" y="11" width="13" height="18" rx="2.5" fill="#16181b" stroke="#f2c14e" stroke-width="1.4"/>
+        </g>
+        <g transform="rotate(8 24 20)">
+          <rect x="17" y="10" width="13" height="18" rx="2.5" fill="#16181b" stroke="#f2c14e" stroke-width="1.4"/>
+          <path d="M23.5 14c-2.4 1.7-3.4 3.2-3.4 4.8 0 1.5 1 2.4 2.1 2.4.6 0 1.1-.2 1.3-.6 0 1.1-.3 2-.9 2.9h1.8c-.6-.9-.9-1.9-.9-2.9.3.4.8.6 1.3.6 1.1 0 2.1-.9 2.1-2.4 0-1.6-1-3.1-3.4-4.8Z" fill="#f2c14e"/>
+        </g>
+      </svg>
+      <span class="word"><small>VISSSTICK</small><b>FreeCell</b></span>
+    </a>
+    <nav class="nav" aria-label="Spellen"></nav>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <div class="game">
+    <aside class="sidebar">
+      <div class="sidebox">
+        <div class="login" id="login" hidden>
+          <h3>Niet ingelogd</h3>
+          <p>Wil je spelen? Typ <code>/freecell</code> in Discord en klik op de link. Dit hoef je maar één keer te doen.</p>
+        </div>
+        <div id="controls" hidden>
+          <div class="reward-pill"><b id="rewardTop">+50</b><span>punten per gewonnen potje</span></div>
+          <div class="readouts">
+            <div class="readout"><small>Potnummer</small><b id="potNumber">–</b></div>
+            <div class="readout"><small>Zetten</small><b id="moves">0</b></div>
+            <div class="readout"><small>Tijd</small><b id="timer">00:00</b></div>
+          </div>
+          <button class="play" id="newGame" type="button">Nieuw potje</button>
+          <button class="second" id="undo" type="button" aria-label="Laatste zet ongedaan maken">Ongedaan maken</button>
+          <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+        </div>
+      </div>
+
+      <div class="stats" id="statsBox" hidden>
+        <h2>SPELERSSTATISTIEKEN</h2>
+        <div class="grid">
+          <div class="stat"><small>Gewonnen</small><b id="sWins" class="win">0</b></div>
+          <div class="stat"><small>Gespeeld</small><b id="sPlayed">0</b></div>
+          <div class="stat"><small>Totaal verdiend</small><b id="sEarned">0</b></div>
+          <div class="stat"><small>Beste tijd</small><b id="sTime">–</b></div>
+          <div class="stat"><small>Beste zetten</small><b id="sMoves">–</b></div>
+          <div class="stat"><small>Beste reeks</small><b id="sStreak">0</b></div>
+        </div>
+        <div class="alltime" id="allTime"></div>
+      </div>
+
+      <details class="howto">
+        <summary>Zo speel je</summary>
+        <div class="howto-body">
+          <p><b>Doel:</b> breng alle 52 kaarten naar de vier foundations rechtsboven: per soort oplopend van aas tot heer.</p>
+          <ul>
+            <li><b>Tableau:</b> op de acht kolommen stapel je aflopend en met wisselende kleur (bijv. een zwarte 7 op een rode 8).</li>
+            <li><b>Foundations:</b> vul elke stapel met één soort: aas, 2, 3 … heer.</li>
+            <li><b>Vrije cellen:</b> linksboven zijn vier tijdelijke plekken, elk voor één kaart.</li>
+            <li><b>Supermove:</b> je mag een reeks in één keer verplaatsen als er genoeg ruimte is: (lege vrije cellen + 1) × 2<sup>lege kolommen</sup>. De server controleert elke zet.</li>
+            <li><b>Bediening:</b> klik of tik op een kaart om die of een geldige reeks te selecteren en daarna op de bestemming. Dubbelklik of dubbeltik op de bovenste kaart voor automatisch naar de foundation of een lege vrije cel.</li>
+            <li><b>Sneltoetsen:</b> <kbd>Esc</kbd> deselecteren, <kbd>Ctrl</kbd>+<kbd>Z</kbd> of <kbd>U</kbd> ongedaan maken, <kbd>N</kbd> nieuw potje.</li>
+            <li><b>Beloning:</b> <span id="rewardHowto">+50 punten per gewonnen potje</span>. Een lopend potje met zetten opnieuw starten telt als verlies.</li>
+          </ul>
+        </div>
+      </details>
+    </aside>
+
+    <section class="main">
+      <div class="sound-btns">
+        <button class="snd" id="mute" type="button"></button>
+      </div>
+
+      <div class="board-area">
+        <div class="board-scroll" id="boardScroll">
+          <div class="board" id="board" role="group" aria-label="FreeCell bord"></div>
+        </div>
+        <div class="board-overlay" id="boardOverlay" hidden>
+          <div class="start-card">
+            <h2>Klaar voor een potje?</h2>
+            <p>Start een nieuw potje en breng alle 52 kaarten naar de foundations. Je verdient <b id="overlayReward">+50 punten</b> per gewonnen potje.</p>
+            <button class="play" id="startBtn" type="button">Nieuw potje</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-hint">Veeg het bord opzij om alle 8 kolommen en de foundations te zien.</div>
+      <div class="keyhint" aria-hidden="true">
+        <kbd>Esc</kbd> deselecteren · <kbd>Ctrl</kbd>+<kbd>Z</kbd> of <kbd>U</kbd> ongedaan maken · <kbd>N</kbd> nieuw potje
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sr-only" id="liveRegion" aria-live="assertive"></div>
+
+<div class="modal-backdrop" id="winModal" hidden>
+  <div class="modal winmodal" role="dialog" aria-modal="true" aria-labelledby="winTitle" aria-describedby="winReward">
+    <div class="confetti" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+    <div class="win-badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 4h10v3.2a5 5 0 0 1-4 4.8V15h2.4a1 1 0 0 1 1 1v1.2H7.6V16a1 1 0 0 1 1-1H11v-3A5 5 0 0 1 7 7.2V4Z" fill="currentColor"/>
+        <path d="M7 5.2H4.6V7A3.4 3.4 0 0 0 8 10.4M17 5.2h2.4V7A3.4 3.4 0 0 1 16 10.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <h2 id="winTitle">Gewonnen!</h2>
+    <div class="win-reward" id="winReward">+50 punten</div>
+    <p class="win-sub">Potnummer <span id="winNumber">–</span></p>
+    <div class="win-stats">
+      <div><small>Zetten</small><b id="winMoves">0</b></div>
+      <div><small>Tijd</small><b id="winTime">00:00</b></div>
+    </div>
+    <button class="play" id="winNew" type="button">Nieuw potje</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="confirmModal" hidden>
+  <div class="modal confirmmodal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <h2 id="confirmTitle">Nieuw potje?</h2>
+    <p id="confirmText"></p>
+    <div class="modal-actions">
+      <button class="second" id="confirmCancel" type="button">Annuleren</button>
+      <button class="play" id="confirmOk" type="button">Nieuw potje</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => Math.round(Number(n) || 0).toLocaleString('nl-NL');
+  const DEFAULT_SUITS = ['S', 'H', 'D', 'C'];
+  const FREE_CELL_COUNT = 4;
+  const COLUMN_COUNT = 8;
+  const DEFAULT_CFG = { reward: 50, columns: 8, freeCells: 4, suits: DEFAULT_SUITS.slice() };
+
+  const RANK_FILE = { 1: 'ace', 11: 'jack', 12: 'queen', 13: 'king' };
+  const SUIT_FILE = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
+  const RANK_NL = { 1: 'aas', 11: 'boer', 12: 'vrouw', 13: 'heer' };
+  const SUIT_NL = { S: 'schoppen', H: 'harten', D: 'ruiten', C: 'klaveren' };
+  const SUIT_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' };
+
+  // =====================================================
+  // STATE
+  // =====================================================
+  let me = null;              // antwoord van /api/freecell/status
+  let cfg = { ...DEFAULT_CFG, suits: DEFAULT_SUITS.slice() };
+  let FOUND_SUITS = DEFAULT_SUITS.slice();
+  let SUIT_IDX = { S: 0, H: 1, D: 2, C: 3 };
+  let balance = 0;
+  let stats = null;
+  let game = null;            // lopend potje (publiek)
+  let winResult = null;       // gewonnen potje dat nog getoond wordt tot nieuw potje
+  let busy = false;           // er loopt een verzoek
+  let selection = null;       // { zone, index, start, count, cards }
+  let lastTap = null;         // { key, t } voor dubbeltik op touch
+  let stateVersion = 0;       // maakt verouderde statusresponses ongeldig
+  let lastBoardSig = '';
+  let confirmOpen = false;
+  let confirmPrevFocus = null;
+  let winModalKey = '';
+  let timerBaseMs = 0;
+  let timerSyncedAt = performance.now();
+  let layoutRaf = 0;
+
+  // =====================================================
+  // KAARTEN
+  // =====================================================
+  const cardCache = new Map();
+  function parseCard(code) {
+    if (typeof code !== 'string') return null;
+    if (cardCache.has(code)) return cardCache.get(code);
+    const m = /^(10|[A2-9JQK])([SHDC])$/.exec(code);
+    let out = null;
+    if (m) {
+      const r = m[1];
+      const rank = r === 'A' ? 1 : r === 'J' ? 11 : r === 'Q' ? 12 : r === 'K' ? 13 : Number(r);
+      const suit = m[2];
+      if (rank >= 1 && rank <= 13) out = { code, rank, suit, red: suit === 'H' || suit === 'D' };
+    }
+    cardCache.set(code, out);
+    return out;
+  }
+  function cardSrc(code) {
+    const c = parseCard(code);
+    if (!c) return null;
+    return `/cards/${RANK_FILE[c.rank] || c.rank}_of_${SUIT_FILE[c.suit]}.png`;
+  }
+  function cardAlt(code) {
+    const c = parseCard(code);
+    if (!c) return String(code || 'Kaart');
+    const rank = RANK_NL[c.rank] || String(c.rank);
+    return `${rank.charAt(0).toUpperCase()}${rank.slice(1)} van ${SUIT_NL[c.suit]}`;
+  }
+  function isValidRun(run) {
+    if (!Array.isArray(run) || !run.length) return false;
+    for (let i = 1; i < run.length; i++) {
+      const lower = parseCard(run[i - 1]);
+      const upper = parseCard(run[i]);
+      if (!lower || !upper) return false;
+      if (upper.rank !== lower.rank - 1) return false;
+      if (upper.red === lower.red) return false;
+    }
+    return true;
+  }
+
+  function getTableau(i) {
+    return game && Array.isArray(game.tableau) && Array.isArray(game.tableau[i]) ? game.tableau[i] : [];
+  }
+  function getFoundation(i) {
+    return game && Array.isArray(game.foundations) && Array.isArray(game.foundations[i]) ? game.foundations[i] : [];
+  }
+  function getFreeCells() {
+    return game && Array.isArray(game.freeCells) ? game.freeCells : [];
+  }
+
+  // =====================================================
+  // SERVER
+  // =====================================================
+  async function post(path, body = {}) {
+    try {
+      const res = await fetch(path, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      let data = null;
+      try { data = await res.json(); } catch (error) { data = null; }
+      if (!data || typeof data !== 'object') return { ok: false, message: 'Onverwacht antwoord van de server.' };
+      return data;
+    } catch (error) {
+      return { ok: false, message: 'Geen verbinding met de server.' };
+    }
+  }
+
+  async function loadStatus(opts = {}) {
+    const quiet = Boolean(opts && opts.quiet);
+    const version = stateVersion;
+    let data;
+    try {
+      const res = await fetch('/api/freecell/status', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) throw new Error('status');
+      data = await res.json();
+    } catch (error) {
+      if (!quiet) toast('Geen verbinding met de server.', false);
+      return false;
+    }
+    if (version !== stateVersion) return false;
+    if (!data || typeof data !== 'object') return false;
+    applyStatus(data);
+    return true;
+  }
+
+  function applyStatus(data) {
+    me = data;
+
+    const c = data.config && typeof data.config === 'object' ? data.config : {};
+    const rawReward = Number(c.reward);
+    const rawCols = Number(c.columns);
+    const rawFree = Number(c.freeCells);
+    const rawSuits = Array.isArray(c.suits) && c.suits.length === 4 && c.suits.every(s => DEFAULT_SUITS.includes(s)) ? c.suits.slice() : DEFAULT_SUITS.slice();
+    cfg = {
+      reward: Number.isFinite(rawReward) ? rawReward : DEFAULT_CFG.reward,
+      columns: Number.isFinite(rawCols) ? rawCols : DEFAULT_CFG.columns,
+      freeCells: Number.isFinite(rawFree) ? rawFree : DEFAULT_CFG.freeCells,
+      suits: rawSuits
+    };
+    FOUND_SUITS = cfg.suits.slice();
+    SUIT_IDX = {};
+    FOUND_SUITS.forEach((suit, i) => { SUIT_IDX[suit] = i; });
+
+    stats = data.stats && typeof data.stats === 'object' ? data.stats : null;
+
+    if (!data.linked) {
+      balance = 0;
+      game = null;
+      winResult = null;
+      selection = null;
+      lastTap = null;
+      syncTimer();
+      renderUser();
+      renderAll();
+      syncBoard();
+      return;
+    }
+
+    if (typeof data.balance === 'number') balance = data.balance;
+
+    if (data.game && typeof data.game === 'object') {
+      // Een echt lopend potje: een oude win-melding is niet meer actueel.
+      winResult = null;
+      const prevSig = gameSignature();
+      game = data.game;
+      if (gameSignature() !== prevSig) selection = null;
+      syncTimer();
+      renderUser();
+      renderAll();
+      syncBoard();
+    } else {
+      if (winResult) {
+        game = null;
+        syncTimer();
+      } else {
+        game = null;
+        selection = null;
+        lastTap = null;
+        syncTimer();
+      }
+      renderUser();
+      renderAll();
+      syncBoard();
+    }
+  }
+
+  // =====================================================
+  // UI BASIS
+  // =====================================================
+  let toastTimer = null;
+  function toast(message, ok) {
+    if (!message) return;
+    const box = $('toast');
+    box.textContent = message;
+    box.className = `toast show ${ok ? 'ok' : 'err'}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.className = 'toast'; }, ok ? 2800 : 4500);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('toast').className = 'toast';
+  }
+
+  function setNotice(message, ok) {
+    const box = $('notice');
+    const has = Boolean(message);
+    box.hidden = !has;
+    box.textContent = has ? message : '';
+    box.classList.toggle('ok', Boolean(ok));
+  }
+  function clearNotice() { setNotice('', false); }
+
+  function announce(message) {
+    const region = $('liveRegion');
+    region.textContent = '';
+    if (!message) return;
+    setTimeout(() => { region.textContent = message; }, 30);
+  }
+
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    Object.entries(props).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === false) return;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? '' : value);
+    });
+    children.forEach(child => node.append(child));
+    return node;
+  }
+
+  function renderUser() {
+    const box = $('user');
+    box.replaceChildren();
+    if (!me || !me.linked) { box.hidden = true; return; }
+    box.hidden = false;
+    const user = me.user || {};
+    const img = el('img', { alt: '' });
+    if (user.avatar) img.src = user.avatar;
+    const avatar = (window.VSkin && typeof window.VSkin.wrap === 'function') ? window.VSkin.wrap(img, user.skin) : img;
+    box.append(
+      avatar,
+      el('div', {}, [
+        el('div', { class: 'name', text: user.username || 'Speler' }),
+        el('div', { class: 'balance', id: 'balance' })
+      ]),
+      el('button', {
+        type: 'button', text: 'Uitloggen', title: 'Ontkoppel dit apparaat',
+        onclick: async () => {
+          if (busy) return;
+          await post('/api/logout', {});
+          selection = null;
+          winResult = null;
+          lastTap = null;
+          await loadStatus({ quiet: true });
+        }
+      })
+    );
+    renderBalance();
+  }
+
+  function renderBalance() {
+    const node = $('balance');
+    if (node) node.textContent = `${fmt(balance)} punten`;
+  }
+
+  function renderSidebar() {
+    const linked = Boolean(me && me.linked);
+    $('login').hidden = !me || linked;
+    $('controls').hidden = !linked;
+    $('statsBox').hidden = !linked;
+    if (!linked) return;
+    const reward = Number(cfg && cfg.reward);
+    const shownReward = Number.isFinite(reward) && reward > 0 ? reward : DEFAULT_CFG.reward;
+    $('rewardTop').textContent = `+${fmt(shownReward)}`;
+    $('rewardHowto').textContent = `+${fmt(shownReward)} punten per gewonnen potje`;
+    $('newGame').disabled = busy;
+    $('undo').disabled = busy || !game || !game.canUndo;
+    renderMatchInfo();
+    renderStats();
+  }
+
+  function renderMatchInfo() {
+    const shown = game || winResult;
+    $('potNumber').textContent = shown && shown.number !== undefined && shown.number !== null ? `#${shown.number}` : '–';
+    $('moves').textContent = shown && Number.isFinite(Number(shown.moves)) ? fmt(Number(shown.moves)) : '0';
+    updateTimerText();
+  }
+
+  function renderStats() {
+    const st = stats || {};
+    const numeric = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    $('sWins').textContent = fmt(numeric(st.wins));
+    $('sPlayed').textContent = fmt(numeric(st.gamesPlayed));
+    $('sEarned').textContent = fmt(numeric(st.pointsEarned));
+    $('sTime').textContent = numeric(st.bestTimeMs) > 0 ? fmtTime(st.bestTimeMs) : '–';
+    $('sMoves').textContent = numeric(st.bestMoves) > 0 ? fmt(numeric(st.bestMoves)) : '–';
+    $('sStreak').textContent = fmt(numeric(st.bestStreak));
+    const extra = [];
+    if (Number.isFinite(Number(st.losses))) extra.push(`Verloren: ${fmt(numeric(st.losses))}`);
+    if (Number.isFinite(Number(st.currentStreak))) extra.push(`Huidige reeks: ${fmt(numeric(st.currentStreak))}`);
+    $('allTime').textContent = extra.join(' · ');
+  }
+
+  function renderOverlay() {
+    const linked = Boolean(me && me.linked);
+    const show = linked && !game && !winResult;
+    $('boardOverlay').hidden = !show;
+    if (!show) return;
+    const reward = Number(cfg && cfg.reward);
+    const shownReward = Number.isFinite(reward) && reward > 0 ? reward : DEFAULT_CFG.reward;
+    $('overlayReward').textContent = `+${fmt(shownReward)} punten`;
+  }
+
+  function renderWinModal() {
+    const modal = $('winModal');
+    if (!winResult) {
+      if (!modal.hidden) modal.hidden = true;
+      winModalKey = '';
+      return;
+    }
+    const reward = Number(winResult.reward);
+    const shownReward = Number.isFinite(reward) ? reward : DEFAULT_CFG.reward;
+    const key = `${winResult.number}|${winResult.moves}|${winResult.timeMs}|${shownReward}`;
+    $('winReward').textContent = `+${fmt(shownReward)} punten`;
+    $('winNumber').textContent = winResult.number !== undefined && winResult.number !== null ? `#${winResult.number}` : '–';
+    $('winMoves').textContent = fmt(winResult.moves || 0);
+    $('winTime').textContent = fmtTime(winResult.timeMs || 0);
+    const wasHidden = modal.hidden;
+    modal.hidden = false;
+    if (wasHidden || key !== winModalKey) {
+      winModalKey = key;
+      setTimeout(() => {
+        if (winResult && !busy && !modal.hidden) $('winNew').focus();
+      }, 40);
+    }
+  }
+
+  function updateBoardState() {
+    const board = $('board');
+    const linked = Boolean(me && me.linked);
+    const inert = !(linked && game && !winResult && !confirmOpen);
+    board.classList.toggle('inert', inert);
+    board.classList.toggle('busy', busy);
+    board.setAttribute('aria-busy', busy ? 'true' : 'false');
+    $('startBtn').disabled = busy;
+    $('winNew').disabled = busy;
+    $('confirmOk').disabled = busy;
+    document.body.classList.toggle('modal-open', Boolean(winResult || confirmOpen));
+  }
+
+  function renderAll() {
+    renderBalance();
+    renderSidebar();
+    renderOverlay();
+    renderWinModal();
+    updateBoardState();
+  }
+
+  function setBusy(value) {
+    busy = Boolean(value);
+    updateBoardState();
+    renderSidebar();
+  }
+
+  // =====================================================
+  // TIMER
+  // =====================================================
+  function fmtTime(ms) {
+    const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function syncTimer() {
+    if (game && Number.isFinite(Number(game.elapsedMs))) {
+      timerBaseMs = Math.max(0, Number(game.elapsedMs));
+    } else if (winResult && Number.isFinite(Number(winResult.timeMs))) {
+      timerBaseMs = Math.max(0, Number(winResult.timeMs));
+    } else {
+      timerBaseMs = 0;
+    }
+    timerSyncedAt = performance.now();
+    updateTimerText();
+  }
+
+  function currentElapsedMs() {
+    if (game) return Math.max(0, timerBaseMs + (performance.now() - timerSyncedAt));
+    if (winResult) return Math.max(0, Number(winResult.timeMs) || 0);
+    return 0;
+  }
+
+  function updateTimerText() {
+    const node = $('timer');
+    if (!node) return;
+    const text = fmtTime(currentElapsedMs());
+    if (node.textContent !== text) node.textContent = text;
+  }
+  setInterval(updateTimerText, 250);
+
+  // =====================================================
+  // BORD OPBOUWEN
+  // =====================================================
+  function gameSignature() {
+    if (!game) return winResult ? 'none:win' : 'none:';
+    const tab = Array.isArray(game.tableau)
+      ? game.tableau.map(col => (Array.isArray(col) ? col.join(',') : '')).join(';')
+      : '';
+    const free = Array.isArray(game.freeCells) ? game.freeCells.map(c => c || '').join(',') : '';
+    const found = Array.isArray(game.foundations)
+      ? game.foundations.map(pile => (Array.isArray(pile) ? pile.join(',') : '')).join(';')
+      : '';
+    return `${game.id}|${tab}|${free}|${found}`;
+  }
+
+  function makeCardEl(card, zone, index, pos, opts = {}) {
+    const alt = cardAlt(card);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card';
+    btn.setAttribute('draggable', 'false');
+    btn.dataset.zone = zone;
+    btn.dataset.index = String(index);
+    btn.dataset.pos = String(pos);
+    if (opts.top) btn.dataset.top = '1';
+    btn.setAttribute('aria-label', `${alt}${opts.top ? ', bovenste kaart' : ''}`);
+    if (opts.dealOrder !== undefined) btn.style.setProperty('--deal-order', String(opts.dealOrder));
+    const src = cardSrc(card);
+    if (src) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = alt;
+      img.draggable = false;
+      img.setAttribute('draggable', 'false');
+      img.decoding = 'async';
+      btn.append(img);
+    } else {
+      btn.classList.add('card-text');
+      btn.textContent = String(card || '?');
+    }
+    btn.addEventListener('dragstart', e => e.preventDefault());
+    btn.addEventListener('click', ev => onCardClick(zone, index, pos, ev));
+    return btn;
+  }
+
+  function makeSlotEl(kind, index, label, markText, extraClass) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `slot ${extraClass || ''}`.trim();
+    btn.dataset.kind = kind;
+    btn.dataset.index = String(index);
+    btn.setAttribute('aria-label', label);
+    if (!game) btn.disabled = true;
+    if (markText) {
+      const span = document.createElement('span');
+      span.className = `slot-mark${kind === 'foundation' ? ' suit-symbol' : ''}`;
+      span.setAttribute('aria-hidden', 'true');
+      span.textContent = markText;
+      btn.append(span);
+    }
+    btn.addEventListener('click', () => onEmptySlotClick(kind, index));
+    return btn;
+  }
+
+  function buildFreePile(i, dealCounter) {
+    const pile = document.createElement('div');
+    pile.className = 'pile free';
+    pile.dataset.kind = 'free';
+    pile.dataset.index = String(i);
+    const card = game && Array.isArray(game.freeCells) ? game.freeCells[i] : null;
+    if (card) {
+      pile.append(makeCardEl(card, 'free', i, 0, { top: true, dealOrder: dealCounter.n++ }));
+    } else {
+      pile.append(makeSlotEl('free', i, `Lege vrije cel ${i + 1}`, '+', 'free-slot'));
+    }
+    return pile;
+  }
+
+  function buildFoundationPile(i, dealCounter) {
+    const suit = FOUND_SUITS[i] || DEFAULT_SUITS[i];
+    const pile = document.createElement('div');
+    pile.className = `pile foundation${suit === 'H' || suit === 'D' ? ' red' : ''}`;
+    pile.dataset.kind = 'foundation';
+    pile.dataset.index = String(i);
+    pile.dataset.suit = suit;
+    const stack = game && Array.isArray(game.foundations) && Array.isArray(game.foundations[i]) ? game.foundations[i] : [];
+    if (stack.length) {
+      const card = stack[stack.length - 1];
+      pile.append(makeCardEl(card, 'foundation', i, stack.length - 1, { top: true, dealOrder: dealCounter.n++ }));
+    } else {
+      pile.append(makeSlotEl('foundation', i, `Lege foundation ${SUIT_NL[suit] || suit}`, SUIT_SYMBOL[suit] || '?', 'foundation-slot'));
+    }
+    return pile;
+  }
+
+  function buildColumn(i, dealCounter) {
+    const col = document.createElement('div');
+    col.className = 'col';
+    col.dataset.col = String(i);
+    const cards = game && Array.isArray(game.tableau) && Array.isArray(game.tableau[i]) ? game.tableau[i] : [];
+    if (!cards.length) {
+      col.append(makeSlotEl('tableau', i, `Lege kolom ${i + 1}`, '', 'col-slot'));
+    } else {
+      cards.forEach((card, pos) => {
+        col.append(makeCardEl(card, 'tableau', i, pos, {
+          top: pos === cards.length - 1,
+          dealOrder: dealCounter.n++
+        }));
+      });
+    }
+    return col;
+  }
+
+  function renderBoard(anim, lastMove) {
+    const board = $('board');
+    const frag = document.createDocumentFragment();
+    const dealCounter = { n: 0 };
+    for (let i = 0; i < FREE_CELL_COUNT; i++) frag.append(buildFreePile(i, dealCounter));
+    for (let i = 0; i < 4; i++) frag.append(buildFoundationPile(i, dealCounter));
+    for (let i = 0; i < COLUMN_COUNT; i++) frag.append(buildColumn(i, dealCounter));
+    board.replaceChildren(frag);
+    board.classList.toggle('dealing', anim === 'deal');
+    if (anim === 'deal') {
+      setTimeout(() => { if (anim === 'deal') board.classList.remove('dealing'); }, 650);
+    }
+    layoutBoard();
+    if (anim === 'move' && lastMove) {
+      let target = null;
+      if (lastMove.zone === 'tableau') target = board.querySelector(`.col[data-col="${lastMove.index}"] .card:last-child`);
+      else if (lastMove.zone === 'free') target = board.querySelector(`.pile[data-kind="free"][data-index="${lastMove.index}"] .card`);
+      else if (lastMove.zone === 'foundation') target = board.querySelector(`.pile[data-kind="foundation"][data-index="${lastMove.index}"] .card`);
+      if (target) target.classList.add('landed');
+    }
+    paintSelection();
+  }
+
+  function syncBoard(anim, lastMove) {
+    const sig = gameSignature();
+    if (anim || sig !== lastBoardSig) {
+      lastBoardSig = sig;
+      renderBoard(anim, lastMove);
+    } else {
+      paintSelection();
+    }
+    updateBoardState();
+  }
+
+  function layoutBoard() {
+    const board = $('board');
+    const cols = board.querySelectorAll('.col');
+    if (!cols.length) return;
+    const cw = cols[0].getBoundingClientRect().width;
+    if (!cw) return;
+    const ch = cw * 726 / 500;
+    board.style.setProperty('--card-h', `${ch}px`);
+    const maxColH = ch * 3.15;
+    cols.forEach(col => {
+      const cards = col.querySelectorAll('.card');
+      const n = cards.length;
+      if (!n) {
+        col.style.height = `${ch}px`;
+        return;
+      }
+      let step = 0;
+      if (n > 1) step = Math.min(ch * 0.27, (maxColH - ch) / (n - 1));
+      if (n > 1) step = Math.max(step, 4);
+      col.style.height = `${ch + (n - 1) * step}px`;
+      cards.forEach((card, i) => {
+        card.style.top = `${i * step}px`;
+      });
+    });
+  }
+
+  function scheduleLayout() {
+    if (layoutRaf) return;
+    layoutRaf = requestAnimationFrame(() => {
+      layoutRaf = 0;
+      layoutBoard();
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(scheduleLayout).observe($('boardScroll'));
+  }
+  addEventListener('resize', scheduleLayout);
+
+  // =====================================================
+  // SELECTIE EN ZETTEN
+  // =====================================================
+  function canInteract() {
+    return Boolean(me && me.linked && game && !busy && !confirmOpen && !winResult);
+  }
+
+  function clearSelection() {
+    selection = null;
+    paintSelection();
+  }
+
+  function selectCardAt(zone, index, pos) {
+    if (!game) return;
+    if (zone === 'tableau') {
+      const col = getTableau(index);
+      if (pos < 0 || pos >= col.length) return;
+      if (pos === col.length - 1) {
+        selection = { zone, index, start: pos, count: 1, cards: [col[pos]] };
+        sfx.select();
+        paintSelection();
+        return;
+      }
+      const run = col.slice(pos);
+      if (isValidRun(run)) {
+        selection = { zone, index, start: pos, count: run.length, cards: run.slice() };
+        sfx.select();
+        paintSelection();
+      } else {
+        toast('Alleen een aflopende reeks met wisselende kleuren kun je verplaatsen.', false);
+      }
+      return;
+    }
+    if (zone === 'free') {
+      const card = getFreeCells()[index];
+      if (!card) return;
+      selection = { zone, index, start: 0, count: 1, cards: [card] };
+      sfx.select();
+      paintSelection();
+      return;
+    }
+    if (zone === 'foundation') {
+      // De server staat geen zetten terug uit de foundations toe.
+      if (getFoundation(index).length) toast('Kaarten uit de foundation kunnen niet terug.', false);
+    }
+  }
+
+  function isSelectedPos(zone, index, pos) {
+    if (!selection) return false;
+    if (selection.zone !== zone || selection.index !== index) return false;
+    if (zone === 'tableau') return pos >= selection.start;
+    return true;
+  }
+
+  function onCardClick(zone, index, pos, ev) {
+    if (!canInteract()) return;
+    const now = performance.now();
+    const key = `${zone}:${index}:${pos}`;
+    const mouseLike = Boolean(ev && ev.detail > 0);
+    const isDouble = mouseLike && (ev.detail >= 2 || (lastTap && lastTap.key === key && now - lastTap.t < 320));
+    if (isDouble) {
+      lastTap = null;
+      autoMove(zone, index, pos);
+      return;
+    }
+    if (mouseLike) lastTap = { key, t: now };
+    else lastTap = null;
+
+    if (selection) {
+      if (isSelectedPos(zone, index, pos)) {
+        clearSelection();
+        sfx.click();
+        return;
+      }
+      if (zone === 'tableau') {
+        attemptMoveTo({ zone: 'tableau', index });
+        return;
+      }
+      if (zone === 'free') {
+        toast('Die vrije cel is bezet.', false);
+        return;
+      }
+      if (zone === 'foundation') {
+        attemptMoveTo({ zone: 'foundation', index });
+        return;
+      }
+    } else {
+      selectCardAt(zone, index, pos);
+    }
+  }
+
+  function onEmptySlotClick(kind, index) {
+    if (!canInteract()) return;
+    if (!selection) return;
+    if (kind === 'free') attemptMoveTo({ zone: 'free', index });
+    else if (kind === 'foundation') attemptMoveTo({ zone: 'foundation', index });
+    else if (kind === 'tableau') attemptMoveTo({ zone: 'tableau', index });
+  }
+
+  function autoTargetFor(cardCode, sourceZone) {
+    if (!game) return null;
+    const card = parseCard(cardCode);
+    if (!card) return null;
+    const suitIdx = SUIT_IDX[card.suit];
+    if (suitIdx !== undefined) {
+      const pile = getFoundation(suitIdx);
+      const top = pile.length ? parseCard(pile[pile.length - 1]) : null;
+      const nextRank = top ? top.rank + 1 : 1;
+      if (card.rank === nextRank) return { zone: 'foundation', index: suitIdx };
+    }
+    if (sourceZone === 'tableau') {
+      const cells = getFreeCells();
+      for (let i = 0; i < FREE_CELL_COUNT; i++) {
+        if (!cells[i]) return { zone: 'free', index: i };
+      }
+    }
+    return null;
+  }
+
+  function autoMove(zone, index, pos) {
+    if (!canInteract()) return;
+    if (zone === 'tableau') {
+      const col = getTableau(index);
+      if (!col.length) return;
+      if (pos !== col.length - 1) {
+        toast('Dubbelklik of dubbeltik alleen op de bovenste kaart.', false);
+        return;
+      }
+      const card = col[col.length - 1];
+      const to = autoTargetFor(card, 'tableau');
+      if (to) {
+        selection = { zone: 'tableau', index, start: col.length - 1, count: 1, cards: [card] };
+        paintSelection();
+        sendMove(to);
+      } else {
+        toast('Geen lege vrije cel en de kaart kan nog niet naar de foundation.', false);
+      }
+      return;
+    }
+    if (zone === 'free') {
+      const card = getFreeCells()[index];
+      if (!card) return;
+      const to = autoTargetFor(card, 'free');
+      if (to) {
+        selection = { zone: 'free', index, start: 0, count: 1, cards: [card] };
+        paintSelection();
+        sendMove(to);
+      } else {
+        toast('Deze kaart kan nog niet naar de foundation.', false);
+      }
+    }
+  }
+
+  function canPlaceOnTableau(cards, targetCol) {
+    if (!cards.length) return false;
+    const first = parseCard(cards[0]);
+    if (!first) return false;
+    if (!targetCol.length) return true;
+    const top = parseCard(targetCol[targetCol.length - 1]);
+    if (!top) return false;
+    return first.rank === top.rank - 1 && first.red !== top.red;
+  }
+
+  function moveCapacity(sel, destZone, destIndex) {
+    if (sel.zone !== 'tableau') return sel.count === 1;
+    if (destZone === 'free' || destZone === 'foundation') return sel.count === 1;
+    if (destZone !== 'tableau') return false;
+    let emptyCells = 0;
+    const cells = getFreeCells();
+    for (let i = 0; i < FREE_CELL_COUNT; i++) if (!cells[i]) emptyCells++;
+    let emptyCols = 0;
+    const tableau = game && Array.isArray(game.tableau) ? game.tableau : [];
+    for (let i = 0; i < COLUMN_COUNT; i++) {
+      if (!Array.isArray(tableau[i]) || !tableau[i].length) emptyCols++;
+    }
+    if (getTableau(destIndex).length === 0) emptyCols = Math.max(0, emptyCols - 1);
+    const capacity = (emptyCells + 1) * Math.pow(2, emptyCols);
+    return sel.count <= capacity;
+  }
+
+  function localCanMove(sel, to) {
+    if (!game || !sel) return false;
+    if (to.zone === 'tableau') {
+      if (sel.zone === 'tableau' && sel.index === to.index) return false;
+      const col = getTableau(to.index);
+      if (!canPlaceOnTableau(sel.cards, col)) return false;
+      return moveCapacity(sel, 'tableau', to.index);
+    }
+    if (to.zone === 'free') {
+      if (sel.zone === 'free') return false;
+      if (sel.count !== 1) return false;
+      const cells = getFreeCells();
+      return !cells[to.index];
+    }
+    if (to.zone === 'foundation') {
+      if (sel.count !== 1) return false;
+      const card = parseCard(sel.cards[0]);
+      if (!card) return false;
+      if (SUIT_IDX[card.suit] !== to.index) return false;
+      const pile = getFoundation(to.index);
+      const top = pile.length ? parseCard(pile[pile.length - 1]) : null;
+      const expected = top ? top.rank + 1 : 1;
+      return card.rank === expected;
+    }
+    return false;
+  }
+
+  function paintSelection() {
+    const board = $('board');
+    board.classList.toggle('has-selection', Boolean(selection));
+    board.querySelectorAll('.selected').forEach(node => node.classList.remove('selected'));
+    board.querySelectorAll('.valid-target').forEach(node => node.classList.remove('valid-target'));
+    if (!selection || !game) return;
+
+    board.querySelectorAll('.card').forEach(node => {
+      const zone = node.dataset.zone;
+      const index = Number(node.dataset.index);
+      const pos = Number(node.dataset.pos);
+      if (zone !== selection.zone || index !== selection.index) return;
+      let selected = false;
+      if (zone === 'tableau') selected = pos >= selection.start;
+      else if (zone === 'free') selected = true;
+      else if (zone === 'foundation') selected = pos === selection.start;
+      if (selected) node.classList.add('selected');
+    });
+
+    board.querySelectorAll('.col').forEach(col => {
+      const index = Number(col.dataset.col);
+      if (localCanMove(selection, { zone: 'tableau', index })) col.classList.add('valid-target');
+    });
+    board.querySelectorAll('.pile').forEach(pile => {
+      const kind = pile.dataset.kind;
+      const index = Number(pile.dataset.index);
+      if (kind === 'free' && localCanMove(selection, { zone: 'free', index })) pile.classList.add('valid-target');
+      if (kind === 'foundation' && localCanMove(selection, { zone: 'foundation', index })) pile.classList.add('valid-target');
+    });
+  }
+
+  function attemptMoveTo(to) {
+    if (!selection || !game || busy) return;
+    if (to.zone === 'tableau') {
+      if (selection.zone === 'tableau' && selection.index === to.index) {
+        toast('Kies een andere kolom als bestemming.', false);
+        return;
+      }
+      sendMove(to);
+      return;
+    }
+    if (to.zone === 'free') {
+      if (selection.zone === 'free') {
+        toast('Je kunt een kaart niet van een vrije cel naar een vrije cel verplaatsen.', false);
+        return;
+      }
+      if (selection.count !== 1) {
+        toast('Je kunt maar één kaart tegelijk in een vrije cel verplaatsen.', false);
+        return;
+      }
+      if (getFreeCells()[to.index]) {
+        toast('Die vrije cel is bezet.', false);
+        return;
+      }
+      sendMove(to);
+      return;
+    }
+    if (to.zone === 'foundation') {
+      if (selection.count !== 1) {
+        toast('Je kunt maar één kaart tegelijk naar de foundation verplaatsen.', false);
+        return;
+      }
+      sendMove(to);
+    }
+  }
+
+  async function sendMove(to) {
+    if (busy || !game || !selection || !me || !me.linked) return;
+    const sel = selection;
+    const body = {
+      game: game.id,
+      from: { zone: sel.zone, index: sel.index },
+      to: { zone: to.zone, index: to.index },
+      count: sel.zone === 'tableau' ? sel.count : 1
+    };
+    selection = null;
+    lastTap = null;
+    clearNotice();
+    paintSelection();
+    setBusy(true);
+
+    const res = await post('/api/freecell/move', body);
+    busy = false;
+    if (!res.ok) {
+      const message = res.message || 'Die zet kan niet.';
+      toast(message, false);
+      setNotice(message, false);
+      stateVersion++;
+      if (Object.prototype.hasOwnProperty.call(res, 'game')) {
+        if (typeof res.balance === 'number') balance = res.balance;
+        game = res.game || null;
+        if (!game) {
+          winResult = null;
+          syncTimer();
+          renderAll();
+          syncBoard();
+          await loadStatus({ quiet: true });
+        } else {
+          syncTimer();
+          renderAll();
+          syncBoard();
+        }
+      } else {
+        updateBoardState();
+        renderSidebar();
+        await loadStatus({ quiet: true });
+      }
+      return;
+    }
+
+    stateVersion++;
+    if (typeof res.balance === 'number') balance = res.balance;
+    if (res.result && res.result.won) {
+      handleWin(res.result);
+      return;
+    }
+    game = res.game || null;
+    selection = null;
+    syncTimer();
+    sfx.move();
+    hideToast();
+    renderAll();
+    syncBoard('move', to);
+    if (!game) await loadStatus({ quiet: true });
+  }
+
+  function updateStatsOnWin(result) {
+    if (!stats) {
+      stats = { gamesPlayed: 0, wins: 0, losses: 0, pointsEarned: 0, bestTimeMs: null, bestMoves: null, currentStreak: 0, bestStreak: 0, lastPlayed: null };
+    }
+    const reward = Number(result.reward) || 0;
+    stats.gamesPlayed = (Number(stats.gamesPlayed) || 0) + 1;
+    stats.wins = (Number(stats.wins) || 0) + 1;
+    stats.pointsEarned = (Number(stats.pointsEarned) || 0) + reward;
+    if (result.timeMs > 0 && (!stats.bestTimeMs || result.timeMs < stats.bestTimeMs)) stats.bestTimeMs = result.timeMs;
+    if (result.moves > 0 && (!stats.bestMoves || result.moves < stats.bestMoves)) stats.bestMoves = result.moves;
+    stats.currentStreak = (Number(stats.currentStreak) || 0) + 1;
+    stats.bestStreak = Math.max(Number(stats.bestStreak) || 0, stats.currentStreak);
+    stats.lastPlayed = Date.now();
+  }
+
+  function handleWin(result) {
+    const prev = game;
+    stateVersion++;
+    const reward = result && Number.isFinite(Number(result.reward)) ? Number(result.reward) : (Number(cfg && cfg.reward) || DEFAULT_CFG.reward);
+    const number = result && result.number !== undefined && result.number !== null ? result.number : (prev ? prev.number : null);
+    const moves = result && result.moves !== undefined ? result.moves : (prev ? prev.moves + 1 : 0);
+    const timeMs = result && result.timeMs !== undefined ? result.timeMs : (prev ? prev.elapsedMs : 0);
+    winResult = { won: true, reward, number, moves, timeMs };
+    game = null;
+    selection = null;
+    lastTap = null;
+    updateStatsOnWin(winResult);
+    syncTimer();
+    clearNotice();
+    hideToast();
+    sfx.win();
+    renderAll();
+    syncBoard();
+    announce(`Gewonnen! Potje ${number !== null && number !== undefined ? `#${number}` : ''}, ${fmt(moves)} zetten in ${fmtTime(timeMs)}. +${fmt(reward)} punten.`);
+    loadStatus({ quiet: true });
+  }
+
+  async function startNewGame() {
+    if (busy || !me || !me.linked) return;
+    clearNotice();
+    setBusy(true);
+    const res = await post('/api/freecell/start', {});
+    if (!res.ok) {
+      busy = false;
+      const message = res.message || 'Kon geen nieuw potje starten.';
+      toast(message, false);
+      setNotice(message, false);
+      stateVersion++;
+      if (Object.prototype.hasOwnProperty.call(res, 'game')) {
+        if (typeof res.balance === 'number') balance = res.balance;
+        game = res.game || null;
+        syncTimer();
+        renderAll();
+        syncBoard();
+      } else {
+        updateBoardState();
+        renderSidebar();
+        await loadStatus({ quiet: true });
+      }
+      return;
+    }
+    stateVersion++;
+    if (typeof res.balance === 'number') balance = res.balance;
+    game = res.game || null;
+    winResult = null;
+    selection = null;
+    lastTap = null;
+    syncTimer();
+    sfx.move();
+    hideToast();
+    renderAll();
+    syncBoard('deal');
+    // Status ophalen voor bijgewerkte stats (bijv. als een vorig potje als verlies telde)
+    await loadStatus({ quiet: true });
+    busy = false;
+    renderAll();
+    updateBoardState();
+    const active = document.activeElement;
+    if (active && active.closest && active.closest('#winModal, #confirmModal') && !$('newGame').hidden) {
+      $('newGame').focus({ preventScroll: true });
+    }
+  }
+
+  async function undoMove() {
+    if (busy || !me || !me.linked || !game || !game.canUndo) return;
+    clearNotice();
+    selection = null;
+    lastTap = null;
+    paintSelection();
+    setBusy(true);
+    const res = await post('/api/freecell/undo', { game: game.id });
+    busy = false;
+    if (!res.ok) {
+      const message = res.message || 'Ongedaan maken lukt niet.';
+      toast(message, false);
+      setNotice(message, false);
+      stateVersion++;
+      if (Object.prototype.hasOwnProperty.call(res, 'game')) {
+        if (typeof res.balance === 'number') balance = res.balance;
+        game = res.game || null;
+        if (!game) winResult = null;
+        syncTimer();
+        renderAll();
+        syncBoard();
+        if (!game) await loadStatus({ quiet: true });
+      } else {
+        updateBoardState();
+        renderSidebar();
+        await loadStatus({ quiet: true });
+      }
+      return;
+    }
+    stateVersion++;
+    if (typeof res.balance === 'number') balance = res.balance;
+    game = res.game || null;
+    selection = null;
+    syncTimer();
+    sfx.undo();
+    hideToast();
+    renderAll();
+    syncBoard();
+    if (!game) await loadStatus({ quiet: true });
+  }
+
+  function askNewGame() {
+    if (busy || !me || !me.linked) return;
+    if (winResult) { startNewGame(); return; }
+    if (game && Number(game.moves) > 0) { openConfirm(); return; }
+    startNewGame();
+  }
+
+  function openConfirm() {
+    if (!game || !(Number(game.moves) > 0)) return;
+    confirmOpen = true;
+    confirmPrevFocus = document.activeElement;
+    const moveCount = Number(game.moves) || 0;
+    const num = game.number !== undefined && game.number !== null ? `#${game.number}` : '';
+    $('confirmText').textContent = `Je huidige potje ${num} heeft al ${fmt(moveCount)} ${moveCount === 1 ? 'zet' : 'zetten'}. Als je een nieuw potje start, telt dit als verlies.`;
+    $('confirmModal').hidden = false;
+    updateBoardState();
+    setTimeout(() => { if (confirmOpen) $('confirmCancel').focus(); }, 20);
+  }
+
+  function closeConfirm(restoreFocus = true) {
+    if (!confirmOpen) return;
+    confirmOpen = false;
+    $('confirmModal').hidden = true;
+    updateBoardState();
+    const target = confirmPrevFocus;
+    confirmPrevFocus = null;
+    if (restoreFocus && target && typeof target.focus === 'function' && document.contains(target)) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function trapFocus(ev, modal) {
+    const nodes = Array.from(modal.querySelectorAll('button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
+      .filter(node => node.offsetParent !== null);
+    if (!nodes.length) { ev.preventDefault(); return; }
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (!modal.contains(document.activeElement)) { ev.preventDefault(); first.focus(); return; }
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+  }
+
+  // =====================================================
+  // GELUID
+  // =====================================================
+  let muted = false;
+  try { muted = localStorage.getItem('freecell_muted') === '1'; } catch (error) { /* geen opslag */ }
+  let audioCtx = null;
+
+  function tone(freq, start, length, volume, type = 'triangle', slideTo = null) {
+    if (muted) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') {
+        const resumed = audioCtx.resume();
+        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+      }
+      const t = audioCtx.currentTime + start;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + length);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(volume, t + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + length + 0.05);
+    } catch (error) { /* audio niet beschikbaar */ }
+  }
+
+  const sfx = {
+    click() { tone(1050, 0, 0.035, 0.022, 'square'); },
+    select() { tone(740, 0, 0.045, 0.03, 'sine', 880); },
+    move() { tone(520, 0, 0.07, 0.045, 'triangle', 680); },
+    undo() { tone(500, 0, 0.075, 0.035, 'triangle', 340); },
+    win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.26, 0.06)); }
+  };
+
+  const SPEAKER = '<path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
+  const ICONS = {
+    on: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+    off: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
+  };
+  function renderMute() {
+    const btn = $('mute');
+    btn.innerHTML = muted ? ICONS.off : ICONS.on;
+    btn.classList.toggle('off', muted);
+    btn.title = muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  }
+  $('mute').addEventListener('click', () => {
+    muted = !muted;
+    try { localStorage.setItem('freecell_muted', muted ? '1' : '0'); } catch (error) { /* geen opslag */ }
+    renderMute();
+    if (!muted) sfx.click();
+  });
+  renderMute();
+
+  // =====================================================
+  // BEDIENING
+  // =====================================================
+  $('newGame').addEventListener('click', askNewGame);
+  $('startBtn').addEventListener('click', askNewGame);
+  $('winNew').addEventListener('click', () => { if (!busy) startNewGame(); });
+  $('undo').addEventListener('click', undoMove);
+  $('confirmCancel').addEventListener('click', () => closeConfirm());
+  $('confirmOk').addEventListener('click', () => {
+    if (busy) return;
+    closeConfirm(false);
+    startNewGame();
+  });
+  $('confirmModal').addEventListener('click', ev => {
+    if (ev.target === $('confirmModal')) closeConfirm();
+  });
+
+  const typing = target => Boolean(target) && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+
+  addEventListener('keydown', ev => {
+    if (typing(ev.target)) return;
+
+    if (confirmOpen) {
+      if (ev.key === 'Escape') { ev.preventDefault(); closeConfirm(); return; }
+      if (ev.key === 'Tab') trapFocus(ev, $('confirmModal'));
+      return;
+    }
+
+    if (winResult) {
+      if (ev.key === 'Tab') { trapFocus(ev, $('winModal')); return; }
+      if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === 'n' || ev.key === 'N')) {
+        ev.preventDefault();
+        if (!busy) startNewGame();
+      }
+      return;
+    }
+
+    if (ev.key === 'Escape') {
+      if (selection) { ev.preventDefault(); clearSelection(); }
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) {
+      if (game && game.canUndo && !busy) { ev.preventDefault(); undoMove(); }
+      return;
+    }
+    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (ev.key === 'u' || ev.key === 'U') {
+        if (game && game.canUndo && !busy) { ev.preventDefault(); undoMove(); }
+      } else if (ev.key === 'n' || ev.key === 'N') {
+        if (me && me.linked) { ev.preventDefault(); askNewGame(); }
+      }
+    }
+  });
+
+  addEventListener('focus', () => {
+    if (!me || busy || confirmOpen || winResult) return;
+    loadStatus({ quiet: true });
+  });
+
+  // =====================================================
+  // START
+  // =====================================================
+  if (new URLSearchParams(location.search).get('login') === 'invalid') {
+    toast('Deze inloglink is verlopen of al gebruikt. Vraag een nieuwe met /freecell.', false);
+    history.replaceState(null, '', location.pathname);
+  }
+
+  renderUser();
+  renderAll();
+  syncBoard();
+  loadStatus();
+})();
+</script>
+</body>
+</html>

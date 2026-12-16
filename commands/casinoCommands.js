@@ -590,6 +590,7 @@ async function handleCasinoCommands(interaction, client, config) {
           name: 'Spellen',
           value: [
             '**/mines** — Op de website: zoek de diamanten, ontwijk de mijnen en cash op tijd uit',
+            '**/freecell** — Solitair FreeCell op de website: speel alle 52 kaarten naar de thuisstapels en verdien 50 punten per gewonnen potje',
             '**/double** — Double or Nothing: verdubbel je inzet of verlies alles',
             '**/rocket** — Multiplayer op de website: cash uit voordat de raket crasht',
             '**/spin** — Draai elke dag gratis aan het rad voor punten',

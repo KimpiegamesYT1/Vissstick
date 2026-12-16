@@ -1,5 +1,5 @@
 /**
- * Casino website (Rocket + Dagelijkse spin + Blackjack tafel + Roulette + Sterrenrad + Routegok)
+ * Casino website (Rocket + Dagelijkse spin + Blackjack tafel + Roulette + Sterrenrad + Routegok + FreeCell)
  *   GET  /                          doorsturen naar /rocket
  *   GET  /rocket                    Rocket pagina
  *   GET  /spin, /daily              Dagelijkse spin pagina
@@ -42,6 +42,9 @@
  *   GET  /mines                     Mines
  *   GET  /api/mines/status          instellingen, saldo, eigen stats en lopend potje
  *   POST /api/mines/{start,reveal,cashout,auto}
+ *   GET  /freecell                  Solitair FreeCell
+ *   GET  /api/freecell/status       instellingen, saldo, eigen stats en lopend potje
+ *   POST /api/freecell/{start,move,undo}  nieuw potje / kaart(en) verplaatsen / ongedaan maken (50 punten per winst)
  *   GET  /api/plinko/status         instellingen, tabellen en eigen stats
  *   POST /api/plinko/drop           laat een bal vallen
  *   GET  /api/slots/status          instellingen, niveaus en eigen voortgang
@@ -106,6 +109,7 @@ const dailySpin = require('../modules/dailySpin');
 const blackjackTable = require('../modules/blackjackTable');
 const plinko = require('../modules/plinko');
 const mines = require('../modules/mines');
+const freecell = require('../modules/freecell');
 const slots = require('../modules/slots');
 const roulette = require('../modules/roulette');
 const sterrenrad = require('../modules/sterrenrad');
@@ -142,6 +146,7 @@ const ONLINE_GAMES = {
   blackjack: 'Blackjack',
   plinko: 'Plinko',
   mines: 'Mines',
+  freecell: 'FreeCell',
   slots: 'Slots',
   roulette: 'Roulette',
   sterrenrad: 'Sterrenrad',
@@ -158,7 +163,7 @@ const ONLINE_GAMES = {
   stats: 'Stats',
   weddenschappen: 'Weddenschappen'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
 const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
 const VENDOR_FILES = {
   'three.module.js': path.join(THREE_DIR, 'build', 'three.module.js'),
@@ -343,6 +348,7 @@ function createCasinoWebHandler() {
     blackjack: fs.readFileSync(path.join(WEB_DIR, 'blackjack.html')),
     plinko: fs.readFileSync(path.join(WEB_DIR, 'plinko.html')),
     mines: fs.readFileSync(path.join(WEB_DIR, 'mines.html')),
+    freecell: fs.readFileSync(path.join(WEB_DIR, 'freecell.html')),
     slots: fs.readFileSync(path.join(WEB_DIR, 'slots.html')),
     roulette: fs.readFileSync(path.join(WEB_DIR, 'roulette.html')),
     sterrenrad: fs.readFileSync(path.join(WEB_DIR, 'sterrenrad.html')),
@@ -399,6 +405,8 @@ function createCasinoWebHandler() {
   const plinkoLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
   // Mines: elke geopende tegel is een verzoek
   const minesLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
+  // FreeCell: elke zet en undo is een verzoek (snel achter elkaar doorklikken moet kunnen)
+  const freecellLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 120 });
   // Roulette: elke wijziging op de tafel wordt (gebundeld) naar de server gestuurd
   const rouletteLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 80 });
   // Routegok: een kaart laadt veel tegels tegelijk (per IP, want kijken mag ook zonder inloggen)
@@ -654,11 +662,12 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /freecell, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
     const limiter = action === 'plinko/drop' ? plinkoLimiter
       : action.startsWith('mines/') ? minesLimiter
+      : action.startsWith('freecell/') ? freecellLimiter
       : action === 'wieisjson/cursor' ? jsonCursorLimiter
       : action === 'wieisjson/click' ? jsonClickLimiter
       : action === 'bowling/aim' ? bowlAimLimiter
@@ -693,6 +702,9 @@ function createCasinoWebHandler() {
       case 'mines/reveal': result = mines.reveal(user, body.game, body.tile); break;
       case 'mines/cashout': result = mines.cashOut(user, body.game); break;
       case 'mines/auto': result = mines.autoBet(user, body.bet, body.mines, body.tiles); break;
+      case 'freecell/start': result = freecell.start(user); break;
+      case 'freecell/move': result = freecell.move(user, body); break;
+      case 'freecell/undo': result = freecell.undo(user, body.game); break;
       case 'slots/spin': result = slots.spin(user, body.bet, body.machine); break;
       case 'roulette/bet': result = roulette.placeBets(user, body.bets); break;
       case 'sterrenrad/bet': result = sterrenrad.placeBets(user, body.bets); break;
@@ -941,6 +953,20 @@ function createCasinoWebHandler() {
           if (user) {
             casino.getOrCreateUser(user.id, user.username);
             Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: mines.getStats(user.id), game: mines.getGame(user.id) });
+          }
+          sendJson(res, 200, payload);
+          return true;
+        }
+        case '/freecell':
+        case '/freecell/':
+          sendPage(res, pages.freecell);
+          return true;
+        case '/api/freecell/status': {
+          const user = getUser(req);
+          const payload = { linked: Boolean(user), config: freecell.getConfig(), serverNow: Date.now() };
+          if (user) {
+            casino.getOrCreateUser(user.id, user.username);
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: freecell.getStats(user.id), game: freecell.getGame(user.id) });
           }
           sendJson(res, 200, payload);
           return true;
@@ -1371,7 +1397,7 @@ function createCasinoWebHandler() {
       return true;
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|move|undo)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

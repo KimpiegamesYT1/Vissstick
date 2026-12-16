@@ -399,6 +399,33 @@ CREATE TABLE IF NOT EXISTS mines_games (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- FreeCell / Solitaire (website): gratis potjes, 50 punten per gewonnen potje
+CREATE TABLE IF NOT EXISTS freecell_stats (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    games_played INTEGER DEFAULT 0,
+    wins INTEGER DEFAULT 0,
+    losses INTEGER DEFAULT 0,
+    points_earned INTEGER DEFAULT 0,
+    best_time_ms INTEGER,
+    best_moves INTEGER,
+    current_streak INTEGER DEFAULT 0,
+    best_streak INTEGER DEFAULT 0,
+    last_played DATETIME
+);
+
+-- Lopend potje FreeCell (website), maximaal één per speler; state/history zijn JSON
+CREATE TABLE IF NOT EXISTS freecell_games (
+    user_id TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    history TEXT NOT NULL DEFAULT '[]',
+    moves INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Plinko stats (website)
 CREATE TABLE IF NOT EXISTS plinko_stats (
     user_id TEXT PRIMARY KEY,

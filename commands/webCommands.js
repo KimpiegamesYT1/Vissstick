@@ -1,6 +1,6 @@
 /**
  * Website commando's
- * Rocket, Plinko, Mines, Slots, Roulette, Sterrenrad, Routegok, Wie is JSON, Vissstick Sports, Wapentekenen, Afwassen, Fuiken, de dagelijkse spin en de blackjack tafel worden op de website gespeeld. Deze commando's geven een persoonlijke,
+ * Rocket, Plinko, Mines, FreeCell, Slots, Roulette, Sterrenrad, Routegok, Wie is JSON, Vissstick Sports, Wapentekenen, Afwassen, Fuiken, de dagelijkse spin en de blackjack tafel worden op de website gespeeld. Deze commando's geven een persoonlijke,
  * eenmalige inloglink waarmee je je Discord account aan de website koppelt.
  */
 
@@ -14,6 +14,7 @@ const PAGES = {
   tafel: { path: '/blackjack', label: 'Naar de tafel', intro: '🃏 De **blackjack tafel** staat op de website: speel met maximaal 7 spelers tegen de dealer.' },
   plinko: { path: '/plinko', label: 'Speel Plinko', intro: '🟡 **Plinko** speel je op de website: laat ballen vallen en win tot 1000x je inzet.' },
   mines: { path: '/mines', label: 'Speel Mines', intro: '💣 **Mines** speel je op de website: zoek de diamanten, ontwijk de mijnen en cash uit wanneer je wilt.' },
+  freecell: { path: '/freecell', label: 'Speel FreeCell', intro: '🃏 **Solitair FreeCell** speel je op de website: speel alle 52 kaarten naar de thuisstapels en verdien 50 punten per gewonnen potje.' },
   slots: { path: '/slots', label: 'Speel Slots', intro: '🍒 **Slots** speel je op de website: een fruitautomaat met 10 niveaus, free spins, jackpots en tot 2500x je inzet.' },
   roulette: { path: '/roulette', label: 'Speel Roulette', intro: '🎯 **Roulette** speel je op de website: één gedeelde Europese roulettetafel, speel mee met de rest. Tot 35x je inzet.' },
   sterrenrad: { path: '/sterrenrad', label: 'Naar het Sterrenrad', intro: '🌌 Het **Sterrenrad** staat op de website: een gameshow in de ruimte met host Astro, kometen en vier bonusspellen. Speel mee met iedereen, tot 20.000x je inzet.' },
@@ -27,6 +28,7 @@ const PAGES = {
   shop: { path: '/shop', label: 'Naar de shop', intro: 'De **shop** staat op de website.' },
   afwassen: { path: '/afwas', label: 'Naar de keuken', intro: '🧽 **Afwassen** doe je op de website: heb je minder dan 50 punten, dan verdien je 10 punten per schoon bord.' }
 };
+PAGES.solitair = PAGES.freecell;
 
 async function handleWebCommands(interaction, client, config) {
   const page = PAGES[interaction.commandName];
@@ -65,6 +67,8 @@ const webCommands = [
   { name: 'tafel', description: 'Krijg je link naar de online blackjack tafel' },
   { name: 'plinko', description: 'Krijg je persoonlijke link naar Plinko op de website' },
   { name: 'mines', description: 'Krijg je persoonlijke link naar Mines op de website' },
+  { name: 'freecell', description: 'Krijg je persoonlijke link naar Solitair FreeCell op de website' },
+  { name: 'solitair', description: 'Krijg je persoonlijke link naar Solitair FreeCell op de website' },
   { name: 'slots', description: 'Krijg je persoonlijke link naar de fruitautomaat op de website' },
   { name: 'roulette', description: 'Krijg je link naar de gedeelde roulettetafel op de website' },
   { name: 'sterrenrad', description: 'Krijg je link naar de Sterrenrad gameshow op de website' },

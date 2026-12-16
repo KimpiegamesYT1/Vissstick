@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:8787';
-const PAGES = (process.env.PAGES || 'rocket,spin,blackjack,plinko,mines,slots,roulette,sterrenrad,routegok,wieisjson,sport,wapentekenen,afwas,fuik,keys,shop,stats').split(',');
+const PAGES = (process.env.PAGES || 'rocket,spin,blackjack,plinko,mines,freecell,slots,roulette,sterrenrad,routegok,wieisjson,sport,wapentekenen,afwas,fuik,keys,shop,stats').split(',');
 const RUNS = +(process.env.RUNS || 3);
 const IDLE_MS = +(process.env.IDLE_MS || 6000);
 const THROTTLE = +(process.env.THROTTLE || 4);

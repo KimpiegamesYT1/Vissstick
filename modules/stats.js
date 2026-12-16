@@ -138,7 +138,8 @@ function buildOverview() {
     routegok: byUser(safeAll(db, 'SELECT * FROM routegok_stats')),
     wieisjson: byUser(safeAll(db, 'SELECT * FROM json_stats')),
     wapentekenen: byUser(safeAll(db, 'SELECT * FROM wapen_stats')),
-    mines: byUser(safeAll(db, 'SELECT * FROM mines_stats'))
+    mines: byUser(safeAll(db, 'SELECT * FROM mines_stats')),
+    freecell: byUser(safeAll(db, 'SELECT * FROM freecell_stats'))
   };
   const spins = byUser(safeAll(db, 'SELECT user_id, COUNT(*) AS spins, SUM(amount) AS won, MAX(amount) AS best, MAX(created_at) AS last FROM daily_spin_log GROUP BY user_id'));
   const afwas = byUser(safeAll(db, 'SELECT * FROM afwas_stats'));
@@ -215,6 +216,14 @@ function buildOverview() {
     if (m && m.games_played) {
       games.mines = { played: m.games_played, wins: m.wins, losses: m.losses, bet: m.total_bet, payout: m.total_payout, biggest: m.biggest_win, bestStreak: m.best_streak };
       lastPlayed = Math.max(lastPlayed, toMs(m.last_played));
+    }
+    const fc = tables.freecell.get(id);
+    if (fc && fc.games_played) {
+      games.freecell = {
+        played: fc.games_played, wins: fc.wins, losses: fc.losses, bet: 0, payout: fc.points_earned,
+        biggest: fc.wins ? 50 : 0, bestTimeMs: fc.best_time_ms || undefined, bestMoves: fc.best_moves || undefined, bestStreak: fc.best_streak || 0
+      };
+      lastPlayed = Math.max(lastPlayed, toMs(fc.last_played));
     }
     const bt = bets.get(id);
     if (bt && bt.played) {

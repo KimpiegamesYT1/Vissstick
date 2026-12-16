@@ -7,7 +7,7 @@ const DUR = +(process.env.DUR || 30000);
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const code = await (await fetch(`${BASE}/__code`)).text();
   const p0 = await ctx.newPage(); await p0.goto(`${BASE}/login?code=${code}&next=/stats`); await p0.close();
-  const pages = (process.env.PAGES || 'rocket,spin,blackjack,plinko,mines,slots,roulette,sterrenrad,routegok,wieisjson,sport,wapentekenen,afwas,fuik,keys,shop,stats').split(',');
+  const pages = (process.env.PAGES || 'rocket,spin,blackjack,plinko,mines,freecell,slots,roulette,sterrenrad,routegok,wieisjson,sport,wapentekenen,afwas,fuik,keys,shop,stats').split(',');
   for (const name of pages) {
     const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page);
     await cdp.send('Performance.enable');

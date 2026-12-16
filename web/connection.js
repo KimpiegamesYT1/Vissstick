@@ -471,6 +471,7 @@
     { key: 'blackjack', name: 'Blackjack', desc: 'Versla de dealer zonder over de 21 te gaan', live: true },
     { key: 'plinko', name: 'Plinko', desc: 'Laat ballen vallen en jaag op de randen' },
     { key: 'mines', name: 'Mines', desc: 'Zoek de diamanten en cash uit vóór de mijn' },
+    { key: 'freecell', name: 'FreeCell', desc: 'Solitair: speel alle 52 kaarten naar de thuisstapels' },
     { key: 'slots', name: 'Slots', desc: 'Draai de rollen en mik op drie op een rij' },
     { key: 'roulette', name: 'Roulette', desc: 'Europese roulette: zet in op je geluksgetal', live: true },
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },
@@ -733,6 +734,32 @@
     </svg>`;
   }
 
+  function freecellArt() {
+    const card = (x, y, rot, letter, suit, color) => `<g transform="rotate(${rot} ${x + 14} ${y + 17})">
+      <rect x="${x}" y="${y}" width="28" height="36" rx="4" fill="#f7f4ec" stroke="#000" stroke-opacity=".18"/>
+      <text x="${x + 4}" y="${y + 11}" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="${color}">${letter}</text>
+      <path d="${suit}" fill="${color}" transform="translate(${x + 14} ${y + 22}) scale(.8)"/></g>`;
+    const slot = (i, foundation) => {
+      const x = 6 + i * 19;
+      return `<rect x="${x}" y="8" width="15" height="20" rx="3" fill="#0a2e1c" fill-opacity=".45" stroke="${foundation ? '#e7c56a' : '#cfe8d8'}" stroke-opacity="${foundation ? '.45' : '.3'}" stroke-width="1"/>`
+        + (foundation ? `<circle cx="${x + 7.5}" cy="18" r="2.2" fill="none" stroke="#cfe8d8" stroke-opacity=".35" stroke-width="1"/>` : '');
+    };
+    const slots = [0, 1, 2, 3].map(i => slot(i, false)).join('') + [4, 5, 6, 7].map(i => slot(i, true)).join('');
+    return `<svg viewBox="0 0 160 90" aria-hidden="true"><defs>
+      <radialGradient id="vn-fc-bg" cx=".5" cy=".35" r=".85"><stop offset="0" stop-color="#2a8a58"/><stop offset="1" stop-color="#0b3320"/></radialGradient>
+      <radialGradient id="vn-fc-gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#f2c14e" stop-opacity=".25"/><stop offset="1" stop-color="#f2c14e" stop-opacity="0"/></radialGradient>
+      <filter id="vn-fc-sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".35"/></filter></defs>
+      <rect width="160" height="90" fill="url(#vn-fc-bg)"/>
+      <path d="M-8 96A90 58 0 0 1 168 96" fill="none" stroke="#f2c14e" stroke-opacity=".22" stroke-width="1.2"/>
+      <path d="M-8 102A90 58 0 0 1 168 102" fill="none" stroke="#f2c14e" stroke-opacity=".12" stroke-width="1.2"/>
+      ${slots}
+      <g filter="url(#vn-fc-sh)">${card(50, 38, -8, '7', HEART, '#d0342c')}${card(82, 38, 8, '6', SPADE, '#16181b')}</g>
+      <circle cx="132" cy="62" r="20" fill="url(#vn-fc-gl)"/>
+      <rect x="112" y="52" width="40" height="20" rx="10" fill="#f2c14e" stroke="#fff6d2" stroke-opacity=".7" stroke-width="1"/>
+      <text x="132" y="66.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="900" fill="#3a2a05">+50</text>
+    </svg>`;
+  }
+
   function sportArt() {
     const pin = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-22C-3-22-4-19-3.6-15C-3.3-12-2.2-10-2.6-7C-3.4-3-7 1-7 8C-7 14-4 18-3 20H3C4 18 7 14 7 8C7 1 3.4-3 2.6-7C2.2-10 3.3-12 3.6-15C4-19 3-22 0-22Z" fill="#fff" stroke="#c9d3dc" stroke-width=".8"/><path d="M-3.1-9.5H3.1M-2.8-7.6H2.8" stroke="#e8413c" stroke-width="1.3"/></g>`;
     return `<svg viewBox="0 0 160 90" aria-hidden="true"><defs>
@@ -805,7 +832,7 @@
     </svg>`;
   }
 
-  const GAME_ART = { disasters: disastersArt, mines: minesArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
+  const GAME_ART = { disasters: disastersArt, mines: minesArt, freecell: freecellArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
 
   // ---------- Iconen voor de menuknoppen (op telefoon staan ze boven de tekst, als tabbalk) ----------
   const ICONS = {

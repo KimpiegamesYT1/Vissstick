@@ -7,7 +7,8 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 
-const DB_PATH = path.join(__dirname, '..', 'bot.db');
+// VISSTICK_DB_PATH laat tests (en lokale proefdraaien) op een tijdelijke database werken.
+const DB_PATH = process.env.VISSTICK_DB_PATH || path.join(__dirname, '..', 'bot.db');
 const SCHEMA_PATH = path.join(__dirname, 'schema.sql');
 
 let db = null;
