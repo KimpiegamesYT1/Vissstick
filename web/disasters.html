@@ -1483,12 +1483,15 @@ if (online) {
       opTeleport(id) { teleporteerNaar(id); },
       opModus() { wisselVolgen(); },
     });
+    const meldZichtbaarheid = () => { if (net?.status === 'open') net.stuur({ t: 'zichtbaar', zichtbaar: !document.hidden }); };
+    document.addEventListener('visibilitychange', meldZichtbaarheid);
     net.on('status', st => {
       sch.verbinding(st);
       if (st === 'open') {
         // Nieuwe verbinding: eerdere meldingen/throttles gelden niet meer; de eerste toestand triggert het herzenden.
         geladenGemeldRonde = -1; geladenGemeldTijd = 0;
         doodGemeldTijd = 0; stemGemeldTijd = 0; herstelGevraagd = 0;
+        meldZichtbaarheid();
       }
     });
     net.on('versie', m => herlaadBijNieuweVersie(m.versie));

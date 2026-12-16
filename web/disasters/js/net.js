@@ -3,7 +3,8 @@
 // const net = new Verbinding(undefined, { versie });  net.on('toestand', t => …);  net.stuur({ t: 'stem', map: 'complex' });
 // - Verbindt opnieuw na wegvallen (1, 2, 4 … tot 10 s), behalve bij 'elders' (4000: tweede tabblad), 'vol' (4001),
 //   'vervangen' (4003: een ingelogde speler kreeg voorrang), 'inactief' (4004: te lang niets gedaan als gast),
-//   'gesloten' (4005: Disasters is nog niet open) of 'versie' (server heeft een nieuwere versie dan deze pagina).
+//   'gesloten' (4005: Disasters is nog niet open), 'achtergrond' (4006: te lang op de achtergrond tijdens het spel) of
+//   'versie' (server heeft een nieuwere versie dan deze pagina).
 // - Versie: de server zet zijn versie in elke toestand. Klopt die niet met `versie` (de meta-tag in disasters.html),
 //   dan stopt de verbinding en volgt net.on('versie', …); de pagina herlaadt dan veilig (met lus-beveiliging).
 // - Hartslag: de client stuurt elke 10 s { t: 'ping' } en de server antwoordt met pong; zonder enig bericht
@@ -28,7 +29,7 @@ export class Verbinding {
     this.dodeNa = opties.dodeNa ?? 30000;
     this.hartslag = opties.hartslag ?? 5000;
     this.verbindTimeout = opties.verbindTimeout ?? 10000;
-    this.status = 'verbinden';   // verbinden | open | weg | elders | vol | vervangen | inactief | gesloten | versie
+    this.status = 'verbinden';   // verbinden | open | weg | elders | vol | vervangen | inactief | gesloten | achtergrond | versie
     this.toestand = null;
     this.verschil = 0;           // servertijd - lokale tijd (ms)
     this.luisteraars = new Map();
@@ -126,6 +127,7 @@ export class Verbinding {
       if (e.code === 4003) return this.eindig('vervangen');
       if (e.code === 4004) return this.eindig('inactief');
       if (e.code === 4005) return this.eindig('gesloten');
+      if (e.code === 4006) return this.eindig('achtergrond');
       // Geweigerd of weggevallen vóór het openen (server even niet bereikbaar): gewoon opnieuw proberen. Zonder
       // login speel je als gast, dus een login is nooit nodig.
       this.opnieuw();

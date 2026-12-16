@@ -11,7 +11,8 @@
  * plaats voor een ingelogde speler (code 4003). Gasten die cfg.gastInactief seconden niets doen, gaan eruit (code 4004).
  *
  * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten · 4003 plaats gemaakt · 4004 inactief
- *             4005 nog niet open (binnenkort) · alleen de beheerder en verbindingen vanaf de eigen machine mogen al wel.
+ *             4005 nog niet open (binnenkort) · 4006 te lang op de achtergrond tijdens een ronde · alleen de beheerder
+ *             en verbindingen vanaf de eigen machine mogen al wel.
  * Versie: elke toestand krijgt `versie` (hash van de Disasters-bestanden, modules/disasters/versie.js). Een open
  * tabblad met oude js-modules ziet het verschil en herlaadt (web/disasters/js/net.js, disasters.html).
  * Leven: naast de WebSocket-ping antwoordt de server op { t: 'ping' } met { t: 'pong', servertijd } en telt elk

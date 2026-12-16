@@ -17,6 +17,7 @@
  *   stem { map }          tijdens stemmen
  *   geladen { map, ronde? }  de map staat klaar in de browser (idempotent; herhalen na reconnect mag)
  *   ping                  hartslag: de server antwoordt met pong (server.js)
+ *   zichtbaar { zichtbaar }  tabblad zichtbaar/op de achtergrond (voor de achtergrond-kick tijdens het spel)
  *   dood { oorzaak }      eigen speler gestorven (de browser rekent de eigen schade uit)
  *   ramp { id, b }        bericht voor het server-deel van een ramp (rampen.js)
  *   herstel {}            de controle van de wereld klopte niet: stuur alles opnieuw (hooguit eens per 3 s)
@@ -31,6 +32,7 @@
  *   fout { tekst }
  *   golf { nr, van, rampen: [id] }   een nieuwe golf begint (golven.js), vlak voor de rampen zelf
  *   terug { x, y, z }     je positie is afgekeurd (buiten de muur of te snel): de browser zet je hier terug
+ *   sluitcode 4006        actieve speler had het tabblad te lang op de achtergrond tijdens een ronde
  *   rampen / ramp / binaire blokken: zie rampen.js (de server rekent de rampen, plan stap 6)
  *
  * Posities (binair, little-endian; plan stap 3). Elke speler heeft een nummer `nr` (1..255, in de toestand), zodat een
@@ -62,6 +64,7 @@ const STANDAARD = {
   uitslag: 8,           // s
   terugkomen: 10,       // s dat een weggevallen deelnemer zijn plek houdt
   gastInactief: 300,    // s zonder bericht waarna een gast (niet ingelogd) de lobby verlaat
+  achtergrond: 10,      // s dat een levende speler tijdens 'spel' op de achtergrond mag staan voordat hij gekickt wordt
   punten: 200,          // per overlever
   minDeelnemers: 2,     // pas vanaf zoveel deelnemers worden punten verdiend
 };
@@ -172,6 +175,7 @@ class Lobby {
       // Terugkomen (of een tweede tabblad): de nieuwe verbinding neemt het over, de toestand blijft.
       if (oud.send && oud.sluit) oud.sluit('elders', 4000);
       oud.send = send; oud.sluit = sluit; oud.verbonden = true; oud.wegSinds = 0; oud.laatstActief = nu;
+      oud.zichtbaar = true; oud.verborgenSinds = 0;
       Object.assign(oud, { naam: user.username, avatar: user.avatar || null, skin: user.skin || null });
       this.vuil = true;
       // Teruggekomen met de wereld nog in de browser: de gemiste blokken en rampen. (Herladen: dat komt bij 'geladen'.)
@@ -182,7 +186,7 @@ class Lobby {
     if (this.spelers.size >= this.cfg.max && !this.maakPlaats(user)) return null;
     const s = {
       id: user.id, nr: this.vrijNummer(), pos: null, naam: user.username, avatar: user.avatar || null, skin: user.skin || null, bot: !!user.bot, gast: !!user.gast,
-      send, sluit, verbonden: true, wegSinds: 0, laatstActief: nu,
+      send, sluit, verbonden: true, wegSinds: 0, laatstActief: nu, zichtbaar: true, verborgenSinds: 0,
       // Bots hoeven niets te laden; tijdens het verspreiden staan ze meteen op het spawnpunt.
       rol: 'speler', levend: !!user.bot && this.fase === 'verspreiden', deelnemer: false, geladen: !!user.bot, stem: null,
     };
@@ -295,6 +299,12 @@ class Lobby {
         if (this.fase === 'laden') this.controleerGeladen();
         break;
       }
+      case 'zichtbaar':
+        if (typeof m.zichtbaar === 'boolean') {
+          s.zichtbaar = m.zichtbaar;
+          if (m.zichtbaar) s.verborgenSinds = 0;
+        }
+        break;
       case 'dood':
         this.dood(s, typeof m.oorzaak === 'string' ? m.oorzaak.slice(0, OORZAAK_MAX) : 'onbekend');
         break;
@@ -490,7 +500,7 @@ class Lobby {
     this.rampen.nieuweWereld(null);
     for (const s of this.spelers.values()) {
       s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null; s.pos = null;
-      s.herstelNa = 0; s.terugTot = 0; s.wegSinds = 0; s.inhalen = false;
+      s.herstelNa = 0; s.terugTot = 0; s.wegSinds = 0; s.inhalen = false; s.verborgenSinds = 0;
     }
     this.vuil = true;
   }
@@ -615,6 +625,18 @@ class Lobby {
         if (s.gast && s.verbonden && s.rol !== 'toeschouwer' && nu - (s.laatstActief ?? nu) >= this.cfg.gastInactief * 1000) {
           this.verwijder(s, 4004, 'inactief');
         }
+      }
+    }
+    // Achtergrond-tabbladen: in een verborgen tabblad staat de spellus stil (de browser pauzeert requestAnimationFrame),
+    // dus een levende speler loopt daar geen schade op. Wie tijdens het spel te lang op de achtergrond staat, wordt
+    // gekickt (code 4006). Toeschouwers mogen wel op de achtergrond staan; die hoeven geen schade te krijgen.
+    if (this.cfg.achtergrond > 0) {
+      for (const s of [...this.spelers.values()]) {
+        if (s.bot || !s.verbonden) continue;
+        if (this.fase === 'spel' && s.rol === 'speler' && s.levend && s.zichtbaar === false) {
+          if (!s.verborgenSinds) s.verborgenSinds = nu;
+          if (nu - s.verborgenSinds >= this.cfg.achtergrond * 1000) this.verwijder(s, 4006, 'achtergrond tijdens het spel');
+        } else s.verborgenSinds = 0;
       }
     }
     // Weggevallen deelnemers die niet op tijd terugkomen tellen als dood.

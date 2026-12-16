@@ -76,6 +76,7 @@ const STATUS = {
   elders: ['Al geopend in een ander tabblad', '#ff5a4e'], vol: ['Lobby vol', '#ff5a4e'],
   vervangen: ['Plaats gemaakt voor een ingelogde speler', '#ff5a4e'], inactief: ['Te lang inactief', '#ff5a4e'],
   gesloten: ['Disasters is nog niet open', '#ffd84a'], versie: ['Nieuwe versie beschikbaar', '#ffd84a'],
+  achtergrond: ['Spel op de achtergrond', '#ff5a4e'],
 };
 const AVATAR_OK = /^(https?:\/\/|data:image\/)/i;
 
@@ -208,7 +209,7 @@ export class Schermen {
     const [tekst, kleur] = STATUS[status] || STATUS.verbinden;
     if (this.statusEl.textContent !== tekst) { this.statusEl.textContent = tekst; this.statusEl.style.setProperty('--sk', kleur); }
     this.statusEl.hidden = status === 'open';
-    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief' || status === 'gesloten' || status === 'versie';
+    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief' || status === 'gesloten' || status === 'achtergrond' || status === 'versie';
     const toon = fataal || (status === 'weg' && this.gestart);
     this.terminaal = fataal;
     if (toon) {
@@ -221,6 +222,7 @@ export class Schermen {
           vol: ['Lobby vol', 'Er zitten al 20 spelers in de lobby.', 'Probeer het zo meteen opnieuw: laad deze pagina opnieuw.', '#ff5a4e'],
           vervangen: ['Plaats gemaakt', 'Een ingelogde speler kreeg voorrang in de volle lobby.', 'Log in met je casino-account voor voorrang, of probeer het later opnieuw.', '#ff5a4e'],
           inactief: ['Te lang inactief', 'Je deed een tijdje niets en bent uit de lobby gehaald.', 'Laad de pagina opnieuw om weer mee te doen.', '#ff5a4e'],
+          achtergrond: ['Spel op de achtergrond', 'Je had het spel tijdens een ronde op de achtergrond staan en bent daarom gekickt.', 'Houd dit tabblad zichtbaar als je meespeelt, of laad de pagina opnieuw.', '#ff5a4e'],
           gesloten: ['Binnenkort', 'Disasters is nog niet open.', 'De beheerder opent het spel binnenkort. Kom dan terug!', '#ffd84a'],
           versie: ['Nieuwe versie', 'Disasters is bijgewerkt. De pagina wordt opnieuw geladen…', '', '#ffd84a'],
         }[status];
