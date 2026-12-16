@@ -335,10 +335,12 @@ export class VoxelWorld {
     const box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -1, y1: -1, z1: -1 };
     const touched = [];
     const lichtGewijzigd = [];   // blokken waarvan de licht-eigenschappen veranderden (voor de lokale licht-update)
+    let alleenWeg = true;        // alleen naar lucht? (dan kan daglicht alleen stijgen: snelle licht-update)
     for (const [x, y, z, value] of changes) {
       if (!this.inside(x, y, z) || !this.info[value]) continue;
       const i = (y * sz + z) * sx + x;
       if (this.blocks[i] === value) continue;
+      if (value !== 0) alleenWeg = false;
       const a = this.info[this.blocks[i]], b = this.info[value];
       if (a.blocksLight !== b.blocksLight || a.lightCost !== b.lightCost || a.emits !== b.emits) lichtGewijzigd.push(i);
       this.blocks[i] = value;
@@ -352,7 +354,7 @@ export class VoxelWorld {
     for (const i of touched) cols.add(i % (sx * sz));
     for (const c of cols) this.roofColumn(c);
     const lit = lichtGewijzigd.length
-      ? updateLight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box), lichtGewijzigd)
+      ? updateLight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box), lichtGewijzigd, alleenWeg)
       : [];
     const marked = new Set();   // chunks die al gemarkeerd zijn (veel blokken zitten in dezelfde chunk)
     const now = performance.now();

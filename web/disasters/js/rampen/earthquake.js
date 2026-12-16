@@ -1,11 +1,11 @@
 // Aardbeving (Earthquake): de aarde schudt en er scheurt een kartelige breuklijn open vanuit een willekeurig
 // epicentrum. Blokken langs de breuk barsten in drie stappen (1 → 2 → 3, dezelfde barsttextuur als Brekende grond) en
 // breken dan met kruimels, stofwolken, af en toe brokstukken en een paar vallende blokken. Daarna volgen een paar
-// naschokken die korte zijtakken van de breuk openen. De ramp stopt vanzelf na ±31-40 s.
+// naschokken die korte zijtakken van de breuk openen. De ramp stopt vanzelf na ±42-50 s.
 // - Waarschuwing: 2,25 s lichte trilling, stof rond het epicentrum, melding "AARDBEVING! De aarde trilt!" en de
 //   actiebalk "AARDBEVING! De aarde trilt...".
 // - Hoofdschok: zware schermtrilling (ctx.effecten.schudden), de breuk loopt met ±4 blok/s twee kanten op. Dicht bij
-//   het epicentrum is de kloof 2-3 kolommen breed en 3 blokken diep, verderop smaller en ondieper. De blokken bovenin
+//   het epicentrum is de kloof 2-3 kolommen breed en 5 blokken diep, verderop smaller en ondieper. De blokken bovenin
 //   barsten 0,75 s voordat ze breken, zodat spelers kunnen wegstappen. Onbreekbare blokken, water, lava en planten
 //   breken niet (veranderbaar/vormen in voeten.js); een plant bovenop gaat wel mee.
 // - Naschokken: drie korte vertakkingen met een eigen kortere schok en melding "NASCHOK!".
@@ -33,7 +33,7 @@ export function earthquake() {
   return {
     id: 'earthquake',
     naam: 'Aardbeving',
-    soort: 'primair',     // stopt vanzelf (±31-40 s), dus geen golf-duur nodig
+    soort: 'primair',     // stopt vanzelf (±42-50 s), dus geen golf-duur nodig
     kleur: 'oranje',
     tekst: 'De aarde scheurt open!',
     // Voorstel voor de DOOD-tabel in disasters.html (zoals Zinkgat).

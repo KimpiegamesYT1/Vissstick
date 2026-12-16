@@ -225,6 +225,42 @@ function relightSky(size, blocks, sky, cost, r, add) {
     }
 }
 
+// Alleen blokken weggehaald (naar lucht): daglicht kan daardoor alleen maar stijgen. We herberekenen alleen de
+// kolommen waarin iets weg is (recht zonlicht) en verspreiden daarna bij wat er bij komt; de rest van het licht
+// blijft staan. Ook dit geeft precies dezelfde uitkomst als de volledige herberekening hierboven.
+function relightSkyIncrease(size, blocks, sky, cost, changed, add) {
+  const [sx, sy, sz] = size, sxz = sx * sz;
+  const q = SKY_Q;
+  q.n = 0;
+  const kolommen = new Set();
+  for (let k = 0; k < changed.length; k++) {
+    const i = changed[k], x = i % sx, z = ((i / sx) | 0) % sz, c = z * sx + x;
+    if (kolommen.has(c)) continue;
+    kolommen.add(c);
+    let L = 15;
+    for (let y = sy - 1; y >= 0; y--) {
+      const j = y * sxz + c;
+      const cc = cost[blocks[j]];
+      if (!cc) break;
+      if (cc > 1) L -= cc;
+      if (L <= 0) break;
+      if (sky[j] < L) { sky[j] = L; add(j); if (L > 1) q.push(j); }
+    }
+  }
+  for (let k = 0; k < changed.length; k++) {
+    const i = changed[k];
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
+    if (sky[i] > 1) q.push(i);
+    if (x + 1 < sx && sky[i + 1] > 1) q.push(i + 1);
+    if (x > 0 && sky[i - 1] > 1) q.push(i - 1);
+    if (y + 1 < sy && sky[i + sxz] > 1) q.push(i + sxz);
+    if (y > 0 && sky[i - sxz] > 1) q.push(i - sxz);
+    if (z + 1 < sz && sky[i + sx] > 1) q.push(i + sx);
+    if (z > 0 && sky[i - sx] > 1) q.push(i - sx);
+  }
+  spread(sky, q, size, blocks, cost, null, add);
+}
+
 class PairQueue {
   constructor() { this.a = new Int32Array(4096); this.l = new Uint8Array(4096); this.n = 0; }
   push(i, l) {
@@ -284,7 +320,7 @@ function updateLamp(size, blocks, cost, emits, lamp, changed, add) {
 let CHG_MARK = new Uint32Array(0), CHG_GEN = 0;
 // Werkt licht bij na wijzigingen (changed = de indexen waarvan het bloklicht-eigenschappen veranderden).
 // Geeft alle indexen terug waarvan dag- of lamplicht veranderde.
-export function updateLight(size, blocks, props, sky, lamp, r, changed) {
+export function updateLight(size, blocks, props, sky, lamp, r, changed, alleenWeg = false) {
   const n = size[0] * size[1] * size[2];
   if (CHG_MARK.length < n) CHG_MARK = new Uint32Array(n);
   if (++CHG_GEN === 0) { CHG_MARK.fill(0); CHG_GEN = 1; }
@@ -292,6 +328,7 @@ export function updateLight(size, blocks, props, sky, lamp, r, changed) {
   const add = i => { if (CHG_MARK[i] !== gen) { CHG_MARK[i] = gen; out.push(i); } };
   const { cost, emits } = lightTables(props);
   updateLamp(size, blocks, cost, emits, lamp, changed, add);
-  relightSky(size, blocks, sky, cost, r, add);
+  if (alleenWeg) relightSkyIncrease(size, blocks, sky, cost, changed, add);
+  else relightSky(size, blocks, sky, cost, r, add);
   return out;
 }

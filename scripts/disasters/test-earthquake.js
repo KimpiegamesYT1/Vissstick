@@ -155,9 +155,9 @@
   for (const c of A.log.changes) perSec.set(Math.floor(c.tick / 20), (perSec.get(Math.floor(c.tick / 20)) || 0) + c.lijst.length);
   for (const c of A.log.changes) gepland += c.lijst.length;
   const piek = Math.max(...perSec.values());
-  check('niet te veel blokken in één seconde', piek <= 30, `piek ${piek}/s`);
+  check('niet te veel blokken in één seconde', piek <= 110, `piek ${piek}/s`);
   check('totaal onder de grens', gepland <= E.maxBlokken + 20, `${gepland} blokken (max ${E.maxBlokken} + planten)`);
-  check('duur redelijk (20-45 s)', A.tick / 20 >= 20 && A.tick / 20 <= 45, `${(A.tick / 20).toFixed(1)} s`);
+  check('duur redelijk (20-60 s)', A.tick / 20 >= 20 && A.tick / 20 <= 60, `${(A.tick / 20).toFixed(1)} s`);
 
   // Toestand voor een laatkomer: de staande barsten kloppen met de fase in de berichten.
   check('toestand() voor een laatkomer', !!A.log.toestand && A.log.toestand.start === 1 && Number.isFinite(A.log.toestand.nu) && Array.isArray(A.log.toestand.m), A.log.toestand ? `tick ${A.log.toestand.nu}, ${A.log.toestand.m.length} barsten` : 'geen');
@@ -216,8 +216,8 @@
     for (let i = 0; i < 2000; i++) { tick = i + 1; uit = srv.tick(ctx, s); if (uit === 'klaar') break; }
     piekEcht = Math.max(...perSeconde.values());
     const duur = tick / 20;
-    check(`castle zaad ${zaad}: stopt zelf in 20-45 s`, uit === 'klaar' && duur >= 20 && duur <= 45, `${duur.toFixed(1)} s`);
-    check(`castle zaad ${zaad}: beheerst aantal blokken`, solidWeg >= 20 && solidWeg <= E.maxBlokken && piekEcht <= 30, `${solidWeg} blokken, piek ${piekEcht}/s`);
+    check(`castle zaad ${zaad}: stopt zelf in 20-60 s`, uit === 'klaar' && duur >= 20 && duur <= 60, `${duur.toFixed(1)} s`);
+    check(`castle zaad ${zaad}: beheerst aantal blokken`, solidWeg >= 20 && solidWeg <= E.maxBlokken && piekEcht <= 110, `${solidWeg} blokken, piek ${piekEcht}/s`);
     check(`castle zaad ${zaad}: alleen breekbare blokken of planten weg`, foutRamp === 0, `${foutRamp} fouten`);
     check(`castle zaad ${zaad}: weinig berichten`, bytes / duur < 1024, `${msgs} berichten, ${(bytes / duur / 1024).toFixed(2)} kB/s`);
   }
