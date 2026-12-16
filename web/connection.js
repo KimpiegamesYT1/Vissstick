@@ -471,7 +471,7 @@
     { key: 'blackjack', name: 'Blackjack', desc: 'Versla de dealer zonder over de 21 te gaan', live: true },
     { key: 'plinko', name: 'Plinko', desc: 'Laat ballen vallen en jaag op de randen' },
     { key: 'mines', name: 'Mines', desc: 'Zoek de diamanten en cash uit vóór de mijn' },
-    { key: 'freecell', name: "Baker's Game", desc: 'Solitair: bouw aflopend in dezelfde soort, 50 punten per winst' },
+    { key: 'freecell', name: "Baker's Game", desc: 'Solitair: bouw aflopend in dezelfde soort, 200 punten per winst' },
     { key: 'slots', name: 'Slots', desc: 'Draai de rollen en mik op drie op een rij' },
     { key: 'roulette', name: 'Roulette', desc: 'Europese roulette: zet in op je geluksgetal', live: true },
     { key: 'sterrenrad', name: 'Sterrenrad', desc: 'Gameshow in de ruimte met vier bonusspellen', live: true },

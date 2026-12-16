@@ -11,7 +11,8 @@
  *   basisstapel terug naar het tableau of een lege vrije cel ("worrying back")
  * - Supermove: (N+1) * 2^E naar een niet-lege kolom, (N+1) * 2^(E-1) naar een lege kolom
  *   (N = lege vrije cellen en E = lege kolommen vóór de zet)
- * - Een gewonnen potje levert 50 punten op, één keer per potje
+ * - Een gewonnen potje levert 200 punten op, één keer per potje
+ * - Een hint kost 50 punten en komt van een echte oplosser (modules/bakersSolver.js)
  * - Nieuwe potjes zijn standaard gegarandeerd winbaar; daarnaast kan de speler willekeurig
  *   schudden, een potje herstarten of een specifieke seed opvragen.
  */
@@ -20,8 +21,11 @@ const crypto = require('crypto');
 const { getDatabase } = require('../database');
 const casino = require('./casino');
 const { WINNABLE_SEEDS, WINNABLE_SEED_SET } = require('./bakersDeals');
+const { solve } = require('./bakersSolver');
 
-const WIN_REWARD = 50;
+const WIN_REWARD = 200;
+const HINT_COST = 50;
+const HINT_MAX_NODES = 60000;
 const COLUMNS = 8;
 const FREE_CELLS = 4;
 const SUITS = ['S', 'H', 'D', 'C'];
@@ -91,6 +95,7 @@ function snapshotOf(state, moves) {
 function getConfig() {
   return {
     reward: WIN_REWARD,
+    hintCost: HINT_COST,
     columns: COLUMNS,
     freeCells: FREE_CELLS,
     suits: [...SUITS],
@@ -477,6 +482,93 @@ function move(user, body) {
   })();
 }
 
+/** Eenvoudige terugvaloptie als de oplosser binnen de limiet niets vindt: eerste zinvolle zet. */
+function fallbackHint(state) {
+  const fits = (card, column) => {
+    if (!column.length) return false;
+    const top = parseCard(column[column.length - 1]);
+    const c = parseCard(card);
+    return top.suit === c.suit && top.rank === c.rank + 1;
+  };
+  const toFoundation = card => {
+    const c = parseCard(card);
+    return state.foundations[SUIT_INDEX[c.suit]].length + 1 === c.rank ? SUIT_INDEX[c.suit] : -1;
+  };
+  for (let i = 0; i < FREE_CELLS; i++) {
+    const card = state.freeCells[i];
+    if (card && toFoundation(card) >= 0) return { from: { zone: 'free', index: i }, to: { zone: 'foundation', index: toFoundation(card) } };
+  }
+  for (let i = 0; i < COLUMNS; i++) {
+    const col = state.tableau[i];
+    if (col.length && toFoundation(col[col.length - 1]) >= 0) {
+      return { from: { zone: 'tableau', index: i }, to: { zone: 'foundation', index: toFoundation(col[col.length - 1]) } };
+    }
+  }
+  for (let i = 0; i < FREE_CELLS; i++) {
+    const card = state.freeCells[i];
+    if (!card) continue;
+    for (let j = 0; j < COLUMNS; j++) {
+      if (fits(card, state.tableau[j])) return { from: { zone: 'free', index: i }, to: { zone: 'tableau', index: j } };
+    }
+  }
+  for (let i = 0; i < COLUMNS; i++) {
+    const col = state.tableau[i];
+    if (!col.length) continue;
+    for (let j = 0; j < COLUMNS; j++) {
+      if (j !== i && fits(col[col.length - 1], state.tableau[j])) return { from: { zone: 'tableau', index: i }, to: { zone: 'tableau', index: j } };
+    }
+  }
+  const emptyCell = state.freeCells.indexOf(null);
+  if (emptyCell >= 0) {
+    for (let i = 0; i < COLUMNS; i++) {
+      if (state.tableau[i].length) return { from: { zone: 'tableau', index: i }, to: { zone: 'free', index: emptyCell } };
+    }
+  }
+  return null;
+}
+
+/**
+ * Hint voor 50 punten: de eerste zet van een oplossing vanaf de huidige stand.
+ * Kosten worden alleen afgeschreven als er echt een zet wordt gegeven.
+ */
+function hint(user, gameId) {
+  return getDatabase().transaction(() => {
+    const game = loadGame(user.id);
+    if (!game || typeof gameId !== 'string' || gameId !== game.id) {
+      return { ok: false, message: 'Dit potje is niet meer actief.', game: publicGame(game) };
+    }
+    casino.getOrCreateUser(user.id, user.username);
+    if (casino.getUserBalance(user.id) < HINT_COST) {
+      return { ok: false, message: `Een hint kost ${HINT_COST} punten en zoveel heb je niet.`, game: publicGame(game) };
+    }
+
+    const result = solve(cloneState(game), { maxNodes: HINT_MAX_NODES });
+    let move = null;
+    let solvable = null;
+    if (result.status === 'solved') {
+      move = result.moves[0] || null;
+      solvable = true;
+    } else if (result.status === 'unsolvable') {
+      return {
+        ok: true,
+        message: 'Vanuit deze stand is het potje niet meer te winnen. Maak een paar zetten ongedaan (de hint is gratis).',
+        game: publicGame(game),
+        hint: null,
+        solvable: false,
+        cost: 0
+      };
+    } else {
+      move = fallbackHint(game);
+    }
+    if (!move) {
+      return { ok: true, message: 'Geen zetten meer mogelijk.', game: publicGame(game), hint: null, solvable: false, cost: 0 };
+    }
+
+    casino.subtractBalance(user.id, HINT_COST);
+    return { ok: true, message: '', game: publicGame(game), hint: { ...move, count: 1 }, solvable, cost: HINT_COST };
+  })();
+}
+
 /** Laatste zet ongedaan maken (bord en zetten; timer blijft lopen). */
 function undo(user, gameId) {
   return getDatabase().transaction(() => {
@@ -555,6 +647,8 @@ function redo(user, gameId) {
 
 module.exports = {
   WIN_REWARD,
+  HINT_COST,
+  hint,
   getConfig,
   getStats,
   getGame,

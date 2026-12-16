@@ -106,9 +106,10 @@ function nearWinBoard() {
 
 try {
   test('1. Config, deterministische deals en standaard alleen winbare potjes', () => {
-    assert.strictEqual(freecell.WIN_REWARD, 50);
+    assert.strictEqual(freecell.WIN_REWARD, 200);
+    assert.strictEqual(freecell.HINT_COST, 50);
     assert.deepStrictEqual(freecell.getConfig(), {
-      reward: 50, columns: 8, freeCells: 4, suits: ['S', 'H', 'D', 'C'],
+      reward: 200, hintCost: 50, columns: 8, freeCells: 4, suits: ['S', 'H', 'D', 'C'],
       variant: 'bakers_game', winnableByDefault: true
     });
     assert.ok(WINNABLE_SEEDS.length >= 200);
@@ -433,7 +434,7 @@ try {
     assert.strictEqual(stats.losses, 0);
   });
 
-  test('6. Winst: +50 punten, stats, geen dubbele uitbetaling; verlaten potje telt als verlies', () => {
+  test('6. Winst: +200 punten, stats, geen dubbele uitbetaling; verlaten potje telt als verlies', () => {
     const user = makeUser('win-user', 'Winner');
     const started = freecell.start(user, { mode: 'seed', seed: 100001 });
     const game = started.game;
@@ -443,11 +444,11 @@ try {
     assert.strictEqual(won.ok, true, won.message);
     assert.strictEqual(won.game, null);
     assert.strictEqual(won.result.won, true);
-    assert.strictEqual(won.result.reward, 50);
+    assert.strictEqual(won.result.reward, 200);
     assert.strictEqual(won.result.number, 100001);
     assert.strictEqual(won.result.moves, 52);
     assert.ok(won.result.timeMs >= 2000);
-    assert.strictEqual(casino.getUserBalance(user.id), 50);
+    assert.strictEqual(casino.getUserBalance(user.id), 200);
     assert.strictEqual(freecell.getGame(user.id), null);
     assert.strictEqual(getDatabase().prepare('SELECT COUNT(*) AS n FROM freecell_games WHERE user_id = ?').get(user.id).n, 0);
 
@@ -455,7 +456,7 @@ try {
     assert.strictEqual(stats.wins, 1);
     assert.strictEqual(stats.gamesPlayed, 1);
     assert.strictEqual(stats.losses, 0);
-    assert.strictEqual(stats.pointsEarned, 50);
+    assert.strictEqual(stats.pointsEarned, 200);
     assert.strictEqual(stats.bestMoves, 52);
     assert.ok(stats.bestTimeMs >= 2000);
     assert.strictEqual(stats.currentStreak, 1);
@@ -464,10 +465,10 @@ try {
     // Herhaalde winnende zet na verwijderd potje: geen extra punten
     const repeat = doMove(user, game.id, { zone: 'free', index: 0 }, { zone: 'foundation', index: 3 });
     assert.strictEqual(repeat.ok, false);
-    assert.strictEqual(casino.getUserBalance(user.id), 50);
+    assert.strictEqual(casino.getUserBalance(user.id), 200);
     stats = freecell.getStats(user.id);
     assert.strictEqual(stats.wins, 1);
-    assert.strictEqual(stats.pointsEarned, 50);
+    assert.strictEqual(stats.pointsEarned, 200);
 
     // Nieuw potje, 1 zet, dan verlaten -> verlies
     const next = freecell.start(user, { mode: 'seed', seed: 100002 });
@@ -510,6 +511,61 @@ try {
     assert.strictEqual(freecell.getStats(b.id).gamesPlayed, 0);
     // Verkeerd game-id van andere gebruiker
     assert.strictEqual(doMove(b, ga.id, { zone: 'tableau', index: 1 }, { zone: 'foundation', index: 0 }).ok, false);
+  });
+
+  test('8. Hint kost 50 punten, leidt naar winst en is gratis bij een verloren stand', () => {
+    const { solve } = require('../modules/bakersSolver');
+    const user = makeUser('hint-user', 'Hinter');
+    const started = freecell.start(user, { mode: 'seed', seed: 100001 });
+    const gameId = started.game.id;
+
+    // Te weinig punten: geen hint, niets afgeschreven
+    let res = freecell.hint(user, gameId);
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(casino.getUserBalance(user.id), 0);
+
+    casino.addBalance(user.id, user.username, 120, 'test');
+    res = freecell.hint(user, gameId);
+    assert.strictEqual(res.ok, true, res.message);
+    assert.strictEqual(res.cost, 50);
+    assert.strictEqual(res.solvable, true);
+    assert.strictEqual(casino.getUserBalance(user.id), 70);
+    // De hint is een geldige zet
+    const move = doMove(user, gameId, res.hint.from, res.hint.to, 1);
+    assert.strictEqual(move.ok, true, move.message);
+    // ... en het potje blijft winbaar
+    assert.strictEqual(solve(freecell.getGame(user.id)).status, 'solved');
+
+    // Verkeerd game-id
+    assert.strictEqual(freecell.hint(user, 'nope').ok, false);
+    assert.strictEqual(casino.getUserBalance(user.id), 70);
+
+    // Verloren stand: alle cellen vol, niets past -> gratis melding, geen zet
+    setBoard(user.id, makeBoard(
+      [['AS', '5S'], ['AH', '5H'], ['AD', '5D'], ['AC', '5C'], ['2S', '7S'], ['2H', '7H'], ['2D', '7D'], ['2C', '7C']],
+      ['9S', '9H', '9D', '9C']
+    ));
+    res = freecell.hint(user, freecell.getGame(user.id).id);
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(res.hint, null);
+    assert.strictEqual(res.cost, 0);
+    assert.strictEqual(casino.getUserBalance(user.id), 70);
+  });
+
+  test('9. Oplosser lost alle winbare deals op met geldige zetten (steekproef)', () => {
+    const { solve } = require('../modules/bakersSolver');
+    for (const seed of WINNABLE_SEEDS.slice(0, 25)) {
+      const result = solve(freecell.initialDeal(seed));
+      assert.strictEqual(result.status, 'solved', `seed ${seed}`);
+      const user = makeUser(`solve-${seed}`);
+      const g = freecell.start(user, { mode: 'seed', seed }).game;
+      let last;
+      for (const m of result.moves) {
+        last = doMove(user, g.id, m.from, m.to, 1);
+        assert.strictEqual(last.ok, true, `seed ${seed}: ${last.message}`);
+      }
+      assert.strictEqual(last.result && last.result.won, true, `seed ${seed} niet gewonnen`);
+    }
   });
 } finally {
   closeDatabase();

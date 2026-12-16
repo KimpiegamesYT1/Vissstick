@@ -54,9 +54,24 @@
   .sidebox { padding: 16px; border-bottom: 1px solid var(--line); }
   .main {
     position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 12px; padding: 56px 16px 18px;
-    background: radial-gradient(ellipse at 50% 35%, rgba(76, 212, 123, .07), transparent 65%);
+    gap: 12px; padding: 56px 16px 18px; isolation: isolate; overflow: hidden;
+    --felt-1: #2f8a57; --felt-2: #1c6040; --felt-3: #0f3826;
+    background: radial-gradient(ellipse 120% 95% at 50% 28%, var(--felt-1), var(--felt-2) 58%, var(--felt-3));
+    transition: background-color .3s ease;
   }
+  .main[data-table="blauw"] { --felt-1: #2f73a8; --felt-2: #1c4b76; --felt-3: #0e2a45; }
+  .main[data-table="bordeaux"] { --felt-1: #a03a4c; --felt-2: #6c2130; --felt-3: #3a0f19; }
+  .main[data-table="paars"] { --felt-1: #7150ad; --felt-2: #48327d; --felt-3: #241847; }
+  .main[data-table="oranje"] { --felt-1: #c97a32; --felt-2: #8c4f1c; --felt-3: #4a280c; }
+  .main[data-table="nacht"] { --felt-1: #36424f; --felt-2: #232c36; --felt-3: #12171d; }
+  /* Vilt-structuur en vignet */
+  .main::before, .main::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+  .main::before {
+    opacity: .22; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .main::after { box-shadow: inset 0 0 140px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .04); }
+  .burst { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
   /* Knoppen */
   .play {
@@ -141,18 +156,19 @@
   /* Geluid */
   .sound-btns { position: absolute; top: 12px; left: 12px; z-index: 3; display: flex; gap: 6px; }
   .snd {
-    width: 36px; height: 36px; display: grid; place-items: center; background: var(--raise); border: 1px solid var(--line);
+    width: 36px; height: 36px; display: grid; place-items: center; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .12);
+    backdrop-filter: blur(4px); transition: transform .15s ease, filter .15s ease;
     border-radius: 999px; padding: 0; color: var(--gold); cursor: pointer;
   }
   .snd svg { width: 18px; height: 18px; }
   .snd.off { color: var(--muted); }
-  .snd:hover { filter: brightness(1.2); }
+  .snd:hover { filter: brightness(1.25); transform: rotate(-8deg) scale(1.06); }
 
   /* Bord */
   .board-area { position: relative; width: 100%; max-width: 940px; margin: 0 auto; }
   .board-scroll {
     overflow-x: auto; overflow-y: hidden; width: 100%;
-    padding: 6px; margin: -6px; border-radius: 12px;
+    padding: 22px 8px 8px; margin: -22px -8px -8px; border-radius: 12px;
     scrollbar-width: thin; scrollbar-color: var(--raise) transparent;
   }
   .board {
@@ -162,18 +178,16 @@
     width: 100%; min-width: 0;
   }
   .board.inert, .board.busy { pointer-events: none; }
-  .board.busy { cursor: progress; }
 
   .pile { position: relative; aspect-ratio: 500 / 726; width: 100%; border-radius: 8px; }
   .col { position: relative; min-width: 0; min-height: var(--card-h, 140px); }
 
   .slot {
     display: flex; align-items: center; justify-content: center; padding: 0;
-    border: 1.5px dashed rgba(255, 255, 255, .16); border-radius: 10px;
-    background:
-      repeating-linear-gradient(135deg, rgba(255, 255, 255, .028) 0 6px, transparent 6px 12px),
-      rgba(255, 255, 255, .025);
-    color: var(--muted); cursor: pointer; position: relative; overflow: hidden;
+    border: 1.5px solid rgba(255, 255, 255, .2); border-radius: 10px;
+    background: rgba(0, 0, 0, .14);
+    box-shadow: inset 0 2px 10px rgba(0, 0, 0, .22);
+    color: rgba(255, 255, 255, .7); cursor: pointer; position: relative; overflow: hidden;
     transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease, transform .12s ease;
   }
   .slot:disabled { cursor: default; }
@@ -182,10 +196,11 @@
   .slot-mark { font-size: clamp(24px, 3.4vw, 36px); line-height: 1; font-weight: 600; opacity: .32; pointer-events: none; }
   .free-slot .slot-mark { font-weight: 300; opacity: .26; }
   .suit-symbol { opacity: .55; }
-  .pile.red .slot { color: rgba(239, 91, 76, .62); border-color: rgba(239, 91, 76, .24); }
-  .pile:not(.red).foundation .slot { color: rgba(160, 166, 174, .65); border-color: rgba(255, 255, 255, .15); }
+  .pile.red .slot { color: rgba(255, 150, 140, .8); }
+  .pile:not(.red).foundation .slot { color: rgba(255, 255, 255, .72); }
+  .foundation .slot { border-color: rgba(242, 193, 78, .32); }
   .board:not(.inert):not(.busy) .slot:hover:not(:disabled) {
-    border-color: rgba(255, 255, 255, .3); background-color: rgba(255, 255, 255, .055);
+    border-color: rgba(255, 255, 255, .42); background-color: rgba(255, 255, 255, .06);
   }
   .slot:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; z-index: 6; }
 
@@ -200,15 +215,33 @@
   .card img {
     display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
     user-select: none; -webkit-user-select: none; -webkit-user-drag: none;
-    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .38));
-    transition: filter .12s ease;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4));
+    transition: transform .16s cubic-bezier(.2, .8, .3, 1), filter .16s ease;
   }
   .card::after {
     content: ''; position: absolute; inset: 0; border-radius: 7px; pointer-events: none;
     box-shadow: inset 0 0 0 0 transparent;
     transition: box-shadow .12s ease;
   }
-  .card:hover img { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .38)) brightness(1.04); }
+  @media (hover: hover) {
+    .board:not(.inert):not(.busy) .card:hover img { transform: translateY(-3px); filter: drop-shadow(0 7px 9px rgba(0, 0, 0, .38)) brightness(1.03); }
+  }
+  .card.selected img { transform: translateY(-6px); filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .42)); }
+  .card.under { pointer-events: none; }
+  .card.flying { z-index: 60; }
+  .card.flying img { filter: drop-shadow(0 14px 16px rgba(0, 0, 0, .45)); transition: none; }
+  .card.shake { animation: shake .34s ease; }
+  @keyframes shake {
+    20% { transform: translateX(-6px); } 40% { transform: translateX(5px); }
+    60% { transform: translateX(-4px); } 80% { transform: translateX(2px); }
+  }
+  /* Ring als een kaart op een basisstapel landt */
+  .pile.pulse::after {
+    content: ''; position: absolute; inset: -3px; border-radius: 11px; pointer-events: none; z-index: 7;
+    border: 2px solid var(--gold); box-shadow: 0 0 18px rgba(242, 193, 78, .55);
+    animation: ring .6s ease-out forwards;
+  }
+  @keyframes ring { from { opacity: 1; transform: scale(.97); } to { opacity: 0; transform: scale(1.14); } }
   .card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; z-index: 9; }
   .card.selected { z-index: 4; filter: drop-shadow(0 0 5px rgba(242, 193, 78, .9)); }
   .card.selected::after { box-shadow: inset 0 0 0 2px var(--gold), 0 0 10px rgba(242, 193, 78, .45); }
@@ -226,6 +259,10 @@
 
   /* Hint-highlight (bron en bestemming) */
   .card.hint-source { z-index: 5; filter: drop-shadow(0 0 8px rgba(76, 212, 123, .95)); }
+  .card.hint-source img { animation: hintBob .9s ease-in-out infinite; }
+  @keyframes hintBob { 50% { transform: translateY(-7px); } }
+  .col.hint-target, .pile.hint-target { animation: hintGlow .9s ease-in-out infinite; }
+  @keyframes hintGlow { 50% { filter: brightness(1.18); } }
   .card.hint-source::after { box-shadow: inset 0 0 0 2px var(--green), 0 0 12px rgba(76, 212, 123, .5); }
   .col.hint-target > .card:last-child,
   .pile.hint-target > .card { filter: drop-shadow(0 0 10px rgba(76, 212, 123, .96)); }
@@ -237,28 +274,54 @@
     box-shadow: 0 0 16px rgba(76, 212, 123, .38);
   }
 
-  .board.dealing .card { animation: cardIn .2s ease both; animation-delay: calc(var(--deal-order, 0) * 5ms); }
-  @keyframes cardIn { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
-  .card.landed { animation: land .17s ease-out; }
-  @keyframes land { from { transform: translateY(-7px) scale(1.02); } }
 
   /* Startoverlay op het bord */
   .board-overlay {
     position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 12px;
-    background: rgba(14, 15, 17, .58); backdrop-filter: blur(2px); border-radius: 12px;
+    background: rgba(0, 0, 0, .3); backdrop-filter: blur(3px); border-radius: 12px;
   }
   .start-card {
     max-width: 340px; width: 100%; text-align: center; background: rgba(27, 29, 33, .97);
     border: 1px solid var(--line); border-radius: 14px; padding: 20px 18px;
     box-shadow: 0 18px 45px rgba(0, 0, 0, .5);
+    animation: modalIn .35s cubic-bezier(.2, 1.3, .4, 1);
   }
   .start-card h2 { margin: 0 0 6px; font-size: 19px; }
   .start-card p { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
   .start-card p b { color: var(--gold); }
 
-  .scroll-hint { display: none; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.4; }
-  .keyhint { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; }
-  .keyhint kbd { background: var(--raise); border-radius: 5px; padding: 1px 6px; font: inherit; font-weight: 700; color: var(--text); }
+  .scroll-hint { display: none; font-size: 12px; color: rgba(255, 255, 255, .7); text-align: center; line-height: 1.4; }
+  .keyhint { font-size: 12px; color: rgba(255, 255, 255, .66); text-align: center; line-height: 1.5; }
+  .keyhint kbd { background: rgba(0, 0, 0, .3); border-radius: 5px; padding: 1px 6px; font: inherit; font-weight: 700; color: var(--text); }
+
+  /* Zwevende punten (+200 / −50) */
+  .float-pts {
+    position: fixed; z-index: 90; pointer-events: none; transform: translate(-50%, 0);
+    font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px rgba(0, 0, 0, .6);
+    animation: floatUp 1.3s cubic-bezier(.2, .8, .3, 1) forwards;
+  }
+  .float-pts.plus { color: var(--green); font-size: 24px; }
+  .float-pts.minus { color: var(--red); }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); }
+    15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+    100% { opacity: 0; transform: translate(-50%, -42px) scale(1); }
+  }
+  .user .balance.down { color: var(--red); }
+
+  /* Tafelkleur */
+  .table-pick {
+    display: flex; flex-direction: column; gap: 10px; padding: 12px;
+    background: var(--field); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch {
+    width: 34px; height: 34px; border-radius: 50%; padding: 0; cursor: pointer;
+    border: 2px solid transparent; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .3), 0 2px 6px rgba(0, 0, 0, .3);
+    transition: transform .12s ease, border-color .12s ease;
+  }
+  .swatch:hover { transform: scale(1.1); }
+  .swatch[aria-checked="true"] { border-color: var(--gold); transform: scale(1.08); }
 
   /* Toast */
   .toast {
@@ -305,7 +368,10 @@
   }
   .win-badge svg { width: 36px; height: 36px; }
   .modal h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: .3px; color: #f4fff7; }
+  .win-badge { animation: badgePop .6s cubic-bezier(.2, 1.6, .4, 1) .1s both; }
+  @keyframes badgePop { from { transform: scale(0) rotate(-30deg); } }
   .win-reward {
+    animation: badgePop .55s cubic-bezier(.2, 1.6, .4, 1) .25s both;
     margin: 6px 0 2px; font-size: 28px; font-weight: 900; color: var(--green);
     font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(76, 212, 123, .35);
   }
@@ -444,7 +510,7 @@
           <p>Wil je spelen? Typ <code>/bakersgame</code> (of <code>/freecell</code>) in Discord en klik op de link. Dit hoef je maar één keer te doen.</p>
         </div>
         <div id="controls" hidden>
-          <div class="reward-pill"><b id="rewardTop">+50</b><span>punten per gewonnen potje</span></div>
+          <div class="reward-pill"><b id="rewardTop">+200</b><span>punten per gewonnen potje</span></div>
           <div class="readouts">
             <div class="readout"><small>Potnummer</small><b id="potNumber">–</b><span class="deal-badge" id="dealBadge" hidden></span></div>
             <div class="readout"><small>Zetten</small><b id="moves">0</b></div>
@@ -456,7 +522,7 @@
             <button class="second" id="redo" type="button" aria-label="Laatste zet opnieuw doen">Opnieuw</button>
           </div>
           <div class="btn-row">
-            <button class="second" id="hint" type="button" aria-label="Toon een hint">Hint</button>
+            <button class="second" id="hint" type="button" aria-label="Toon een hint (kost 50 punten)">Hint · 50</button>
             <button class="second" id="autoHome" type="button" aria-label="Verplaats alle kaarten die nu naar de basisstapels kunnen">Auto naar thuis</button>
           </div>
           <button class="play finish-btn" id="finishGame" type="button" hidden>Spel afmaken</button>
@@ -488,16 +554,16 @@
             <li><b>Supermove:</b> een geldige aflopende reeks van dezelfde soort verplaats je in één keer als er genoeg ruimte is: naar een niet-lege kolom maximaal (lege vrije cellen + 1) × 2<sup>lege kolommen</sup>, naar een lege kolom maximaal (lege vrije cellen + 1) × 2<sup>lege kolommen − 1</sup>. De server controleert elke zet.</li>
             <li><b>Automatisch afspelen:</b> standaard aan. Eén klik of tik op een kaart (tableau, vrije cel of bovenste kaart basisstapel) zoekt de beste bestemming en voert de zet uit: eerst de basisstapel (een aas gaat direct rechtsboven), dan een passende kolom, dan een lege vrije cel. Klik op een lagere kaart in een geldige reeks om de hele reeks te verplaatsen. Is er geen automatische zet, dan selecteer je de kaart alsnog voor handmatige bediening. Dubbelklik of dubbeltik werkt altijd als snelle auto-zet. Zet je automatisch afspelen uit via het tandwiel, dan selecteer je klassiek en klik je daarna op de bestemming.</li>
             <li><b>Automatische afwerking:</b> standaard aan. Zodra alle resterende kaarten naar de basisstapels kunnen, maakt het spel ze automatisch af. Met <b>Auto naar thuis</b> verzamel je nu alle kaarten die naar de basisstapels kunnen. Staat automatische afwerking uit, dan verschijnt <b>Spel afmaken</b> zodra het kan.</li>
-            <li><b>Hint:</b> klik op <b>Hint</b> of gebruik <kbd>H</kbd>, <kbd>Enter</kbd> of <kbd>S</kbd> voor de beste zet, met highlight van bron en bestemming.</li>
+            <li><b>Hint:</b> klik op <b>Hint</b> of druk op <kbd>H</kbd>. Een hint kost <b id="hintCostHowto">50 punten</b> en komt van een echte oplosser: de getoonde zet leidt naar winst. Is de stand niet meer te winnen, dan hoor je dat gratis.</li>
             <li><b>Ongedaan maken / opnieuw:</b> gebruik de knoppen of <kbd>A</kbd>/<kbd>U</kbd> en <kbd>Ctrl</kbd>+<kbd>Z</kbd> voor ongedaan maken, en <kbd>D</kbd>/<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd> of <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> voor opnieuw.</li>
             <li><b>Sneltoetsen:</b> <kbd>Esc</kbd> deselecteren, <kbd>N</kbd> nieuw potje.</li>
-            <li><b>Beloning:</b> <span id="rewardHowto">+50 punten per gewonnen potje</span>. Nieuwe potjes zijn standaard gegarandeerd winbaar; daarnaast kun je willekeurig schudden of dezelfde deal opnieuw spelen. Een lopend potje met zetten verlaten of nieuw starten telt als verlies; <b>Huidig potje herstarten</b> reset hetzelfde potje zonder verlies.</li>
+            <li><b>Beloning:</b> <span id="rewardHowto">+200 punten per gewonnen potje</span>. Nieuwe potjes zijn standaard gegarandeerd winbaar; daarnaast kun je willekeurig schudden of dezelfde deal opnieuw spelen. Een lopend potje met zetten verlaten of nieuw starten telt als verlies; <b>Huidig potje herstarten</b> reset hetzelfde potje zonder verlies.</li>
           </ul>
         </div>
       </details>
     </aside>
 
-    <section class="main">
+    <section class="main" id="table">
       <div class="sound-btns">
         <button class="snd" id="mute" type="button"></button>
         <button class="snd" id="settingsBtn" type="button" title="Instellingen" aria-label="Instellingen openen">
@@ -512,7 +578,7 @@
         <div class="board-overlay" id="boardOverlay" hidden>
           <div class="start-card">
             <h2>Klaar voor een potje?</h2>
-            <p>Start een nieuw potje en breng alle 52 kaarten naar de basisstapels. Nieuwe potjes zijn standaard gegarandeerd winbaar. Je verdient <b id="overlayReward">+50 punten</b> per gewonnen potje.</p>
+            <p>Start een nieuw potje en breng alle 52 kaarten naar de basisstapels. Nieuwe potjes zijn standaard gegarandeerd winbaar. Je verdient <b id="overlayReward">+200 punten</b> per gewonnen potje.</p>
             <button class="play" id="startBtn" type="button">Nieuw potje</button>
             <button class="second" id="startRandom" type="button">Willekeurig schudden</button>
           </div>
@@ -542,7 +608,7 @@
       </svg>
     </div>
     <h2 id="winTitle">Gewonnen!</h2>
-    <div class="win-reward" id="winReward">+50 punten</div>
+    <div class="win-reward" id="winReward">+200 punten</div>
     <p class="win-sub">Potnummer <span id="winNumber">–</span></p>
     <div class="win-stats">
       <div><small>Zetten</small><b id="winMoves">0</b></div>
@@ -572,6 +638,10 @@
         <input type="checkbox" id="optAutoFinish">
         <span class="switch" aria-hidden="true"></span>
       </label>
+      <div class="table-pick">
+        <span class="switch-copy"><b>Tafelkleur</b><small>Kies de kleur van het speelvlak.</small></span>
+        <div class="swatches" id="swatches" role="radiogroup" aria-label="Tafelkleur"></div>
+      </div>
       <label class="switch-row">
         <span class="switch-copy"><b>Geluidseffecten</b><small>Zet de geluidseffecten aan of uit.</small></span>
         <input type="checkbox" id="optSound">
@@ -607,7 +677,8 @@
   const FREE_CELL_COUNT = 4;
   const COLUMN_COUNT = 8;
   const DEFAULT_CFG = {
-    reward: 50,
+    reward: 200,
+    hintCost: 50,
     columns: 8,
     freeCells: 4,
     suits: DEFAULT_SUITS.slice(),
@@ -623,12 +694,22 @@
   const SUIT_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' };
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const reduceMotion = () => Boolean(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const canAnimate = () => !reduceMotion() && typeof Element.prototype.animate === 'function';
+  const TABLES = [
+    { key: 'groen', label: 'Groen', color: '#2f8a57' },
+    { key: 'blauw', label: 'Blauw', color: '#2f73a8' },
+    { key: 'bordeaux', label: 'Bordeaux', color: '#a03a4c' },
+    { key: 'paars', label: 'Paars', color: '#7150ad' },
+    { key: 'oranje', label: 'Oranje', color: '#c97a32' },
+    { key: 'nacht', label: 'Nacht', color: '#36424f' }
+  ];
 
   // =====================================================
   // INSTELLINGEN (localStorage)
   // =====================================================
   function loadSettings() {
-    const out = { autoplay: true, autoFinish: true, sound: true };
+    const out = { autoplay: true, autoFinish: true, sound: true, table: 'groen' };
     try {
       const raw = localStorage.getItem('baker_settings');
       if (raw) {
@@ -637,6 +718,7 @@
           if (typeof parsed.autoplay === 'boolean') out.autoplay = parsed.autoplay;
           if (typeof parsed.autoFinish === 'boolean') out.autoFinish = parsed.autoFinish;
           if (typeof parsed.sound === 'boolean') out.sound = parsed.sound;
+          if (TABLES.some(t => t.key === parsed.table)) out.table = parsed.table;
         }
       } else {
         const legacy = localStorage.getItem('freecell_muted');
@@ -654,7 +736,8 @@
       localStorage.setItem('baker_settings', JSON.stringify({
         autoplay: Boolean(settings.autoplay),
         autoFinish: Boolean(settings.autoFinish),
-        sound: Boolean(settings.sound)
+        sound: Boolean(settings.sound),
+        table: settings.table
       }));
       localStorage.setItem('freecell_muted', settings.sound ? '0' : '1');
     } catch (error) { /* geen opslag */ }
@@ -973,11 +1056,11 @@
         lastTap = null;
         if (!game) break;
         syncTimer();
-        sfx.move();
+        sfx.home();
         hideToast();
         renderAll();
         syncBoard('move', mv.to);
-        await sleep(95);
+        await sleep(75);
       }
     } finally {
       if (autoSeq) {
@@ -1037,8 +1120,10 @@
     const rawCols = Number(c.columns);
     const rawFree = Number(c.freeCells);
     const rawSuits = Array.isArray(c.suits) && c.suits.length === 4 && c.suits.every(s => DEFAULT_SUITS.includes(s)) ? c.suits.slice() : DEFAULT_SUITS.slice();
+    const rawHint = Number(c.hintCost);
     cfg = {
       reward: Number.isFinite(rawReward) ? rawReward : DEFAULT_CFG.reward,
+      hintCost: Number.isFinite(rawHint) && rawHint >= 0 ? rawHint : DEFAULT_CFG.hintCost,
       columns: Number.isFinite(rawCols) ? rawCols : DEFAULT_CFG.columns,
       freeCells: Number.isFinite(rawFree) ? rawFree : DEFAULT_CFG.freeCells,
       suits: rawSuits,
@@ -1214,9 +1299,59 @@
     renderBalance();
   }
 
+  let shownBalance = null;
+  let balanceTarget = null;
+  let balanceRaf = 0;
   function renderBalance() {
     const node = $('balance');
-    if (node) node.textContent = `${fmt(balance)} punten`;
+    if (!node) return;
+    if (shownBalance === null || !node.textContent || reduceMotion()) {
+      if (balanceRaf) cancelAnimationFrame(balanceRaf);
+      balanceRaf = 0;
+      shownBalance = balance;
+      balanceTarget = balance;
+      node.textContent = `${fmt(balance)} punten`;
+      return;
+    }
+    if (balance === balanceTarget) return;
+    if (balanceRaf) cancelAnimationFrame(balanceRaf);
+    const from = shownBalance;
+    const to = balance;
+    balanceTarget = to;
+    node.classList.toggle('up', to > from);
+    node.classList.toggle('down', to < from);
+    const started = performance.now();
+    const duration = Math.min(1100, 450 + Math.abs(to - from) * 2);
+    const step = now => {
+      const k = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - k, 3);
+      shownBalance = Math.round(from + (to - from) * eased);
+      const live = $('balance');
+      if (live) live.textContent = `${fmt(shownBalance)} punten`;
+      if (k < 1) {
+        balanceRaf = requestAnimationFrame(step);
+      } else {
+        balanceRaf = 0;
+        setTimeout(() => { const n = $('balance'); if (n) n.classList.remove('up', 'down'); }, 500);
+      }
+    };
+    balanceRaf = requestAnimationFrame(step);
+  }
+
+  function floatPoints(text, kind, anchor) {
+    if (!anchor || !text) return;
+    const r = anchor.getBoundingClientRect();
+    if (!r.width && !r.height) return;
+    const node = el('div', { class: `float-pts ${kind}`, text, 'aria-hidden': 'true' });
+    node.style.left = `${r.left + r.width / 2}px`;
+    node.style.top = `${r.top - 4}px`;
+    document.body.append(node);
+    setTimeout(() => node.remove(), 1400);
+  }
+
+  function hintCost() {
+    const cost = Number(cfg && cfg.hintCost);
+    return Number.isFinite(cost) && cost >= 0 ? cost : DEFAULT_CFG.hintCost;
   }
 
   function renderSidebar() {
@@ -1234,6 +1369,10 @@
     $('undo').disabled = busy || autoSeq || !active || !game.canUndo;
     $('redo').disabled = busy || autoSeq || !active || !game.canRedo;
     $('hint').disabled = busy || autoSeq || !active;
+    $('hint').textContent = `Hint · ${fmt(hintCost())}`;
+    $('hint').title = balance < hintCost() ? `Je hebt minstens ${fmt(hintCost())} punten nodig` : `Kost ${fmt(hintCost())} punten`;
+    $('hint').setAttribute('aria-label', `Toon een hint (kost ${fmt(hintCost())} punten)`);
+    $('hintCostHowto').textContent = `${fmt(hintCost())} punten`;
     $('autoHome').disabled = busy || autoSeq || !active;
     const finishable = Boolean(active && !settings.autoFinish && canAutoFinishLocal(game));
     $('finishGame').hidden = !finishable;
@@ -1295,7 +1434,7 @@
 
   function renderWinModal() {
     const modal = $('winModal');
-    if (!winResult) {
+    if (!winResult || !winResult.modalReady) {
       if (!modal.hidden) modal.hidden = true;
       winModalKey = '';
       return;
@@ -1408,11 +1547,18 @@
     return `${game.id}|${tab}|${free}|${found}`;
   }
 
+  /** Wat er op het bord staat: het lopende potje, of na winst de volle basisstapels. */
+  function view() {
+    if (game) return game;
+    return winResult && winResult.board ? winResult.board : null;
+  }
+
   function makeCardEl(card, zone, index, pos, opts = {}) {
     const alt = cardAlt(card);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'card';
+    btn.dataset.card = String(card);
     btn.setAttribute('draggable', 'false');
     btn.dataset.zone = zone;
     btn.dataset.index = String(index);
@@ -1462,7 +1608,8 @@
     pile.className = 'pile free';
     pile.dataset.kind = 'free';
     pile.dataset.index = String(i);
-    const card = game && Array.isArray(game.freeCells) ? game.freeCells[i] : null;
+    const v = view();
+    const card = v && Array.isArray(v.freeCells) ? v.freeCells[i] : null;
     if (card) {
       pile.append(makeCardEl(card, 'free', i, 0, { top: true, dealOrder: dealCounter.n++ }));
     } else {
@@ -1478,8 +1625,17 @@
     pile.dataset.kind = 'foundation';
     pile.dataset.index = String(i);
     pile.dataset.suit = suit;
-    const stack = game && Array.isArray(game.foundations) && Array.isArray(game.foundations[i]) ? game.foundations[i] : [];
+    const v = view();
+    const stack = v && Array.isArray(v.foundations) && Array.isArray(v.foundations[i]) ? v.foundations[i] : [];
     if (stack.length) {
+      if (stack.length > 1) {
+        // De kaart eronder staat er ook, zodat een vliegende kaart nooit een leeg vak laat zien
+        const under = makeCardEl(stack[stack.length - 2], 'foundation', i, stack.length - 2, {});
+        under.classList.add('under');
+        under.tabIndex = -1;
+        under.setAttribute('aria-hidden', 'true');
+        pile.append(under);
+      }
       const card = stack[stack.length - 1];
       pile.append(makeCardEl(card, 'foundation', i, stack.length - 1, { top: true, dealOrder: dealCounter.n++ }));
     } else {
@@ -1492,7 +1648,8 @@
     const col = document.createElement('div');
     col.className = 'col';
     col.dataset.col = String(i);
-    const cards = game && Array.isArray(game.tableau) && Array.isArray(game.tableau[i]) ? game.tableau[i] : [];
+    const v = view();
+    const cards = v && Array.isArray(v.tableau) && Array.isArray(v.tableau[i]) ? v.tableau[i] : [];
     if (!cards.length) {
       col.append(makeSlotEl('tableau', i, `Lege kolom ${i + 1}`, '', 'col-slot'));
     } else {
@@ -1506,26 +1663,215 @@
     return col;
   }
 
+  // =====================================================
+  // ANIMATIES
+  // =====================================================
+  function captureRects() {
+    const map = new Map();
+    $('board').querySelectorAll('.card[data-card]').forEach(node => map.set(node.dataset.card, node.getBoundingClientRect()));
+    return map;
+  }
+
+  function pulse(node) {
+    if (!node) return;
+    node.classList.remove('pulse');
+    void node.offsetWidth;
+    node.classList.add('pulse');
+    setTimeout(() => node.classList.remove('pulse'), 650);
+  }
+
+  /** FLIP: elke kaart vliegt van zijn oude plek naar de nieuwe (zetten, undo/redo, afwerken). */
+  function animateFromRects(before) {
+    if (!before || !before.size || !canAnimate()) return;
+    const flights = [];
+    $('board').querySelectorAll('.card[data-card]').forEach(node => {
+      const from = before.get(node.dataset.card);
+      if (!from) return;
+      const to = node.getBoundingClientRect();
+      const dx = from.left - to.left;
+      const dy = from.top - to.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      flights.push({ node, dx, dy, dist: Math.hypot(dx, dy), fromTop: from.top, delay: 0, long: false });
+    });
+    flights.filter(f => f.dist > 36)
+      .sort((a, b) => a.fromTop - b.fromTop)
+      .forEach((f, i) => { f.long = true; f.delay = i * 30; });
+
+    flights.forEach(f => {
+      const { node, dx, dy, dist } = f;
+      if (!f.long) {
+        node.animate(
+          [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+          { duration: 180, easing: 'cubic-bezier(.25, .8, .25, 1)' }
+        );
+        return;
+      }
+      const duration = Math.min(470, 230 + dist * 0.3);
+      const lift = Math.min(20, 6 + dist * 0.045);
+      const tilt = dx > 0 ? -3 : 3;
+      node.classList.add('flying');
+      const anim = node.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(1) rotate(0deg)` },
+        { transform: `translate(${dx * 0.42}px, ${dy * 0.42 - lift}px) scale(1.07) rotate(${tilt}deg)`, offset: 0.45 },
+        { transform: 'translate(0px, 0px) scale(1) rotate(0deg)' }
+      ], { duration, delay: f.delay, easing: 'cubic-bezier(.3, .7, .25, 1)', fill: 'backwards' });
+      const done = landed => {
+        node.classList.remove('flying');
+        if (landed) {
+          const pile = node.closest('.pile.foundation');
+          if (pile) pulse(pile);
+        }
+      };
+      anim.onfinish = () => done(true);
+      anim.oncancel = () => done(false);
+    });
+  }
+
+  /** Nieuw potje: kaarten worden één voor één vanaf de bovenkant van het bord uitgedeeld. */
+  function animateDeal() {
+    if (!canAnimate()) return;
+    const board = $('board');
+    const br = board.getBoundingClientRect();
+    const ox = br.left + br.width / 2;
+    const oy = br.top - 10;
+    board.querySelectorAll('.col .card').forEach(node => {
+      const col = Number(node.dataset.index);
+      const pos = Number(node.dataset.pos);
+      const order = pos * COLUMN_COUNT + col;
+      const r = node.getBoundingClientRect();
+      const dx = ox - (r.left + r.width / 2);
+      const dy = oy - r.top;
+      const rot = ((order * 37) % 25) - 12;
+      node.animate([
+        { transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(.8)`, opacity: 0 },
+        { opacity: 1, offset: 0.12 },
+        { transform: 'translate(0px, 0px) rotate(0deg) scale(1)', opacity: 1 }
+      ], { duration: 440, delay: order * 13, easing: 'cubic-bezier(.2, .85, .25, 1)', fill: 'backwards' });
+    });
+    sfx.deal();
+  }
+
+  /** Winst: alle kaarten springen vanaf de basisstapels over het vilt. */
+  function celebrate() {
+    if (!canAnimate()) return;
+    const host = $('table');
+    const hr = host.getBoundingClientRect();
+    if (!hr.width || !hr.height) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'burst';
+    canvas.setAttribute('aria-hidden', 'true');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(hr.width * dpr);
+    canvas.height = Math.round(hr.height * dpr);
+    host.append(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { canvas.remove(); return; }
+    ctx.scale(dpr, dpr);
+
+    const parts = [];
+    const sparks = [];
+    $('board').querySelectorAll('.pile.foundation').forEach((pile, p) => {
+      const r = pile.getBoundingClientRect();
+      const suit = pile.dataset.suit;
+      for (let k = 13; k >= 1; k--) {
+        const img = new Image();
+        img.src = cardSrc(`${RANK_LABEL[k] || k}${suit}`);
+        const dir = p < 2 ? -1 : 1;
+        parts.push({
+          img, w: r.width, h: r.height,
+          x: r.left - hr.left, y: r.top - hr.top,
+          vx: dir * (90 + Math.random() * 260) + (Math.random() - 0.5) * 120,
+          vy: -(380 + Math.random() * 520),
+          rot: 0, vr: (Math.random() - 0.5) * 7,
+          delay: (13 - k) * 85 + p * 30, bounces: 0
+        });
+      }
+    });
+    for (let i = 0; i < 70; i++) {
+      sparks.push({
+        x: hr.width * (0.15 + Math.random() * 0.7), y: hr.height * (0.05 + Math.random() * 0.25),
+        vx: (Math.random() - 0.5) * 340, vy: -(80 + Math.random() * 380),
+        size: 2 + Math.random() * 3, hue: Math.random() < 0.6 ? 45 : (Math.random() < 0.5 ? 140 : 8),
+        delay: Math.random() * 600
+      });
+    }
+    const gravity = 1500;
+    const total = 13 * 85 + 4 * 30 + 1900;
+    const start = performance.now();
+    let last = start;
+    const frame = now => {
+      const dt = Math.min(0.033, (now - last) / 1000);
+      last = now;
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, hr.width, hr.height);
+      for (const s of sparks) {
+        if (elapsed < s.delay) continue;
+        s.vy += gravity * 0.35 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        const life = 1 - (elapsed - s.delay) / 1600;
+        if (life <= 0) continue;
+        ctx.globalAlpha = life;
+        ctx.fillStyle = `hsl(${s.hue} 95% 62%)`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const c of parts) {
+        if (elapsed < c.delay) continue;
+        c.vy += gravity * dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.rot += c.vr * dt;
+        const floor = hr.height - c.h * 0.6;
+        if (c.y > floor && c.vy > 0 && c.bounces < 3) {
+          c.y = floor;
+          c.vy *= -0.55;
+          c.vx *= 0.85;
+          c.bounces++;
+        }
+        const age = elapsed - c.delay;
+        const alpha = age > 1300 ? Math.max(0, 1 - (age - 1300) / 600) : 1;
+        if (alpha <= 0 || !c.img.complete) continue;
+        ctx.globalAlpha = alpha;
+        ctx.save();
+        ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+        ctx.rotate(c.rot);
+        ctx.shadowColor = 'rgba(0, 0, 0, .35)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 4;
+        ctx.drawImage(c.img, -c.w / 2, -c.h / 2, c.w, c.h);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+      if (elapsed < total) requestAnimationFrame(frame);
+      else canvas.remove();
+    };
+    requestAnimationFrame(frame);
+  }
+
+  function shakeSelected() {
+    if (!canAnimate()) return;
+    $('board').querySelectorAll('.card.selected').forEach(node => {
+      node.classList.remove('shake');
+      void node.offsetWidth;
+      node.classList.add('shake');
+      setTimeout(() => node.classList.remove('shake'), 360);
+    });
+  }
+
   function renderBoard(anim, lastMove) {
     const board = $('board');
+    const before = anim === 'deal' ? null : captureRects();
     const frag = document.createDocumentFragment();
     const dealCounter = { n: 0 };
     for (let i = 0; i < FREE_CELL_COUNT; i++) frag.append(buildFreePile(i, dealCounter));
     for (let i = 0; i < 4; i++) frag.append(buildFoundationPile(i, dealCounter));
     for (let i = 0; i < COLUMN_COUNT; i++) frag.append(buildColumn(i, dealCounter));
     board.replaceChildren(frag);
-    board.classList.toggle('dealing', anim === 'deal');
-    if (anim === 'deal') {
-      setTimeout(() => { if (anim === 'deal') board.classList.remove('dealing'); }, 650);
-    }
     layoutBoard();
-    if (anim === 'move' && lastMove) {
-      let target = null;
-      if (lastMove.zone === 'tableau') target = board.querySelector(`.col[data-col="${lastMove.index}"] .card:last-child`);
-      else if (lastMove.zone === 'free') target = board.querySelector(`.pile[data-kind="free"][data-index="${lastMove.index}"] .card`);
-      else if (lastMove.zone === 'foundation') target = board.querySelector(`.pile[data-kind="foundation"][data-index="${lastMove.index}"] .card`);
-      if (target) target.classList.add('landed');
-    }
+    if (anim === 'deal') animateDeal();
+    else animateFromRects(before);
     paintSelection();
   }
 
@@ -1582,126 +1928,6 @@
   // =====================================================
   // HINT
   // =====================================================
-  function listHintMoves() {
-    if (!game) return [];
-    const moves = [];
-    const push = (score, sel, to, destEmpty) => {
-      if (!sel || !localCanMove(sel, to)) return;
-      moves.push({
-        score,
-        sel,
-        from: { zone: sel.zone, index: sel.index },
-        to: { zone: to.zone, index: to.index },
-        count: sel.count,
-        cards: sel.cards.slice(),
-        destEmpty: Boolean(destEmpty)
-      });
-    };
-
-    // 9. tableau -> basisstapel
-    for (let i = 0; i < COLUMN_COUNT; i++) {
-      const col = getTableau(i);
-      if (!col.length) continue;
-      const built = makeSelection('tableau', i, col.length - 1);
-      if (!built.sel) continue;
-      const card = parseCard(built.sel.cards[0]);
-      const idx = card ? SUIT_IDX[card.suit] : undefined;
-      if (idx !== undefined) push(9, built.sel, { zone: 'foundation', index: idx }, false);
-    }
-
-    // 8. vrije cel -> basisstapel
-    for (let i = 0; i < FREE_CELL_COUNT; i++) {
-      if (!getFreeCells()[i]) continue;
-      const built = makeSelection('free', i, 0);
-      if (!built.sel) continue;
-      const card = parseCard(built.sel.cards[0]);
-      const idx = card ? SUIT_IDX[card.suit] : undefined;
-      if (idx !== undefined) push(8, built.sel, { zone: 'foundation', index: idx }, false);
-    }
-
-    // 7. vrije cel -> tableau
-    for (let i = 0; i < FREE_CELL_COUNT; i++) {
-      if (!getFreeCells()[i]) continue;
-      const built = makeSelection('free', i, 0);
-      if (!built.sel) continue;
-      for (let d = 0; d < COLUMN_COUNT; d++) {
-        const destEmpty = getTableau(d).length === 0;
-        push(7, built.sel, { zone: 'tableau', index: d }, destEmpty);
-      }
-    }
-
-    // 6. tableau -> tableau
-    for (let i = 0; i < COLUMN_COUNT; i++) {
-      const col = getTableau(i);
-      if (!col.length) continue;
-      for (let start = 0; start < col.length; start++) {
-        const run = col.slice(start);
-        if (!isValidRun(run)) continue;
-        const sel = { zone: 'tableau', index: i, start, count: run.length, cards: run.slice() };
-        for (let d = 0; d < COLUMN_COUNT; d++) {
-          if (d === i) continue;
-          const destEmpty = getTableau(d).length === 0;
-          if (destEmpty && start === 0) continue; // hele kolom naar lege kolom is nutteloos
-          push(6, sel, { zone: 'tableau', index: d }, destEmpty);
-        }
-      }
-    }
-
-    // 5. tableau -> vrije cel
-    for (let i = 0; i < COLUMN_COUNT; i++) {
-      const col = getTableau(i);
-      if (!col.length) continue;
-      const built = makeSelection('tableau', i, col.length - 1);
-      if (!built.sel) continue;
-      for (let d = 0; d < FREE_CELL_COUNT; d++) {
-        if (getFreeCells()[d]) continue;
-        push(5, built.sel, { zone: 'free', index: d }, true);
-      }
-    }
-
-    // 4. basisstapel -> tableau
-    for (let f = 0; f < FOUND_SUITS.length; f++) {
-      const stack = getFoundation(f);
-      if (!stack.length) continue;
-      const built = makeSelection('foundation', f, stack.length - 1);
-      if (!built.sel) continue;
-      for (let d = 0; d < COLUMN_COUNT; d++) {
-        const destEmpty = getTableau(d).length === 0;
-        push(4, built.sel, { zone: 'tableau', index: d }, destEmpty);
-      }
-    }
-
-    // 3. basisstapel -> vrije cel
-    for (let f = 0; f < FOUND_SUITS.length; f++) {
-      const stack = getFoundation(f);
-      if (!stack.length) continue;
-      const built = makeSelection('foundation', f, stack.length - 1);
-      if (!built.sel) continue;
-      for (let d = 0; d < FREE_CELL_COUNT; d++) {
-        if (getFreeCells()[d]) continue;
-        push(3, built.sel, { zone: 'free', index: d }, true);
-      }
-    }
-
-    return moves;
-  }
-
-  function chooseHintMove() {
-    const moves = listHintMoves();
-    if (!moves.length) return null;
-    moves.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      if (a.to.zone === 'tableau' && b.to.zone === 'tableau' && a.destEmpty !== b.destEmpty) {
-        return a.destEmpty ? 1 : -1;
-      }
-      if (b.count !== a.count) return b.count - a.count;
-      if (a.from.zone !== b.from.zone) return a.from.zone < b.from.zone ? -1 : 1;
-      if (a.from.index !== b.from.index) return a.from.index - b.from.index;
-      return a.to.index - b.to.index;
-    });
-    return moves[0];
-  }
-
   function hintMessage(move) {
     const cardStr = cardText(move.cards[0]);
     const fromCol = move.from.index + 1;
@@ -1738,26 +1964,59 @@
     return `Hint: zet ${cardStr} ${targetText}.`;
   }
 
-  function showHint() {
+  async function showHint() {
     if (busy || autoSeq || !me || !me.linked || !game || winResult || confirmOpen || settingsOpen) return;
-    const move = chooseHintMove();
-    if (!move) {
-      hint = null;
-      paintHint();
-      const message = 'Geen zetten meer mogelijk. Start een nieuw potje.';
+    const cost = hintCost();
+    if (balance < cost) {
+      const message = `Een hint kost ${fmt(cost)} punten en zoveel heb je niet.`;
       toast(message, false);
       setNotice(message, false);
       announce(message);
       return;
     }
-    hint = {
-      from: { zone: move.from.zone, index: move.from.index },
-      to: { zone: move.to.zone, index: move.to.index },
-      start: move.sel.start,
-      count: move.count
-    };
+    cancelAutoFinishTimer();
+    clearHint();
+    clearNotice();
+    selection = null;
+    lastTap = null;
+    paintSelection();
+    setBusy(true);
+    const res = await post('/api/freecell/hint', { game: game.id });
+    busy = false;
+    if (!res.ok) {
+      await syncAfterError(res, 'Hint ophalen lukt niet.');
+      maybeAutoFinish();
+      return;
+    }
+    if (typeof res.balance === 'number') balance = res.balance;
+    if (res.game) game = res.game;
+    syncTimer();
+    renderAll();
+    syncBoard();
+    if (Number(res.cost) > 0) floatPoints(`−${fmt(res.cost)}`, 'minus', $('balance') || $('hint'));
+    const mv = res.hint;
+    let cards = [];
+    let start = 0;
+    if (mv && mv.from && mv.from.zone === 'tableau') {
+      const col = getTableau(mv.from.index);
+      start = col.length - 1;
+      cards = col.length ? [col[start]] : [];
+    } else if (mv && mv.from && mv.from.zone === 'free') {
+      const card = getFreeCells()[mv.from.index];
+      cards = card ? [card] : [];
+    }
+    if (!mv || !cards.length) {
+      hint = null;
+      paintHint();
+      const message = res.message || 'Geen zetten meer mogelijk. Start een nieuw potje.';
+      toast(message, false);
+      setNotice(message, false);
+      announce(message);
+      return;
+    }
+    hint = { from: mv.from, to: mv.to, start, count: 1 };
     paintHint();
-    const message = hintMessage(move);
+    const message = hintMessage({ from: mv.from, to: mv.to, count: 1, cards });
     toast(message, 'info');
     setNotice(message, true);
     announce(message);
@@ -1779,7 +2038,7 @@
       const card = board.querySelector(`.pile[data-kind="free"][data-index="${from.index}"] .card`);
       if (card) card.classList.add('hint-source');
     } else if (from.zone === 'foundation') {
-      const card = board.querySelector(`.pile[data-kind="foundation"][data-index="${from.index}"] .card`);
+      const card = board.querySelector(`.pile[data-kind="foundation"][data-index="${from.index}"] .card:not(.under)`);
       if (card) card.classList.add('hint-source');
     }
     const to = hint.to;
@@ -2018,6 +2277,33 @@
     sendMove(to);
   }
 
+  /** Zet alvast lokaal uitvoeren zodat de animatie meteen start; de server bevestigt of draait terug. */
+  function applyLocalMove(state, sel, to) {
+    const next = {
+      ...state,
+      tableau: state.tableau.map(col => col.slice()),
+      freeCells: state.freeCells.slice(),
+      foundations: state.foundations.map(stack => stack.slice())
+    };
+    let moving;
+    if (sel.zone === 'tableau') {
+      const col = next.tableau[sel.index];
+      moving = col.splice(col.length - sel.count, sel.count);
+    } else if (sel.zone === 'free') {
+      moving = [next.freeCells[sel.index]];
+      next.freeCells[sel.index] = null;
+    } else {
+      moving = [next.foundations[sel.index].pop()];
+    }
+    if (to.zone === 'foundation') next.foundations[to.index].push(moving[0]);
+    else if (to.zone === 'free') next.freeCells[to.index] = moving[0];
+    else next.tableau[to.index].push(...moving);
+    next.moves = (Number(state.moves) || 0) + 1;
+    next.canUndo = true;
+    next.canRedo = false;
+    return next;
+  }
+
   async function sendMove(to) {
     if (busy || autoSeq || !game || !selection || !me || !me.linked) return;
     const sel = selection;
@@ -2027,13 +2313,24 @@
       to: { zone: to.zone, index: to.index },
       count: sel.zone === 'tableau' ? sel.count : 1
     };
+    const optimistic = localCanMove(sel, to);
+    if (!optimistic) shakeSelected();
     selection = null;
     lastTap = null;
     hint = null;
     clearNotice();
-    paintSelection();
     cancelAutoFinishTimer();
     setBusy(true);
+    if (optimistic) {
+      game = applyLocalMove(game, sel, to);
+      hideToast();
+      if (to.zone === 'foundation') sfx.home();
+      else sfx.move();
+      renderSidebar();
+      syncBoard('move', to);
+    } else {
+      paintSelection();
+    }
 
     const res = await post('/api/freecell/move', body);
     busy = false;
@@ -2052,10 +2349,10 @@
     game = res.game || null;
     selection = null;
     syncTimer();
-    sfx.move();
+    if (!optimistic) sfx.move();
     hideToast();
     renderAll();
-    syncBoard('move', to);
+    syncBoard();
     if (!game) await loadStatus({ quiet: true });
     maybeAutoFinish();
   }
@@ -2083,11 +2380,19 @@
     const number = result && result.number !== undefined && result.number !== null ? result.number : (prev ? prev.number : null);
     const moves = result && result.moves !== undefined ? result.moves : (prev ? prev.moves + 1 : 0);
     const timeMs = result && result.timeMs !== undefined ? result.timeMs : (prev ? prev.elapsedMs : 0);
-    winResult = {
+    const fullBoard = {
+      tableau: Array.from({ length: COLUMN_COUNT }, () => []),
+      freeCells: Array(FREE_CELL_COUNT).fill(null),
+      foundations: FOUND_SUITS.map(suit => Array.from({ length: 13 }, (_, k) => `${RANK_LABEL[k + 1] || k + 1}${suit}`))
+    };
+    const thisWin = {
       won: true, reward, number, moves, timeMs,
       mode: prev ? prev.mode : null,
-      winnable: prev ? prev.winnable : null
+      winnable: prev ? prev.winnable : null,
+      board: fullBoard,
+      modalReady: !canAnimate()
     };
+    winResult = thisWin;
     game = null;
     busy = false;
     autoSeq = false;
@@ -2101,6 +2406,15 @@
     sfx.win();
     renderAll();
     syncBoard();
+    if (!thisWin.modalReady) {
+      setTimeout(celebrate, 380);
+      setTimeout(() => {
+        if (winResult !== thisWin) return;
+        thisWin.modalReady = true;
+        renderAll();
+        floatPoints(`+${fmt(reward)}`, 'plus', $('balance'));
+      }, 1700);
+    }
     announce(`Gewonnen! Potje ${number !== null && number !== undefined ? `#${number}` : ''}, ${fmt(moves)} zetten in ${fmtTime(timeMs)}. +${fmt(reward)} punten.`);
     loadStatus({ quiet: true });
   }
@@ -2387,9 +2701,14 @@
     select() { tone(740, 0, 0.045, 0.03, 'sine', 880); },
     hint() { tone(660, 0, 0.06, 0.03, 'sine', 820); },
     move() { tone(520, 0, 0.07, 0.045, 'triangle', 680); },
+    home() { tone(700, 0, 0.07, 0.04, 'triangle', 980); tone(1400, 0.03, 0.05, 0.012, 'sine'); },
+    deal() { for (let i = 0; i < 18; i++) tone(260 + (i % 4) * 35, i * 0.04, 0.03, 0.012, 'square'); },
     undo() { tone(500, 0, 0.075, 0.035, 'triangle', 340); },
     redo() { tone(470, 0, 0.07, 0.035, 'triangle', 660); },
-    win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.26, 0.06)); }
+    win() {
+      [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.09, 0.3, 0.055));
+      [1568, 2093, 1760, 2349].forEach((f, i) => tone(f, 0.55 + i * 0.07, 0.12, 0.018, 'sine'));
+    }
   };
 
   const SPEAKER = '<path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
@@ -2460,6 +2779,28 @@
     renderSidebar();
   });
   $('optSound').addEventListener('change', ev => setSound(ev.target.checked));
+
+  function applyTable() {
+    $('table').dataset.table = settings.table || 'groen';
+    $('swatches').querySelectorAll('.swatch').forEach(node => {
+      node.setAttribute('aria-checked', node.dataset.table === settings.table ? 'true' : 'false');
+    });
+  }
+  TABLES.forEach(t => {
+    const sw = el('button', {
+      type: 'button', class: 'swatch', role: 'radio', title: t.label, 'aria-label': t.label,
+      onclick: () => {
+        settings.table = t.key;
+        persistSettings();
+        applyTable();
+        sfx.click();
+      }
+    });
+    sw.dataset.table = t.key;
+    sw.style.background = `radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .25), transparent 55%), ${t.color}`;
+    $('swatches').append(sw);
+  });
+  applyTable();
   $('optRandom').addEventListener('click', () => requestStart('random'));
   $('optRestart').addEventListener('click', () => requestRestart());
   $('confirmCancel').addEventListener('click', () => closeConfirm());
@@ -2521,14 +2862,7 @@
       return;
     }
     if (ev.altKey) return;
-    if (key === 'Enter') {
-      if (me && me.linked && game && !busy && !autoSeq) {
-        ev.preventDefault();
-        showHint();
-      }
-      return;
-    }
-    if (key === 'h' || key === 'H' || key === 's' || key === 'S') {
+    if (key === 'h' || key === 'H') {
       if (me && me.linked && game && !busy && !autoSeq) { ev.preventDefault(); showHint(); }
       return;
     }

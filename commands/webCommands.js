@@ -14,7 +14,7 @@ const PAGES = {
   tafel: { path: '/blackjack', label: 'Naar de tafel', intro: '🃏 De **blackjack tafel** staat op de website: speel met maximaal 7 spelers tegen de dealer.' },
   plinko: { path: '/plinko', label: 'Speel Plinko', intro: '🟡 **Plinko** speel je op de website: laat ballen vallen en win tot 1000x je inzet.' },
   mines: { path: '/mines', label: 'Speel Mines', intro: '💣 **Mines** speel je op de website: zoek de diamanten, ontwijk de mijnen en cash uit wanneer je wilt.' },
-  freecell: { path: '/bakers-game', label: 'Speel Baker\'s Game', intro: '🃏 **Solitair: Baker\'s Game** speel je op de website: bouw het tableau aflopend in dezelfde soort, speel alle 52 kaarten naar de basisstapels en verdien 50 punten per gewonnen potje. Nieuwe potjes zijn gegarandeerd winbaar.' },
+  freecell: { path: '/bakers-game', label: 'Speel Baker\'s Game', intro: '🃏 **Solitair: Baker\'s Game** speel je op de website: bouw het tableau aflopend in dezelfde soort, speel alle 52 kaarten naar de basisstapels en verdien 200 punten per gewonnen potje. Nieuwe potjes zijn gegarandeerd winbaar.' },
   slots: { path: '/slots', label: 'Speel Slots', intro: '🍒 **Slots** speel je op de website: een fruitautomaat met 10 niveaus, free spins, jackpots en tot 2500x je inzet.' },
   roulette: { path: '/roulette', label: 'Speel Roulette', intro: '🎯 **Roulette** speel je op de website: één gedeelde Europese roulettetafel, speel mee met de rest. Tot 35x je inzet.' },
   sterrenrad: { path: '/sterrenrad', label: 'Naar het Sterrenrad', intro: '🌌 Het **Sterrenrad** staat op de website: een gameshow in de ruimte met host Astro, kometen en vier bonusspellen. Speel mee met iedereen, tot 20.000x je inzet.' },

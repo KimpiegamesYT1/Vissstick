@@ -44,7 +44,7 @@
  *   POST /api/mines/{start,reveal,cashout,auto}
  *   GET  /freecell, /bakers-game    Solitair: Baker's Game (ook via /solitair-alias /freecell)
  *   GET  /api/freecell/status       instellingen, saldo, eigen stats en lopend potje
- *   POST /api/freecell/{start,restart,move,undo,redo}  nieuw potje (winbaar/willekeurig/seed) / herstarten / zetten / undo / redo (50 punten per winst)
+ *   POST /api/freecell/{start,restart,move,undo,redo,hint}  nieuw potje (winbaar/willekeurig/seed) / herstarten / zetten / undo / redo / hint (200 punten per winst, hint kost 50)
  *   GET  /api/plinko/status         instellingen, tabellen en eigen stats
  *   POST /api/plinko/drop           laat een bal vallen
  *   GET  /api/slots/status          instellingen, niveaus en eigen voortgang
@@ -708,6 +708,7 @@ function createCasinoWebHandler() {
       case 'freecell/move': result = freecell.move(user, body); break;
       case 'freecell/undo': result = freecell.undo(user, body.game); break;
       case 'freecell/redo': result = freecell.redo(user, body.game); break;
+      case 'freecell/hint': result = freecell.hint(user, body.game); break;
       case 'slots/spin': result = slots.spin(user, body.bet, body.machine); break;
       case 'roulette/bet': result = roulette.placeBets(user, body.bets); break;
       case 'sterrenrad/bet': result = sterrenrad.placeBets(user, body.bets); break;
@@ -1402,7 +1403,7 @@ function createCasinoWebHandler() {
       return true;
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo|hint)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {
