@@ -8,18 +8,22 @@ const http = require('http');
 const { WebSocket } = require('ws');
 const { Lobby, POS, VLAG } = require('../../modules/disasters/lobby');
 
-// Positiebericht van de browser (zie lobby.js): u8 1 · u8 vlaggen · f32 x/y/z · i16 yaw · i16 pitch.
+// Positiebericht van de browser (compact, zie lobby.js): u8 1 · u8 vlaggen · i16 x/y/z (1/64) · i16 yaw · i8 pitch.
+// pitch is hier nog de oude i16-schaal; die wordt voor het compacte formaat naar i8 (±127) omgerekend.
 function posBuf(x, y, z, vlag = 0, yaw = 0, pitch = 0) {
-  const b = Buffer.alloc(POS.bytes);
+  const b = Buffer.alloc(POS.compact);
   b.writeUInt8(POS.type, 0); b.writeUInt8(vlag, 1);
-  b.writeFloatLE(x, 2); b.writeFloatLE(y, 6); b.writeFloatLE(z, 10); b.writeInt16LE(yaw, 14); b.writeInt16LE(pitch, 16);
+  b.writeInt16LE(Math.round(x * 64), 2); b.writeInt16LE(Math.round(y * 64), 4); b.writeInt16LE(Math.round(z * 64), 6);
+  b.writeInt16LE(yaw, 8); b.writeInt8(Math.max(-127, Math.min(127, Math.round(pitch * 127 / 32767))), 10);
   return b;
 }
 // Posities van de server uitpakken: { tijd, lijst: [{ nr, vlag, x, y, z }] }.
 function leesBatch(b) {
   const n = b.readUInt8(1), lijst = [];
-  for (let i = 0, o = POS.kop; i < n; i++, o += POS.bytes) lijst.push({ nr: b.readUInt8(o), vlag: b.readUInt8(o + 1), x: b.readFloatLE(o + 2), y: b.readFloatLE(o + 6), z: b.readFloatLE(o + 10) });
-  return { tijd: b.readDoubleLE(2), lijst };
+  for (let i = 0, o = POS.kop; i < n; i++, o += POS.compact)
+    lijst.push({ nr: b.readUInt8(o), vlag: b.readUInt8(o + 1), x: b.readInt16LE(o + 2) / 64, y: b.readInt16LE(o + 4) / 64, z: b.readInt16LE(o + 6) / 64,
+      yaw: b.readInt16LE(o + 8), pitch: b.readInt8(o + 10) });
+  return { tijd: b.readDoubleLE(2), lijst, lengte: b.length };
 }
 const { attachDisasters } = require('../../modules/disasters/server');
 
@@ -210,6 +214,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   t += 50; lobby.tick(t);
   const b1 = bin.p1.at(-1);
   check('batch met 3 spelers en servertijd', b1.lijst.length === 3 && b1.tijd === t);
+  check('compacte posities: 10 + 3 × 11 bytes', b1.lengte === POS.kop + 3 * POS.compact);
   check('vlaggen: toeschouwer-vlag van de browser genegeerd', b1.lijst.find(p => p.nr === 1).vlag === VLAG.sluip);
   // Buiten de muur: terugzetten op de rand.
   lobby.positie('p3', posBuf(40, 5, 10), t);

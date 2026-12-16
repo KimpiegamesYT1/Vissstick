@@ -37,24 +37,24 @@ export const id = 'earthquake';
 
 export const EARTHQUAKE = {
   waarschuwing: 45,         // ticks (2,25 s): korte lichte trilling vóór de hoofdschok
-  padLengte: 18,            // stappen vanaf het epicentrum naar elke kant (zigzag, één cel per stap)
+  padLengte: 20,            // stappen vanaf het epicentrum naar elke kant (zigzag, één cel per stap; 16 dec 2026: 18 → 20)
   stapTijd: 5,              // ticks tussen twee kolommen langs de breuklijn (de scheur loopt ±4 blok/s)
   barstTijd: 5,             // ticks per barststap (1 → 2 → 3; 0,75 s waarschuwing vóór het breken)
   kloofTijd: 2,             // ticks tussen twee blokken diep in dezelfde kolom
   diepte: [3, 2, 1],        // blokken diep in een kolom: dicht bij het epicentrum 3, daarna 2, verderop 1
-  diepteDrempel: [1, 7],    // tot en met deze stap uit het centrum geldt diepte[0] / diepte[1]
-  breedteKans: 0.35,        // kans op een extra kolom naast de breuk dicht bij het epicentrum (scheur 2-3 breed)
-  breedteTot: 4,            // tot en met deze stap naast de breuk
-  extraPlekken: 6,          // losse gebarsten plekken rond het epicentrum (bijv. op daken)
+  diepteDrempel: [1, 8],    // tot en met deze stap uit het centrum geldt diepte[0] / diepte[1] (16 dec 2026: 1,7 → 1,8)
+  breedteKans: 0.4,         // kans op een extra kolom naast de breuk dicht bij het epicentrum (scheur 2-3 breed)
+  breedteTot: 5,            // tot en met deze stap naast de breuk (16 dec 2026: 4 → 5)
+  extraPlekken: 8,          // losse gebarsten plekken rond het epicentrum (bijv. op daken; 16 dec 2026: 6 → 8)
   extraStraal: 12,          // blokken rond het epicentrum waarbinnen die plekken gekozen worden
   naschokken: 3,            // aantal naschokken
-  nasLengte: [6, 10],       // stappen van een naschok-vertakking
+  nasLengte: [8, 12],       // stappen van een naschok-vertakking (16 dec 2026: 6–10 → 8–12)
   nasStapTijd: 4,           // ticks tussen twee kolommen van een naschok
-  nasDiepte: 2,             // blokken diep in de eerste kolommen van een naschok
+  nasDiepte: 3,             // blokken diep in de eerste kolommen van een naschok (16 dec 2026: 2 → 3)
   nasDiepteTot: 2,          // eerste zoveel stappen van een naschok krijgen nasDiepte
   nasGap: [[100, 140], [110, 150], [110, 150]],   // ticks tussen einde vorige beving en de volgende naschok
   staart: 40,               // ticks (2 s) na de laatste naschok waarna de ramp stopt
-  maxBlokken: 200,          // harde bovengrens: meer blokken plant de ramp nooit in
+  maxBlokken: 220,          // harde bovengrens: meer blokken plant de ramp nooit in (16 dec 2026: 200 → 220)
   bezinken: 60,             // ms voor de chunks (settle)
   valKans: 0.1, maxVal: 10, // een klein deel van de gebroken blokken valt als echt blok (valblokken.js)
   valUit: [0.1, 0.26], valOp: [0.15, 0.32],   // snelheid (blokken per tick) waarmee dat blok wegvliegt

@@ -55,7 +55,7 @@ export function flood(light, queue, size, blocks, props, region = null) {
   spread(light, SKY_Q, size, blocks, lightTables(props).cost, region);
 }
 
-function spread(light, q, size, blocks, cost, region) {
+function spread(light, q, size, blocks, cost, region = null, note = null) {
   const [sx, sy, sz] = size;
   const sxz = sx * sz;
   const r = region || { x0: 0, y0: 0, z0: 0, x1: sx - 1, y1: sy - 1, z1: sz - 1 };
@@ -65,14 +65,14 @@ function spread(light, q, size, blocks, cost, region) {
     const i = q.a[head++];
     const L = light[i];
     if (L <= 1) continue;
-    const x = i % sx, z = Math.floor(i / sx) % sz, y = Math.floor(i / sxz);
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
     let j, c, v;
-    if (x < x1) { j = i + 1; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; q.push(j); } }
-    if (x > x0) { j = i - 1; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; q.push(j); } }
-    if (y < y1) { j = i + sxz; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; q.push(j); } }
-    if (y > y0) { j = i - sxz; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; q.push(j); } }
-    if (z < z1) { j = i + sx; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; q.push(j); } }
-    if (z > z0) { j = i - sx; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; q.push(j); } }
+    if (x < x1) { j = i + 1; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; if (note) note(j); q.push(j); } }
+    if (x > x0) { j = i - 1; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; if (note) note(j); q.push(j); } }
+    if (y < y1) { j = i + sxz; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; if (note) note(j); q.push(j); } }
+    if (y > y0) { j = i - sxz; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; if (note) note(j); q.push(j); } }
+    if (z < z1) { j = i + sx; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; if (note) note(j); q.push(j); } }
+    if (z > z0) { j = i - sx; c = cost[blocks[j]]; if (c && (v = L - c) > light[j]) { light[j] = v; if (note) note(j); q.push(j); } }
   }
 }
 
@@ -170,4 +170,128 @@ export function relight(size, blocks, props, sky, lamp, r) {
       }
     }
   return changed;
+}
+
+// ---------- Lokaal bijwerken na een blokwijziging (sneller dan de hele regio opnieuw) ----------
+// Daglicht in een regio wordt nog steeds vanaf de kolommen opnieuw opgebouwd (dat is klein), maar het lamplicht
+// niet: een gewone blokwijziging raakt maar een handvol lampen/lichtstralen. We werken het lamplicht daarom bij
+// met twee wachtrijen (eerst doven wat wegviel, dan opnieuw verspreiden vanaf de overgebleven bronnen), precies
+// zoals de klassieke bloklicht-update. De uitkomst is gelijk aan een volledige herberekening (zie test-licht).
+let OLD_SKY = new Uint8Array(0);
+function relightSky(size, blocks, sky, cost, r, add) {
+  const [sx, sy, sz] = size, sxz = sx * sz;
+  const need = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) * (r.z1 - r.z0 + 1);
+  if (OLD_SKY.length < need) OLD_SKY = new Uint8Array(need);
+  const old = OLD_SKY;
+  let k = 0;
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let z = r.z0; z <= r.z1; z++) {
+      const row = y * sxz + z * sx;
+      for (let x = r.x0; x <= r.x1; x++, k++) { const i = row + x; old[k] = sky[i]; sky[i] = 0; }
+    }
+  const skyQ = SKY_Q;
+  skyQ.n = 0;
+  for (let z = r.z0; z <= r.z1; z++)
+    for (let x = r.x0; x <= r.x1; x++) {
+      let L = 15;
+      for (let y = sy - 1; y >= r.y0 && L > 0; y--) {
+        const i = y * sxz + z * sx + x;
+        const c = cost[blocks[i]];
+        if (!c) break;
+        if (c > 1) L -= c;
+        if (y <= r.y1) { if (L > 0) sky[i] = L; if (L > 1) skyQ.push(i); }
+      }
+    }
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let z = r.z0; z <= r.z1; z++)
+      for (let x = r.x0; x <= r.x1; x++) {
+        const i = y * sxz + z * sx + x;
+        if ((x === 0 || z === 0 || x === sx - 1 || z === sz - 1) && cost[blocks[i]] && sky[i] < 14) { sky[i] = 14; skyQ.push(i); }
+      }
+  for (let y = r.y0 - 1; y <= r.y1 + 1; y++)
+    for (let z = r.z0 - 1; z <= r.z1 + 1; z++)
+      for (let x = r.x0 - 1; x <= r.x1 + 1; x++) {
+        if (x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 && z >= r.z0 && z <= r.z1) { x = r.x1; continue; }
+        if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
+        const i = y * sxz + z * sx + x;
+        if (sky[i] > 1) skyQ.push(i);
+      }
+  spread(sky, skyQ, size, blocks, cost, r);
+  k = 0;
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let z = r.z0; z <= r.z1; z++) {
+      const row = y * sxz + z * sx;
+      for (let x = r.x0; x <= r.x1; x++, k++) if (sky[row + x] !== old[k]) add(row + x);
+    }
+}
+
+class PairQueue {
+  constructor() { this.a = new Int32Array(4096); this.l = new Uint8Array(4096); this.n = 0; }
+  push(i, l) {
+    if (this.n === this.a.length) {
+      const cap = this.a.length * 2;
+      const a = new Int32Array(cap); a.set(this.a); this.a = a;
+      const b = new Uint8Array(cap); b.set(this.l); this.l = b;
+    }
+    this.a[this.n] = i; this.l[this.n] = l; this.n++;
+  }
+}
+const REM_Q = new PairQueue();
+
+function updateLamp(size, blocks, cost, emits, lamp, changed, add) {
+  const [sx, sy, sz] = size, sxz = sx * sz;
+  const rem = REM_Q; rem.n = 0;
+  const addQ = LAMP_Q; addQ.n = 0;
+  // 1. Doven: de oude waarde op elk gewijzigd blok is mogelijk niet meer geldig.
+  for (let k = 0; k < changed.length; k++) {
+    const i = changed[k], oud = lamp[i];
+    if (oud > 0) { lamp[i] = 0; add(i); rem.push(i, oud); }
+  }
+  const verwerk = (j, L) => {
+    if (!cost[blocks[j]]) return;   // dicht blok: daar staat geen licht
+    const lj = lamp[j];
+    if (!lj) return;
+    if (lj < L) { lamp[j] = 0; add(j); rem.push(j, lj); }
+    else if (lj > 1) addQ.push(j);  // kan niet van i komen: bron voor het herverspreiden
+  };
+  let head = 0;
+  while (head < rem.n) {
+    const i = rem.a[head], L = rem.l[head]; head++;
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
+    if (x + 1 < sx) verwerk(i + 1, L);
+    if (x > 0) verwerk(i - 1, L);
+    if (y + 1 < sy) verwerk(i + sxz, L);
+    if (y > 0) verwerk(i - sxz, L);
+    if (z + 1 < sz) verwerk(i + sx, L);
+    if (z > 0) verwerk(i - sx, L);
+  }
+  // 2. Nieuwe lampen aanzetten en de buren van alle gewijzigde blokken als bron voor het verspreiden gebruiken.
+  for (let k = 0; k < changed.length; k++) {
+    const i = changed[k];
+    const e = emits[blocks[i]];
+    if (e > 0 && lamp[i] < e) { lamp[i] = e; add(i); if (e > 1) addQ.push(i); }
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
+    if (x + 1 < sx && lamp[i + 1] > 1) addQ.push(i + 1);
+    if (x > 0 && lamp[i - 1] > 1) addQ.push(i - 1);
+    if (y + 1 < sy && lamp[i + sxz] > 1) addQ.push(i + sxz);
+    if (y > 0 && lamp[i - sxz] > 1) addQ.push(i - sxz);
+    if (z + 1 < sz && lamp[i + sx] > 1) addQ.push(i + sx);
+    if (z > 0 && lamp[i - sx] > 1) addQ.push(i - sx);
+  }
+  spread(lamp, addQ, size, blocks, cost, null, add);
+}
+
+let CHG_MARK = new Uint32Array(0), CHG_GEN = 0;
+// Werkt licht bij na wijzigingen (changed = de indexen waarvan het bloklicht-eigenschappen veranderden).
+// Geeft alle indexen terug waarvan dag- of lamplicht veranderde.
+export function updateLight(size, blocks, props, sky, lamp, r, changed) {
+  const n = size[0] * size[1] * size[2];
+  if (CHG_MARK.length < n) CHG_MARK = new Uint32Array(n);
+  if (++CHG_GEN === 0) { CHG_MARK.fill(0); CHG_GEN = 1; }
+  const gen = CHG_GEN, out = [];
+  const add = i => { if (CHG_MARK[i] !== gen) { CHG_MARK[i] = gen; out.push(i); } };
+  const { cost, emits } = lightTables(props);
+  updateLamp(size, blocks, cost, emits, lamp, changed, add);
+  relightSky(size, blocks, sky, cost, r, add);
+  return out;
 }

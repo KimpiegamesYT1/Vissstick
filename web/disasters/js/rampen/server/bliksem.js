@@ -28,10 +28,11 @@ export const BLIKSEM = {
   schade: 14,           // ±7 hartjes vlakbij
   kracht: 1.0,
   // De inslag in de map: een krater met een schacht eronder die tot sloopDiepte blokken diep smaller wordt.
-  // Apart van `straal`, zodat de schade hetzelfde blijft. 10 dec 2026 groter gemaakt (was alleen een bol met straal 2).
-  sloopStraal: 3,
-  sloopDiepte: 6,
-  sloopDiepteStraal: 1.2,
+  // Apart van `straal`, zodat de schade hetzelfde blijft. 10 dec 2026 groter gemaakt (was alleen een bol met straal 2);
+  // 16 dec 2026 iets meer blokschade: straal 3 → 3,5, diepte 6 → 8 en de schachtbodem 1,2 → 1,4.
+  sloopStraal: 3.5,
+  sloopDiepte: 8,
+  sloopDiepteStraal: 1.4,
   bezinken: 40,         // ms, zoals een gewone explosie
   vonkKleur: 0xffe14a,
   lucht: 0x50566a,      // iets donkerder grijs

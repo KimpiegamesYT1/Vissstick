@@ -1,10 +1,11 @@
 // Drunk, zoals bij Hypixel: een tijdelijke ramp die je beneveld maakt. Zie docs/disasters/rampen.md.
 // - Alleen voor de eigen levende speler (dood of toeschouwer niet): de ramp blijft wel lopen op de server; na een
 //   respawn komen de effecten terug zolang de ramp nog duurt.
-// - Nausea: het beeld wiebelt en kantelt langzaam (dosis zwaaien, dutch angle) via een CSS-transform op het
-//   renderer-canvas. Af en toe (± elke 7-11 s) een korte, sterkere vervormingsgolf (1,5-2,4 s, vloeiend in en uit):
-//   extra kanteling, scheef trekken en inzoomen. De schaal blijft altijd ruim boven 1 (minstens ±1,1, in de golf tot
-//   ±1,23) zodat er nooit randen van het canvas in beeld komen. Alles langzaam en vloeiend, geen flitsen.
+// - Nausea: het beeld wiebelt en kantelt (dosis zwaaien, dutch angle) via een CSS-transform op het
+//   renderer-canvas. 16 dec 2026 op verzoek van de gebruiker heftiger: ±3,25° kantelen en ±0,85° scheef in de basis,
+//   ±0,75% heen-en-weer schuiven. Af en toe (± elke 7-11 s) een korte, sterkere vervormingsgolf (1,5-2,4 s, vloeiend
+//   in en uit): extra kanteling tot ±7°, scheef trekken tot ±3,25° en inzoomen. De schaal groeit mee (nodig voor de
+//   hoeken, ruim onder de bovengrens 1,5) zodat er nooit randen van het canvas in beeld komen. Geen flitsen.
 // - Kleuren: de kleurtoon draait langzaam rond (CSS hue-rotate, ±16°/s) met een zacht wisselende verzadiging en
 //   helderheid, plus een zachte kleurwaas/vignette-overlay over het beeld (onder de HUD, pointer-events: none).
 // - Hallucineren: af en toe verschijnt een nep-blok in de lucht rond de speler (2,2-4 s, langzaam in- en uitfaden,
@@ -227,10 +228,10 @@ function golfEnvelope(s) {
 function pasBeeldToe(s, golf) {
   if (!s.canvas && !s.overlay) return;
   const t = s.t;
-  const rot = 1.25 * Math.sin(t * 0.56) + 0.5 * Math.sin(t * 0.91 + 1.1) + golf * 2.6 * s.golfRichting;
-  const skew = 0.5 * Math.sin(t * 0.39 + 0.6) + golf * 1.6 * s.golfRichting;
-  const tx = 0.35 * Math.sin(t * 0.52 + 0.4) + golf * 0.55 * Math.sin(t * 0.8 + 1.1);
-  const ty = 0.30 * Math.cos(t * 0.61 + 0.9) + golf * 0.45 * Math.cos(t * 0.73 + 0.2);
+  const rot = 2.4 * Math.sin(t * 0.68) + 0.85 * Math.sin(t * 1.12 + 1.1) + golf * 3.7 * s.golfRichting;
+  const skew = 0.85 * Math.sin(t * 0.5 + 0.6) + golf * 2.4 * s.golfRichting;
+  const tx = 0.75 * Math.sin(t * 0.66 + 0.4) + golf * 1.15 * Math.sin(t * 0.95 + 1.1);
+  const ty = 0.65 * Math.cos(t * 0.78 + 0.9) + golf * 0.95 * Math.cos(t * 0.86 + 0.2);
   // Hoeveel de canvas moet inzoomen zodat de gedraaide/geschoven/scheefgetrokken rechthoek de viewport altijd vult:
   // draaien vraagt (cos + R·sin) met R = max(breedte/hoogte, hoogte/breedte); scheef trekken en verschuiven tellen erbij.
   const rad = Math.abs(rot) * Math.PI / 180, R = s.verhouding || 1.78;

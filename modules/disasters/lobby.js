@@ -34,11 +34,14 @@
  *   rampen / ramp / binaire blokken: zie rampen.js (de server rekent de rampen, plan stap 6)
  *
  * Posities (binair, little-endian; plan stap 3). Elke speler heeft een nummer `nr` (1..255, in de toestand), zodat een
- * positie maar 18 bytes kost.
- *   browser → server, ±20 per seconde:  u8 1 · u8 vlaggen · f32 x · f32 y · f32 z · i16 yaw · i16 pitch   (18 bytes)
+ * positie maar 11 bytes kost. x/y/z zijn i16 in 1/64 blok (±511,98, fout ≤ 0,8 cm), yaw is i16 (±32767 = ±π) en pitch
+ * is i8 (±127 = ±π/2, fout ±0,7°). De server leest ook nog het oude 18-byte formaat (f32 x/y/z en i16 pitch), zodat
+ * een open tabblad met oude javascript na een update geen fout geeft; de nieuwe pagina stuurt het compacte formaat.
+ *   browser → server, ±20 per seconde:  u8 1 · u8 vlaggen · i16 x · i16 y · i16 z · i16 yaw · i8 pitch   (11 bytes)
  *   server → browser, elke tick:        u8 1 · u8 aantal · f64 servertijd, dan per speler
- *                                       u8 nr · u8 vlaggen · f32 x · f32 y · f32 z · i16 yaw · i16 pitch  (18 bytes)
- *   x/y/z = de voeten; yaw ∈ [-π, π] en pitch ∈ [-π/2, π/2] geschaald naar ±32767.
+ *                                       u8 nr · u8 vlaggen · i16 x · i16 y · i16 z · i16 yaw · i8 pitch  (11 bytes)
+ *   x/y/z = de voeten; yaw ∈ [-π, π] geschaald naar ±32767; pitch ∈ [-π/2, π/2] geschaald naar ±127.
+ *   Oud (browser → server, wordt nog gelezen): u8 1 · u8 vlaggen · f32 x · f32 y · f32 z · i16 yaw · i16 pitch (18 bytes).
  *   Vlaggen: 1 sluipen · 2 sprinten · 4 op de grond · 8 toeschouwer (zet de server zelf).
  *   Zichtbaarheid: levende spelers ziet iedereen; toeschouwers zien alleen andere toeschouwers (niet de levenden).
  */
@@ -64,21 +67,31 @@ const STANDAARD = {
 };
 
 const OORZAAK_MAX = 40;
+/** Afronden en begrenzen voor de compacte positieberichten (NaN/Infinity worden 0; nooit een RangeError). */
+const klim = (v, max) => Number.isFinite(v) ? Math.max(-max, Math.min(max, Math.round(v))) : 0;
 
-// Posities (zie boven).
-const POS = { type: 1, bytes: 18, kop: 10 };
+// Posities (zie boven). bytes = oud 18-byte formaat (wordt nog gelezen), compact = nieuw 11-byte formaat.
+const POS = { type: 1, bytes: 18, compact: 11, kop: 10 };
+const POS_SCHAAL = 64;                 // x/y/z in 1/64 blok (past ruim binnen ±512 blok)
+const POS_PITCH = 127;                 // pitch i8: ±127 = ±π/2
 const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
 const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
 const MUUR = { rand: 4, boven: 24 };   // onzichtbare muur: de map plus 4 blokken opzij en 24 boven de map
 const MAX_STAP = 10;                   // blokken per bericht voor levende spelers in het spel (sprinten ±0,3/tick)
 const RAMP_FASES = new Set(['verspreiden', 'spel']);   // alleen dan tikken rampen (en kunnen ze aan)
 
-/** Leest een positiebericht van de browser; null als het niet klopt. */
+/** Leest een positiebericht van de browser (compact of het oude 18-byte formaat); null als het niet klopt. */
 function leesPositie(buf) {
-  if (!buf || buf.length !== POS.bytes || buf[0] !== POS.type) return null;
+  if (!buf || buf[0] !== POS.type) return null;
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const p = { vlag: v.getUint8(1) & 7, x: v.getFloat32(2, true), y: v.getFloat32(6, true), z: v.getFloat32(10, true),
-    yaw: v.getInt16(14, true), pitch: v.getInt16(16, true) };
+  let p;
+  if (buf.length === POS.compact) {
+    p = { vlag: v.getUint8(1) & 7, x: v.getInt16(2, true) / POS_SCHAAL, y: v.getInt16(4, true) / POS_SCHAAL,
+      z: v.getInt16(6, true) / POS_SCHAAL, yaw: v.getInt16(8, true), pitch: Math.round(v.getInt8(10) * 32767 / POS_PITCH) };
+  } else if (buf.length === POS.bytes) {
+    p = { vlag: v.getUint8(1) & 7, x: v.getFloat32(2, true), y: v.getFloat32(6, true), z: v.getFloat32(10, true),
+      yaw: v.getInt16(14, true), pitch: v.getInt16(16, true) };
+  } else return null;
   return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) ? p : null;
 }
 
@@ -115,6 +128,8 @@ class Lobby {
     this.ronde = Date.now();
     this.botTeller = 0;
     this.vuil = false;               // toestand veranderd → na de tick naar iedereen sturen
+    this.stemVuil = false;           // alleen stemmen veranderd → hooguit 4× per seconde een snapshot (anders bij een stemgolf 20× per seconde ±100 kB/s)
+    this.laatsteStuur = 0;           // servertijd van het laatst verstuurde snapshot
     this.rampen = new ServerRampen({
       stuurAlle: obj => { for (const s of this.spelers.values()) if (s.geladen) s.send?.(obj); },
       stuurNaar: (id, obj) => { const s = this.spelers.get(id); if (s?.geladen) s.send?.(obj); },
@@ -256,7 +271,10 @@ class Lobby {
     s.laatstActief = nu;
     switch (m.t) {
       case 'stem':
-        if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; this.iedereenGestemd(); }
+        if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) {
+          if (s.stem !== m.map) { s.stem = m.map; this.stemVuil = true; }
+          this.iedereenGestemd();   // zet zelf vuil=true als iedereen gestemd heeft (klok gaat dan 2× zo snel)
+        }
         break;
       case 'geladen': {
         if (!this.map || m.map !== this.map.id) break;
@@ -334,21 +352,25 @@ class Lobby {
     const met = [...this.spelers.values()].filter(s => s.pos && s.verbonden);
     if (!met.length) return;
     const maak = lijst => {
-      const buf = Buffer.alloc(POS.kop + lijst.length * POS.bytes);
+      const buf = Buffer.alloc(POS.kop + lijst.length * POS.compact);
       buf.writeUInt8(POS.type, 0); buf.writeUInt8(lijst.length, 1); buf.writeDoubleLE(this.nu, 2);
       let o = POS.kop;
       for (const s of lijst) {
         const p = s.pos;
         buf.writeUInt8(s.nr, o); buf.writeUInt8(p.vlag | (s.levend ? 0 : VLAG.toeschouwer), o + 1);
-        buf.writeFloatLE(p.x, o + 2); buf.writeFloatLE(p.y, o + 6); buf.writeFloatLE(p.z, o + 10);
-        buf.writeInt16LE(p.yaw, o + 14); buf.writeInt16LE(p.pitch, o + 16);
-        o += POS.bytes;
+        buf.writeInt16LE(klim(p.x * POS_SCHAAL, 32767), o + 2);
+        buf.writeInt16LE(klim(p.y * POS_SCHAAL, 32767), o + 4);
+        buf.writeInt16LE(klim(p.z * POS_SCHAAL, 32767), o + 6);
+        buf.writeInt16LE(klim(p.yaw, 32767), o + 8);
+        buf.writeInt8(klim(p.pitch * POS_PITCH / 32767, POS_PITCH), o + 10);
+        o += POS.compact;
       }
       return buf;
     };
     const levenden = met.filter(s => s.levend);
     const voorLevend = levenden.length ? maak(levenden) : null;
-    const voorKijker = maak(met);
+    // Zijn er geen toeschouwers, dan is de lijst voor kijkers precies dezelfde: geen tweede buffer maken.
+    const voorKijker = levenden.length === met.length ? voorLevend : maak(met);
     for (const s of this.spelers.values()) {
       const buf = s.levend ? voorLevend : voorKijker;
       if (buf && s.sendBin) s.sendBin(buf);
@@ -607,7 +629,15 @@ class Lobby {
     for (const s of this.spelers.values()) if (s.inhalen && s.send) { s.inhalen = false; this.rampenBijLaden(s); }
     if (this.fase === 'spel' && this.golven && this.cfg.golven) this.golven.tick(nu);
     if (RAMP_FASES.has(this.fase)) this.rampen.tick();
-    if (this.vuil) { this.vuil = false; this.stuurToestand(); }
+    if (this.vuil) {
+      this.vuil = false; this.stemVuil = false; this.laatsteStuur = nu;
+      this.stuurToestand();
+    } else if (this.stemVuil && this.fase === 'stemmen' && nu - this.laatsteStuur >= 250) {
+      // Stemmen komen vaak om de beurt binnen; elke stem een volledige toestand naar iedereen sturen is bij 20
+      // spelers een golf van tientallen kB/s. Vier updates per seconde is ruim genoeg voor het stemmenu.
+      this.stemVuil = false; this.laatsteStuur = nu;
+      this.stuurToestand();
+    }
     this.stuurPosities();
   }
 
@@ -627,10 +657,19 @@ class Lobby {
       golf: this.golven && this.cfg.golven && this.fase === 'spel' ? { nr: this.golven.nr, van: this.golven.van } : null,
       golvenAan: !!this.cfg.golven,
       instellingen: { stemmen: this.cfg.stemmen, laden: this.cfg.laden, verspreiden: this.cfg.verspreiden, spel: this.speltijd || this.cfg.spel || 180, uitslag: this.cfg.uitslag },
-      spelers: [...this.spelers.values()].map(s => ({
-        id: s.id, nr: s.nr, naam: s.naam, avatar: s.avatar, skin: s.skin, bot: s.bot, gast: s.gast, rol: s.rol, levend: s.levend,
-        deelnemer: s.deelnemer, geladen: s.geladen, stem: s.stem, verbonden: s.verbonden,
-      })),
+      // Lege velden weglaten (undefined wordt niet in JSON gezet): bij 20 spelers scheelt dat ±1 kB per snapshot
+      // (geen "avatar":null, "skin":null, "stem":null, "bot":false enz.). De browser leest ze allemaal als 'leeg'.
+      spelers: [...this.spelers.values()].map(s => {
+        const p = { id: s.id, nr: s.nr, naam: s.naam };
+        if (s.avatar) p.avatar = s.avatar;
+        if (s.skin) p.skin = s.skin;
+        if (s.bot) p.bot = true;
+        if (s.gast) p.gast = true;
+        p.rol = s.rol; p.levend = s.levend; p.deelnemer = s.deelnemer; p.geladen = s.geladen;
+        if (s.stem) p.stem = s.stem;
+        p.verbonden = s.verbonden;
+        return p;
+      }),
     };
   }
 

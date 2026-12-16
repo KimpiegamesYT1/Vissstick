@@ -51,7 +51,11 @@ export class Verbinding {
   }
 
   on(type, fn) { (this.luisteraars.get(type) || this.luisteraars.set(type, []).get(type)).push(fn); return this; }
-  emit(type, v) { for (const fn of this.luisteraars.get(type) || []) fn(v); }
+  emit(type, v) {
+    for (const fn of this.luisteraars.get(type) || []) {
+      try { fn(v); } catch (e) { console.error('Disasters netwerk-listener:', e); }
+    }
+  }
   zetStatus(s) { if (this.status !== s) { this.status = s; this.emit('status', s); } }
   servertijd() { return Date.now() + this.verschil; }
   // Seconden tot het einde van de huidige fase (0 als er geen timer is).
@@ -64,7 +68,9 @@ export class Verbinding {
     if (!this.ooitOpen) this.zetStatus('verbinden');
     clearTimeout(this.timer); this.timer = null;
     clearTimeout(this.verbindTimer); this.verbindTimer = null;
-    const ws = this.ws = new WebSocket(this.url);
+    let ws;
+    try { ws = this.ws = new WebSocket(this.url); }
+    catch { this.ws = null; this.opnieuw(); return; }
     ws.binaryType = 'arraybuffer';
     if (this.verbindTimeout > 0) {
       this.verbindTimer = setTimeout(() => {
@@ -87,15 +93,24 @@ export class Verbinding {
     ws.onmessage = e => {
       if (this.ws !== ws) return;
       this.laatstOntvangen = Date.now();
-      // Binair: eerste byte 1 = posities, 2/3 = blokwijzigingen van de rampen (js/blokwereld.js).
-      if (typeof e.data !== 'string') return this.emit(new Uint8Array(e.data, 0, 1)[0] === 1 ? 'posities' : 'blokken', e.data);
+      // Binair: eerste byte 1 = posities, 2/3/4 = blokken/controle van de rampen (js/blokwereld.js).
+      if (typeof e.data !== 'string') {
+        if (!e.data || typeof e.data.byteLength !== 'number' || e.data.byteLength < 1) return;
+        const soort = new Uint8Array(e.data, 0, 1)[0];
+        if (soort === 1) this.emit('posities', e.data);
+        else if (soort === 2 || soort === 3 || soort === 4) this.emit('blokken', e.data);
+        return;
+      }
       let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return;
       if (m.t === 'toestand') {
         // Versie-handshake: oude modules in een open tabblad mogen geen nieuwe servertoestand verwerken.
-        if (this.versie !== null && m.versie && m.versie !== this.versie) return this.versieAfwijkend(m.versie);
+        if (this.versie !== null && m.versie != null && m.versie !== this.versie) return this.versieAfwijkend(m.versie);
         // Klok: het kleinste verschil telt (een bericht kan alleen te laat komen, nooit te vroeg).
-        const v = m.servertijd - Date.now();
-        this.verschil = this.toestand ? Math.max(this.verschil * 0.9 + v * 0.1, v) : v;
+        if (typeof m.servertijd === 'number' && Number.isFinite(m.servertijd)) {
+          const v = m.servertijd - Date.now();
+          this.verschil = this.toestand ? Math.max(this.verschil * 0.9 + v * 0.1, v) : v;
+        }
         this.toestand = m;
       }
       this.emit(m.t, m);
@@ -118,7 +133,13 @@ export class Verbinding {
     ws.onerror = () => { /* de browser brengt hierna altijd een close-event */ };
   }
 
-  eindig(status) { this.gestopt = true; this.stopHartslag(); this.zetStatus(status); }
+  eindig(status) {
+    this.gestopt = true;
+    clearTimeout(this.timer); this.timer = null;
+    clearTimeout(this.verbindTimer); this.verbindTimer = null;
+    this.stopHartslag();
+    this.zetStatus(status);
+  }
 
   versieAfwijkend(serverVersie) {
     if (this.gestopt) return;
@@ -153,6 +174,7 @@ export class Verbinding {
       if (!verborgen && nu - this.laatstOntvangen > this.dodeNa) {
         // Half-open verbinding (geen antwoord op ping, ook geen posities): oude socket loslaten en meteen opnieuw.
         this.ws = null;
+        this.stopHartslag();
         try { ws.close(); } catch { /* al weg */ }
         this.opnieuw();
         return;

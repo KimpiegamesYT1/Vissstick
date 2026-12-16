@@ -48,8 +48,9 @@ en de server let op onmogelijke posities. Later kan de server zelf ook de schade
   loginmelding. `/disasters` komt in `LOGIN_TARGETS`. Opent iemand een tweede tabblad, dan gaat de oudere verbinding dicht.
 - **Belasting:** 20 ticks/s, alleen arrays en berichten (geen meshes of licht op de server). Dat is licht genoeg voor de
   hoofdthread. Wordt het later met rampen te zwaar, dan verhuist de ronde naar een `worker_thread` (de kern staat dan al los).
-- **Berichten:** JSON voor gebeurtenissen (fase, stemmen, dood, uitslag) en binair voor posities (per speler id + x/y/z + yaw/pitch +
-  toestand, ±16 bytes). Posities 20 keer per seconde. 20 spelers kost dan per speler ±6 KB/s binnenkomend, dat is goed te doen.
+- **Berichten:** JSON voor gebeurtenissen (fase, stemmen, dood, uitslag) en binair voor posities (per speler id + vlaggen +
+  x/y/z in 1/64 blok + yaw + pitch, 11 bytes). Posities 20 keer per seconde. 20 spelers kost dan per speler ±4,6 KB/s
+  binnenkomend (±4,8 KB/s inclusief eigen positie), dat is goed te doen.
 - **Herverbinden:** valt iemand tijdens het spel weg, dan houdt de server zijn plek 10 s vast. Komt hij niet terug, dan telt
   hij als dood ("verliet het spel").
 
@@ -183,7 +184,7 @@ Nu laadt de pagina meteen één vaste map. Dat wordt:
   (`scripts/disasters/preview.mjs` → `maps/<id>.webp`), en in `disasters.html` `bouwWereld`/`ruimWereldOp`
   (wisselen kost ±0,5 s, geheugen blijft gelijk) plus de online-flow op `/disasters`. De oefenmodus is alleen nog
   lokaal bereikbaar met `?lokaal` (voor previews en tests). Teleporteren in de hotbar werkt sinds stap 3.
-- **Stap 3 klaar:** posities binair (18 bytes per speler, formaat bovenaan `lobby.js`): de browser stuurt 20× per seconde
+- **Stap 3 klaar:** posities binair (11 bytes per speler, formaat bovenaan `lobby.js`): de browser stuurt 20× per seconde
   zijn voeten, kijkrichting en vlaggen (sluipen, sprinten, op de grond); de server stuurt elke tick één bericht met
   iedereen. Levende spelers krijgen alleen levenden, toeschouwers krijgen iedereen. De server zet je terug (`terug`) als je
   buiten de muur komt of in het spel als levende meer dan 10 blokken in één bericht springt. Elke speler heeft een nummer

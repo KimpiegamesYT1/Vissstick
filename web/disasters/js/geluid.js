@@ -1,8 +1,10 @@
-// Geluid van Disasters: Web Audio met vooraf geladen korte .ogg's (Kenney Impact Sounds, CC0) uit /disasters/audio/.
+// Geluid van Disasters: Web Audio met korte .ogg's (Kenney Impact Sounds, CC0) uit /disasters/audio/.
 // Fase 1: alleen de wereld rond de speler (voetstappen, landen, stuiteren, hoofd stoten, schade).
+// De groepen worden pas geladen als ze voor het eerst nodig zijn (niet alle 50 geluiden bij de eerste klik).
 // Wat nog komt (water, menu, rampen, ruimtelijk geluid): zie docs/disasters/audio.md.
 
 const MAP = '/disasters/audio/';
+const VERSIE = typeof document !== 'undefined' ? (document.querySelector('meta[name="disasters-versie"]')?.content || '') : '';
 
 // Groep → aantal varianten (naam_000.ogg .. naam_00n.ogg) en een eigen volume, zodat de groepen even hard klinken
 // (alles is op de piek genormaliseerd; gras is gemiddeld ~8 dB zachter, het zachte plofje juist harder).
@@ -31,10 +33,12 @@ export class Geluid {
     this.ctx = null;
     this.volume = volume;
     this.buffers = new Map();   // groep → [AudioBuffer]
+    this.geladen = new Set();   // groepen waarvoor al een laadpoging loopt/klaar is
+    this.wachten = new Map();   // groep → opts van het eerste geluid dat nog moet klinken
     this.laatste = new Map();   // groep → laatst gespeelde variant
   }
 
-  // Browsers laten geluid pas toe na een klik of toets: aanroepen vanuit zo'n gebeurtenis. Laadt bij de eerste keer.
+  // Browsers laten geluid pas toe na een klik of toets: aanroepen vanuit zo'n gebeurtenis.
   start() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -43,23 +47,32 @@ export class Geluid {
       this.uit = this.ctx.createGain();
       this.uit.gain.value = this.volume;
       this.uit.connect(this.ctx.destination);
-      this.laad();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 
-  laad() {
-    for (const groep of Object.keys(GROEPEN)) {
-      const lijst = [];
-      this.buffers.set(groep, lijst);
-      for (let i = 0; i < VARIANTEN; i++)
-        fetch(`${MAP}${groep}_${String(i).padStart(3, '0')}.ogg`)
-          .then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
-          .then(b => this.ctx.decodeAudioData(b))
-          .then(buf => lijst.push(buf))
-          .catch(() => { /* ontbrekend geluid: dan klinkt die variant gewoon niet */ });
+  // Laadt één groep (5 varianten) on demand. ?v=versie: mag lang in de browsercache blijven; een update geeft een
+  // nieuwe URL. De eerste variant die klaar is speelt een eventueel wachtend geluid van die groep meteen.
+  laadGroep(groep) {
+    if (!this.ctx || this.geladen.has(groep) || GROEPEN[groep] === undefined) return;
+    this.geladen.add(groep);
+    const lijst = this.buffers.get(groep) || [];
+    this.buffers.set(groep, lijst);
+    for (let i = 0; i < VARIANTEN; i++) {
+      const url = `${MAP}${groep}_${String(i).padStart(3, '0')}.ogg${VERSIE ? `?v=${encodeURIComponent(VERSIE)}` : ''}`;
+      fetch(url)
+        .then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+        .then(b => this.ctx.decodeAudioData(b))
+        .then(buf => {
+          lijst.push(buf);
+          const wacht = this.wachten.get(groep);
+          if (wacht) { this.wachten.delete(groep); this.speelNu(groep, lijst, wacht); }
+        })
+        .catch(() => { /* ontbrekend geluid: dan klinkt die variant gewoon niet */ });
     }
   }
+
+  laad() { for (const groep of Object.keys(GROEPEN)) this.laadGroep(groep); }
 
   zetVolume(v) {
     this.volume = v;
@@ -67,11 +80,21 @@ export class Geluid {
   }
 
   // Een willekeurige variant (niet twee keer dezelfde achter elkaar) met een klein beetje toonverschil.
-  speel(groep, { volume = 1, toon = 1 } = {}) {
+  speel(groep, opts = {}) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || !this.volume || GROEPEN[groep] === undefined) return;
+    const lijst = this.buffers.get(groep);
+    if (!lijst?.length) {
+      if (!this.wachten.has(groep)) this.wachten.set(groep, opts);
+      this.laadGroep(groep);
+      return;
+    }
+    this.speelNu(groep, lijst, opts);
+  }
+
+  speelNu(groep, lijst, { volume = 1, toon = 1 } = {}) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running' || !this.volume) return;
-    const lijst = this.buffers.get(groep);
-    if (!lijst?.length) return;
     let i = Math.floor(Math.random() * lijst.length);
     if (lijst.length > 1 && i === this.laatste.get(groep)) i = (i + 1) % lijst.length;
     this.laatste.set(groep, i);

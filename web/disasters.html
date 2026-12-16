@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Disasters</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #9cc7e8; font-family: system-ui, sans-serif; }
@@ -791,8 +792,10 @@ function orbitCamera(now) {
   orbitLook.set(mapCenter.x, mapBox.max.y * 0.6, mapCenter.z);
   camera.lookAt(orbitLook);
 }
-// Even de pagina laten tekenen (voortgang tonen). Geen requestAnimationFrame: dat staat stil in een tabblad op de achtergrond.
-const yieldFrame = () => new Promise(r => setTimeout(r, 0));
+// Even de pagina laten tekenen (voortgang tonen). Geen requestAnimationFrame: dat staat stil in een tabblad op de
+// achtergrond. In een verborgen/geminimaliseerd tabblad slaan we het wachten over: daar vertraagt de browser timers
+// tot 1 s of pauzeert hij ze, waardoor het laden bleef hangen en de lobby op 'geladen' van die speler wachtte.
+const yieldFrame = () => (document.hidden ? Promise.resolve() : new Promise(r => setTimeout(r, 0)));
 function finishLoading() {
   warmup = null;
   loadProgress(1, 'Klaar!');
@@ -821,7 +824,9 @@ $('msg').textContent = '';
 // uit een kopie van de originele blokken. bouwWereld ruimt de oude wereld eerst helemaal op (world.dispose).
 const kaartCache = new Map();   // map-id -> Promise<{ header, blocks }> (het origineel, wordt nooit veranderd)
 function haalKaart(id) {
-  if (!kaartCache.has(id)) kaartCache.set(id, loadMap(`/disasters/maps/${id}.vdm`).catch(e => { kaartCache.delete(id); throw e; }));
+  // ?v=versie: bij deze versie mag de browser de map lang bewaren (immutable); een update geeft een nieuwe URL.
+  const url = `/disasters/maps/${id}.vdm${VERSIE ? `?v=${encodeURIComponent(VERSIE)}` : ''}`;
+  if (!kaartCache.has(id)) kaartCache.set(id, loadMap(url).catch(e => { kaartCache.delete(id); throw e; }));
   return kaartCache.get(id);
 }
 let wereldId = null;   // id van de map die nu staat
@@ -954,12 +959,15 @@ async function bouwWereld(id, voortgang = loadProgress) {
     while (world.dirty.size && performance.now() < until) world.update(4);
     voortgang(0.1 + 0.5 * (1 - world.dirty.size / chunkTotal));
     // De render-lus draait nog niet: zelf een beeld tekenen, zodat de map achter het laadscherm groeit.
-    // Schaduw hooguit 3× per seconde bijwerken (de hele map in de schaduwkaart is duur).
-    const now = performance.now();
-    if (world.takeShadowDirty() && now - shadowAt > 330) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
-    orbitCamera(now);
-    followShadow();
-    composer.render(0);
+    // Schaduw hooguit 3× per seconde bijwerken (de hele map in de schaduwkaart is duur). In een verborgen tabblad
+    // hoeft er niets getekend te worden: dan bouwen we alleen de chunks, zodat 'geladen' snel gemeld kan worden.
+    if (!document.hidden) {
+      const now = performance.now();
+      if (world.takeShadowDirty() && now - shadowAt > 330) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
+      orbitCamera(now);
+      followShadow();
+      composer.render(0);
+    }
     await yieldFrame();
   }
   const t2 = performance.now();

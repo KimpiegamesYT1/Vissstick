@@ -17,7 +17,9 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { SPELER } from './soorten/speler.js';
 
-export const POS = { type: 1, bytes: 18, kop: 10 };
+// Compact positieformaat (zie modules/disasters/lobby.js): 11 bytes per speler i.p.v. 18.
+// u8 1 · u8 vlaggen · i16 x · i16 y · i16 z (1/64 blok) · i16 yaw · i8 pitch (±127 = ±π/2).
+export const POS = { type: 1, bytes: 11, kop: 10, schaal: 64 };
 export const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
 const VERTRAGING = 100;     // ms achter de server tekenen: dan liggen er bijna altijd twee posities om tussen te zitten
 const OUD = 1500;           // ms zonder nieuwe positie: niet meer tekenen (weg, of in een andere fase)
@@ -31,15 +33,18 @@ const MAX = 32;
 // heen een doorzichtig silhouet (wezens.markeer voor het lijf, hier voor de kop). 15 dec 2026.
 const MARK = { kleur: 0xffd23f, dik: 0.045, xray: 0.35 };
 
-const YAW_S = 32767 / Math.PI, PITCH_S = 32767 / (Math.PI / 2);
+const YAW_S = 32767 / Math.PI, PITCH_S = 127;
 const hoekIn = a => Math.atan2(Math.sin(a), Math.cos(a));   // naar [-π, π]
+const klim = (v, max) => Number.isFinite(v) ? Math.max(-max, Math.min(max, Math.round(v))) : 0;
 
 export function maakPositie(x, y, z, yaw, pitch, vlag = 0) {
   const b = new ArrayBuffer(POS.bytes), v = new DataView(b);
   v.setUint8(0, POS.type); v.setUint8(1, vlag & 7);
-  v.setFloat32(2, x, true); v.setFloat32(6, y, true); v.setFloat32(10, z, true);
-  v.setInt16(14, Math.round(hoekIn(yaw) * YAW_S), true);
-  v.setInt16(16, Math.round(Math.max(-1.5707, Math.min(1.5707, pitch)) * PITCH_S), true);
+  v.setInt16(2, klim(x * POS.schaal, 32767), true);
+  v.setInt16(4, klim(y * POS.schaal, 32767), true);
+  v.setInt16(6, klim(z * POS.schaal, 32767), true);
+  v.setInt16(8, klim(hoekIn(yaw) * YAW_S, 32767), true);
+  v.setInt8(10, klim(Math.max(-1.5707, Math.min(1.5707, pitch)) / (Math.PI / 2) * PITCH_S, PITCH_S));
   return b;
 }
 
@@ -155,6 +160,7 @@ export class AndereSpelers {
 
   // Wie er is: uit toestand.spelers (met nr). Nieuwe spelers krijgen een kop en kaartje, vertrokken spelers gaan weg.
   lijst(t) {
+    if (!t || !Array.isArray(t.spelers)) return;
     const jij = t.spelers.find(s => s.id === t.jij);
     this.jijNr = jij?.nr || 0;
     // Levend: toeschouwers meteen niet meer tekenen (de server stuurt ze niet meer, maar er liggen nog posities).
@@ -218,14 +224,16 @@ export class AndereSpelers {
     const v = new DataView(buf);
     if (v.getUint8(0) !== POS.type) return;
     const n = v.getUint8(1), tijd = v.getFloat64(2, true);
-    if (buf.byteLength < POS.kop + n * POS.bytes) return;
+    if (!Number.isFinite(tijd) || buf.byteLength < POS.kop + n * POS.bytes) return;
     for (let i = 0, o = POS.kop; i < n; i++, o += POS.bytes) {
       const sp = this.spelers.get(v.getUint8(o));
       if (!sp) continue;
+      const x = v.getInt16(o + 2, true) / POS.schaal, y = v.getInt16(o + 4, true) / POS.schaal, z = v.getInt16(o + 6, true) / POS.schaal;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
       const m = sp.monsters;
       if (m.length && m[m.length - 1].t >= tijd) continue;
-      m.push({ t: tijd, vlag: v.getUint8(o + 1), x: v.getFloat32(o + 2, true), y: v.getFloat32(o + 6, true), z: v.getFloat32(o + 10, true),
-        yaw: v.getInt16(o + 14, true) / YAW_S, pitch: v.getInt16(o + 16, true) / PITCH_S });
+      m.push({ t: tijd, vlag: v.getUint8(o + 1), x, y, z,
+        yaw: v.getInt16(o + 8, true) / YAW_S, pitch: v.getInt8(o + 10) * (Math.PI / 2) / PITCH_S });
       if (m.length > 30) m.splice(0, m.length - 30);
     }
   }

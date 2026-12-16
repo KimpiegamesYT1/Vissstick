@@ -8,8 +8,8 @@
 //   kolom of een kolom binnen 3 blokken), de rest een willekeurige kolom met blokken. Heeft een speler zich 3 s lang minder
 //   dan 1 blok verplaatst, dan is de volgende inslag zeker op hem. Altijd op het hoogste blok van de kolom (world.roof):
 //   wie onder een dak staat, wordt dus niet geraakt (het dak wel).
-// - Inslag: schade en wegslingeren als een kleine explosie (straal 2), en in de map een grotere krater (straal 3) met
-//   een taps toelopende schacht tot 6 blokken diep; geen vuur.
+// - Inslag: schade en wegslingeren als een kleine explosie (straal 2), en in de map een grotere krater (straal 3,5) met
+//   een taps toelopende schacht tot 8 blokken diep; geen vuur.
 //
 // Online (plan-multiplayer.md stap 6): het server-deel (server/bliksem.js) kiest het doel en de tijd en verandert de
 // blokken; berichten "plan" (nieuwe waarschuwing) en "slag" (inslag, vóór de blokwijziging), zie dat bestand. Dit

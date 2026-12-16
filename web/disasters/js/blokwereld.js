@@ -68,7 +68,10 @@ export class BlokWereld {
     const [sx, , sz] = this.size;
     const uit = [];
     const cols = new Set();
-    for (const [x, y, z, value] of changes) {
+    for (const c of changes) {
+      if (!c || c.length < 4) continue;
+      const x = c[0], y = c[1], z = c[2], value = c[3];
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z) || !Number.isInteger(value)) continue;
       if (!this.inside(x, y, z) || !this.info[value]) continue;
       const i = (y * sz + z) * sx + x;
       if (this.blocks[i] === value) continue;
@@ -84,8 +87,10 @@ export class BlokWereld {
 
   roofColumn(c) {
     const [sx, sy, sz] = this.size;
+    if (!Number.isInteger(c) || c < 0 || c >= sx * sz) return;
     let y = sy - 1;
-    while (y >= 0 && !this.info[this.blocks[y * sx * sz + c]].stopsRain) y--;
+    const blocks = this.blocks, info = this.info;
+    while (y >= 0 && !info[blocks[y * sx * sz + c]]?.stopsRain) y--;
     this.roof[c] = y + 1;
   }
 
@@ -124,7 +129,8 @@ export function maakBlokBericht(plat, settle = 0) {
   const n = plat.length / 2;
   const buf = new ArrayBuffer(BLOK.kop + n * 6);
   const v = new DataView(buf);
-  v.setUint8(0, BLOK.live); v.setUint16(2, Math.min(65535, settle), true); v.setUint32(4, n, true);
+  const ms = Number.isFinite(settle) ? Math.max(0, Math.min(65535, Math.round(settle))) : 0;
+  v.setUint8(0, BLOK.live); v.setUint16(2, ms, true); v.setUint32(4, n, true);
   for (let k = 0, o = BLOK.kop; k < n; k++, o += 6) { v.setUint32(o, plat[2 * k], true); v.setUint16(o + 4, plat[2 * k + 1], true); }
   return buf;
 }
@@ -145,18 +151,27 @@ export function maakAllesLijf(wereld) {
 }
 
 // Leest een type-2-bericht of het uitgepakte lijf van type 3. Geeft { settle, lijst: [[x, y, z, blok], ...] }.
+// Rommelberichten (te kort, verkeerd type of onmogelijk aantal blokken) geven een RangeError in plaats van
+// buiten de buffer te lezen of eindeloos te lopen.
 export function leesBlokken(size, data, alles = false) {
   const [sx, , sz] = size;
-  const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
+  let u8;
+  try { u8 = data instanceof Uint8Array ? data : new Uint8Array(data); }
+  catch { throw new RangeError('ongeldig blokbericht'); }
   const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const lijst = [];
   const zet = (i, b) => lijst.push([i % sx, Math.floor(i / (sx * sz)), Math.floor(i / sx) % sz, b]);
   if (alles) {
+    if (u8.byteLength < 4) throw new RangeError('blokbericht te kort');
     const n = v.getUint32(0, true);
+    if (u8.byteLength < 4 + n * 6) throw new RangeError('blokbericht te kort');
     for (let k = 0, i = 0; k < n; k++) { i += v.getUint32(4 + k * 4, true); zet(i, v.getUint16(4 + n * 4 + k * 2, true)); }
     return { settle: 0, lijst };
   }
+  if (u8.byteLength < BLOK.kop) throw new RangeError('blokbericht te kort');
+  if (v.getUint8(0) !== BLOK.live) throw new RangeError('geen type-2-blokbericht');
   const n = v.getUint32(4, true);
+  if (u8.byteLength < BLOK.kop + n * 6) throw new RangeError('blokbericht te kort');
   for (let k = 0, o = BLOK.kop; k < n; k++, o += 6) zet(v.getUint32(o, true), v.getUint16(o + 4, true));
   return { settle: v.getUint16(2, true), lijst };
 }

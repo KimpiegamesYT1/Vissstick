@@ -179,7 +179,9 @@ function parseCookies(req) {
   for (const part of String(req.headers.cookie || '').split(';')) {
     const index = part.indexOf('=');
     if (index === -1) continue;
-    cookies[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+    const ruw = part.slice(index + 1).trim();
+    try { cookies[part.slice(0, index).trim()] = decodeURIComponent(ruw); }
+    catch { cookies[part.slice(0, index).trim()] = ruw; }   // kapotte %-codering mag geen 500 geven
   }
   return cookies;
 }
@@ -208,29 +210,55 @@ function sendJson(res, status, payload) {
 
 // Compressie: tekst (HTML/JS/SVG) gaat gecomprimeerd over de lijn (three.js: 2,1 MB → ~0,4 MB).
 // Elke body wordt één keer gecomprimeerd (op de achtergrond) en daarna uit het geheugen geserveerd.
+// De eerste aanvraag wacht tot de compressie klaar is (liever even wachten dan ongecomprimeerd sturen): anders kregen
+// juist de eerste bezoekers na een herstart alle JS en three.js ongecomprimeerd, omdat de compressie pas bij hun
+// verzoek startte en het antwoord intussen al weg was.
 const COMPRESSIBLE = /^(text\/|application\/(json|javascript)|image\/svg\+xml)/;
-const compressed = new WeakMap(); // body → { br, gzip } (null zolang hij nog bezig is)
+const compressed = new WeakMap(); // body → { br, gzip, klaar, wacht }
 function compressedBody(body) {
   if (!Buffer.isBuffer(body) || body.length < 1024) return null;
-  const entry = compressed.get(body);
-  if (entry !== undefined) return entry;
-  compressed.set(body, null);
-  // Async in de threadpool, zodat een grote file (three.js) de server niet even laat haperen
-  zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } }, (brErr, br) => {
-    zlib.gzip(body, { level: 9 }, (gzErr, gzip) => {
-      compressed.set(body, { br: brErr ? null : br, gzip: gzErr ? null : gzip });
+  let entry = compressed.get(body);
+  if (entry === undefined) {
+    entry = { br: null, gzip: null, klaar: false, wacht: [] };
+    compressed.set(body, entry);
+    // Async in de threadpool, zodat een grote file (three.js) de server niet even laat haperen
+    zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } }, (brErr, br) => {
+      zlib.gzip(body, { level: 9 }, (gzErr, gzip) => {
+        entry.br = brErr ? null : br; entry.gzip = gzErr ? null : gzip; entry.klaar = true;
+        const wacht = entry.wacht; entry.wacht = null;
+        for (const fn of wacht) fn(entry);
+      });
     });
-  });
-  return null;
+  }
+  return entry;
+}
+// Welke compressie de client accepteert (q=0 telt als "niet toegestaan").
+function kiesEncodering(accept) {
+  let br = false, gzip = false;
+  for (const deel of String(accept || '').split(',')) {
+    const [naamRuw, ...params] = deel.trim().toLowerCase().split(';');
+    const naam = naamRuw.trim();
+    let q = 1;
+    for (const p of params) { const m = /^\s*q\s*=\s*([0-9.]+)\s*$/.exec(p); if (m) q = Number(m[1]); }
+    if (q > 0) { if (naam === 'br') br = true; else if (naam === 'gzip') gzip = true; }
+  }
+  return { br, gzip };
 }
 function sendBody(res, body, contentType) {
   res.setHeader('Content-Type', contentType);
   if (!COMPRESSIBLE.test(contentType)) { res.end(body); return; }
-  const accept = String((res.req && res.req.headers['accept-encoding']) || '');
+  const enc = kiesEncodering(res.req && res.req.headers['accept-encoding']);
+  if (!enc.br && !enc.gzip) { res.end(body); return; }
   const packed = compressedBody(body);
-  if (packed && packed.br && /\bbr\b/.test(accept)) { res.setHeader('Content-Encoding', 'br'); res.end(packed.br); return; }
-  if (packed && packed.gzip && /\bgzip\b/.test(accept)) { res.setHeader('Content-Encoding', 'gzip'); res.end(packed.gzip); return; }
-  res.end(body);
+  if (!packed) { res.end(body); return; }
+  const verstuur = p => {
+    if (res.writableEnded || res.destroyed) return;
+    if (enc.br && p.br) { res.setHeader('Content-Encoding', 'br'); res.end(p.br); return; }
+    if (enc.gzip && p.gzip) { res.setHeader('Content-Encoding', 'gzip'); res.end(p.gzip); return; }
+    res.end(body);
+  };
+  if (packed.klaar) verstuur(packed);
+  else packed.wacht.push(verstuur);
 }
 function warmCompression(body) { compressedBody(body); }
 
@@ -335,9 +363,15 @@ function createCasinoWebHandler() {
   };
   // De versie van de Disasters-bestanden hoort in de pagina zelf: een open tabblad (met oude js-modules in het
   // geheugen) en de server vergelijken die met elkaar. De meta-tag verandert mee met de ETag van de pagina.
-  if (!pages.disasters.includes('<meta name="disasters-versie"')) {
-    const html = pages.disasters.toString('utf8');
-    pages.disasters = Buffer.from(html.replace('</head>', `<meta name="disasters-versie" content="${disastersVersie()}">\n</head>`), 'utf8');
+  {
+    const meta = `<meta name="disasters-versie" content="${disastersVersie()}">`;
+    let html = pages.disasters.toString('utf8');
+    const bestaand = /<meta\s+name=["']disasters-versie["'][^>]*>/i;
+    if (bestaand.test(html)) html = html.replace(bestaand, meta);
+    else if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `${meta}\n</head>`);
+    else if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => `${m}\n${meta}`);
+    else html = `${meta}\n${html}`;
+    pages.disasters = Buffer.from(html, 'utf8');
   }
   const staticCache = new Map();
   // Alvast comprimeren, zodat ook de eerste bezoeker na een herstart kleine bestanden krijgt
@@ -346,6 +380,19 @@ function createCasinoWebHandler() {
     for (const file of [path.join(WEB_DIR, 'connection.js'), path.join(WEB_DIR, 'skins.js'), ...Object.values(VENDOR_FILES)]) {
       try { warmCompression(readStatic(file)); } catch (error) { /* bestand ontbreekt: wordt bij het opvragen gemeld */ }
     }
+    // Ook alle Disasters-modules (ruim 100 bestanden, ±1 MB ongecomprimeerd) vast inpakken; de eerste bezoeker
+    // hoeft dan niet op de compressie te wachten.
+    const warmBestand = file => { try { warmCompression(readStatic(file)); } catch (error) { /* ontbreekt: wordt bij het opvragen gemeld */ } };
+    const warmJs = dir => {
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) warmJs(p);
+        else if (e.isFile() && e.name.endsWith('.js')) warmBestand(p);
+      }
+    };
+    warmJs(path.join(WEB_DIR, 'disasters', 'js'));
   });
   const actionLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 40 });
   // Plinko: veel snelle ballen achter elkaar (auto-modus), daarom een eigen, ruimere limiet
@@ -1272,18 +1319,23 @@ function createCasinoWebHandler() {
         sendStatic(res, readStatic(file), 'text/javascript; charset=utf-8', 'no-cache');
         return true;
       }
+      // Maps, previews en geluiden zijn onveranderlijk binnen één versie: de pagina vraagt ze met ?v=<versie> op
+      // (map.js/schermen.js/geluid.js), dus dan mag de browser ze lang bewaren. Zonder (juiste) versie in de URL
+      // altijd opnieuw controleren, zodat een update nooit stilletjes oude bestanden uit de cache gebruikt.
+      const versiePast = url.searchParams.get('v') === disastersVersie();
+      const cacheLang = 'public, max-age=31536000, immutable';
       const disastersMapMatch = pathname.match(/^\/disasters\/maps\/([a-z0-9-]+\.vdm)$/);
       if (disastersMapMatch) {
         const file = path.join(WEB_DIR, 'disasters', 'maps', disastersMapMatch[1]);
         if (!fs.existsSync(file)) return false;
-        sendStatic(res, readStatic(file), 'application/octet-stream', 'no-cache');
+        sendStatic(res, readStatic(file), 'application/octet-stream', versiePast ? cacheLang : 'no-cache');
         return true;
       }
       const disastersPreviewMatch = pathname.match(/^\/disasters\/maps\/([a-z0-9-]+\.webp)$/);
       if (disastersPreviewMatch) {
         const file = path.join(WEB_DIR, 'disasters', 'maps', disastersPreviewMatch[1]);
         if (!fs.existsSync(file)) return false;
-        sendStatic(res, readStatic(file), 'image/webp', 'no-cache');
+        sendStatic(res, readStatic(file), 'image/webp', versiePast ? cacheLang : 'no-cache');
         return true;
       }
       // Geluiden van Disasters (Kenney, CC0): alleen letters, cijfers en '_' in de naam, dus geen '..' mogelijk.
@@ -1291,7 +1343,7 @@ function createCasinoWebHandler() {
       if (disastersAudioMatch) {
         const file = path.join(WEB_DIR, 'disasters', 'audio', disastersAudioMatch[1]);
         if (!fs.existsSync(file)) return false;
-        sendStatic(res, readStatic(file), 'audio/ogg', 'public, max-age=86400');
+        sendStatic(res, readStatic(file), 'audio/ogg', versiePast ? cacheLang : 'public, max-age=86400');
         return true;
       }
       const audioMatch = pathname.match(/^\/audio\/([a-z0-9-]+\.mp3)$/);

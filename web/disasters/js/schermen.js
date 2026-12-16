@@ -324,7 +324,9 @@ export class Schermen {
   }
   // Preview vervangt de plaatshouder alleen als het bestand echt bestaat.
   preview(tg, id) {
-    const url = `/disasters/maps/${encodeURIComponent(id)}.webp`;
+    // ?v=versie: de server mag de preview dan lang (immutable) laten cachen; een update geeft een nieuwe URL.
+    const versie = document.querySelector('meta[name="disasters-versie"]')?.content || '';
+    const url = `/disasters/maps/${encodeURIComponent(id)}.webp${versie ? `?v=${encodeURIComponent(versie)}` : ''}`;
     let p = this.probe.get(id);
     if (!p) {
       p = new Promise(ok => { const im = new Image(); im.onload = () => ok(true); im.onerror = () => ok(false); im.src = url; });

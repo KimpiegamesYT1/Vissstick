@@ -6,7 +6,7 @@ import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
 import { createAtlas } from './atlas.js';
 import { Decoraties } from './decoraties.js';
-import { CUTOUT, lightProps, computeLight, lightRegion, relight } from './light.js';
+import { CUTOUT, lightProps, computeLight, lightRegion, updateLight } from './light.js';
 import { MARK } from './rampen/voeten.js';
 
 export const CHUNK = 16;
@@ -334,13 +334,13 @@ export class VoxelWorld {
     const [sx, , sz] = this.size;
     const box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -1, y1: -1, z1: -1 };
     const touched = [];
-    let lightMoves = false;   // verandert er iets aan het licht? (glas weghalen bijv. niet)
+    const lichtGewijzigd = [];   // blokken waarvan de licht-eigenschappen veranderden (voor de lokale licht-update)
     for (const [x, y, z, value] of changes) {
       if (!this.inside(x, y, z) || !this.info[value]) continue;
       const i = (y * sz + z) * sx + x;
       if (this.blocks[i] === value) continue;
       const a = this.info[this.blocks[i]], b = this.info[value];
-      if (a.blocksLight !== b.blocksLight || a.lightCost !== b.lightCost || a.emits !== b.emits) lightMoves = true;
+      if (a.blocksLight !== b.blocksLight || a.lightCost !== b.lightCost || a.emits !== b.emits) lichtGewijzigd.push(i);
       this.blocks[i] = value;
       touched.push(i);
       if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
@@ -351,7 +351,9 @@ export class VoxelWorld {
     const cols = new Set();
     for (const i of touched) cols.add(i % (sx * sz));
     for (const c of cols) this.roofColumn(c);
-    const lit = lightMoves ? relight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box)) : [];
+    const lit = lichtGewijzigd.length
+      ? updateLight(this.size, this.blocks, this.info, this.sky, this.lamp, lightRegion(this.size, box), lichtGewijzigd)
+      : [];
     const marked = new Set();   // chunks die al gemarkeerd zijn (veel blokken zitten in dezelfde chunk)
     const now = performance.now();
     for (const i of touched) this.markAround(i, settle, marked, now);
