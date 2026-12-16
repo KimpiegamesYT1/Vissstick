@@ -156,10 +156,11 @@ export class DisasterManager {
     this.active.set(id, entry);
     const { hud } = this.ctx;
     // Bij een golf toont de pagina één titel voor alle rampen samen (golfTitel); dan hier alleen het bericht.
-    if (hud && performance.now() < this.stilTot) hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
+    const bericht = [['[Server] ', 'geel'], ['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])];
+    if (hud && performance.now() < this.stilTot) hud.message(bericht);
     else if (hud) {
       hud.title(def.naam, def.tekst || '', { stay: 2.5, accent: def.kleur || 'geel', kicker: 'Ramp' });
-      hud.message([['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])]);
+      hud.message(bericht);
     }
     def.start?.(this.ctx, entry.state);
     // Oefenmodus: het server-deel draait hier ook (na het browser-deel, zodat ontvang() een klaar state heeft).
@@ -186,7 +187,7 @@ export class DisasterManager {
     if (entry.sctx) entry.def.server.stop?.(entry.sctx, entry.sstate);
     entry.def.stop?.(this.ctx, entry.state);
     this.balk();
-    this.ctx.hud?.message([['Ramp voorbij: ', 'grijs'], [entry.def.naam, entry.def.kleur || 'wit']], 5);
+    this.ctx.hud?.message([['[Server] ', 'geel'], ['Ramp voorbij: ', 'grijs'], [entry.def.naam, entry.def.kleur || 'wit']], 5);
     this.onChange();
     return true;
   }

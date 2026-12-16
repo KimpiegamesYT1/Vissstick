@@ -44,7 +44,7 @@ export function aandegrond() {
     ontvang(ctx, s, m) {
       if (m.einde) {
         ctx.melding([['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']], AANDEGROND.einde);
-        ctx.hud?.message([['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']]);
+        ctx.hud?.message([['[Server] ', 'geel'], ['AAN DE GROND! ', 'rood'], ['Springen werkt weer!', 'groen']]);
         return;
       }
       if (Number.isFinite(m.duur)) { s.duur = m.duur; if (Number.isFinite(m.nu)) s.nu = m.nu; }

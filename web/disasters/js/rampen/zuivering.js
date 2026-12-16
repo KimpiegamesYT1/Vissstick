@@ -58,7 +58,7 @@ export function zuivering() {
         if (s.begin >= 2 && !s.pvpUit) {   // bij 0/1 speler was er nooit PvP: geen "voorbij"-melding
           s.pvpUit = true;
           ctx.melding([['ZUIVERING! ', 'rood'], ['PvP is voorbij', 'wit']], 2);
-          ctx.hud?.message([['Zuivering: ', 'rood'], ['PvP is voorbij', 'grijs']]);
+          ctx.hud?.message([['[Server] ', 'geel'], ['Zuivering: ', 'rood'], ['PvP is voorbij', 'grijs']]);
         }
       }
       if (m.aan === true) s.aan = true;

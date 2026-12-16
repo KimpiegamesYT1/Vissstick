@@ -1216,6 +1216,7 @@ function herstelBerichten() {
 
 function onlineToestand(t) {
   laatsteToestand = t;
+  hud?.roster?.(t);
   if (t.ronde !== gezieneRonde) { gezieneRonde = t.ronde; stemGemeldTijd = 0; }
   if (t.versie && !versieSleutelGewist) {
     versieSleutelGewist = true;   // herladen gelukt: volgende update mag weer automatisch herladen

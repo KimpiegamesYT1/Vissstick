@@ -84,16 +84,34 @@ const CSS = `
 .dh-results .row { display: flex; justify-content: space-between; gap: 20px; padding: 5px 2px; border-top: 1px solid rgba(255,255,255,.07); font-size: 15px; }
 .dh-results .row:first-of-type { border-top: 0; }
 .dh-results .row .v { font-weight: 700; }
-/* Chat/berichten linksonder, zoals in Minecraft: nieuwe regels komen van onderen en schuiven de oude omhoog. */
-.dh-feed { position: absolute; left: 12px; bottom: 14px; width: min(520px, 36vw); display: flex; flex-direction: column; gap: 5px;
-           font-size: 16px; line-height: 1.3; z-index: 1; }
-.dh-feed div { background: rgba(12,16,22,.62); padding: 5px 11px; border-radius: 7px; width: fit-content; max-width: 100%;
-               transition: opacity .6s; text-shadow: none; animation: dh-feed-in .22s ease-out; }
+/* Compacte spelerslijst linksboven (online): profielfoto + naam in twee kolommen; toeschouwers/dode spelers grijs. */
+.dh-roster { position: absolute; left: 8px; top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px;
+             max-width: min(330px, 44vw); z-index: 2; pointer-events: none; }
+.dh-roster[hidden] { display: none; }
+.dh-speler { display: flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 1px 6px 1px 2px; box-sizing: border-box;
+             background: rgba(8,12,18,.55); border: 1px solid rgba(255,255,255,.08); border-radius: 4px; color: #f4f6f8;
+             font-size: 12px; font-weight: 700; line-height: 1; text-shadow: 1px 1px 0 #000; }
+.dh-speler.jij { border-color: rgba(90,180,255,.5); background: rgba(12,28,46,.65); }
+.dh-speler.weg { opacity: .5; filter: grayscale(1); }
+.dh-speler .dh-av { position: relative; flex: none; width: 18px; height: 18px; border-radius: 3px; overflow: hidden; display: grid;
+                    place-items: center; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; text-shadow: none; }
+.dh-speler .dh-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dh-speler .dh-naam { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) { .dh-roster { grid-template-columns: 1fr; max-width: 160px; } }
+/* Chat/berichten linksonder, als een Minecraft-serverchat: platte donkere regels, harde schaduw, compacte regelhoogte.
+   Groter en breder dan eerst, maar met minder padding/gat zodat er meer regels in passen. Nieuwe regels komen van
+   onderen en schuiven de oude omhoog. */
+.dh-feed { position: absolute; left: 10px; bottom: 10px; width: min(680px, 46vw); display: flex; flex-direction: column; gap: 0;
+           font-size: 17px; font-weight: 600; line-height: 1.22; z-index: 1; pointer-events: none; }
+.dh-feed div { box-sizing: border-box; width: 100%; max-width: 100%; padding: 2px 8px 3px; border-radius: 0;
+               background: rgba(0,0,0,.55); color: #f4f6f8; overflow-wrap: anywhere;
+               text-shadow: 1px 1px 0 #000, 2px 2px 0 rgba(0,0,0,.35);
+               transition: opacity .6s; animation: dh-feed-in .18s ease-out; }
 .dh-feed div.out { opacity: 0; }
-@keyframes dh-feed-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes dh-feed-in { from { opacity: 0; transform: translateX(-8px); } }
 /* Op een smal scherm of met touch-bediening blijft de chat boven de hartjes en de bediening. */
-@media (max-width: 1100px) { .dh-feed { bottom: 104px; width: min(520px, 60vw); } }
-@media (pointer: coarse) { .dh-feed { bottom: 168px; width: min(520px, calc(100vw - 24px)); font-size: 15px; } }
+@media (max-width: 1100px) { .dh-feed { bottom: 104px; width: min(680px, 62vw); } }
+@media (pointer: coarse) { .dh-feed { bottom: 168px; width: min(680px, calc(100vw - 20px)); font-size: 16px; } }
 /* In brand (lava): vlammen die onderin het beeld oplaaien, zoals Minecraft. */
 .dh-fire { position: absolute; left: 0; right: 0; bottom: 0; height: 42%; opacity: 0; transition: opacity .25s; pointer-events: none;
            background: radial-gradient(ellipse 18% 70% at 20% 100%, rgba(255,200,60,.85), transparent 70%),
@@ -131,6 +149,13 @@ function el(tag, cls, parent) {
   if (parent) parent.appendChild(e);
   return e;
 }
+
+const AVATAR_OK = /^(https?:\/\/|data:image\/)/i;
+const hashNaam = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); };
+const initialen = naam => {
+  const w = String(naam || '?').trim().split(/\s+/);
+  return ((w[0]?.[0] || '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
+};
 
 // Zet tekst (string of lijst [tekst, kleur]) veilig in een element.
 function write(target, text) {
@@ -170,6 +195,9 @@ export class Hud {
     this.healthEl.hidden = true;
     this.board = el('div', 'dh-board', this.root);
     this.board.hidden = true;
+    this.rosterEl = el('div', 'dh-roster', this.root);
+    this.rosterEl.hidden = true;
+    this.rosterSig = '';
     this.feed = el('div', 'dh-feed', this.root);
     this.resultsEl = el('div', 'dh-results', this.root);
     this.resultsEl.hidden = true;
@@ -314,11 +342,50 @@ export class Hud {
     }
   }
 
-  // Bericht linksonder (rampen, spelers die afvallen, ...). Verdwijnt na `stay` seconden.
+  // Spelerslijst linksboven (online): pfp + naam, compact in twee kolommen. Alleen tijdens spelen/verspreiden/uitslag.
+  // Toeschouwers (dood of binnengekomen tijdens het spel) en niet-levenden worden grijs; de eigen speler licht op.
+  roster(t) {
+    const fase = t?.fase;
+    const aan = fase === 'verspreiden' || fase === 'spel' || fase === 'uitslag';
+    const spelers = aan && Array.isArray(t.spelers)
+      ? t.spelers.filter(s => s && s.verbonden !== false)
+      : [];
+    if (!spelers.length) {
+      if (!this.rosterEl.hidden) this.rosterEl.hidden = true;
+      this.rosterSig = '';
+      return;
+    }
+    const eigen = t.jij;
+    const sig = spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${s.rol === 'toeschouwer' || !s.levend ? 1 : 0}\u0001${s.id === eigen ? 1 : 0}`).join('\u0002');
+    if (sig === this.rosterSig) return;
+    this.rosterSig = sig;
+    this.rosterEl.hidden = false;
+    this.rosterEl.replaceChildren();
+    for (const s of spelers) {
+      const naam = String(s.naam || '?');
+      const weg = s.rol === 'toeschouwer' || !s.levend;
+      const rij = el('div', 'dh-speler' + (weg ? ' weg' : '') + (s.id === eigen ? ' jij' : ''), this.rosterEl);
+      rij.title = naam + (weg ? ' · toeschouwer' : '');
+      const av = el('div', 'dh-av', rij);
+      av.style.background = `hsl(${hashNaam(String(s.id)) % 360} 55% 42%)`;
+      av.textContent = initialen(naam);
+      if (s.avatar && AVATAR_OK.test(s.avatar)) {
+        const im = document.createElement('img');
+        im.alt = ''; im.referrerPolicy = 'no-referrer'; im.draggable = false;
+        im.onerror = () => im.remove();
+        im.src = s.avatar;
+        av.appendChild(im);
+      }
+      el('span', 'dh-naam', rij).textContent = naam;
+    }
+  }
+
+  // Bericht linksonder (rampen, spelers die afvallen, ...). Verdwijnt na `stay` seconden. Tien regels zichtbaar,
+  // compact opgestapeld als een Minecraft-serverchat.
   message(text, stay = 8) {
     const m = el('div', null, this.feed);
     write(m, text);
-    while (this.feed.children.length > 6) this.feed.firstChild.remove();
+    while (this.feed.children.length > 10) this.feed.firstChild.remove();
     setTimeout(() => { m.classList.add('out'); setTimeout(() => m.remove(), 700); }, stay * 1000);
   }
 
@@ -342,8 +409,10 @@ export class Hud {
       ],
       footer: 'vissstick',
     });
-    this.message([['Ramp: ', 'grijs'], ['Overstroming', 'blauw'], [' — het water stijgt!']], 1e6);
+    this.message([['[Server] ', 'geel'], ['Ramp: ', 'grijs'], ['Overstroming', 'blauw'], [' — het water stijgt!']], 1e6);
+    this.message([['[Server] ', 'geel'], ['Ramp voorbij: ', 'grijs'], ['Zuurregen', 'groen']], 1e6);
     this.message([['Sam', 'geel'], [' is verdronken', 'grijs']], 1e6);
+    this.message([['[Server] ', 'geel'], ['Golf 3! ', 'geel'], ['Alles wordt heftiger!', 'wit']], 1e6);
   }
 
   demoResults() {

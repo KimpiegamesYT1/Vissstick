@@ -163,6 +163,8 @@ export class VoxelWorld {
     this.dirty = new Map();
     this.shadowSig = new Map();   // key -> handtekening van de vormen die schaduw werpen
     this.shadowDirty = false;     // is er iets veranderd dat schaduw werpt? (zie takeShadowDirty)
+    this.shadowSinds = 0;         // ms-tijdstip waarop shadowDirty voor het eerst sinds de vorige update aan ging
+    this.bouwde = false;          // is er deze frame een chunk gebouwd? (schaduwwerk niet op dezelfde frame)
     this.version = 0;   // telt op bij elke verandering van de wereld
     this.buildAvg = 2;  // ms: gemiddelde tijd om een chunk te bouwen (zie update)
     this.atlas = createAtlas();
@@ -395,6 +397,7 @@ export class VoxelWorld {
   // werkt, raakt dezelfde chunk vaak een paar keer achter elkaar; zo wordt hij één keer gebouwd in plaats van elke tick.
   // Langer dan MAX_WAIT ms wachten doet hij nooit. Geeft het aantal opnieuw gebouwde chunks terug.
   update(budget = Infinity, ms = Infinity) {
+    this.bouwde = false;
     if (!this.dirty.size) return 0;
     const now = performance.now();
     let n = 0;
@@ -414,10 +417,15 @@ export class VoxelWorld {
 
   // Is er sinds de vorige vraag iets veranderd dat schaduw werpt? Alleen dan hoeft de schaduwkaart opnieuw
   // (water en een andere lichtkleur veranderen de schaduw niet).
+  // De schaduwkaart wordt pas ~80 ms na de eerste wijziging bijgewerkt, en niet op een frame waarin net een chunk
+  // gebouwd is (dat maakt één frame dubbel zwaar: chunkbouw + een volledige schaduwpass). Loopt het bouwen door,
+  // dan forceren we na 300 ms alsnog een update, zodat de schaduw niet oud blijft.
   takeShadowDirty() {
-    const d = this.shadowDirty;
+    if (!this.shadowDirty) return false;
+    const sinds = performance.now() - this.shadowSinds;
+    if (sinds < 80 || (this.bouwde && sinds < 300)) return false;
     this.shadowDirty = false;
-    return d;
+    return true;
   }
 
   // Dakhoogte per kolom: roof[z * sx + x] = y + 1 van het hoogste blok dat regen tegenhoudt (0 = niets).
@@ -605,7 +613,12 @@ export class VoxelWorld {
       sig += len * 7919;
       for (let i = 0; i < len; i++) sig = (sig + pos[i] * ((i % 13) + 1)) % 1e9;
     }
-    if (this.shadowSig.get(key) !== sig) { this.shadowSig.set(key, sig); this.shadowDirty = true; }
+    if (this.shadowSig.get(key) !== sig) {
+      this.shadowSig.set(key, sig);
+      if (!this.shadowDirty) this.shadowSinds = performance.now();
+      this.shadowDirty = true;
+      this.bouwde = true;
+    }
 
     const meshes = [];
     for (const kind of used) {

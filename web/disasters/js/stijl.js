@@ -78,9 +78,10 @@ const CSS = `
 
 /* ===== actiebalk, chat, levens ===== */
 .ds-actie { position: absolute; left: 50%; bottom: 6.2em; transform: translateX(-50%); font-size: 1.1em; white-space: nowrap; max-width: 96%; overflow: hidden; text-overflow: ellipsis; animation: ds-fade .3s both; }
-.ds-chat { position: absolute; left: .6em; bottom: 6.4em; width: min(26em, 44%); display: flex; flex-direction: column; gap: .12em; }
-.ds-chatregel { padding: .15em .55em; background: rgba(0,0,0,.42); font-size: .88em; animation: ds-in .25s var(--ease) both; }
-.ds-chatregel { border-radius: .35em; background: rgba(8,12,20,.6); }
+.ds-chat { position: absolute; left: .6em; bottom: 6.4em; width: min(34em, 48%); display: flex; flex-direction: column; gap: 0;
+  font-size: .95em; font-weight: 600; line-height: 1.22; text-shadow: .08em .08em 0 #000; }
+.ds-chatregel { box-sizing: border-box; width: 100%; padding: .1em .55em .18em; background: rgba(0,0,0,.55); font-size: 1em;
+  border-radius: 0; animation: ds-in .2s var(--ease) both; }
 .ds-levens { position: absolute; left: 50%; bottom: 4.15em; transform: translateX(-50%); display: flex; gap: .15em; font-size: 1.1em; line-height: 1; }
 .ds-hart { color: #ff4d4d; text-shadow: .08em .08em 0 #3a0000; }
 .ds-hart.leeg { color: #3a3a3a; }
