@@ -2,6 +2,15 @@
 // wie een zombie raakt. Zonder Three.js: draait op de server (modules/disasters/rampen.js laadt deze map vanzelf) en in de
 // oefenmodus in de browser. Uitleg van het gedrag en het browser-deel: ../zombies.js.
 //
+// Speciale zombies doen meer dan alleen harder slaan:
+// - TNT brandt een lont (1 s) zodra hij dicht bij een speler komt en ontploft dan (straal 4); bij een dodelijke klap
+//   ontploft hij meteen. Andere TNT-zombies in de buurt krijgen een korte lont (kettingreactie).
+// - Vuur steekt je langer aan (5 s) en steekt bij een klap (en bij zijn dood) een paar blokken om zich heen in brand;
+//   hij sloopt ook sneller (Pyro).
+// - Knockback duwt je veel harder (ook omhoog); baby en jockey zijn sneller, slaan vaker en springen hoger;
+//   de reus slaat een 3×3 muur kapot, is moeilijk weg te slaan en raakt iedereen binnen zijn bereik.
+// - Wie als speler sterft, wordt een sterkere speler-zombie. Een geslagen zombie jaagt eerst een tijdje op zijn aanvaller.
+//
 // Berichten naar de browsers (sctx.zend, tenzij anders):
 //   { p: 'base64', t: tick }   10× per seconde: alle zombies, 9 bytes per zombie (zie pak()): nr, x, y, z, type,
 //                              kijkrichting, loopt, ligt (dood). Bij 36 zombies ±0,5 kB per bericht (±5 kB/s); zonder
@@ -12,12 +21,14 @@
 //   { kr: [x, y, z, …] }       blokken die zombies net gesloopt hebben (kruimels; de blokken zelf gaan via sctx.change)
 //   zendNaar(id, { raak: nr, wie: id, x, z, schade, duw, duwOmhoog, brand })   zombie slaat speler id: zijn browser
 //                              rekent schade, zetje en (bij een vuurzombie) de brand
+// Het vuur dat een vuurzombie aansteekt, loopt via het gedeelde vuur (vuurlogica.js, berichten onder 'vuur').
 // Van de browsers (ontvang): { sla: nr }: deze speler slaat zombie nr (gecontroleerd: leeft hij, staat hij dichtbij genoeg
-// volgens zijn serverpositie).
+// volgens zijn serverpositie); { vuurUit: blokindex } (vuur uitslaan).
 
 import { maakVeld } from '../../zombieveld.js';
 import { explosieBlokken } from '../../explosie.js';
 import { valExplosie } from '../../valblokken.js';
+import { vuurVoor, vuurToestand, vuurOntvang } from '../../vuurlogica.js';
 
 export const id = 'zombies';
 
@@ -38,6 +49,7 @@ export const ZOMBIES = {
   bezinken: 10,
   schade: 3, aanvalWacht: 20, aanvalBereik: 0.85, duw: 0.45, duwOmhoog: 0.28,
   hp: 4, klapDuw: 0.85, klapOmhoog: 0.36,
+  boos: 80,                 // ticks dat een geslagen zombie zijn aanvaller achterna zit (4 s)
   slaBereik: 5,             // blokken (vlak) tussen speler en zombie volgens de server: verder weg telt een klap niet
                             // (slaan reikt 3, plus de vertraging van het beeld en van de positie van de speler)
   flits: 8,                 // ticks rood na een klap (0,4 s)
@@ -50,30 +62,37 @@ export const ZOMBIES = {
   ververs: 12,              // kijkrichting draait zo snel (fractie per tick)
   loopTempo: 12,
   zendElke: 2,              // ticks tussen twee positieberichten (10× per seconde)
-  tntStraal: 3, tntSchade: 12, tntKracht: 0.9,   // TNT-zombie: knalt bij zijn dood
+  // TNT-zombie: lont van 1 s zodra je binnen `tntTrigger` blokken staat (of bij zijn dood); knal zoals een TNT-blok.
+  tntStraal: 4, tntSchade: 14, tntKracht: 1.1,
+  tntTrigger: 2, tntLont: 20, tntKetting: 3.5,
+  // Vuurzombie: bij een klap (en bij zijn dood) vatten een paar blokken om hem heen vlam.
+  vuurRond: 2.5, vuurAantal: 3,
 };
 
 // De zombietypen (de volgorde is het nummer in het positiebericht; de browser kent dezelfde volgorde).
 // gewicht 0 = komt niet in de gewone golven (alleen via een andere weg, zoals een gestorven speler).
 // schaal: grootte én hitbox; tempo: snelheidsfactor; hp en schade: zoals de speler ze ziet (schade in ½ hartjes).
+// wacht: ticks tussen twee aanvallen; sloop: factor op de slooptijd; sprong: factor op de springkracht;
+// weerstand: 0..1 hoeveel minder klappen hem wegduwen/verdoven; bereik: aanvalsbereik vóór de schaalfactor.
 export const TYPE = { zombie: 0, baby: 1, jockey: 2, vuur: 3, duw: 4, tnt: 5, speler: 6, reus: 7 };
 
 export const TYPEN = [
-  { naam: 'zombie', gewicht: 46, schaal: 1,    tempo: 1,    hp: 4,  schade: 3, duw: 0.45, duwOmhoog: 0.28 },
-  { naam: 'baby',   gewicht: 18, schaal: 0.55, tempo: 1.45, hp: 2,  schade: 2, duw: 0.35, duwOmhoog: 0.24 },
-  { naam: 'jockey', gewicht: 8,  schaal: 1,    tempo: 1.35, hp: 3,  schade: 2, duw: 0.35, duwOmhoog: 0.24, kip: true },
-  { naam: 'vuur',   gewicht: 8,  schaal: 1,    tempo: 1,    hp: 4,  schade: 4, duw: 0.45, duwOmhoog: 0.28, brand: 60 },
-  { naam: 'duw',    gewicht: 8,  schaal: 1,    tempo: 1,    hp: 4,  schade: 3, duw: 1.1,  duwOmhoog: 0.45 },
-  { naam: 'tnt',    gewicht: 6,  schaal: 1,    tempo: 1,    hp: 3,  schade: 3, duw: 0.45, duwOmhoog: 0.28, knal: true },
-  { naam: 'speler', gewicht: 0,  schaal: 1,    tempo: 1,    hp: 4,  schade: 3, duw: 0.45, duwOmhoog: 0.28 },
-  { naam: 'reus',   gewicht: 1,  schaal: 3.2,  tempo: 0.55, hp: 20, schade: 8, duw: 1.2,  duwOmhoog: 0.5, groot: true },
+  { naam: 'zombie', gewicht: 46, schaal: 1,    tempo: 1,    hp: 4,  schade: 3,  duw: 0.45, duwOmhoog: 0.28, wacht: 20, sloop: 1 },
+  { naam: 'baby',   gewicht: 16, schaal: 0.55, tempo: 1.6,  hp: 2,  schade: 2,  duw: 0.35, duwOmhoog: 0.24, wacht: 12, sloop: 0.7, sprong: 1.12 },
+  { naam: 'jockey', gewicht: 9,  schaal: 1,    tempo: 1.5,  hp: 3,  schade: 3,  duw: 0.4,  duwOmhoog: 0.28, wacht: 14, sloop: 0.8, sprong: 1.18, kip: true },
+  { naam: 'vuur',   gewicht: 9,  schaal: 1,    tempo: 1.05, hp: 4,  schade: 4,  duw: 0.45, duwOmhoog: 0.28, wacht: 18, sloop: 0.5, brand: 100, vuur: true, bereik: 0.95 },
+  { naam: 'duw',    gewicht: 8,  schaal: 1,    tempo: 1,    hp: 5,  schade: 4,  duw: 1.8,  duwOmhoog: 0.68, wacht: 18, sloop: 1, bereik: 1.0 },
+  { naam: 'tnt',    gewicht: 9,  schaal: 1,    tempo: 1.05, hp: 3,  schade: 3,  duw: 0.45, duwOmhoog: 0.28, wacht: 20, sloop: 0.8, knal: true },
+  { naam: 'speler', gewicht: 0,  schaal: 1,    tempo: 1.15, hp: 6,  schade: 4,  duw: 0.45, duwOmhoog: 0.28, wacht: 16, sloop: 0.75, sprong: 1.08 },
+  { naam: 'reus',   gewicht: 1,  schaal: 3.2,  tempo: 0.6,  hp: 24, schade: 10, duw: 1.5,  duwOmhoog: 0.75, wacht: 26, sloop: 0.5, weerstand: 0.75, groot: true },
 ];
 
 const GEWICHT = TYPEN.reduce((a, t) => a + t.gewicht, 0);
 
 // Positiebericht: 9 bytes per zombie. x en z in 1/64 blok, y + 16 in 1/64 blok (u16, little endian),
-// dan het type (1 byte) en de vlagbyte: kijkrichting in 64 stappen (bits 0-5), loopt (bit 6), ligt/dood (bit 7).
-export const PAK = { bytes: 9, schaal: 64, yOnder: 16 };
+// dan het type (1 byte: bits 0-4 het soort, bit 7 = TNT-lont brandt) en de vlagbyte: kijkrichting in 64 stappen
+// (bits 0-5), loopt (bit 6), ligt/dood (bit 7).
+export const PAK = { bytes: 9, schaal: 64, yOnder: 16, typeMask: 31, lont: 128 };
 
 const S = ZOMBIES;
 const TWEEPI = 6.2832;
@@ -106,6 +125,9 @@ export function maakServer() {
       s.veldTimer = new Uint8Array(n);             // > 0: ook dichtbij het veld volgen (rechtdoor kwam niet verder)
       s.verdoofd = new Uint8Array(n);
       s.dood = new Uint8Array(n);                  // 0 = levend, anders ticks sinds de doodsklap
+      s.boos = new Uint8Array(n);                  // ticks dat hij zijn aanvaller achterna zit
+      s.boosId = new Array(n).fill(null);          // spelerId van die aanvaller
+      s.lont = new Uint8Array(n);                  // TNT-zombie: ticks tot de knal (0 = geen lont)
       s.levend = 0;
       s.n = 0;
       s.x = new Float32Array(n); s.y = new Float32Array(n); s.z = new Float32Array(n);
@@ -123,10 +145,11 @@ export function maakServer() {
       s.loopt = new Uint8Array(n);                // loopanimatie aan (beeld)
       s.lijst = [s.x, s.y, s.z, s.vx, s.vy, s.vz, s.tempo, s.type, s.schaal, s.hp, s.wacht, s.grond, s.sleutel,
         s.teller, s.duur, s.tx, s.ty, s.tz, s.heeftT, s.cel, s.geblokt, s.veldTimer, s.verdoofd, s.dood, s.nr,
-        s.dX, s.dY, s.dZ, s.heeftDoel, s.hoek, s.loopt];
-      s.pool = Array.from({ length: n * 2 }, () => [0, 0, 0, 0]);
+        s.dX, s.dY, s.dZ, s.heeftDoel, s.hoek, s.loopt, s.boos, s.boosId, s.lont];
+      s.pool = Array.from({ length: n * 16 }, () => [0, 0, 0, 0]);
       s.nPool = 0;
       s.uit = [];
+      s.veldWas = -1;                             // laatst gelezen veldgeneratie (paden verversen na een nieuwe bouw)
       s.pakket = new Uint8Array(n * PAK.bytes);
       s.gezonden = 0;                             // aantal zombies in het laatste positiebericht
       s.slaTik = new Map();                       // spelerId -> tick van zijn laatste klap (één klap per tick)
@@ -135,6 +158,7 @@ export function maakServer() {
       s.volgendeGolf = s.spawnWacht + Math.round(S.golfTussen * ctx.tps);
       s.nogSpawnen = S.start;
       s.golf = 0;
+      s.spelerBeurt = 0;                          // spelers om de beurt rond spawnen (niet alles bij één speler)
       s.gespawnd = 0; s.gesloopt = 0; s.wijzigingen = 0; s.verslagen = 0; s.raken = 0;   // tellers, voor tests
       s.recent = new Float32Array(S.onthoudPlekken * 2);   // laatst gekozen plekken, om ze te spreiden
       s.recentI = 0; s.recentN = 0;
@@ -150,11 +174,16 @@ export function maakServer() {
       const sp = ctx.spelers();
       const w = ctx.world;
       veldBeheer(s, sp);
+      if (s.veld.gebouwd !== s.veldWas) {   // nieuw stroomveld: iedereen kiest zijn eerstvolgende cel opnieuw
+        s.veldWas = s.veld.gebouwd;
+        s.cel.fill(-1); s.heeftT.fill(0);
+      }
       doodgegaan(ctx, s, sp);
       spawnen(ctx, s, sp);
       // Elke zombie kiest om de 4 ticks (gespreid) de dichtstbijzijnde levende speler; zonder spelers het laatste doel.
       if (sp.length) for (let i = s.tikken & 3; i < s.n; i += 4) kiesDoel(s, i, sp);
-      const uit = s.uit; uit.length = 0; s.nPool = 0;
+      // De slooplijst loopt door tot het raster: een blok dat op een andere tick klaar is, gaat niet verloren.
+      const uit = s.uit;
       const n = s.n;
       for (let i = 0; i < n; i++) beweeg(s, w, i, uit);
       if (n > 1 && (s.tikken & 1) === 0) duwen(s);
@@ -174,7 +203,9 @@ export function maakServer() {
     },
 
     ontvang(ctx, s, spelerId, m) {
-      if (!Number.isInteger(m?.sla) || !s.nr) return;
+      if (!m) return;
+      if (vuurOntvang(ctx, spelerId, m)) return;   // klik op vuur uitslaan
+      if (!Number.isInteger(m.sla) || !s.nr) return;
       if (s.slaTik.get(spelerId) === s.tikken) return;   // hooguit één klap per tick per speler
       let p = null;
       for (const q of ctx.spelers()) if (q.id === spelerId) { p = q; break; }
@@ -184,14 +215,21 @@ export function maakServer() {
       if (i < 0 || s.dood[i] > 0) return;
       if (Math.hypot(s.x[i] - p.pos.x, s.z[i] - p.pos.z) > S.slaBereik || Math.abs(s.y[i] - p.pos.y) > 4) return;
       s.slaTik.set(spelerId, s.tikken);
-      klap(s, i, p.pos.x, p.pos.z);
+      const t = TYPEN[s.type[i]];
+      klap(s, i, p.pos.x, p.pos.z, spelerId);
       ctx.zend({ klap: s.nr[i] });
-      if (s.dood[i] > 0 && TYPEN[s.type[i]].knal) knal(ctx, s, i);   // TNT-zombie: meteen ontploffen
+      if (s.dood[i] > 0) {
+        if (t.vuur) vuurVoor(ctx).ontsteekRond(s.x[i], s.y[i] + 0.5, s.z[i], S.vuurRond, S.vuurAantal, 'zombies');   // vuurzombie: vuurgolf bij zijn dood
+        if (t.knal) knal(ctx, s, i);   // TNT-zombie: meteen ontploffen
+      }
     },
 
     toestand(ctx, s) {
       if (!s.nr) return null;
-      return { p: pak(s), t: s.tikken, golf: s.golf };
+      const t = { p: pak(s), t: s.tikken, golf: s.golf };
+      const vuur = vuurToestand(ctx);
+      if (vuur) t.vuur = vuur;   // voor wie later binnenkomt: brandende blokken van vuurzombies
+      return t;
     },
 
     stop(ctx, s) { s.n = 0; },
@@ -209,7 +247,7 @@ function pak(s) {
     b[o] = s.nr[i];
     u16(o + 1, s.x[i]); u16(o + 3, s.y[i] + PAK.yOnder); u16(o + 5, s.z[i]);
     const h = Math.round(s.hoek[i] / TWEEPI * 64) & 63;
-    b[o + 7] = s.type[i];
+    b[o + 7] = s.type[i] | (s.type[i] === TYPE.tnt && s.lont[i] > 0 ? PAK.lont : 0);
     b[o + 8] = h | (s.loopt[i] ? 64 : 0) | (s.dood[i] > 0 ? 128 : 0);
   }
   s.gezonden = n;
@@ -243,8 +281,16 @@ function veldBeheer(s, sp) {
   if (!v.begin(d, n)) v.leesTik = s.tikken;   // geen grond onder de spelers: later opnieuw
 }
 
-// Zombie i jaagt op de dichtstbijzijnde levende speler.
+// Zombie i jaagt op de dichtstbijzijnde levende speler, of tijdelijk op zijn aanvaller (boos).
 function kiesDoel(s, i, sp) {
+  if (s.boos[i] > 0) {
+    const id = s.boosId[i];
+    let b = null;
+    if (id != null) for (let j = 0; j < sp.length; j++) if (sp[j].id === id) { b = sp[j].pos; break; }
+    s.boos[i] = s.boos[i] > 4 ? s.boos[i] - 4 : 0;
+    if (b) { s.dX[i] = b.x; s.dY[i] = b.y; s.dZ[i] = b.z; s.heeftDoel[i] = 1; return; }
+    s.boosId[i] = null;
+  }
   let beste = Infinity, b = null;
   for (let j = 0; j < sp.length; j++) {
     const p = sp[j].pos, dx = p.x - s.x[i], dy = p.y - s.y[i], dz = p.z - s.z[i], d = dx * dx + dz * dz + dy * dy * 4;
@@ -303,7 +349,10 @@ function kiesPlek(ctx, s, sp) {
       if (dichtst.afstand < S.minVerdeeld || dichtBijPlek(s, x, z)) continue;
       spelerY = dichtst.y;
     } else {
-      const p = sp[Math.floor(ctx.random() * sp.length)].pos;
+      // Om de beurt een speler: zo komt een golf niet steeds bij dezelfde speler uit de grond.
+      const keuze = s.spelerBeurt;
+      s.spelerBeurt = (s.spelerBeurt + 1) % sp.length;
+      const p = sp[keuze].pos;
       const hoek = ctx.random() * TWEEPI, r = s.rnd(S.spawnAfstand);
       x = Math.floor(p.x + Math.cos(hoek) * r); z = Math.floor(p.z + Math.sin(hoek) * r);
       if (x < 1 || z < 1 || x >= sx - 1 || z >= sz - 1) continue;
@@ -417,6 +466,7 @@ export function nieuweZombie(ctx, s, x, y, z, type = TYPE.zombie) {
   s.tempo[i] = s.rnd(S.tempo) * t.tempo; s.hp[i] = t.hp; s.wacht[i] = 10; s.grond[i] = 0;
   s.sleutel[i] = -1; s.teller[i] = 0; s.cel[i] = -1; s.heeftT[i] = 0; s.geblokt[i] = 0; s.veldTimer[i] = 0;
   s.verdoofd[i] = 0; s.dood[i] = 0; s.heeftDoel[i] = 0; s.loopt[i] = 0;
+  s.boos[i] = 0; s.boosId[i] = null; s.lont[i] = 0;
   s.hoek[i] = ctx.random() * TWEEPI;
   s.gespawnd++;
   return i;
@@ -426,7 +476,7 @@ export function nieuweZombie(ctx, s, x, y, z, type = TYPE.zombie) {
 
 function beweeg(s, w, i, uit) {
   let x = s.x[i], y = s.y[i], z = s.z[i];
-  const dood = s.dood[i] > 0, sp = s.tempo[i], sc = s.schaal[i], groot = sc > 2;
+  const dood = s.dood[i] > 0, sp = s.tempo[i], sc = s.schaal[i], groot = sc > 2, t = TYPEN[s.type[i]] || TYPEN[0];
   const [sx, , sz] = w.size;
   const fx = Math.floor(x), fy = Math.floor(y + 1e-4), fz = Math.floor(z);
   let ux = 0, uz = 0, loopt = false, nabij = false, hasT = false, spring = false;
@@ -478,13 +528,13 @@ function beweeg(s, w, i, uit) {
       cx = Math.floor(x + (asX ? Math.sign(ux) * (S.breed * sc + 0.3) : 0)); cz = Math.floor(z + (asX ? 0 : Math.sign(uz) * (S.breed * sc + 0.3)));
       const fy2 = Math.floor(y + 1e-4);
       if (vast(w, s, cx, fy2, cz) && !vast(w, s, cx, fy2 + 1, cz) && !vast(w, s, cx, fy2 + 2, cz) && !vast(w, s, Math.floor(x), fy2 + 2, Math.floor(z))) spring = true;
-      else if (!nabij) {
-        if (vast(w, s, cx, fy2 + 1, cz)) cy = fy2 + 1; else if (vast(w, s, cx, fy2, cz)) cy = fy2;
-      } else if (++s.geblokt[i] > 8) { s.veldTimer[i] = 40; s.cel[i] = -1; s.geblokt[i] = 0; }
+      else if (s.veld.kind(cx, fy2 + 1, cz) === 1) cy = fy2 + 1;   // muur voor ons: slopen, ook dichtbij of zonder veldpad
+      else if (s.veld.kind(cx, fy2, cz) === 1) cy = fy2;
     }
     if (cy >= 0 && cx >= 0 && cz >= 0 && cx < sx && cz < sz && cy < w.size[1]) {
       const sl = (cy * sz + cz) * sx + cx;
-      if (s.sleutel[i] !== sl) { s.sleutel[i] = sl; s.teller[i] = 0; s.duur[i] = Math.round(s.rnd(S.sloopTijd)); }
+      const sloop = t.sloop || 1;
+      if (s.sleutel[i] !== sl) { s.sleutel[i] = sl; s.teller[i] = 0; s.duur[i] = Math.round(s.rnd(S.sloopTijd) * sloop); }
       else if (++s.teller[i] >= s.duur[i]) {
         if (s.kind[w.blocks[sl]] === 1) {
           if (groot) voegSlopen(s, w, uit, cx, cy, cz);
@@ -495,14 +545,18 @@ function beweeg(s, w, i, uit) {
           }
         }
         s.teller[i] = 0;   // wacht tot de wijziging door is; daarna is de cel leeg en gaat de zombie door
-        s.duur[i] = Math.round(s.rnd(S.sloopTijd));
+        s.duur[i] = Math.round(s.rnd(S.sloopTijd) * sloop);
       }
+      s.geblokt[i] = 0;
     } else {
       s.sleutel[i] = -1;
-      if (hasT && !spring && ++s.geblokt[i] > 20) { s.cel[i] = -1; s.geblokt[i] = 0; }   // klem: opnieuw kiezen
+      if (!spring && ++s.geblokt[i] > (nabij ? 8 : 20)) {
+        if (nabij) s.veldTimer[i] = 40;
+        s.cel[i] = -1; s.geblokt[i] = 0;   // klem: opnieuw kiezen (of even het veld volgen)
+      }
     }
   } else { s.sleutel[i] = -1; if (s.geblokt[i] > 0 && loopt) s.geblokt[i]--; }
-  if (spring && s.grond[i]) { s.vy[i] = S.springen; s.grond[i] = 0; }
+  if (spring && s.grond[i]) { s.vy[i] = S.springen * (t.sprong || 1); s.grond[i] = 0; }
 
   // 4. Verticaal.
   let vy = (s.vy[i] - S.zwaartekracht) * S.demping;
@@ -527,19 +581,18 @@ function beweeg(s, w, i, uit) {
   if (dood) s.dood[i]++;
 }
 
-// Een reus slaat een wijdere plek kapot: de cel zelf plus de vier buren (dezelfde hoogte).
+// Een reus slaat een 3×3 muur kapot: de cel zelf en alle acht buren op dezelfde hoogte.
 function voegSlopen(s, w, uit, cx, cy, cz) {
   const [sx, sy, sz] = w.size;
-  const doe = (x, y, z) => {
-    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return;
-    const sl = (y * sz + z) * sx + x;
-    if (s.kind[w.blocks[sl]] !== 1) return;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const x = cx + dx, z = cz + dz;
+    if (x < 0 || cy < 0 || z < 0 || x >= sx || cy >= sy || z >= sz) continue;
+    const sl = (cy * sz + z) * sx + x;
+    if (s.kind[w.blocks[sl]] !== 1) continue;   // alleen sloopbaar; niet dubbel (elke cel komt hier één keer)
     const e = s.nPool < s.pool.length ? s.pool[s.nPool++] : [0, 0, 0, 0];
-    e[0] = x; e[1] = y; e[2] = z; e[3] = 0;
+    e[0] = x; e[1] = cy; e[2] = z; e[3] = 0;
     uit.push(e);
-  };
-  doe(cx, cy, cz);
-  doe(cx + 1, cy, cz); doe(cx - 1, cy, cz); doe(cx, cy, cz + 1); doe(cx, cy, cz - 1);
+  }
 }
 
 // Zombies duwen elkaar licht uit elkaar.
@@ -556,38 +609,83 @@ function duwen(s) {
   }
 }
 
-// Zombie i slaat de eerste speler binnen bereik; diens browser rekent schade en zetje (zendNaar).
+// Eén speler raken: zijn browser rekent schade en zetje (zendNaar).
+function raakSpeler(ctx, s, i, speler, t) {
+  ctx.zendNaar(speler.id, { raak: s.nr[i], wie: speler.id, x: Math.round(s.x[i] * 100) / 100, z: Math.round(s.z[i] * 100) / 100,
+    schade: t.schade, duw: t.duw, duwOmhoog: t.duwOmhoog, brand: t.brand || 0 });
+}
+
+// Zombie i valt aan: de dichtstbijzijnde speler binnen bereik (de reus iedereen binnen zijn bereik).
+// Een TNT-zombie brandt eerst zijn lont en ontploft; een vuurzombie steekt blokken om zich heen aan.
 function aanval(ctx, s, i, sp) {
-  if (s.wacht[i] > 0 || s.dood[i] > 0 || s.verdoofd[i] > 0) return;
-  const t = TYPEN[s.type[i]], sc = s.schaal[i], bereik = S.aanvalBereik * sc;
+  if (s.dood[i] > 0) return;
+  const t = TYPEN[s.type[i]], sc = s.schaal[i];
+  if (t.knal) {
+    if (s.lont[i] > 0) {
+      if (--s.lont[i] === 0) {
+        s.dood[i] = S.doodDuur;   // meteen weg uit het positiebericht; de knal is zijn doodsbeeld
+        knal(ctx, s, i);
+        return;
+      }
+    } else {
+      const r = S.tntTrigger, r2 = r * r;
+      for (let j = 0; j < sp.length; j++) {
+        const p = sp[j].pos, dx = p.x - s.x[i], dz = p.z - s.z[i];
+        if (dx * dx + dz * dz > r2) continue;
+        if (p.y > s.y[i] + S.hoog * sc + 1 || p.y + 1.8 < s.y[i] - 1) continue;
+        s.lont[i] = S.tntLont;
+        break;
+      }
+    }
+    if (s.lont[i] > 0) return;   // tijdens het knipperen niet ook nog slaan: rennen of een klap geven
+  }
+  if (s.wacht[i] > 0 || s.verdoofd[i] > 0) return;
+  const bereik = (t.bereik || S.aanvalBereik) * Math.max(0.8, sc), groot = !!t.groot;
+  let doel = -1, beste = Infinity, geraakt = 0;
   for (let j = 0; j < sp.length; j++) {
     const p = sp[j].pos, dx = p.x - s.x[i], dz = p.z - s.z[i];
     if (Math.abs(dx) > bereik || Math.abs(dz) > bereik) continue;
     if (p.y > s.y[i] + S.hoog * sc || p.y + 1.8 < s.y[i]) continue;
-    s.wacht[i] = S.aanvalWacht;
-    s.raken++;
-    ctx.zendNaar(sp[j].id, { raak: s.nr[i], wie: sp[j].id, x: Math.round(s.x[i] * 100) / 100, z: Math.round(s.z[i] * 100) / 100,
-      schade: t.schade, duw: t.duw, duwOmhoog: t.duwOmhoog, brand: t.brand || 0 });
-    return;
+    if (groot) { raakSpeler(ctx, s, i, sp[j], t); geraakt++; }
+    else {
+      const d2 = dx * dx + dz * dz;
+      if (d2 < beste) { beste = d2; doel = j; }
+    }
   }
+  if (doel >= 0) { raakSpeler(ctx, s, i, sp[doel], t); geraakt = 1; }
+  if (!geraakt) return;
+  s.wacht[i] = t.wacht || S.aanvalWacht;
+  s.raken += geraakt;
+  if (t.vuur) vuurVoor(ctx).ontsteekRond(s.x[i], s.y[i] + 0.5, s.z[i], S.vuurRond, S.vuurAantal, 'zombies');
 }
 
-// TNT-zombie: blaast bij zijn dood een klein gat en stuurt de knal naar de browsers (die rekenen de eigen schade).
+// TNT-zombie: ontploft (bij zijn dood of na het branden van de lont), sloopt een gat en stuurt de knal naar de browsers
+// (die rekenen de eigen schade). Andere TNT-zombies dichtbij krijgen een korte lont (kettingreactie).
 function knal(ctx, s, i) {
   const x = s.x[i], y = s.y[i] + 0.8, z = s.z[i];
   const lijst = explosieBlokken(ctx.world, x, y, z, { straal: S.tntStraal, random: ctx.random });
   valExplosie(ctx, x, y, z, lijst);   // een paar blokken vliegen weg (blokken staan nog)
   ctx.zend({ knal: [x, y, z, S.tntStraal] });   // eerst het bericht (de blokken staan dan nog)
   if (lijst.length) { ctx.change(lijst, { settle: S.bezinken }); s.veld.vuil = true; }
+  const r2 = S.tntKetting * S.tntKetting;
+  for (let j = 0; j < s.n; j++) {
+    if (j === i || s.dood[j] > 0 || s.type[j] !== TYPE.tnt || s.lont[j] > 0) continue;
+    const dx = s.x[j] - x, dz = s.z[j] - z;
+    if (dx * dx + dz * dz <= r2 && Math.abs(s.y[j] - s.y[i]) < 3) s.lont[j] = 6;
+  }
 }
 
-// Zombie i wordt geslagen door een speler op (px, pz).
-function klap(s, i, px, pz) {
+// Zombie i wordt geslagen door een speler op (px, pz); `wie` is de spelerId van de aanvaller.
+function klap(s, i, px, pz, wie) {
   let dx = s.x[i] - px, dz = s.z[i] - pz;
   const d = Math.hypot(dx, dz) || 1;
   dx /= d; dz /= d;
-  s.vx[i] = dx * S.klapDuw; s.vz[i] = dz * S.klapDuw; s.vy[i] = S.klapOmhoog; s.grond[i] = 0;
-  s.verdoofd[i] = S.verdoofd; s.sleutel[i] = -1;
+  const t = TYPEN[s.type[i]] || TYPEN[0], res = t.weerstand || 0;
+  s.vx[i] = dx * S.klapDuw * (1 - res); s.vz[i] = dz * S.klapDuw * (1 - res);
+  s.vy[i] = S.klapOmhoog * (1 - res * 0.6); s.grond[i] = 0;
+  s.verdoofd[i] = Math.max(1, Math.round(S.verdoofd * (1 - res * 0.5)));
+  s.sleutel[i] = -1;
+  if (wie != null) { s.boos[i] = S.boos; s.boosId[i] = wie; }
   if (--s.hp[i] <= 0) {   // omvallen; het rookwolkje komt pas als hij ligt (browser, als hij uit het bericht verdwijnt)
     s.dood[i] = 1;
     s.verslagen++;

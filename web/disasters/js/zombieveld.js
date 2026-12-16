@@ -4,10 +4,12 @@
 // - Knopen zijn staanplekken (x, y, z): voeten-cel en hoofd-cel zijn niet hard, en onder de voeten is een vast blok.
 //   Een cel met een slopbaar blok mag wel (dure stap: SLOOP per cel), een hard blok (bedrock, sterkte oneindig) niet.
 // - Stappen: lopen (kost 2, schuin 3), één blok opstappen (+1), tot 3 blokken vallen (+1 per blok). Schuin alleen vlak of omlaag.
-// - Dijkstra (heap in een Float64Array) met ALLE doelen (spelers) tegelijk als begin (afstand 0), over de omgekeerde stappen:
+// - Dijkstra met ALLE doelen (spelers) tegelijk als begin (afstand 0), over de omgekeerde stappen:
 //   zo volgt elke zombie vanzelf het pad naar de dichtstbijzijnde speler, en kost het veld evenveel bij 1 als bij 20 spelers
 //   (geen veld per speler). Het kader is de rechthoek om alle doelen plus R blokken, binnen de map en hooguit `MAXD` breed.
-//   Het bouwen is gespreid: elke tick hooguit `budget` knopen (en het wissen van de buffer in stukken).
+//   Afstanden zijn kleine gehele getallen (< MAXC), dus de prioriteitswachtrij is een set emmers per afstand (met
+//   dubbel gekoppelde lijsten, zodat een betere afstand in O(1) verplaatst). Het bouwen is gespreid: elke tick hooguit
+//   `budget` knopen (en het wissen van de buffer in stukken).
 // - Twee buffers: de zombies lezen de laatst afgeronde, de nieuwe wordt ernaast gebouwd. Niets wordt per tick aangemaakt.
 // - begin(doelen, n): nieuwe bouw met n doelen (Float64Array [x, y, z, ...], spelerposities); false als geen doel grond heeft.
 // - dichtbij(x, y, z, r): ligt (x, y, z) binnen r van een doel van het afgeronde veld? (anders opnieuw bouwen)
@@ -21,20 +23,23 @@ export function maakVeld(w, kind, R = 34) {
   const [sx, sy, sz] = w.size;
   const FX = Math.min(sx, Math.max(MAXD, 2 * R + 1)), FZ = Math.min(sz, Math.max(MAXD, 2 * R + 1));   // grootste kader
   const N = FX * FZ * sy;
-  let M = 1; while (M < N) M *= 2;
   const dist = [new Uint16Array(N), new Uint16Array(N)];
-  const kc = new Uint8Array(8), mk = new Uint8Array(6);
+  const kc = new Uint8Array(7), mk = new Uint8Array(6);
   const bk = new Uint8Array(N);   // hoeveel opeenvolgende sloopcellen op het beste pad (tunnels blijven kort)
   const ox = [0, 0], oz = [0, 0], DXs = [FX, FX], DZs = [FZ, FZ];   // kader per buffer: hoek en maten
-  const heap = new Float64Array(1 << 19);
+  // Buckets in plaats van een binaire heap: alle afstanden zijn kleine gehele getallen (< MAXC), dus de knoop met de
+  // kleinste afstand staat altijd in de eerstvolgende niet-lege emmer. Elke knoop zit in hooguit één emmer (dubbele
+  // koppelingen), dus bij een betere afstand verkassen we hem in O(1). Scheelt veel tijd in het gewone tick-pad.
+  const emmer = new Int32Array(MAXC).fill(-1);   // kop van elke afstandsemmer
+  const volgende = new Int32Array(N), vorige = new Int32Array(N);
   const zaad = new Int32Array(MAXDOEL * 3);   // grondcellen van de doelen van de bouw die bezig is
   const bpos = new Float64Array(MAXDOEL * 3), lpos = new Float64Array(MAXDOEL * 3);   // doelposities: bouw / afgerond
-  let hn = 0, B = w.blocks, nZaad = 0, nb = 0, nl = 0, wisTot = 0;
+  let huidig = 0, inEmmer = 0, B = w.blocks, nZaad = 0, nb = 0, nl = 0, wisTot = 0;
   const v = {
     lees: -1, bouwt: -1, fase: 0, wis: 0,
     leesTik: 0, vuil: false,
     nDoelen: 0,                     // aantal doelen (gegeven) van het afgeronde veld
-    bouwen: 0, knopen: 0, gebouwd: 0, bouwTikken: 0, heapMax: 0,   // tellers (tests)
+    bouwen: 0, knopen: 0, gebouwd: 0, bouwTikken: 0, heapMax: 0,   // tellers (tests; heapMax = grootste emmerbezetting)
   };
 
   const k = (x, y, z) => {
@@ -71,27 +76,6 @@ export function maakVeld(w, kind, R = 34) {
     return c;
   };
 
-  const push = key => {
-    if (hn >= heap.length) return;
-    let i = hn++;
-    if (hn > v.heapMax) v.heapMax = hn;
-    while (i > 0) { const p = (i - 1) >> 1; if (heap[p] <= key) break; heap[i] = heap[p]; i = p; }
-    heap[i] = key;
-  };
-  const pop = () => {
-    const top = heap[0], last = heap[--hn];
-    let i = 0;
-    for (;;) {
-      let c = 2 * i + 1;
-      if (c >= hn) break;
-      if (c + 1 < hn && heap[c + 1] < heap[c]) c++;
-      if (heap[c] >= last) break;
-      heap[i] = heap[c]; i = c;
-    }
-    heap[i] = last;
-    return top;
-  };
-
   // Zoek de grond onder elk doel en begin een nieuwe bouw. Geeft false als geen enkel doel grond heeft.
   v.begin = (doelen, n) => {
     B = w.blocks;
@@ -119,7 +103,8 @@ export function maakVeld(w, kind, R = 34) {
     };
     [ox[b], DXs[b]] = kader(x0, x1, FX, sx);
     [oz[b], DZs[b]] = kader(z0, z1, FZ, sz);
-    v.bouwt = b; v.fase = 0; v.wis = 0; hn = 0;
+    v.bouwt = b; v.fase = 0; v.wis = 0;
+    emmer.fill(-1); huidig = 0; inEmmer = 0;
     wisTot = DXs[b] * DZs[b] * sy;
     v.bouwen++; v.bouwTikken = 0; v.knopen = 0; v.vuil = false;
     return true;
@@ -149,33 +134,49 @@ export function maakVeld(w, kind, R = 34) {
         if (lx < 0 || lz < 0 || lx >= D || lz >= DZ_) continue;
         const si = zaad[d * 3 + 1] * vlak + lz * D + lx;
         if (dst[si] === 0) continue;
-        dst[si] = 0; bk[si] = 0; push(si);   // sleutel 0 * M + si
+        dst[si] = 0; bk[si] = 0;
+        volgende[si] = emmer[0]; vorige[si] = -1;
+        if (emmer[0] >= 0) vorige[emmer[0]] = si;
+        emmer[0] = si; inEmmer++;
+        if (inEmmer > v.heapMax) v.heapMax = inEmmer;
       }
     }
-    const bx = ox[b], bz = oz[b];
-    let n = 0;
-    while (hn > 0 && n < budget) {
-      const key = pop(), d = Math.floor(key / M), idx = key - d * M;
-      if (d > dst[idx]) continue;
+    const bx = ox[b], bz = oz[b], SX = sx, SY = sy, SZ = sz, KK = kind, BL = B, DD = D, DZZ = DZ_, stMap = SX * SZ;
+    const E = emmer, VOL = volgende, VOR = vorige;
+    let hui = huidig, inE = inEmmer, n = 0;
+    while (n < budget) {
+      while (hui < MAXC && E[hui] < 0) hui++;
+      if (hui >= MAXC) break;
+      const idx = E[hui], nx = VOL[idx];
+      E[hui] = nx;
+      if (nx >= 0) VOR[nx] = -1;
+      inE--;
+      if (dst[idx] !== hui) continue;   // kan niet met de koppelingen, maar veilig
+      const d = hui;
       n++;
-      const my = Math.floor(idx / vlak), rem = idx - my * vlak, lz = Math.floor(rem / D), lx = rem - lz * D;
+      const my = Math.floor(idx / vlak), rem = idx - my * vlak, lz = Math.floor(rem / DD), lx = rem - lz * DD;
       const mx = bx + lx, mz = bz + lz;
-      let e = betreed(mx, my, mz); if (e < 0) e = 0;
+      // De kolom van m van my-1 tot my+4 in één keer: voor de kosten (betreed) en de vrije ruimte bij vallen.
+      const colM = mz * SX + mx;
+      for (let j = 0; j < 6; j++) {
+        const yy = my - 1 + j;
+        mk[j] = yy < 0 ? 2 : yy >= SY ? 0 : KK[BL[yy * stMap + colM]];
+      }
+      const e = mk[0] !== 0 && mk[1] <= 1 && mk[2] <= 1 ? (mk[1] + mk[2]) * SLOOP : 0;
       const bkm = bk[idx];
-      for (let j = 0; j < 6; j++) mk[j] = k(mx, my + j, mz);   // de kolom van m (voor drops)
       for (let i = 0; i < 8; i++) {
         const dx = DX[i], dz = DZ[i], nlx = lx - dx, nlz = lz - dz;
-        if (nlx < 0 || nlz < 0 || nlx >= D || nlz >= DZ_) continue;
-        const nx = mx - dx, nz = mz - dz, diag = dx !== 0 && dz !== 0;
+        if (nlx < 0 || nlz < 0 || nlx >= DD || nlz >= DZZ) continue;
+        const nx = mx - dx, nz = mz - dz, diag = i >= 4;
         if (diag && e > 0) continue;
-        // De kolom van n van my-2 tot my+5 in één keer.
-        if (nx >= 0 && nz >= 0 && nx < sx && nz < sz && my >= 2 && my + 5 < sy) {
-          let o = ((my - 2) * sz + nz) * sx + nx; const st = sz * sx;
-          for (let j = 0; j < 8; j++, o += st) kc[j] = kind[B[o]];
-        } else for (let j = 0; j < 8; j++) kc[j] = k(nx, my - 2 + j, nz);
-        for (let ny = my - 1; ny <= my + 3; ny++) {
-          if (ny < 0 || ny >= sy) continue;
-          const f = ny - my + 2;                 // index van y = ny in kc
+        // De kolom van n van my-2 tot my+4 in één keer.
+        if (nx >= 0 && nz >= 0 && nx < SX && nz < SZ && my >= 2 && my + 4 < SY) {
+          let o = (my - 2) * stMap + nz * SX + nx;
+          for (let j = 0; j < 7; j++, o += stMap) kc[j] = KK[BL[o]];
+        } else for (let j = 0; j < 7; j++) kc[j] = k(nx, my - 2 + j, nz);
+        const ny0 = my > 0 ? my - 1 : 0, ny1 = my + 3 < SY ? my + 3 : SY - 1;
+        for (let ny = ny0; ny <= ny1; ny++) {
+          const f = ny - my + 2;
           if (kc[f - 1] === 0) continue;         // geen vloer
           const ka = kc[f], kb = kc[f + 1];
           if (ka > 1 || kb > 1) continue;
@@ -187,22 +188,42 @@ export function maakVeld(w, kind, R = 34) {
           } else if (r < 0) {
             if (e > 0) continue;
             let vrij = true;
-            for (let y = my + 2; y <= ny + 1; y++) if (mk[y - my] !== 0) { vrij = false; break; }
+            for (let y = my + 2; y <= ny + 1; y++) if (mk[y - my + 1] !== 0) { vrij = false; break; }
             if (!vrij) continue;
             c -= r;
           }
-          if (diag && (k(nx + dx, ny, nz) !== 0 || k(nx + dx, ny + 1, nz) !== 0 || k(nx, ny, nz + dz) !== 0 || k(nx, ny + 1, nz + dz) !== 0)) continue;
+          // Schuin: de twee hoekcellen naast n moeten vrij zijn (m en n liggen binnen het kader).
+          if (diag) {
+            const c1 = ny * stMap + nz * SX + mx, c2 = ny * stMap + mz * SX + nx;
+            if (KK[BL[c1]] !== 0 || KK[BL[c2]] !== 0) continue;
+            if (ny + 1 < SY && (KK[BL[c1 + stMap]] !== 0 || KK[BL[c2 + stMap]] !== 0)) continue;
+          }
           const nd = d + c;
           if (nd >= MAXC) continue;
           const nb = en > 0 ? bkm + 1 : 0;
           if (nb > BKMAX) continue;
-          const ni = ny * vlak + nlz * D + nlx;
-          if (nd < dst[ni]) { dst[ni] = nd; bk[ni] = nb; push(nd * M + ni); }
+          const ni = ny * vlak + nlz * DD + nlx;
+          if (nd < dst[ni]) {
+            const oud = dst[ni];
+            if (oud < INF) {   // lag al in een emmer: eruit halen en straks op de betere afstand terugzetten
+              const p = VOR[ni], nx2 = VOL[ni];
+              if (p >= 0) VOL[p] = nx2; else E[oud] = nx2;
+              if (nx2 >= 0) VOR[nx2] = p;
+            } else inE++;
+            dst[ni] = nd; bk[ni] = nb;
+            VOL[ni] = E[nd]; VOR[ni] = -1;
+            if (E[nd] >= 0) VOR[E[nd]] = ni;
+            E[nd] = ni;
+            if (inE > v.heapMax) v.heapMax = inE;
+          }
         }
       }
     }
     v.knopen += n;
-    if (hn === 0) {   // klaar: dit is nu het veld om te lezen
+    let leeg = hui >= MAXC;
+    if (!leeg) { while (hui < MAXC && E[hui] < 0) hui++; leeg = hui >= MAXC; }
+    huidig = hui; inEmmer = inE;
+    if (leeg) {   // klaar: dit is nu het veld om te lezen
       v.lees = b; v.bouwt = -1; v.leesTik = v.nu || 0; v.gebouwd++;
       lpos.set(bpos.subarray(0, nb * 3)); nl = nb; v.nDoelen = nb;
     }

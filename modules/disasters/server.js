@@ -12,6 +12,10 @@
  *
  * Sluitcodes: 4000 elders geopend · 4001 lobby vol · 4002 te veel berichten · 4003 plaats gemaakt · 4004 inactief
  *             4005 nog niet open (binnenkort) · alleen de beheerder en verbindingen vanaf de eigen machine mogen al wel.
+ * Versie: elke toestand krijgt `versie` (hash van de Disasters-bestanden, modules/disasters/versie.js). Een open
+ * tabblad met oude js-modules ziet het verschil en herlaadt (web/disasters/js/net.js, disasters.html).
+ * Leven: naast de WebSocket-ping antwoordt de server op { t: 'ping' } met { t: 'pong', servertijd } en telt elk
+ * bericht van de browser als teken van leven.
  */
 
 const fs = require('fs');
@@ -19,6 +23,7 @@ const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
 const { decodeMap } = require('./world/mapFormat');
 const { Lobby } = require('./lobby');
+const { berekenVersie } = require('./versie');
 
 const PAD = '/disasters/ws';
 const TPS = 20;
@@ -47,14 +52,19 @@ function middenVan(header) {
   return beste || [sx / 2, header.size[1], sz / 2];
 }
 
-function laadMaps(dir) {
+function laadMaps(dir, log = (...a) => console.warn('[DISASTERS]', ...a)) {
   const maps = [];
   for (const f of fs.readdirSync(dir).filter(n => /^[a-z0-9-]+\.vdm$/.test(n)).sort()) {
-    const { header } = decodeMap(fs.readFileSync(path.join(dir, f)));
     const bestand = path.join(dir, f);
-    // laad(): de hele map voor de rampen op de server (bij elke ronde opnieuw van schijf, klein en snel).
-    maps.push({ id: f.slice(0, -4), naam: header.naam || f.slice(0, -4), size: header.size, midden: middenVan(header),
-      laad: () => decodeMap(fs.readFileSync(bestand)) });
+    try {
+      const { header } = decodeMap(fs.readFileSync(bestand));
+      // laad(): de hele map voor de rampen op de server (bij elke ronde opnieuw van schijf, klein en snel).
+      maps.push({ id: f.slice(0, -4), naam: header.naam || f.slice(0, -4), size: header.size, midden: middenVan(header),
+        laad: () => decodeMap(fs.readFileSync(bestand)) });
+    } catch (e) {
+      // Een kapot mapbestand mag de server (en de andere maps) niet platleggen.
+      log(`map ${f} overgeslagen: ${e.message}`);
+    }
   }
   return maps;
 }
@@ -68,83 +78,127 @@ function laadMaps(dir) {
  * @param {string} [o.mapsDir]
  * @param {object} [o.instellingen]  overschrijft de timers van de lobby (tests)
  * @param {() => boolean} [o.isOpen]  staat het spel open voor bezoekers? (anders: binnenkort)
+ * @param {string} [o.versie]  overschrijft de versie (tests); standaard de hash van modules/disasters/versie.js
  */
-function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, isOpen = () => true, log = (...a) => console.log('[DISASTERS]', ...a) }) {
-  const maps = laadMaps(mapsDir || path.join(__dirname, '../../web/disasters/maps'));
-  const lobby = new Lobby({ maps, isAdmin, geefPunten, instellingen, log });
+function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, isOpen = () => true, versie = berekenVersie(), log = (...a) => console.log('[DISASTERS]', ...a) }) {
+  const maps = laadMaps(mapsDir || path.join(__dirname, '../../web/disasters/maps'), log);
+  const lobby = new Lobby({ maps, isAdmin, geefPunten, instellingen, versie, log });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
   function onUpgrade(req, socket, head) {
     let url;
-    try { url = new URL(req.url, 'http://x'); } catch { return; }
+    try { url = new URL(req.url, 'http://x'); } catch { try { socket.destroy(); } catch { /* al weg */ } return; }
     if (url.pathname !== PAD) return;   // niet van ons
-    const weiger = (code, tekst) => { socket.write(`HTTP/1.1 ${code} ${tekst}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
-    // Alleen vanaf onze eigen pagina (tegen verbindingen vanaf andere sites met de cookie van de speler).
-    const origin = req.headers.origin;
-    if (origin) {
-      let host = null;
-      try { host = new URL(origin).host; } catch { /* ongeldig */ }
-      if (host !== req.headers.host) return weiger(403, 'Forbidden');
+    const weiger = (code, tekst) => { try { socket.write(`HTTP/1.1 ${code} ${tekst}\r\nConnection: close\r\n\r\n`); } catch { /* al weg */ } socket.destroy(); };
+    let user, toegang;
+    try {
+      // Alleen vanaf onze eigen pagina (tegen verbindingen vanaf andere sites met de cookie van de speler).
+      const origin = req.headers.origin;
+      if (origin) {
+        let originHost = null, standaardPoort = '';
+        try { const u = new URL(origin); originHost = u.host.toLowerCase(); standaardPoort = u.protocol === 'https:' ? ':443' : u.protocol === 'http:' ? ':80' : ''; } catch { /* ongeldig */ }
+        let reqHost = String(req.headers.host || '').toLowerCase();
+        if (standaardPoort && reqHost.endsWith(standaardPoort)) reqHost = reqHost.slice(0, -standaardPoort.length);
+        if (!originHost || (originHost !== reqHost && originHost !== String(req.headers.host || '').toLowerCase())) return weiger(403, 'Forbidden');
+      }
+      user = null;
+      if (url.searchParams.has('gast')) user = maakGast(url.searchParams.get('gast'));
+      else try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
+      // De gamemode is openbaar: zonder login speel je als gast (geen punten, geen voorrang).
+      if (!user) user = maakGast();
+      // Nog niet open? Bezoekers krijgen de wachtpagina; de beheerder (en de eigen machine) mag al testen.
+      const host = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+      const lokaal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      toegang = isOpen() || lokaal || (user && isAdmin(user.id));
+    } catch (e) {
+      log('upgrade faalde:', e.message);
+      return weiger(500, 'Internal Server Error');
     }
-    let user = null;
-    if (url.searchParams.has('gast')) user = maakGast(url.searchParams.get('gast'));
-    else try { user = getUser(req); } catch (e) { log('getUser faalde:', e.message); }
-    // De gamemode is openbaar: zonder login speel je als gast (geen punten, geen voorrang).
-    if (!user) user = maakGast();
-    // Nog niet open? Bezoekers krijgen de wachtpagina; de beheerder (en de eigen machine) mag al testen.
-    const host = String(req.headers.host || '').replace(/:\d+$/, '');
-    const lokaal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-    const toegang = isOpen() || lokaal || (user && isAdmin(user.id));
-    wss.handleUpgrade(req, socket, head, ws => {
-      if (!toegang) { ws.close(4005, 'binnenkort'); return; }
-      verbonden(ws, user);
-    });
+    try {
+      wss.handleUpgrade(req, socket, head, ws => {
+        ws.on('error', () => {});   // ook afgewezen of direct gesloten sockets mogen geen fout gooien
+        if (!toegang) { try { ws.close(4005, 'binnenkort'); } catch { /* al weg */ } return; }
+        verbonden(ws, user);
+      });
+    } catch (e) {
+      log('upgrade mislukt:', e.message);
+      try { socket.destroy(); } catch { /* al weg */ }
+    }
+  }
+
+  function safeTick() {
+    try { lobby.tick(Date.now()); } catch (e) { log('tick faalde:', e.stack || e.message); }
   }
 
   function verbonden(ws, user) {
-    const send = obj => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); };
+    const send = obj => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      try { ws.send(JSON.stringify(obj)); } catch (e) { log('bericht sturen faalde:', e.message); }
+    };
     // De lobby geeft de code mee (4000 elders, 4003 plaats gemaakt, 4004 inactief).
-    const sluit = (reden, code = 4000) => ws.close(code, reden);
+    const sluit = (reden, code = 4000) => { try { ws.close(code, reden); } catch { /* al weg */ } };
     const s = lobby.join(user, send, Date.now(), sluit);
-    if (!s) { ws.close(4001, 'vol'); return; }
+    if (!s) { try { ws.close(4001, 'vol'); } catch { /* al weg */ } return; }
     // Posities (binair): achterblijvers (volle buffer) slaan een update over in plaats van op te stapelen.
-    s.sendBin = buf => { if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 64 * 1024) ws.send(buf); };
+    s.sendBin = buf => {
+      if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 64 * 1024) return;
+      try { ws.send(buf); } catch { /* verbinding sluit */ }
+    };
     // Blokwijzigingen (binair) mogen nooit wegvallen, anders loopt de wereld uit de pas.
-    s.sendBlok = buf => { if (ws.readyState === WebSocket.OPEN) ws.send(buf); };
+    s.sendBlok = buf => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      try { ws.send(buf); } catch (e) { log('blokken sturen faalde:', e.message); }
+    };
     ws.levend = true;
     ws.on('pong', () => { ws.levend = true; });
-    let venster = Date.now(), aantal = 0;
+    let venster = Date.now(), aantal = 0, teVeel = false;
     ws.on('message', (data, binair) => {
       const nu = Date.now();
+      ws.levend = true;
+      if (teVeel) return;
+      // Een vervangen verbinding (tweede tabblad) mag niet meer voor de speler praten zolang het sluiten duurt.
+      if (lobby.spelers.get(user.id)?.send !== send) return;
       if (nu - venster >= 1000) { venster = nu; aantal = 0; }
-      if (++aantal > MAX_BERICHTEN_PER_S) { ws.close(4002, 'te veel berichten'); return; }
-      if (binair) { lobby.positie(user.id, Buffer.isBuffer(data) ? data : Buffer.concat([].concat(data)), nu); return; }
-      let m;
-      try { m = JSON.parse(data.toString('utf8')); } catch { return; }
-      lobby.bericht(user.id, m, nu);
+      if (++aantal > MAX_BERICHTEN_PER_S) { teVeel = true; sluit('te veel berichten', 4002); return; }
+      try {
+        if (binair) {
+          const buf = Buffer.isBuffer(data) ? data : Buffer.concat(Array.isArray(data) ? data : [Buffer.from(data)]);
+          lobby.positie(user.id, buf, nu);
+          return;
+        }
+        let m;
+        try { m = JSON.parse(data.toString('utf8')); } catch { return; }
+        // Hartslag van de browser (js/net.js): meteen antwoorden, niet als lobby-activiteit tellen.
+        if (m && m.t === 'ping') { send({ t: 'pong', servertijd: nu }); return; }
+        lobby.bericht(user.id, m, nu);
+      } catch (e) { log('bericht verwerken faalde:', e.stack || e.message); }
     });
-    ws.on('close', () => lobby.leave(user.id, Date.now(), send));
+    ws.on('close', () => { try { lobby.leave(user.id, Date.now(), send); } catch (e) { log('leave faalde:', e.message); } });
     ws.on('error', () => {});
-    lobby.tick(Date.now());   // meteen de toestand naar de nieuwe speler
+    safeTick();   // meteen de toestand naar de nieuwe speler
   }
 
   httpServer.on('upgrade', onUpgrade);
-  const klok = setInterval(() => lobby.tick(Date.now()), 1000 / TPS);
+  const klok = setInterval(safeTick, 1000 / TPS);
   const ping = setInterval(() => {
     for (const ws of wss.clients) {
-      if (!ws.levend) { ws.terminate(); continue; }
-      ws.levend = false; ws.ping();
+      try {
+        if (ws.readyState !== WebSocket.OPEN) continue;
+        if (!ws.levend) { ws.terminate(); continue; }
+        ws.levend = false; ws.ping();
+      } catch (e) { log('ping faalde:', e.message); }
     }
   }, PING_MS);
   klok.unref?.(); ping.unref?.();
-  log(`WebSocket actief op ${PAD} (${maps.length} map${maps.length === 1 ? '' : 's'}: ${maps.map(m => m.id).join(', ')})`);
+  log(`WebSocket actief op ${PAD} (${maps.length} map${maps.length === 1 ? '' : 's'}: ${maps.map(m => m.id).join(', ')}, versie ${versie})`);
 
   return {
     lobby,
+    versie,
     close() {
       clearInterval(klok); clearInterval(ping);
       httpServer.off('upgrade', onUpgrade);
-      for (const ws of wss.clients) ws.close(1001, 'herstart');
+      for (const ws of wss.clients) { try { ws.close(1001, 'herstart'); } catch { /* al weg */ } }
       wss.close();
     },
   };

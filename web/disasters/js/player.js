@@ -1,6 +1,24 @@
 // Speler: zwaartekracht, lopen, springen, ladders en zwemmen, met botsingen tegen de blokvormen.
 // Bewust zonder Three.js, zodat de natuurkunde ook in Node te testen is.
 // Coördinaten: x/z horizontaal, y omhoog; pos = midden van de voeten.
+//
+// Ladderregels (balans 16 dec 2026):
+// - Springen (of vooruit tegen de ladder duwen) klimt omhoog; sluipen houdt je op de ladder, anders zak je hooguit
+//   PLAYER.ladderFall per tick. Bovenaan de ladder geeft springen nog één sprong (ook tijdens Aan de grond).
+// - Klimmen gaat net als eerst met 0,118 per tick (~2,35 blok/s).
+// - Een ladderblok is zelf geen water. Staat er water of lava naast of boven, dan telt die ladder voor de speler als
+//   nat: je verdrinkt, krijgt vloed- en lavaschade en water sleept je zoals overal. Zo blijf je op een ladder onder
+//   water niet droog leven (bij Overstroming worden alleen luchtblokken water; de ladder zelf blijft staan).
+// - Vallen langs een ladder of in water vangt je val op (zoals in Minecraft). Een ladder boven lava blijft veilig
+//   zolang je niet op de lava staat: De vloer is lava en Brekende grond kijken alleen naar blokken onder de voeten.
+//
+// Gravity Shift (ramp, 16 dec 2026): `player.gravityShift = true` laat de speler zweven met omgedraaide
+// hoogtebesturing: springen (spatie) duwt omlaag, sluipen (en shift/sprint, dat in deze modus de stijgknop is) duwt
+// omhoog, zonder hoogte-invoer hoor je stil te hangen (verticale snelheid dempt). Horizontaal blijft WASD normaal;
+// sluipen vertraagt niet en beschermt niet tegen van randen lopen, en er wordt niet gesprint. Geen valschade tijdens
+// het zweven. Stopt de modus hoog in de lucht, dan krijg je een veilige landing (`zachteLanding`): begrensde
+// daalsnelheid en geen valschade tot je de grond (of water/ladder) raakt. Staat de vlag uit, dan is alles precies
+// zoals vroeger.
 
 import { shapeBoxes } from './shapes.js';
 
@@ -43,11 +61,21 @@ export const PLAYER = {
   bounceMin: 0.1,    // trager vallen dan dit (blokken per tick) = gewoon landen, anders blijf je eindeloos trillen
   slimeSlip: 0.8,    // gladheid van slijm (gewone blokken 0,6): trager optrekken, langer doorglijden
   slimeWalk: 0.4,    // lopen op slijm remt elke tick af tot deze factor
+  // Gravity Shift (alleen actief met player.gravityShift; normale speler onveranderd).
+  gsOp: 0.05,        // versnelling omhoog per tick (sluipen/shift), blokken per tick²
+  gsNeer: 0.06,      // versnelling omlaag per tick (springen)
+  gsMaxOp: 0.23,     // hoogste stijgsnelheid (~4,6 blok/s)
+  gsMaxNeer: 0.21,   // hoogste daalsnelheid (~4,2 blok/s)
+  gsZweefDemp: 0.72, // demping van de hoogtesnelheid zonder hoogte-invoer: je hangt stil (zweven)
+  gsValSnelheid: 0.35, // hoogste daalsnelheid tijdens de veilige landing na Gravity Shift (~7 blok/s)
   // Geen automatisch herstel: levens komen alleen terug via heal() (bijv. later een powerup).
 };
 
 const EPS = 1e-4;
 const HOEKEN = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+// Buren voor een ladder die in water/lava staat: horizontaal en erboven (niet eronder: een ladder boven water of
+// lava is droog zolang je er niet in staat).
+const NAT_BUREN = [1, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1, 0];
 
 // Botsingskaders per paletnummer, uit de header van de map.
 export function collisionTable(header) {
@@ -87,6 +115,11 @@ export class Player {
     this.springenUit = false;            // Aan de grond: niet springen (ladders, zwemmen en opstappen werken wel)
     this.sprintenUit = false;            // Black-out: niet sprinten (blindheid, zoals Minecraft)
     this.valUit = false;                 // Geen valschade (tijdens het verspreiden: je valt daar alleen van je spawnpunt)
+    // Gravity Shift (zie de uitleg bovenaan): zweven met spatie omlaag en sluipen/shift omhoog. Alleen aan zolang de
+    // ramp hem aanzet; resetHealth() en spawn() zetten hem weer uit. zachteLanding vangt het einde van de ramp op.
+    this.gravityShift = false;
+    this.zachteLanding = false;
+    this.hoofdTeller = 0;                // ticks tot de volgende 'hoofd'-melding (voorkomt geluidsspam tegen een plafond)
     // Per-speler modifiers voor de PvP-rampen (Weerwolf, Hete aardappel, Zuivering, Wisselen). Ze staan ook in
     // resetHealth(), zodat een respawn of spawn() weer met de gewone speler begint.
     this.snelheid = 1;                   // × de versnelling in tick() (lopen, sprinten, lucht; ook zwemmen/lava)
@@ -122,6 +155,8 @@ export class Player {
     this.snelheid = 1;
     this.sprong = 1;
     this.rampImmuun = false;
+    this.gravityShift = false;
+    this.zachteLanding = false;
   }
 
   // Schade oplopen. cause: 'val', 'void', of later de naam van een ramp. Geeft de echte schade terug.
@@ -190,6 +225,15 @@ export class Player {
     this.prev = { ...this.pos };
     this.vel = { x: 0, y: 0, z: 0 };
     this.fallDistance = 0;
+  }
+
+  // Gravity Shift netjes beëindigen: de ramp zet de modus aan/uit. Hang je nog in de lucht, dan val je met een
+  // begrensde snelheid en zonder valschade naar de grond tot je landt (zachteLanding); zo doodt het einde je niet.
+  stopGravityShift() {
+    if (!this.gravityShift) return;
+    this.gravityShift = false;
+    this.fallDistance = 0;
+    this.zachteLanding = !this.dead && !this.onGround && !this.inLiquid && !this.onLadder;
   }
 
   // Stand tussen de laatste twee ticks, voor de camera.
@@ -293,13 +337,33 @@ export class Player {
     return null;
   }
 
+  // Vloeistof bij (x, y, z): 0 = droog, 1 = water, 2 = lava (3 = beide).
+  // Een ladderblok is zelf geen vloeistof, maar bij Overstroming worden alleen luchtblokken water: de ladder blijft
+  // staan terwijl het water eromheen staat. Zo'n ladder telt voor de speler als nat, anders zou je eronder droog
+  // blijven en geen adem verliezen. Kijk daarvoor naar de buren horizontaal en erboven (NAT_BUREN).
+  vloeistof(x, y, z) {
+    let t = this.table[this.world.getBlock(x, y, z)];
+    if (!t) return 0;
+    if (t.liquid) return t.hot ? 2 : 1;
+    if (!t.climb) return 0;
+    let soort = 0;
+    for (let i = 0; i < NAT_BUREN.length; i += 3) {
+      t = this.table[this.world.getBlock(x + NAT_BUREN[i], y + NAT_BUREN[i + 1], z + NAT_BUREN[i + 2])];
+      if (t?.liquid) soort |= t.hot ? 2 : 1;
+    }
+    return soort;
+  }
+
   // Raakt het kader een blok met deze eigenschap?
   touches(key, grow = 0, lift = 0) {
     const [x0, y0, z0, x1, y1, z1] = this.aabb({ ...this.pos, y: this.pos.y + lift });
     for (let y = Math.floor(y0); y <= Math.floor(y1 - EPS); y++)
       for (let z = Math.floor(z0 - grow); z <= Math.floor(z1 + grow - EPS); z++)
-        for (let x = Math.floor(x0 - grow); x <= Math.floor(x1 + grow - EPS); x++)
-          if (this.table[this.world.getBlock(x, y, z)]?.[key]) return true;
+        for (let x = Math.floor(x0 - grow); x <= Math.floor(x1 + grow - EPS); x++) {
+          if (key === 'liquid') { if (this.vloeistof(x, y, z)) return true; }
+          else if (key === 'hot') { if (this.vloeistof(x, y, z) & 2) return true; }
+          else if (this.table[this.world.getBlock(x, y, z)]?.[key]) return true;
+        }
     return false;
   }
 
@@ -383,23 +447,28 @@ export class Player {
     const inv = this.invoer;
     inv.forward = forward; inv.right = right; inv.yaw = yaw; inv.jump = jump; inv.sprint = sprint; inv.sneak = sneak;
     const v = this.vel;
+    const zweef = this.gravityShift && !this.dead;   // Gravity Shift (alleen levende spelers)
+    if (this.hoofdTeller > 0) this.hoofdTeller--;
+    if (zweef) this.zachteLanding = false;
     // Is de wereld veranderd (ramp)? Dan zitten we misschien vast in een nieuw blok.
     if (this.world.version !== this.worldVersion) { this.worldVersion = this.world.version; this.unstick(); }
     this.inLiquid = this.touches('liquid');
     this.inLava = this.inLiquid && this.touches('hot');
     this.onLadder = this.touches('climb', 0.05);
     this.sneaking = sneak;
-    if (forward || right || jump || sneak) this.invoerTicks++;
-    // Sprinten alleen vooruit en niet tijdens sluipen; blijft aan tot je stopt.
-    if (sprint && forward > 0 && !sneak && !this.sprintenUit) this.sprinting = true;
-    if (forward <= 0 || sneak || this.sprintenUit) this.sprinting = false;
+    if (forward || right || jump || sneak || (zweef && sprint)) this.invoerTicks++;
+    // Sprinten alleen vooruit en niet tijdens sluipen; blijft aan tot je stopt. In Gravity Shift is shift/sprint de
+    // stijgknop en wordt er niet gesprint (anders zou je tegelijk sneller én omhoog gaan).
+    if (!zweef && sprint && forward > 0 && !sneak && !this.sprintenUit) this.sprinting = true;
+    if (zweef || forward <= 0 || sneak || this.sprintenUit) this.sprinting = false;
 
     // Invoer in de kijkrichting, genormaliseerd.
     let mx = -Math.sin(yaw) * forward + Math.cos(yaw) * right;
     let mz = -Math.cos(yaw) * forward - Math.sin(yaw) * right;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    if (sneak) { mx *= PLAYER.sneak; mz *= PLAYER.sneak; }
+    // In Gravity Shift is sluipen de stijgknop: niet horizontaal vertragen (en verderop ook geen randbeveiliging).
+    if (sneak && !zweef) { mx *= PLAYER.sneak; mz *= PLAYER.sneak; }
     mx *= 0.98; mz *= 0.98;
 
     let accel, drag;
@@ -412,18 +481,33 @@ export class Player {
     }
     else { accel = this.sprinting ? PLAYER.airSprint : PLAYER.air; drag = PLAYER.airDrag; }
 
-    // Op de grond altijd gewoon springen, ook als je kader net water raakt (rand van een vijver of fontein);
-    // alleen zwevend in het water zwem je omhoog.
-    if (jump && this.onGround && !this.springenUit) {
-      v.y = PLAYER.jump * this.sprong;
-      if (this.sprinting) { v.x += -Math.sin(yaw) * PLAYER.sprintJump; v.z += -Math.cos(yaw) * PLAYER.sprintJump; }
+    if (zweef) {
+      // Gravity Shift: geen gewone sprong of zwaartekracht. Spatie (jump) duwt omlaag, sluipen (en shift/sprint, de
+      // stijgknop in deze modus) duwt omhoog; zonder hoogte-invoer dempt de snelheid naar 0 en blijf je hangen.
+      // Allebei tegelijk heft elkaar op (zweven). De snelheid is altijd begrensd, ook na wegslingeren.
+      const op = sneak || sprint, neer = jump;
+      if (op && !neer) v.y += PLAYER.gsOp * this.snelheid;
+      else if (neer && !op) v.y -= PLAYER.gsNeer * this.snelheid;
+      else {
+        v.y *= PLAYER.gsZweefDemp;
+        if (v.y > -0.002 && v.y < 0.002) v.y = 0;   // echt stil hangen (geen oneindig kleine drift)
+      }
+      if (v.y > PLAYER.gsMaxOp) v.y = PLAYER.gsMaxOp;
+      else if (v.y < -PLAYER.gsMaxNeer) v.y = -PLAYER.gsMaxNeer;
+    } else {
+      // Op de grond altijd gewoon springen, ook als je kader net water raakt (rand van een vijver of fontein);
+      // alleen zwevend in het water zwem je omhoog.
+      if (jump && this.onGround && !this.springenUit) {
+        v.y = PLAYER.jump * this.sprong;
+        if (this.sprinting) { v.x += -Math.sin(yaw) * PLAYER.sprintJump; v.z += -Math.cos(yaw) * PLAYER.sprintJump; }
+      }
+      else if (jump && this.inLiquid) v.y += 0.04;
     }
-    else if (jump && this.inLiquid) v.y += 0.04;
     accel *= PLAYER.speedScale * this.snelheid;
     v.x += mx * accel;
     v.z += mz * accel;
 
-    if (this.onLadder) {
+    if (this.onLadder && !zweef) {
       v.x = Math.max(-0.15, Math.min(0.15, v.x));
       v.z = Math.max(-0.15, Math.min(0.15, v.z));
       v.y = Math.max(v.y, sneak ? 0 : -PLAYER.ladderFall);
@@ -449,8 +533,8 @@ export class Player {
       else if (Math.abs(m.dy - dy / parts) > EPS) stepped = null;   // daarna gewoon ergens op/tegen gekomen
     }
 
-    // Sluipen: niet van een rand af lopen.
-    if (sneak && this.onGround && !this.inLiquid) {
+    // Sluipen: niet van een rand af lopen. In Gravity Shift is sluipen de stijgknop, dus daar niet.
+    if (sneak && this.onGround && !this.inLiquid && !zweef) {
       const fall = (b) => this.boxesIn(b[0] + 0.05, b[1] - 0.6, b[2] + 0.05, b[3] - 0.05, b[1], b[5] - 0.05).length === 0;
       const tryX = [r.box[0], box[1], box[2], r.box[3], box[4], box[5]];
       if (fall(tryX)) { r.box[0] = box[0]; r.box[3] = box[3]; r.dx = 0; v.x = 0; }
@@ -470,21 +554,30 @@ export class Player {
     const bounced = slimeLanding && !sneak;
     if (bounced) { v.y = -dy; this.events.push({ type: 'stuiter', kracht: -dy }); }
     // Sluipend op slijm geland: niet stuiteren en meteen stilstaan, ook horizontaal (geen doorglijden).
-    if (slimeLanding && sneak) { v.x = 0; v.z = 0; }
+    if (slimeLanding && sneak && !zweef) { v.x = 0; v.z = 0; }
     this.onGround = support && v.y <= 0;
     if (this.onGround) v.y = 0;
     // Lopen op slijm remt af (ook tijdens sluipen, anders glijd je door).
     if (this.onGround && this.onBouncy(fb)) { v.x *= PLAYER.slimeWalk; v.z *= PLAYER.slimeWalk; }
     else if (dy > 0 && r.dy < dy - EPS && !stepped) {   // hoofd gestoten
-      if (dy > 0.1) this.events.push({ type: 'hoofd' });
+      if (dy > 0.1 && (!zweef || this.hoofdTeller === 0)) {
+        this.events.push({ type: 'hoofd' });
+        if (zweef) this.hoofdTeller = 8;   // niet elke paar ticks geluid tegen een plafond aan
+      }
       v.y = 0;
     }
 
     // Demping en zwaartekracht na het bewegen, zoals in Minecraft.
     v.x *= drag; v.z *= drag;
-    if (this.inLava) v.y = v.y * 0.5 - 0.02;
+    if (zweef) {
+      // Gravity Shift: geen zwaartekracht (ook niet in water of lava); de hoogtesnelheid is hierboven al bijgewerkt.
+    } else if (this.inLava) v.y = v.y * 0.5 - 0.02;
     else if (this.inLiquid) v.y = v.y * 0.8 - 0.02;
-    else v.y = (v.y - PLAYER.gravity) * PLAYER.vDrag;
+    else {
+      v.y = (v.y - PLAYER.gravity) * PLAYER.vDrag;
+      // Veilige landing na Gravity Shift: niet te snel vallen (valschade telt zolang niet mee, zie updateHealth).
+      if (this.zachteLanding && v.y < -PLAYER.gsValSnelheid) v.y = -PLAYER.gsValSnelheid;
+    }
 
     this.pos = { x: (r.box[0] + r.box[3]) / 2, y: r.box[1], z: (r.box[2] + r.box[5]) / 2 };
     // Voetstappen (geluid): afstand over de grond, of omhoog/omlaag langs een ladder.
@@ -504,8 +597,9 @@ export class Player {
     if (this.hurtTicks > 0) this.hurtTicks--;
     this.sinceDamage++;
     // Ladder en water vangen je val op (ook landen in water: geen schade). Tijdens het verspreiden telt een val
-    // helemaal niet mee (valUit): je valt daar alleen van je spawnpunt naar de grond.
-    if (this.onLadder || this.inLiquid || this.touches('liquid') || this.valUit) this.fallDistance = 0;
+    // helemaal niet mee (valUit): je valt daar alleen van je spawnpunt naar de grond. In Gravity Shift (en tijdens
+    // de veilige landing daarna) telt vallen niet mee: je zweeft en valt niet te pletter.
+    if (this.onLadder || this.inLiquid || this.touches('liquid') || this.valUit || (this.gravityShift && !this.dead) || this.zachteLanding) this.fallDistance = 0;
     else if (fell < 0) this.fallDistance -= fell;
     if (this.onGround) {
       if (!this.wasGround && !this.dead) this.events.push({ type: 'land', val: this.fallDistance, mat: this.matOnder() });
@@ -513,6 +607,8 @@ export class Player {
       if (dmg > 0) this.damage(dmg, 'val');
       this.fallDistance = 0;
     }
+    // De veilige landing is klaar zodra je de grond, het water of een ladder raakt.
+    if (this.zachteLanding && (this.onGround || this.inLiquid || this.onLadder)) this.zachteLanding = false;
     if (this.pos.y < PLAYER.voidY && !this.dead) this.damage(Infinity, 'void');
     // Water dat op deze kaart als de leegte werkt (bijv. de zee onder de Oil Rig): markers.doodWater is de
     // bovenste laag daarvan (mapcoördinaten). Alleen dat lage water doodt; water hoger op de kaart blijft zwemwater.
@@ -545,8 +641,8 @@ export class Player {
   // Adem: met je hoofd onder water loopt de luchtbalk leeg, daarna elke seconde schade ('verdronken').
   updateAir() {
     const eyeY = this.pos.y + (this.sneaking ? PLAYER.sneakEye : PLAYER.eye);
-    const b = this.world.getBlock(Math.floor(this.pos.x), Math.floor(eyeY), Math.floor(this.pos.z));
-    this.eyeInLiquid = !!this.table[b]?.liquid && !this.table[b].hot;   // in lava raak je geen adem kwijt
+    // Alleen water telt (in lava raak je geen adem kwijt); een ladder in water telt ook als water (zie vloeistof).
+    this.eyeInLiquid = (this.vloeistof(Math.floor(this.pos.x), Math.floor(eyeY), Math.floor(this.pos.z)) & 1) !== 0;
     if (this.dead) return;
     if (!this.eyeInLiquid) {
       this.air = Math.min(PLAYER.maxAir, this.air + PLAYER.airRefill);

@@ -15,7 +15,8 @@
  *
  * Berichten van de browser ({ t, ... }):
  *   stem { map }          tijdens stemmen
- *   geladen { map }       de map staat klaar in de browser
+ *   geladen { map, ronde? }  de map staat klaar in de browser (idempotent; herhalen na reconnect mag)
+ *   ping                  hartslag: de server antwoordt met pong (server.js)
  *   dood { oorzaak }      eigen speler gestorven (de browser rekent de eigen schade uit)
  *   ramp { id, b }        bericht voor het server-deel van een ramp (rampen.js)
  *   herstel {}            de controle van de wereld klopte niet: stuur alles opnieuw (hooguit eens per 3 s)
@@ -23,7 +24,8 @@
  *                         ramp { id, aan } (ramp starten/stoppen; alleen in verspreiden en spel),
  *                         golven { aan } (automatische golven aan/uit), golf (de volgende golf nu)
  * Berichten naar de browser:
- *   toestand { ... }      na elke verandering (zie snapshot()), met servertijd voor de klok
+ *   toestand { ... }      na elke verandering (zie snapshot()), met servertijd en versie voor klok/update-controle
+ *   pong { servertijd }   antwoord op ping
  *   dood { id, naam, oorzaak }
  *   uitslag { overlevers: [{ id, naam, punten }], deelnemers, puntenAan }
  *   fout { tekst }
@@ -89,13 +91,15 @@ class Lobby {
    * @param {(id) => boolean} [o.isAdmin]
    * @param {() => number} [o.random]
    * @param {object} [o.instellingen]  overschrijft STANDAARD
+   * @param {string} [o.versie]  versie van de Disasters-code (modules/disasters/versie.js), voor het bijwerken van browsers
    */
-  constructor({ maps, geefPunten = () => {}, isAdmin = () => false, random = Math.random, instellingen = {}, log = () => {} }) {
+  constructor({ maps, geefPunten = () => {}, isAdmin = () => false, random = Math.random, instellingen = {}, versie = null, log = () => {} }) {
     if (!maps?.length) throw new Error('Disasters: geen maps');
     this.maps = maps;
     this.geefPunten = geefPunten;
     this.isAdmin = isAdmin;
     this.random = random;
+    this.versie = versie;
     this.log = log;
     this.cfg = { ...STANDAARD, ...instellingen };
     this.puntenAan = true;           // testmenu: punten uitzetten tijdens tests
@@ -202,6 +206,7 @@ class Lobby {
     this.spelers.delete(s.id);
     this.log(`${s.naam} verwijderd (${reden})`);
     this.vuil = true;
+    if (this.fase === 'stemmen') this.iedereenGestemd();
     // Wie als laatste nog aan het laden was, houdt de fase anders onnodig tot de timer wacht.
     if (this.fase === 'laden') this.controleerGeladen();
   }
@@ -225,6 +230,7 @@ class Lobby {
     else this.spelers.delete(id);
     this.log(`${s.naam} ging weg`);
     this.vuil = true;
+    if (this.fase === 'stemmen') this.iedereenGestemd();
     // De laatste trage lader weg? Dan hoeft de fase niet op de timer te wachten.
     if (this.fase === 'laden') this.controleerGeladen();
     this.controleerLeeg();
@@ -235,6 +241,8 @@ class Lobby {
     // Niemand (behalve bots) meer verbonden: alles stil.
     this.spelers.clear();
     this.fase = 'wachten'; this.eindigt = 0; this.map = null;
+    this.golven = null; this.eindfaseAan = false; this.speltijd = 0; this.deelnemers = 0;
+    this.puntenRonde = false; this.stemSneller = false;
     this.rampen.nieuweWereld(null);
     this.vuil = true;
   }
@@ -250,17 +258,25 @@ class Lobby {
       case 'stem':
         if (this.fase === 'stemmen' && this.maps.some(k => k.id === m.map)) { s.stem = m.map; this.vuil = true; this.iedereenGestemd(); }
         break;
-      case 'geladen':
-        // Al geladen (pagina herladen tijdens de ronde): alleen de rampen en blokken opnieuw sturen.
-        if (this.map && m.map === this.map.id && s.geladen) this.rampenBijLaden(s);
-        else if (this.map && m.map === this.map.id) {
+      case 'geladen': {
+        if (!this.map || m.map !== this.map.id) break;
+        // Een oude ronde (bijv. traag laden terwijl de volgende ronde al begon) mag nooit als 'geladen' voor de
+        // nieuwe ronde tellen. Zonder ronde (oudere client/tests) blijft het op de mapnaam.
+        if (m.ronde != null && m.ronde !== this.ronde) break;
+        const nieuw = !s.geladen;
+        if (nieuw) {
           s.geladen = true; this.vuil = true;
-          this.rampenBijLaden(s);
           // Laat klaar met laden tijdens het verspreiden: alsnog op het spawnpunt.
           if (this.fase === 'verspreiden' && s.rol === 'speler') s.levend = true;
-          if (this.fase === 'laden') this.controleerGeladen();
         }
+        // Idempotent: ook bij een herhaling (bijv. pagina herladen tijdens de ronde, of netwerk-retry) sturen we de
+        // rampen en alle blokken opnieuw; de browser zet daar zijn wereld weer gelijk aan de server. Begrens het
+        // opnieuw opsturen (gzip van de hele veranderlijst) tot 5 keer per seconde per speler tegen misbruik.
+        if (nu - (s.allesVenster || 0) >= 1000 || nieuw) { s.allesVenster = nu; s.allesAantal = 0; }
+        if ((s.allesAantal || 0) < 5) { s.allesAantal = (s.allesAantal || 0) + 1; this.rampenBijLaden(s); }
+        if (this.fase === 'laden') this.controleerGeladen();
         break;
+      }
       case 'dood':
         this.dood(s, typeof m.oorzaak === 'string' ? m.oorzaak.slice(0, OORZAAK_MAX) : 'onbekend');
         break;
@@ -274,10 +290,13 @@ class Lobby {
           this.rampenBijLaden(s);
         }
         break;
-      case 'admin':
-        if (this.isAdmin(id)) this.admin(s, m);
+      case 'admin': {
+        let mag = false;
+        try { mag = this.isAdmin(id); } catch (e) { this.log(`isAdmin faalde: ${e.message}`); }
+        if (mag) this.admin(s, m);
         else s.send?.({ t: 'fout', tekst: 'Alleen voor de beheerder.' });
         break;
+      }
     }
   }
 
@@ -392,7 +411,7 @@ class Lobby {
       case 'punten': this.puntenAan = !!m.aan; break;
       case 'toeschouwer': {
         const d = this.spelers.get(String(m.id));
-        if (d) { if (this.fase === 'spel') this.dood(d, 'beheerder'); else d.rol = 'toeschouwer'; }
+        if (d) { if (this.fase === 'spel') this.dood(d, 'beheerder'); else { d.rol = 'toeschouwer'; d.levend = false; } }
         break;
       }
       case 'bot+': {
@@ -445,9 +464,11 @@ class Lobby {
 
   naarStemmen() {
     this.fase = 'stemmen'; this.zetTimer(this.cfg.stemmen); this.map = null; this.stemSneller = false;
+    this.golven = null; this.eindfaseAan = false; this.speltijd = 0; this.deelnemers = 0; this.puntenRonde = false;
     this.rampen.nieuweWereld(null);
     for (const s of this.spelers.values()) {
       s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null; s.pos = null;
+      s.herstelNa = 0; s.terugTot = 0; s.wegSinds = 0; s.inhalen = false;
     }
     this.vuil = true;
   }
@@ -502,17 +523,20 @@ class Lobby {
     let n = 0, telt = 0;
     for (const s of this.spelers.values()) {
       // Alleen wie de map heeft en speler is doet mee; de rest kijkt toe.
-      if (s.rol === 'speler' && s.geladen && s.verbonden) { s.deelnemer = true; s.levend = true; n++; if (!s.gast) telt++; }
+      if (s.rol === 'speler' && s.geladen && s.verbonden) { s.deelnemer = true; s.levend = true; n++; if (!s.gast && !s.bot) telt++; }
       else { s.rol = 'toeschouwer'; s.levend = false; s.deelnemer = false; }
     }
     this.deelnemers = n;
-    // Gasten tellen niet mee voor het minimum (zie server.js).
+    // Gasten en bots tellen niet mee voor het minimum (zie server.js).
     this.puntenRonde = this.puntenAan && telt >= this.cfg.minDeelnemers;
     this.log(`spel gestart met ${n} deelnemers (punten ${this.puntenRonde ? 'aan' : 'uit'})`);
     this.vuil = true;
     if (!n) { this.naarUitslag(); return; }
     this.golven = null; this.eindfaseAan = false;
-    if (this.cfg.golven) this.startGolven();
+    if (this.cfg.golven) {
+      try { this.startGolven(); }
+      catch (e) { this.log(`golven starten mislukt: ${e.message}`); this.golven = null; }
+    }
   }
 
   startGolven() {
@@ -594,7 +618,7 @@ class Lobby {
     for (const s of this.spelers.values()) if (s.stem) stemmen.set(s.stem, (stemmen.get(s.stem) || 0) + 1);
     return {
       t: 'toestand',
-      fase: this.fase, eindigt: this.eindigt, servertijd: this.nu, ronde: this.ronde,
+      fase: this.fase, eindigt: this.eindigt, servertijd: this.nu, ronde: this.ronde, versie: this.versie,
       tempo: this.fase === 'stemmen' && this.stemSneller ? 2 : 1,
       eind: this.fase === 'spel' && !!this.eindfaseAan,   // laatste 20 s (rode rand, ook na herladen)
       map: this.map ? { id: this.map.id, naam: this.map.naam, midden: this.map.midden } : null,
@@ -614,11 +638,20 @@ class Lobby {
     const snap = this.snapshot();
     // jijPlek: je laatst bekende positie, om na herladen/terugkomen tijdens het spel daar verder te gaan.
     for (const s of this.spelers.values()) {
-      s.send?.({ ...snap, jij: s.id, admin: this.isAdmin(s.id), jijPlek: s.pos ? [s.pos.x, s.pos.y, s.pos.z] : null });
+      if (!s.send) continue;
+      let admin = false;
+      try { admin = this.isAdmin(s.id); } catch (e) { this.log(`isAdmin faalde: ${e.message}`); }
+      try { s.send({ ...snap, jij: s.id, admin, jijPlek: s.pos ? [s.pos.x, s.pos.y, s.pos.z] : null }); }
+      catch (e) { this.log(`toestand naar ${s.naam} mislukt: ${e.message}`); }
     }
   }
 
-  stuurAlle(obj) { for (const s of this.spelers.values()) s.send?.(obj); }
+  stuurAlle(obj) {
+    for (const s of this.spelers.values()) {
+      if (!s.send) continue;
+      try { s.send(obj); } catch (e) { this.log(`bericht naar ${s.naam} mislukt: ${e.message}`); }
+    }
+  }
 }
 
 module.exports = { Lobby, FASES, STANDAARD, POS, VLAG, MUUR, leesPositie };

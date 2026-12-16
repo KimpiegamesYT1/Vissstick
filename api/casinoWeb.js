@@ -123,6 +123,7 @@ const chat = require('../modules/chat');
 const adminPanel = require('../modules/adminPanel');
 const skins = require('../modules/skins');
 const disastersInstellingen = require('../modules/disasters/instellingen');
+const { berekenVersie: disastersVersie } = require('../modules/disasters/versie');
 const { createRateLimiter, getClientIp } = require('./security');
 
 const WEB_DIR = path.join(__dirname, '..', 'web');
@@ -332,6 +333,12 @@ function createCasinoWebHandler() {
     disasters: fs.readFileSync(path.join(WEB_DIR, 'disasters.html')),
     disastersWacht: fs.readFileSync(path.join(WEB_DIR, 'disasters-wacht.html'))
   };
+  // De versie van de Disasters-bestanden hoort in de pagina zelf: een open tabblad (met oude js-modules in het
+  // geheugen) en de server vergelijken die met elkaar. De meta-tag verandert mee met de ETag van de pagina.
+  if (!pages.disasters.includes('<meta name="disasters-versie"')) {
+    const html = pages.disasters.toString('utf8');
+    pages.disasters = Buffer.from(html.replace('</head>', `<meta name="disasters-versie" content="${disastersVersie()}">\n</head>`), 'utf8');
+  }
   const staticCache = new Map();
   // Alvast comprimeren, zodat ook de eerste bezoeker na een herstart kleine bestanden krijgt
   setImmediate(() => {

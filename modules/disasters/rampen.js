@@ -177,11 +177,16 @@ class ServerRampen {
   ontvang(spelerId, id, b) {
     if (!b || typeof b !== 'object') return;
     const entry = this.active.get(id);
-    try {
-      if (entry) entry.def.server.ontvang?.(entry.ctx, entry.state, spelerId, b);
-      // Ramp al uit: dan kan het nog over iets gaan dat naloopt (vuur uitslaan na de ramp).
-      else for (const n of this.nalopers.values()) n.ontvang?.(spelerId, b);
-    } catch (e) { this.log(`ramp ${id} ontvang: ${e.stack || e.message}`); }
+    if (entry) {
+      try { entry.def.server.ontvang?.(entry.ctx, entry.state, spelerId, b); }
+      catch (e) { this.log(`ramp ${id} ontvang: ${e.stack || e.message}`); }
+      return;
+    }
+    // Ramp al uit: dan kan het nog over iets gaan dat naloopt (vuur uitslaan na de ramp).
+    for (const [sleutel, n] of this.nalopers) {
+      try { n.ontvang?.(spelerId, b); }
+      catch (e) { this.log(`naloop ${sleutel} ontvang: ${e.stack || e.message}`); }
+    }
   }
 
   tick() {
@@ -205,7 +210,10 @@ class ServerRampen {
       this.tickMs += (dt - this.tickMs) * 0.05;
       if (dt > this.tickMax) this.tickMax = dt;
     }
-    if (this.ticks % CONTROLE_ELKE === 0) this.stuurBlokken(Buffer.from(maakControleBericht(this.controle())));
+    if (this.ticks % CONTROLE_ELKE === 0) {
+      try { this.stuurBlokken(Buffer.from(maakControleBericht(this.controle()))); }
+      catch (e) { this.log(`controle versturen mislukt: ${e.message}`); }
+    }
   }
 
   /** Vingerafdruk van de wereld (alleen opnieuw rekenen als er iets veranderde). */
@@ -219,21 +227,25 @@ class ServerRampen {
    *  en meteen een controle. send = JSON, sendBlok = binair. */
   bijLaden(send, sendBlok) {
     if (!this.world) return;
+    const stuur = (fn, waarde) => {
+      if (typeof fn !== 'function') return;
+      try { fn(waarde); } catch (e) { this.log(`bijLaden versturen: ${e.message}`); }
+    };
     const lijf = zlib.gzipSync(maakAllesLijf(this.world), { level: 6 });
     const kop = Buffer.alloc(BLOK.kop);
     kop.writeUInt8(BLOK.alles, 0);
-    sendBlok(Buffer.concat([kop, lijf]));
-    sendBlok(Buffer.from(maakControleBericht(this.controle())));
-    send(this.lijst());
+    stuur(sendBlok, Buffer.concat([kop, lijf]));
+    stuur(sendBlok, Buffer.from(maakControleBericht(this.controle())));
+    stuur(send, this.lijst());
     for (const [id, entry] of this.active) {
       let b = null;
       try { b = entry.def.server.toestand?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} toestand: ${e.message}`); }
-      if (b) send({ t: 'ramp', id, b });
+      if (b) stuur(send, { t: 'ramp', id, b });
     }
     for (const [k, n] of this.nalopers) {
       let b = null;
       try { b = n.toestand?.(); } catch (e) { this.log(`naloop ${k} toestand: ${e.message}`); }
-      if (b) send({ t: 'ramp', id: k, b: { toestand: b } });
+      if (b) stuur(send, { t: 'ramp', id: k, b: { toestand: b } });
     }
   }
 }

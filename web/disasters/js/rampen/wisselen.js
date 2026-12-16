@@ -2,12 +2,13 @@
 // golf (tijdelijk). Onze versie:
 // - De SERVER (server/wisselen.js) kiest de momenten en de paren: de eerste wissel na 5 s, daarna elke 15-17,5 s,
 //   hooguit 3 wissels. Daarna blijft hij nog 5 s staan (het doodsvenster), zodat een val of de leegte binnen die tijd
-//   als Wisselen telt; normaal stopt hij dus binnen ±45 s. Alleen levende spelers die op de grond staan (pos.grond)
-//   doen mee; de lijst wordt geschud en de paren (0-1, 2-3, …) ruilen via sctx.teleporteer. Bij een oneven aantal
-//   blijft er één speler staan.
+//   als Wisselen telt; normaal stopt hij dus binnen ±45 s. Alle levende spelers met een veilige plek doen mee (ook
+//   wie springt, zwemt of op een ladder staat; niet boven lava of de leegte); de lijst wordt geschud en de paren
+//   (0-1, 2-3, …) ruilen via sctx.teleporteer. Bij een oneven aantal blijft er één speler staan.
 // - Dit BROWSER-deel toont de titel "WISSELEN!", de actiebalk met de countdown en vonken bij de oude plekken. Het weet
 //   niet wie er met wie ruilde; de server stuurt de oude plekken mee in het bericht (p) voor de vonken. Of de eigen
-//   speler opschoof, ziet de browser aan zijn positie vóór en na de wissel (dan "Je bent van plek geruild!").
+//   speler opschoof, ziet de browser aan zijn positie vóór en na de wissel (dan "Je bent van plek geruild!"). Een
+//   levende speler die bleef staan (oneven aantal of geen veilige plek) krijgt "Jij bleef staan!".
 // - Geen eigen schade. Wie kort na een wissel door een val of de leegte sterft, telt als Wisselen: oorzaak() geeft dan
 //   'wisselen' binnen WISSELEN.doodVenster (5 s) na de laatste wissel. Dat is bewust ruim: een speler die op een rand
 //   of boven de leegte wordt gezet, valt vaak pas een paar seconden later.
@@ -58,6 +59,7 @@ export function wisselen() {
       s.rest = WISSELEN.eerste;   // seconden tot de volgende wissel (de server stuurt de echte waarde)
       s.laatsteWissel = -1e9;     // tick van de laatste wissel
       s.geruild = 0;              // ticks dat "Je bent van plek geruild!" in de balk staat
+      s.bleef = 0;                // ticks dat "Jij bleef staan!" in de balk staat
       s.einde = WISSELEN.totaal * ctx.tps;   // tick waarop de browser zelf stopt (na de laatste wissel kan dat later)
       s.vorige = pos(ctx.player());   // positie aan het einde van de vorige tick (om de sprong te zien)
     },
@@ -65,6 +67,7 @@ export function wisselen() {
     tick(ctx, s) {
       s.t++;
       if (s.geruild > 0) s.geruild--;
+      if (s.bleef > 0) s.bleef--;
       if (s.rest > 0) s.rest = Math.max(0, s.rest - 1 / ctx.tps);
       const nu = pos(ctx.player());
       if (nu) s.vorige = nu;
@@ -87,7 +90,9 @@ export function wisselen() {
       const nieuw = pos(ctx.player());
       const oud = s.vorige;
       const geruild = !!(oud && nieuw && Math.hypot(nieuw.x - oud.x, nieuw.y - oud.y, nieuw.z - oud.z) > 0.75);
+      const levend = !!nieuw;
       if (geruild) s.geruild = Math.round(2 * ctx.tps);
+      if (levend && !geruild) s.bleef = Math.round(2 * ctx.tps);
 
       // Vonken bij de oude plekken van elk paar (de server stuurt ze mee); valt dat weg, dan bij oud en nieuw.
       if (Array.isArray(m.p)) {
@@ -100,13 +105,14 @@ export function wisselen() {
         vonken(ctx, nieuw.x, nieuw.y, nieuw.z);
       }
 
-      ctx.hud?.title('WISSELEN!', geruild ? 'Je bent van plek geruild!' : 'Spelers ruilen van plek!',
+      ctx.hud?.title('WISSELEN!', geruild ? 'Je bent van plek geruild!' : levend ? 'Jij bleef staan!' : 'Spelers ruilen van plek!',
         { stay: 1.8, accent: 'paars', kicker: 'Ramp' });
       if (nieuw) s.vorige = nieuw;
     },
 
     balk(ctx, s) {
       if (s.geruild > 0) return [['Wisselen! ', 'paars'], ['Je bent van plek geruild!', 'wit']];
+      if (s.bleef > 0) return [['Wisselen! ', 'paars'], ['Jij bleef staan!', 'wit']];
       const rest = Math.max(0, Math.ceil(s.rest || 0));
       if (rest > 0) return [['Wisselen! ', 'paars'], ['Over ' + rest + ' s ruilen we weer', 'wit']];
       return [['Wisselen! ', 'paars'], ['Nog even…', 'wit']];
@@ -124,6 +130,7 @@ export function wisselen() {
     stop(ctx, s) {
       s.rest = 0;
       s.geruild = 0;
+      s.bleef = 0;
     },
   };
 }

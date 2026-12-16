@@ -125,12 +125,15 @@ import { atoombom } from '/disasters/js/rampen/atoombom.js';
 import { vloerlava } from '/disasters/js/rampen/vloerlava.js';
 import { brekendegrond } from '/disasters/js/rampen/brekendegrond.js';
 import { zinkgat } from '/disasters/js/rampen/zinkgat.js';
+import { earthquake } from '/disasters/js/rampen/earthquake.js';
 import { roodlicht } from '/disasters/js/rampen/roodlicht.js';
 import { disco } from '/disasters/js/rampen/disco.js';
 import { aambeeldregen } from '/disasters/js/rampen/aambeeldregen.js';
 import { halfleven } from '/disasters/js/rampen/halfleven.js';
 import { aandegrond } from '/disasters/js/rampen/aandegrond.js';
 import { blackout } from '/disasters/js/rampen/blackout.js';
+import { gravityshift } from '/disasters/js/rampen/gravityshift.js';
+import { drunk } from '/disasters/js/rampen/drunk.js';
 import { vissstickzegt } from '/disasters/js/rampen/vissstickzegt.js';
 import { Cinema } from '/disasters/js/cinema.js';
 import { bliksem } from '/disasters/js/rampen/bliksem.js';
@@ -158,6 +161,10 @@ import { Geluid } from '/disasters/js/geluid.js';
 
 const $ = id => document.getElementById(id);
 $('loadLogo').src = LOGO_URL;
+// Versie van de js-modules die deze pagina nu in het geheugen heeft (server zet dezelfde in de meta-tag en in
+// elke toestand). Klopt die na een update niet meer, dan herlaadt de pagina veilig (zie net.on('versie')).
+const VERSIE = document.querySelector('meta[name="disasters-versie"]')?.content || '';
+let versieHerladen = false;   // automatische herlaad na update mag niet door de beforeunload-vraag worden gestopt
 const params = new URLSearchParams(location.search);
 // Live: altijd de echte multiplayer-lobby. Alleen op de eigen machine kan `?lokaal` nog de oefenmodus
 // openen (voor previews en tests); op de website bestaat die knop niet.
@@ -387,7 +394,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyW') tapSprint = false; });
 let lastW = 0, tapSprint = false;
 // Ctrl+W (sluipen + vooruit) sluit anders het tabblad: tijdens het spelen eerst vragen.
-addEventListener('beforeunload', e => { if (locked || keys.size) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (!versieHerladen && (locked || keys.size)) e.preventDefault(); });
 addEventListener('blur', () => keys.clear());
 // Een klik waar dan ook (ook op het bericht "Klik om te spelen") start het spel, behalve op de knop Instellingen en in het menu zelf.
 document.addEventListener('click', e => {
@@ -468,6 +475,8 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   meteoren: ['ontplofte door een meteoorinslag', 'werd geraakt door een meteoor tijdens de Meteorenregen'],
   tornado: ['werd gevangen in het oog van een Tornado', 'werd rondgeslingerd door een Tornado'],
   stormloop: ['kon de Stormloop niet ontlopen', 'werd midden in een Stormloop gevangen', 'werd vertrapt tijdens de Stormloop'],
+  earthquake: ['viel door een scheur tijdens de Aardbeving', 'werd verrast door de Aardbeving', 'werd opgeslokt door de Aardbeving'],
+  gravityshift: ['viel uit de lucht tijdens Gravity Shift', 'kon de omgekeerde besturing niet aan', 'vloog tijdens Gravity Shift ergens tegenaan'],
   // Nog in aanbouw (de agents van deze rampen vullen de teksten in):
   draken: 'werd gepakt door een Draak', withers: 'werd neergeschoten door een Wither', wither: 'verdorde',
   zombies: 'werd opgegeten door een Zombie', vleermuizen: 'werd leeggezogen door de Vleermuizen',
@@ -865,12 +874,15 @@ function maakSysteem() {
   rampen.register(vloerlava());
   rampen.register(brekendegrond());
   rampen.register(zinkgat());
+  rampen.register(earthquake());
   rampen.register(roodlicht());
   rampen.register(disco());
   rampen.register(aambeeldregen());
   rampen.register(halfleven());
   rampen.register(aandegrond());
   rampen.register(blackout());
+  rampen.register(gravityshift());
+  rampen.register(drunk());
   rampen.register(vissstickzegt());
   rampen.register(bliksem());
   rampen.register(zonnevlam());
@@ -1076,6 +1088,14 @@ if (!online) try {
 // doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
 let net = null, sch = null, laatsteToestand = null;
 let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = false, orbit = false, scoreTekst = '';
+// Betrouwbare 'geladen'-handshake: welke ronde we het laatst gemeld hebben en wanneer (herhalen mag, server is idempotent).
+let geladenGemeldRonde = -1, geladenGemeldTijd = 0;
+let laadFout = { ronde: -1, id: null, tijd: 0 }, laadTimer = 0, achtergrondFoutTijd = 0;
+const LAAD_OPNIEUW_MS = 2500;
+let doodTeMelden = null, doodGemeldTijd = 0, stemGemeldTijd = 0;
+let gezieneRonde = -1;
+const VERSIE_SLEUTEL = 'disasters-versie-herlaad';
+let versieSleutelGewist = false;
 // Toeschouwer-kijkmodus (toets 0): volgen = een gekozen speler in first person volgen (blijft aan tussen rondes),
 // anders vrij vliegen. volgId = de laatst gekozen speler (hotbar 1-9 of klik).
 let volgen = false, volgId = null;
@@ -1084,14 +1104,17 @@ let cinema = false, cin = null, cinBeeld = false;
 const cinEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 let andere = null, posVolgende = 0;   // andere spelers (js/spelers.js); tijd van de volgende eigen positie
 const POS_FASES = new Set(['verspreiden', 'spel', 'uitslag']);
+const LAAD_FASES = new Set(['laden', 'verspreiden', 'spel']);
 
 function jijVan(t) { return t?.spelers.find(s => s.id === t.jij); }
 
 // Staat de wereld van deze ronde klaar? Alleen dan gelden berichten van de rampen (anders stuurt de server alles
 // opnieuw zodra we 'geladen' melden).
+function wereldKlaarVoor(t) {
+  return !!(t?.map && world && !ladenBezig && geladenRonde === t.ronde && wereldId === t.map.id);
+}
 function rondeKlaar() {
-  const t = laatsteToestand;
-  return !!(t?.map && world && rampen && !ladenBezig && geladenRonde === t.ronde && wereldId === t.map.id);
+  return !!(wereldKlaarVoor(laatsteToestand) && rampen);
 }
 
 // Blokwijzigingen van de server (js/blokwereld.js), op volgorde: type 3 (alles sinds het laden) is ingepakt en wordt
@@ -1105,9 +1128,9 @@ function ontvangBlokken(buf) {
     if (soort === BLOK.controle) {
       const moet = new DataView(buf).getUint32(4, true);
       if (wereldHash(w.blocks) !== moet && performance.now() - herstelGevraagd > 3000) {
-        herstelGevraagd = performance.now();
         console.warn('Disasters: wereld wijkt af van de server, alles opnieuw opvragen');
-        net.stuur({ t: 'herstel' });
+        // Alleen als het bericht echt verstuurd is; anders probeert de volgende controle het opnieuw (of de reconnect).
+        if (net?.stuur({ t: 'herstel' })) herstelGevraagd = performance.now();
       }
       return;
     }
@@ -1127,8 +1150,69 @@ function ontvangBlokken(buf) {
   }).catch(e => console.error('blokken van de server', e));
 }
 
+// Na een update: open tabbladen hebben de oude js-modules nog in het geheugen. Eén keer veilig herladen; lukt dat
+// niet (bijv. een oude pagina uit de cache), dan geen reload-lus maar een duidelijke melding (schermen.versieFout).
+function herlaadBijNieuweVersie(serverVersie) {
+  let vorige = null, opslagOk = true;
+  try { vorige = JSON.parse(sessionStorage.getItem(VERSIE_SLEUTEL) || 'null'); } catch { opslagOk = false; }
+  const nu = Date.now();
+  const alGeprobeerd = vorige && vorige.naar === serverVersie && nu - (vorige.tijd || 0) < 30000;
+  if (!alGeprobeerd && opslagOk) {
+    try { sessionStorage.setItem(VERSIE_SLEUTEL, JSON.stringify({ naar: serverVersie, tijd: nu })); }
+    catch { opslagOk = false; }
+    if (opslagOk) { versieHerladen = true; location.reload(); return; }
+  }
+  // Al geprobeerd (of geen sessionStorage om het te onthouden): geen reload-lus, maar een duidelijke melding.
+  sch?.versieFout?.();
+}
+
+// ---------- Idempotent herzenden na open/reconnect (server negeert dubbele 'geladen' netjes) ----------
+function meldGeladen(t, force = false) {
+  if (!net || !t?.map || ladenBezig || geladenRonde !== t.ronde || wereldId !== t.map.id) return false;
+  const nu = performance.now();
+  if (!force && geladenGemeldRonde === t.ronde && nu - geladenGemeldTijd < 1000) return false;
+  const ok = net.stuur({ t: 'geladen', map: t.map.id, ronde: t.ronde });
+  if (ok) { geladenGemeldRonde = t.ronde; geladenGemeldTijd = nu; }
+  return ok;
+}
+
+function meldDood(t) {
+  if (!net || !doodTeMelden || t?.fase !== 'spel' || doodTeMelden.ronde !== t.ronde) return;
+  const jij = jijVan(t);
+  if (!jij?.levend) { doodTeMelden = null; return; }
+  const nu = performance.now();
+  if (nu - doodGemeldTijd < 1000) return;
+  if (net.stuur({ t: 'dood', oorzaak: doodTeMelden.oorzaak })) doodGemeldTijd = nu;
+}
+
+function meldStem(t) {
+  if (!net || t?.fase !== 'stemmen' || !sch?.lokaleStem) return;
+  const jij = jijVan(t);
+  if (!jij || jij.stem || !t.maps?.some(k => k.id === sch.lokaleStem)) return;
+  const nu = performance.now();
+  if (nu - stemGemeldTijd < 1000) return;
+  if (net.stuur({ t: 'stem', map: sch.lokaleStem })) stemGemeldTijd = nu;
+}
+
+// Vangnet (elke 250 ms): een 'geladen', 'stem' of 'dood' die tijdens het wegvallen van de verbinding niet aankwam,
+// wordt vanzelf opnieuw gestuurd zodra de verbinding weer open is.
+function herstelBerichten() {
+  const t = laatsteToestand;
+  if (!t || !net || net.status !== 'open' || !sch) return;
+  const jij = jijVan(t);
+  if (!jij) return;
+  if (t.map && LAAD_FASES.has(t.fase) && wereldKlaarVoor(t) && !jij.geladen) meldGeladen(t);
+  if (t.fase === 'stemmen') meldStem(t);
+  if (t.fase === 'spel') meldDood(t);
+}
+
 function onlineToestand(t) {
   laatsteToestand = t;
+  if (t.ronde !== gezieneRonde) { gezieneRonde = t.ronde; stemGemeldTijd = 0; }
+  if (t.versie && !versieSleutelGewist) {
+    versieSleutelGewist = true;   // herladen gelukt: volgende update mag weer automatisch herladen
+    try { sessionStorage.removeItem(VERSIE_SLEUTEL); } catch { /* opslag geblokkeerd */ }
+  }
   hud?.eindfase(t.fase === 'spel' && !!t.eind);
   if (t.fase !== 'uitslag' && vuurwerk?.t > 0.5) vuurwerk.stop();
   sch.toestand(t, net.resterend());
@@ -1138,9 +1222,21 @@ function onlineToestand(t) {
   const jij = jijVan(t);
   if (t.fase === 'wachten' || t.fase === 'stemmen') { orbit = true; toeschouwer = false; if (player) player.dead = true; }
   // Nog geen wereld (eerste bezoek): een map als achtergrond laden, zodat er achter het stemmenu iets ronddraait.
-  if ((t.fase === 'wachten' || t.fase === 'stemmen') && !world && !ladenBezig && t.maps?.length) laadAchtergrond(t.maps[0].id);
-  if (t.map && (t.fase === 'laden' || t.fase === 'verspreiden' || t.fase === 'spel') && geladenRonde !== t.ronde) laadRonde(t);
-  if (geladenRonde !== t.ronde || !world || wereldId !== t.map?.id) return;
+  if ((t.fase === 'wachten' || t.fase === 'stemmen') && !world && !ladenBezig && t.maps?.length
+      && (!achtergrondFoutTijd || performance.now() - achtergrondFoutTijd > 5000)) laadAchtergrond(t.maps[0].id);
+  // Nieuwe ronde/map laden; ladenBezig voorkomt dubbele laadacties, de cooldown in laadRonde een foutlus.
+  if (t.map && LAAD_FASES.has(t.fase) && !wereldKlaarVoor(t)) {
+    if (!ladenBezig) laadRonde(t);
+    return;   // na het laden roept laadRonde onlineToestand opnieuw aan (of de timer na een fout)
+  }
+  if (!wereldKlaarVoor(t)) {
+    if (t.fase === 'stemmen') meldStem(t);
+    return;
+  }
+  if (LAAD_FASES.has(t.fase) && jij && !jij.geladen) meldGeladen(t);
+  if (t.fase === 'stemmen') meldStem(t);
+  if (doodTeMelden && (t.ronde !== doodTeMelden.ronde || t.fase !== 'spel' || !jij?.levend)) doodTeMelden = null;
+  if (doodTeMelden && t.fase === 'spel') meldDood(t);
   if (t.fase === 'verspreiden' && jij?.levend && gespawndRonde !== t.ronde) { gespawndRonde = t.ronde; spawnOpMidden(t.map.midden); }
   // Herladen of teruggekomen tijdens het spel terwijl je nog leeft (de server hield je plek 10 s vast): verder op je
   // laatst bekende plek (of het midden), anders bleef de camera rond de map draaien.
@@ -1152,20 +1248,30 @@ function onlineToestand(t) {
 // Achtergrond voor het stemmenu: de wereld bouwen zonder laadscherm en zonder 'geladen' te melden. Dezelfde vlag als
 // laadRonde, zodat die wacht tot dit klaar is (en daarna de gekozen map gewoon opnieuw bouwt).
 async function laadAchtergrond(id) {
+  if (ladenBezig) return;
   ladenBezig = true;
+  let gelukt = false;
   try {
     await bouwWereld(id, () => {});
     player.dead = true;
     effecten.klaar = wezens.klaar = true;
-  } catch (e) { console.error('achtergrond laden mislukt', e); }
+    gelukt = true;
+  } catch (e) {
+    console.error('achtergrond laden mislukt', e);
+    achtergrondFoutTijd = performance.now();
+  }
   ladenBezig = false;
+  if (gelukt) achtergrondFoutTijd = 0;
+  if (!gelukt) setTimeout(() => { if (laatsteToestand) onlineToestand(laatsteToestand); }, 5100);
   if (laatsteToestand) onlineToestand(laatsteToestand);
 }
 
 async function laadRonde(t) {
-  if (ladenBezig) return;
+  if (ladenBezig || !t?.map) return;
+  if (laadFout.ronde === t.ronde && laadFout.id === t.map.id && performance.now() - laadFout.tijd < LAAD_OPNIEUW_MS) return;
   ladenBezig = true;
   const ronde = t.ronde, id = t.map.id;
+  let gelukt = false;
   try {
     orbit = true; toeschouwer = false; flying = false;
     if (locked) document.exitPointerLock();
@@ -1175,14 +1281,32 @@ async function laadRonde(t) {
     player.dead = true;   // nog niet in het spel: geen schade tot het spawnen
     effecten.klaar = wezens.klaar = true;
     geladenRonde = ronde; gespawndRonde = -1;
+    gelukt = true;
+    laadFout = { ronde: -1, id: null, tijd: 0 };
     sch.laden(1, 'Klaar');
-    net.stuur({ t: 'geladen', map: id });
   } catch (e) {
     console.error(e);
+    laadFout = { ronde, id, tijd: performance.now() };
     sch.laden(0, `Laden mislukt: ${e.message}`);
+  } finally {
+    ladenBezig = false;
   }
-  ladenBezig = false;
-  if (laatsteToestand) onlineToestand(laatsteToestand);   // intussen veranderd? (of een nieuwe ronde)
+  if (gelukt) {
+    // Alleen melden als deze ronde/map nog de huidige is; anders laadt onlineToestand hierna de nieuwe ronde.
+    const tn = laatsteToestand;
+    if (tn && tn.ronde === ronde && tn.map?.id === id && LAAD_FASES.has(tn.fase)) {
+      geladenGemeldRonde = -1; geladenGemeldTijd = 0;
+      meldGeladen(tn, true);   // ook na herladen van de pagina tijdens de ronde (server is idempotent)
+    }
+    if (laatsteToestand) onlineToestand(laatsteToestand);   // intussen veranderd? (of een nieuwe ronde)
+  } else {
+    clearTimeout(laadTimer);
+    laadTimer = setTimeout(() => {
+      laadTimer = 0;
+      laadFout = { ronde: -1, id: null, tijd: 0 };
+      if (laatsteToestand) onlineToestand(laatsteToestand);
+    }, LAAD_OPNIEUW_MS);
+  }
 }
 
 // Iedereen begint op hetzelfde punt: het midden van de kaart (markers.midden of het spawnpunt het dichtst bij het midden).
@@ -1219,8 +1343,12 @@ function wordToeschouwer(midden) {
 
 function onlineDood(oorzaak) {
   const t = laatsteToestand;
-  if (t?.fase === 'spel') net.stuur({ t: 'dood', oorzaak });   // de server maakt je toeschouwer
-  else if (t?.map) respawnTimer = setTimeout(() => spawnOpMidden(t.map.midden), 2000);   // verspreiden: gewoon opnieuw
+  if (t?.fase === 'spel') {
+    // Kan wegvallen als de verbinding net sluit: herstelBerichten stuurt hem na open/reconnect opnieuw (idempotent).
+    doodTeMelden = { oorzaak, ronde: t.ronde };
+    doodGemeldTijd = 0;
+    meldDood(t);
+  } else if (t?.map) respawnTimer = setTimeout(() => spawnOpMidden(t.map.midden), 2000);   // verspreiden: gewoon opnieuw
 }
 
 // Toeschouwer-hotbar: achter en iets boven de speler, kijkend in zijn richting. Staat 'speler volgen' aan (toets 0),
@@ -1338,15 +1466,23 @@ if (online) {
   loading = false; orbit = true;
   try {
     const [netMod, { Schermen }] = await Promise.all([import('/disasters/js/net.js'), import('/disasters/js/schermen.js')]);
-    net = new netMod.Verbinding();
+    net = new netMod.Verbinding(undefined, { versie: VERSIE });
     sch = new Schermen({
       mobiel: !!mobiel,
       opStart() { if (mobiel) mobiel.starten(); else renderer.domElement.requestPointerLock()?.catch?.(() => {}); },
-      opStem(map) { net.stuur({ t: 'stem', map }); },
+      opStem(map) { net.stuur({ t: 'stem', map }); },   // lukt dit niet (verbinding weg), dan herhaalt herstelBerichten het
       opTeleport(id) { teleporteerNaar(id); },
       opModus() { wisselVolgen(); },
     });
-    net.on('status', st => sch.verbinding(st));
+    net.on('status', st => {
+      sch.verbinding(st);
+      if (st === 'open') {
+        // Nieuwe verbinding: eerdere meldingen/throttles gelden niet meer; de eerste toestand triggert het herzenden.
+        geladenGemeldRonde = -1; geladenGemeldTijd = 0;
+        doodGemeldTijd = 0; stemGemeldTijd = 0; herstelGevraagd = 0;
+      }
+    });
+    net.on('versie', m => herlaadBijNieuweVersie(m.versie));
     net.on('toestand', onlineToestand);
     net.on('uitslag', m => { sch.uitslag(m); if (m?.overlevers?.length && world) vuurwerk?.start(world, camera); });   // winnaars: vuurwerkshow
     net.on('posities', buf => andere?.ontvang(buf));
@@ -1369,6 +1505,7 @@ if (online) {
       if (!laatsteToestand) return;
       sch.toestand(laatsteToestand, net.resterend());
       onlineScoreboard(laatsteToestand);
+      herstelBerichten();
       if (sch.blokkeertInvoer && locked) document.exitPointerLock();
       zetKlikBox();
     }, 250);

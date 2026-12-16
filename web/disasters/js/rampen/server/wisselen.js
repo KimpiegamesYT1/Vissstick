@@ -2,17 +2,19 @@
 // (modules/disasters/rampen.js laadt deze map vanzelf) en in de oefenmodus in de browser.
 // Uitleg van de ramp zelf: ../wisselen.js.
 //
-// Wat het doet: op gezette tijden verwisselt de server willekeurige paren spelers van plek. Alleen levende spelers die
-// op de grond staan (pos.grond) doen mee, zodat niemand midden in de lucht of boven de leegte belandt. De server schudt
-// de lijst en koppelt de paren (0-1, 2-3, …); bij een oneven aantal blijft er één speler staan. Elke speler wordt met
-// sctx.teleporteer naar de plek van zijn maatje gezet: dat zet de serverpositie en stuurt { t: 'terug' } naar die
-// browser, zodat de anti-cheat (MAX_STAP) de sprong niet terugdraait. Daarna gaat één bericht naar iedereen voor de
-// titel en de vonken.
+// Wat het doet: op gezette tijden verwisselt de server willekeurige paren spelers van plek. Alle levende spelers met
+// een geldige positie doen mee, ook als ze op dat moment springen, zwemmen of op een ladder staan: zo blijft niet
+// ineens de helft staan omdat iemand net een sprongetje maakte. Alleen spelers die echt op een onveilige plek staan
+// (boven lava of de leegte, of te hoog vallend) doen niet mee, zodat niemand anders naar zo'n plek wordt gestuurd.
+// De server schudt de lijst en koppelt de paren (0-1, 2-3, …); bij een oneven aantal blijft er precies één speler
+// staan (dat hoort zo). Elke speler wordt met sctx.teleporteer naar de plek van zijn maatje gezet: dat zet de
+// serverpositie en stuurt { t: 'terug' } naar die browser, zodat de anti-cheat (MAX_STAP) de sprong niet terugdraait.
+// Daarna gaat één bericht naar iedereen voor de titel en de vonken.
 //
 // Ritme (gekozen; de wiki geeft geen getallen): de eerste wissel na 5 s, daarna elke 15-17,5 s, hooguit 3 wissels en
 // daarna nog 5 s (het doodsvenster). Zo passen 3 wissels plus dat venster altijd binnen ±45 s; valt de derde wissel door
 // wachten op geschikte spelers later, dan loopt de ramp hooguit tot ±50 s door. Kan er geen paar gemaakt worden (één
-// speler, of iedereen in de lucht), dan probeert de server het elke seconde opnieuw zonder een wissel te tellen.
+// speler, of iedereen op een onveilige plek), dan probeert de server het elke seconde opnieuw zonder een wissel te tellen.
 //
 // Berichten (server -> browser, naar ontvang(); gewone JSON):
 //   { start: 1, rest }        bij de start: seconden tot de eerste wissel
@@ -31,16 +33,40 @@ export const WISSELEN = {
   totaal: 45,         // s: hierna stopt de ramp sowieso als hij nog geen 3 wissels deed
   naLaatste: 5,       // s dat de ramp na de laatste wissel blijft staan: het doodsvenster voor val/leegte
   doodVenster: 5,     // s na een wissel dat een val of de leegte als Wisselen telt (browser)
+  veiligVal: 4,       // blokken: in de lucht telt vaste grond/water hieronder binnen deze afstand als veilige plek
   vonken: 10,         // deeltjes per oude plek (browser)
   vonkKleur: 0xb26bff, // paars, past bij de HUD-kleur
 };
 
 const r2 = v => Math.round(v * 100) / 100;
 
-// De spelers die mee mogen doen: levend, met een geldige positie en (liefst) op de grond. Een speler die in de lucht
-// hangt slaan we over: zijn plek is geen veilige bestemming. Ontbreekt `grond` (oude client), dan gaan we ervan uit
-// dat hij op de grond staat; alleen een expliciete false houdt hem tegen.
-function spelersOpGrond(sctx) {
+// Is de plek van q veilig genoeg om iemand anders neer te zetten? Op de grond (de vlag van de browser) altijd. In de
+// lucht (een sprong, trap, water of ladder) kijken we in de wereld onder de voeten: water vangt de val op, lava is
+// fout, en een vaste vloer moet binnen `veiligVal` blokken zijn. Zonder wereld (test of oude ctx) vertrouwen we alleen
+// op de grondvlag: dan wordt een speler in de lucht overgeslagen.
+function veiligePlek(sctx, q) {
+  const w = sctx.world;
+  if (!w || typeof w.getBlock !== 'function' || !w.info || !w.size) return false;
+  const [sx, sy, sz] = w.size;
+  const fx = Math.floor(q.x), fz = Math.floor(q.z);
+  if (fx < 0 || fz < 0 || fx >= sx || fz >= sz) return false;
+  const info = w.info;
+  const onder = Math.floor(q.y + 1e-4) - 1;
+  for (let y = Math.min(onder, sy - 1); y >= 0; y--) {
+    const b = w.getBlock(fx, y, fz);
+    if (!b) continue;
+    const bi = info[b];
+    if (!bi) continue;
+    if (bi.lava) return false;
+    if (bi.water) return true;
+    if (bi.material?.vast || bi.solidFull) return q.y - (y + 1) <= WISSELEN.veiligVal;
+  }
+  return false;
+}
+
+// De spelers die mee mogen doen: levend, met een geldige positie en op een veilige plek. Ontbreekt `grond` (oude
+// client), dan gaan we ervan uit dat hij op de grond staat; alleen een expliciete false laat veiligePlek kijken.
+function deelnemers(sctx) {
   let lijst;
   try { lijst = sctx.spelers(); } catch { return []; }
   if (!Array.isArray(lijst)) return [];
@@ -50,7 +76,7 @@ function spelersOpGrond(sctx) {
     if (typeof p.id !== 'string' && typeof p.id !== 'number') continue;
     const q = p.pos;
     if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z)) continue;
-    if (q.grond === false) continue;
+    if (q.grond === false && !veiligePlek(sctx, q)) continue;
     uit.push({ id: p.id, x: q.x, y: q.y, z: q.z });
   }
   return uit;
@@ -67,7 +93,7 @@ function schud(lijst, random) {
 
 // Wissel de paren. Geeft de oude plekken terug (platte lijst x, y, z, …) of null als er niets te wisselen viel.
 function wissel(sctx, s) {
-  const lijst = spelersOpGrond(sctx);
+  const lijst = deelnemers(sctx);
   if (lijst.length < 2) return null;
   schud(lijst, sctx.random);
   const plekken = [];

@@ -3,8 +3,9 @@
 //
 // 1. Server met 2, 3 en 5 spelers: er wordt echt gewisseld, de paren krijgen elkaars oude coördinaten, bij een oneven
 //    aantal blijft er precies één speler staan en elk bericht is gewone JSON.
-// 2. Alleen levende spelers op de grond: dode spelers en spelers in de lucht worden nooit verplaatst of als bestemming
-//    gebruikt.
+// 2. Alleen levende spelers met een veilige plek: dode spelers en spelers in de lucht (zonder wereld) worden nooit
+//    verplaatst of als bestemming gebruikt. Met een wereld doen spelers die springen/zwemmen wel mee; boven lava of
+//    de leegte niet.
 // 3. De ramp stopt zelf na de duur (normaal binnen 45 s en na 3 wissels, met 5 s doodsvenster) en doet daarna niets
 //    meer; toestand() geeft de resterende tijd voor laatkomers.
 // 4. Eén speler (oefenmodus): geen wissel, geen teleport, wel netjes stoppen.
@@ -22,13 +23,14 @@
   const TPS = 20;
 
   // ---------- Nep-server: spelers met levende/grond-vlag, teleporten die de positie echt bijwerkt ----------
-  function maakSctx(spelers) {
+  function maakSctx(spelers, wereld = null) {
     const berichten = [], teleporten = [];
     return {
       berichten, teleporten,
       ctx: {
         tps: TPS,
         random: () => 0.5,   // vast: dezelfde shuffle en hetzelfde interval bij elke run
+        world: wereld,
         spelers: () => spelers.map(p => ({ id: p.id, naam: p.id, levend: p.levend !== false,
           pos: { ...p.pos } })),
         zend: m => berichten.push(m),
@@ -146,6 +148,57 @@
       `${teleporten.length}: ${ids.join(',')}`);
   }
 
+  // ---------- 4b. Springen/zwemmen boven veilige grond telt mee; lava en de leegte niet ----------
+  {
+    // Wereld: grond op y=9 (vast), lava in kolom x=20, niets in kolom x=30 (leegte), water in kolom x=40 (y=0..9),
+    // en een hoge vloer op y=0 ver weg onder x=50 (te diep vallen).
+    const info = [
+      { air: true },
+      { material: { vast: true }, solidFull: true },
+      { water: true },
+      { lava: true },
+    ];
+    const wereld = {
+      size: [60, 20, 60], info,
+      getBlock(x, y, z) {
+        if (x < 0 || y < 0 || z < 0 || x >= 60 || y >= 20 || z >= 60) return 0;
+        if (x === 20) return y === 9 ? 3 : 0;            // lava onder de speler
+        if (x === 30) return 0;                           // leegte
+        if (x === 40) return y <= 9 ? 2 : 0;              // water
+        if (x === 50) return y === 0 ? 1 : 0;             // vloer 10+ blokken diep
+        return y === 9 ? 1 : 0;                           // vaste grond voor de rest
+      },
+    };
+    const p = [
+      { id: 'a', levend: true, pos: { x: 0, y: 10, z: 0, grond: true } },
+      { id: 'b', levend: true, pos: { x: 10, y: 11.5, z: 10, grond: false } },   // springt boven steen
+    ];
+    const { ctx, teleporten } = maakSctx(p, wereld);
+    const srv = maakServer(), s = {};
+    srv.start(ctx, s);
+    draai(srv, ctx, s, WISSELEN.eerste * TPS);
+    const ids = teleporten.map(t => t[0]);
+    check('springer telt mee: beide spelers wisselen', teleporten.length === 2 && ids.includes('a') && ids.includes('b'),
+      `${teleporten.length}: ${ids.join(',')}`);
+
+    const q = [
+      { id: 'a', levend: true, pos: { x: 0, y: 10, z: 0, grond: true } },
+      { id: 'b', levend: true, pos: { x: 20, y: 10, z: 20, grond: false } },       // boven lava
+      { id: 'c', levend: true, pos: { x: 30, y: 10, z: 30, grond: false } },       // boven de leegte
+      { id: 'd', levend: true, pos: { x: 50, y: 10, z: 50, grond: false } },       // te diep vallen
+      { id: 'e', levend: true, pos: { x: 40, y: 10, z: 40, grond: false } },       // zwemt in water
+    ];
+    const r = maakSctx(q, wereld);
+    const srv2 = maakServer(), s2 = {};
+    srv2.start(r.ctx, s2);
+    draai(srv2, r.ctx, s2, WISSELEN.eerste * TPS);
+    const ids2 = r.teleporten.map(t => t[0]);
+    check('boven lava/leegte/te diep niet, zwemmer wel', ids2.length === 2 && !ids2.includes('b') && !ids2.includes('c')
+      && !ids2.includes('d') && ids2.includes('e') && ids2.includes('a'), ids2.join(','));
+    check('niemand naar lava, leegte of diepe val', r.teleporten.every(t => ![20, 30, 50].includes(Math.round(t[1]))),
+      JSON.stringify(r.teleporten));
+  }
+
   // ---------- 5. Duur, max 3 wissels, toestand voor laatkomers, daarna niets meer ----------
   {
     const p = spelers(2);
@@ -207,6 +260,19 @@
     check('browser: vonken bij beide oude plekken', vonken.length === 2
       && vonken[0][0] === 1 && vonken[1][0] === 10, JSON.stringify(vonken));
     check('browser: "Je bent van plek geruild!" in de balk', JSON.stringify(ramp.balk(ctx, s)).includes('Je bent van plek geruild!'));
+    check('browser: na een eigen wissel geen "bleef staan"', ramp.ontvang && !JSON.stringify(ramp.balk(ctx, s)).includes('Jij bleef staan'));
+
+    // Eigen speler bleef staan (oneven aantal of geen veilige plek): duidelijk zeggen dat dat zo is.
+    const rampBlijf = wisselen(), sb = {};
+    const spelerBlijf = { dead: false, pos: { x: 5, y: 10, z: 5 } };
+    const hudBlijf = { titels: [], title(a, b, o) { this.titels.push({ a, b, o }); } };
+    const ctxBlijf = { tps: TPS, player: () => spelerBlijf, hud: hudBlijf, effecten: { vonken() {} }, melding() {} };
+    rampBlijf.start(ctxBlijf, sb);
+    for (let i = 0; i < WISSELEN.eerste * TPS; i++) rampBlijf.tick(ctxBlijf, sb);
+    rampBlijf.ontvang(ctxBlijf, sb, { wissel: 1, rest: 17, p: [1, 2, 3, 10, 20, 30] });
+    check('browser: levende blijver ziet "Jij bleef staan!"',
+      hudBlijf.titels.some(t => t.a === 'WISSELEN!' && t.b === 'Jij bleef staan!'));
+    check('browser: balk zegt "Jij bleef staan!"', JSON.stringify(rampBlijf.balk(ctxBlijf, sb)).includes('Jij bleef staan!'));
     check('browser: oorzaak val binnen 5 s = wisselen', ramp.oorzaak(ctx, s, 'val', speler.pos) === 'wisselen');
     check('browser: lava telt niet', ramp.oorzaak(ctx, s, 'lava', speler.pos) === null);
 

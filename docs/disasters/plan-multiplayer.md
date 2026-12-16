@@ -285,3 +285,33 @@ Keuzes van de gebruiker, met wat Hypixel doet als uitgangspunt:
   browser (GPU via ANGLE) geen lange taken en geen gemiste frames tijdens de eindfase.
 - **Nog open:** de oefenmodus heeft geen golven (alleen het menu M). De "2 s onkwetsbaar aan het begin" van Hypixel is er
   nog niet.
+
+## 12. Verbindingen, updates en herverbinden (16 dec 2026)
+
+De verbindings- en laadcyclus is gestandaardiseerd zodat een update, reconnect of gemist bericht de lobby of browser niet
+meer kan laten hangen:
+
+- **Versie-handshake:** `modules/disasters/versie.js` berekent één hash over `disasters.html`, `js/**`, de `.vdm`-maps en
+  `modules/disasters/**`. De server zet die in elke `toestand` (`versie`) en in `api/casinoWeb.js` als
+  `<meta name="disasters-versie">` in `/disasters`. `js/net.js` vergelijkt de twee: klopt het niet (oude modules in een
+  open tabblad na een update), dan stopt de verbinding met status `versie` en volgt `net.on('versie')`. De pagina
+  herlaadt één keer (`sessionStorage`-lusbeveiliging, 30 s) en toont anders `schermen.versieFout()` — nooit een
+  reload-lus. `beforeunload` blokkeert die automatische herlaad niet. Cache: pagina en `/disasters/js` staan al op
+  `Cache-Control: no-cache` met ETag (revalidatie), er is geen Service Worker; het probleem was de oude JS in het
+  geheugen van een open tabblad.
+- **Hartslag en dode verbindingen:** de server antwoordt op `{ t: 'ping' }` met `{ t: 'pong', servertijd }` (telt niet
+  als lobby-activiteit) en telt elk bericht als leven. `net.js` pingt elke 10 s, vervangt de verbinding na 30 s zonder
+  bericht (niet als het tabblad verborgen is) en probeert een verbinding die niet binnen 10 s opengaat opnieuw. Oude
+  sockets kunnen geen events meer van een nieuwe verbinding doorgeven. `stuur()` geeft `true/false`.
+- **Betrouwbare 'geladen'-handshake:** de browser stuurt `{ t: 'geladen', map, ronde }`. De server negeert een oude
+  ronde en is idempotent: elke herhaling stuurt de rampen en alle blokken opnieuw (`rampenBijLaden`). De browser houdt
+  `geladenRonde` lokaal bij en herzendt zodra een open verbinding een toestand geeft waarin `jij.geladen` nog `false` is
+  (bij open, reconnect en als 250 ms-vangnet). Ook een `stem` of `dood` die tijdens het wegvallen niet aankwam wordt
+  zo herhaald. Een laat geladen speler tijdens het verspreiden wordt alsnog levend; de server-timer blijft het uiterste
+  vangnet.
+- **Laad-races:** `ladenBezig` voorkomt dubbele laadacties; `laadRonde` meldt alleen `geladen` als de ronde/map nog
+  actueel is, probeert een mislukte download na 2,5 s opnieuw (met foutmelding) en een mislukte achtergrondload wacht
+  5 s. Reconnecten tijdens laden/verspreiden/spel, herladen van de pagina en laatkomer krijgen zo weer de juiste wereld
+  en toestand; bij terugkomen tijdens het spel blijft de plek (10 s) en stuurt de server de gemiste blokken/rampen.
+- **Tests:** `scripts/disasters/test-verbinding.js` (versie, nep-WebSocket voor net.js, echte WebSocket voor reconnect
+  en `geladen`), naast `test-lobby.js` en `test-rampen.js`. Devserver: `LADEN=<s>` voor de laadtimer.

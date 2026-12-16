@@ -75,7 +75,7 @@ const STATUS = {
   weg: ['Verbinding weg, opnieuw verbinden...', '#ffa53a'],
   elders: ['Al geopend in een ander tabblad', '#ff5a4e'], vol: ['Lobby vol', '#ff5a4e'],
   vervangen: ['Plaats gemaakt voor een ingelogde speler', '#ff5a4e'], inactief: ['Te lang inactief', '#ff5a4e'],
-  gesloten: ['Disasters is nog niet open', '#ffd84a'],
+  gesloten: ['Disasters is nog niet open', '#ffd84a'], versie: ['Nieuwe versie beschikbaar', '#ffd84a'],
 };
 const AVATAR_OK = /^(https?:\/\/|data:image\/)/i;
 
@@ -208,7 +208,7 @@ export class Schermen {
     const [tekst, kleur] = STATUS[status] || STATUS.verbinden;
     if (this.statusEl.textContent !== tekst) { this.statusEl.textContent = tekst; this.statusEl.style.setProperty('--sk', kleur); }
     this.statusEl.hidden = status === 'open';
-    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief' || status === 'gesloten';
+    const fataal = status === 'elders' || status === 'vol' || status === 'vervangen' || status === 'inactief' || status === 'gesloten' || status === 'versie';
     const toon = fataal || (status === 'weg' && this.gestart);
     this.terminaal = fataal;
     if (toon) {
@@ -222,13 +222,27 @@ export class Schermen {
           vervangen: ['Plaats gemaakt', 'Een ingelogde speler kreeg voorrang in de volle lobby.', 'Log in met je casino-account voor voorrang, of probeer het later opnieuw.', '#ff5a4e'],
           inactief: ['Te lang inactief', 'Je deed een tijdje niets en bent uit de lobby gehaald.', 'Laad de pagina opnieuw om weer mee te doen.', '#ff5a4e'],
           gesloten: ['Binnenkort', 'Disasters is nog niet open.', 'De beheerder opent het spel binnenkort. Kom dan terug!', '#ffd84a'],
+          versie: ['Nieuwe versie', 'Disasters is bijgewerkt. De pagina wordt opnieuw geladen…', '', '#ffd84a'],
         }[status];
-        this.meldTitel.textContent = ''; this.meldTitel.appendChild(ds.pixel(m[0], { kleur: status === 'weg' ? 'oranje' : status === 'gesloten' ? 'geel' : 'rood', hoogte: 2.4 }));
+        this.meldTitel.textContent = ''; this.meldTitel.appendChild(ds.pixel(m[0], { kleur: status === 'weg' ? 'oranje' : (status === 'gesloten' || status === 'versie') ? 'geel' : 'rood', hoogte: 2.4 }));
         this.meldTekst.textContent = m[1]; this.meldHint.textContent = m[2];
         this.meldSpin.hidden = status !== 'weg';
       }
     } else this.meldSig = '';
     this.sMeld.hidden = !toon;
+  }
+
+  // Automatisch herladen na een update is al geprobeerd en lukte niet (bijv. oude cache): geen reload-lus,
+  // maar een duidelijke melding waar de gebruiker zelf verder kan.
+  versieFout() {
+    this.terminaal = true;
+    this.meldSig = 'versie-fout';
+    this.meldTitel.textContent = '';
+    this.meldTitel.appendChild(ds.pixel('Nieuwe versie', { kleur: 'geel', hoogte: 2.4 }));
+    this.meldTekst.textContent = 'Disasters is bijgewerkt, maar deze browser gebruikt nog een oude versie.';
+    this.meldHint.textContent = 'Sluit dit tabblad en open Disasters opnieuw. Werkt dat niet, vernieuw dan de pagina met Ctrl+F5.';
+    this.meldSpin.hidden = true;
+    this.sMeld.hidden = false;
   }
 
   // ===== laden =====

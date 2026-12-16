@@ -1,10 +1,13 @@
 // Test van het server-deel van Zombie-apocalyps (web/disasters/js/rampen/server/zombies.js), op de echte map.
 //   node scripts/disasters/test-zombies.js
 // - het positiebericht (base64, 9 bytes per zombie) komt goed terug (binnen 1/64 blok, met het type);
-// - elk type heeft zijn eigen schaal, hp en schade; een verspreide golf staat ver van de spelers en niet op elkaars lip;
-// - een speler die sterft wordt een speler-zombie op zijn laatste plek; een vuurzombie stuurt brand mee; een TNT-zombie
-//   stuurt bij zijn dood een knal en haalt blokken weg;
+// - elk type heeft zijn eigen schaal, hp en schade; speciale zombies zijn duidelijk sterker/anders; een verspreide golf
+//   staat ver van de spelers en niet op elkaars lip;
+// - een speler die sterft wordt een speler-zombie op zijn laatste plek; een vuurzombie stuurt brand mee en steekt blokken
+//   aan; een TNT-zombie ontploft bij zijn dood, maar ook na een lont als hij dichtbij komt (met kettingreactie);
 // - een zombie jaagt op de dichtstbijzijnde speler en komt bij hem (ook via het gedeelde stroomveld met meerdere doelen);
+// - een zombie sloopt een muur voor zich (ook dichtbij/de frontcel), en voltooide blokken gaan niet verloren tussen twee
+//   rasterticks; een geslagen zombie jaagt (even) op zijn aanvaller;
 // - een zombie die een speler raakt: zendNaar die speler met { raak, wie };
 // - een klap ({ sla: nr }) van te ver weg of van een onbekende speler telt niet; dichtbij wel (hp omlaag, { klap } naar
 //   iedereen), hooguit één per tick per speler; na `hp` klappen valt hij om en verdwijnt;
@@ -15,6 +18,7 @@ const path = require('path');
 const { testKaarten } = require('./test/kaart');
 const { BlokWereld } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
+const { vuurVan } = require('../../web/disasters/js/vuurlogica.js');
 const { maakServer, nieuweZombie, ZOMBIES, TYPEN, TYPE, PAK } = require('../../web/disasters/js/rampen/server/zombies.js');
 
 let ok = 0;
@@ -151,6 +155,13 @@ function opDak(w, p, van = 5, tot = 8) {
   check('alle typen in het positiebericht', goed);
   check('reus is groot en sterk', TYPEN[TYPE.reus].schaal > 2 && TYPEN[TYPE.reus].hp > TYPEN[TYPE.zombie].hp && TYPEN[TYPE.reus].schade > TYPEN[TYPE.zombie].schade);
   check('baby is klein en snel', TYPEN[TYPE.baby].schaal < 0.7 && TYPEN[TYPE.baby].tempo > 1);
+  check('specials zijn duidelijk anders dan de gewone zombie',
+    TYPEN[TYPE.jockey].tempo > TYPEN[TYPE.zombie].tempo && TYPEN[TYPE.jockey].sprong > 1
+    && TYPEN[TYPE.vuur].brand >= 100 && TYPEN[TYPE.vuur].sloop < 1
+    && TYPEN[TYPE.duw].duw >= 1.5 && TYPEN[TYPE.duw].duwOmhoog > 0.6
+    && TYPEN[TYPE.tnt].knal && TYPEN[TYPE.tnt].gewicht >= 8
+    && TYPEN[TYPE.speler].hp > TYPEN[TYPE.zombie].hp && TYPEN[TYPE.speler].schade > TYPEN[TYPE.zombie].schade
+    && TYPEN[TYPE.reus].weerstand > 0 && TYPEN[TYPE.reus].sloop < 1);
 }
 
 // 5. Verspreid spawnen: met verdeeld = 1 staat geen enkele zombie dicht bij de speler en liggen ze niet op elkaars lip.
@@ -194,7 +205,7 @@ function opDak(w, p, van = 5, tot = 8) {
   check('speler-zombie staat op de laatste plek van de speler', gevonden >= 0 && Math.hypot(s.x[gevonden] - bx, s.z[gevonden] - bz) < 2);
 }
 
-// 7. Vuurzombie steekt je aan, TNT-zombie ontploft bij zijn dood.
+// 7. Vuurzombie steekt je aan en blokken in brand, TNT-zombie ontploft bij zijn dood of na zijn lont.
 {
   const w0 = verse();
   const A = speler('a', mx, mz, w0);
@@ -205,7 +216,8 @@ function opDak(w, p, van = 5, tot = 8) {
     A.pos.x = s.x[0]; A.pos.z = s.z[0] - 0.4; srv.tick(ctx, s, t / 20);
   }
   const raak = ctx.naar.find(([id]) => id === 'a');
-  check('vuurzombie: schade en brand in het raakbericht', raak && raak[1].brand === 60 && raak[1].schade === TYPEN[TYPE.vuur].schade);
+  check('vuurzombie: schade en lange brand in het raakbericht', raak && raak[1].brand === TYPEN[TYPE.vuur].brand && raak[1].brand >= 100 && raak[1].schade === TYPEN[TYPE.vuur].schade);
+  check('vuurzombie: steekt blokken om zich heen aan', (vuurVan(ctx.world)?.n || 0) > 0);
 
   const w1 = verse();
   const B = speler('b', mx, mz, w1);
@@ -219,11 +231,73 @@ function opDak(w, p, van = 5, tot = 8) {
     B.pos.x = s2.x[i]; B.pos.z = s2.z[i] - 0.5;
     srv2.tick(ctx2, s2, 0.1);
   }
-  check('TNT-zombie: knalbericht naar iedereen', ctx2.alle.some(b => Array.isArray(b.knal) && b.knal.length === 4));
+  const knal2 = ctx2.alle.find(b => Array.isArray(b.knal));
+  check('TNT-zombie: knalbericht naar iedereen', !!knal2 && knal2.knal.length === 4);
+  check('TNT-zombie: grote knal (straal 4)', knal2 && knal2.knal[3] === ZOMBIES.tntStraal && ZOMBIES.tntStraal >= 4);
   check('TNT-zombie: blokken weg van de knal', ctx2.world.veranderd.size > voor);
+
+  // Lont: TNT vlak bij een speler knippert (bit 7 van het type in het positiebericht) en ontploft daarna vanzelf.
+  const w2 = verse();
+  const C = speler('c', mx, mz, w2);
+  const { ctx: ctx3, srv: srv3, s: s3 } = opzet([C]);
+  const tx3 = C.pos.x - 1.2, tz3 = C.pos.z, ty3 = grondY(ctx3.world, tx3, tz3);
+  const it = nieuweZombie(ctx3, s3, tx3, ty3, tz3, TYPE.tnt), nrt = s3.nr[it];
+  srv3.tick(ctx3, s3, 0.05);
+  check('TNT-zombie: lont brandt zodra je dichtbij staat', s3.lont[it] > 0 && s3.lont[it] <= ZOMBIES.tntLont);
+  const bin = Buffer.from(srv3.toestand(ctx3, s3).p, 'base64');
+  const o = [...s3.nr.slice(0, s3.n)].indexOf(nrt) * PAK.bytes;
+  check('TNT-lont in het positiebericht (typebit)', bin[o + 7] === (TYPE.tnt | PAK.lont) && (bin[o + 7] & PAK.typeMask) === TYPE.tnt);
+  for (let t = 0; t < ZOMBIES.tntLont + 8 && !ctx3.alle.some(b => Array.isArray(b.knal)); t++) srv3.tick(ctx3, s3, t / 20);
+  check('TNT-zombie: ontploft na de lont zonder klap', ctx3.alle.some(b => Array.isArray(b.knal) && b.knal.length === 4));
+
+  // Kettingreactie: een tweede TNT-zombie dichtbij krijgt een korte lont en ontploft ook.
+  const w3 = verse();
+  const D = speler('d', mx, mz, w3);
+  const { ctx: ctx4, srv: srv4, s: s4 } = opzet([D]);
+  const j1 = nieuweZombie(ctx4, s4, D.pos.x - 1.2, D.pos.y, D.pos.z, TYPE.tnt);
+  const j2 = nieuweZombie(ctx4, s4, D.pos.x - 2.2, D.pos.y, D.pos.z, TYPE.tnt);   // naast j1, buiten de trigger van D
+  srv4.tick(ctx4, s4, 0.05);
+  let keten = false;
+  for (let t = 0; t < ZOMBIES.tntLont + 20 && !keten; t++) {
+    srv4.tick(ctx4, s4, t / 20);
+    if (s4.dood[j2] > 0 || s4.lont[j2] > 0) keten = true;
+  }
+  check('TNT-zombie: kettingreactie naar TNT in de buurt', keten && (s4.lont[j2] > 0 || s4.dood[j2] > 0 || s4.n < 2));
 }
 
-// 8. Tijd per tick: 20 spelers die rondlopen, 36 zombies.
+// 8. Muur slopen dichtbij: de frontcel wordt gesloopt en klaar blokken gaan niet verloren tussen rasterticks.
+{
+  const w0 = verse();
+  const A = speler('a', mx, mz, w0);
+  const { ctx, srv, s } = opzet([A]);
+  const wx = Math.floor(A.pos.x) - 1, wz = Math.floor(A.pos.z), wy = Math.floor(A.pos.y);
+  const muur = ctx.world.info.findIndex(b => !b.air && !b.water && !b.plant && b.material?.sterkte > 0 && b.material?.sterkte !== Infinity);
+  ctx.world.applyChanges([[wx, wy, wz, muur], [wx, wy + 1, wz, muur]]);
+  const i = nieuweZombie(ctx, s, wx - 0.5, A.pos.y, wz + 0.5);
+  let voorbij = false;
+  for (let t = 0; t < 400 && !voorbij; t++) {
+    srv.tick(ctx, s, t / 20);
+    voorbij = s.x[i] > wx + 0.5 || ctx.naar.length > 0;
+  }
+  const [sx, , sz] = ctx.world.size;
+  const weg = ctx.world.blocks[(wy * sz + wz) * sx + wx] === 0 || ctx.world.blocks[((wy + 1) * sz + wz) * sx + wx] === 0;
+  check('zombie sloopt een muur vlakbij (frontcel) en komt voorbij', weg && s.gesloopt >= 1 && voorbij);
+}
+
+// 9. Aanvaller achterna: een geslagen zombie kiest zijn aanvaller als doel.
+{
+  const w0 = verse();
+  const A = speler('a', mx, mz, w0), B = speler('b', mx - 2, mz, w0);
+  const { ctx, srv, s } = opzet([A, B]);
+  const i = nieuweZombie(ctx, s, A.pos.x - 0.7, A.pos.y, A.pos.z);
+  for (let t = 0; t < 5; t++) srv.tick(ctx, s, t / 20);
+  check('zombie koos eerst dichtstbijzijnde speler', s.dX[i] === Math.fround(A.pos.x));
+  srv.ontvang(ctx, s, 'b', { sla: s.nr[i] });
+  for (let t = 0; t < 8; t++) srv.tick(ctx, s, t / 20);
+  check('geslagen zombie jaagt op zijn aanvaller', s.dX[i] === Math.fround(B.pos.x) && s.boos[i] > 0);
+}
+
+// 10. Tijd per tick: 20 spelers die rondlopen, 36 zombies.
 {
   const w0 = verse();
   const sp = Array.from({ length: 20 }, (_, i) => speler('p' + i, mx + Math.cos(i) * 15, mz + Math.sin(i) * 15, w0));

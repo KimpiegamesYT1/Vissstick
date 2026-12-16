@@ -1,23 +1,26 @@
 // Zombie-apocalyps (#14), zoals bij Hypixel: "Zombies spawn and chase players, breaking blocks in their way. Players who die
 // during this disaster become zombies themselves." Zie docs/disasters/plan-zombies.md.
 // - Ritme: een startgroep, daarna elke `golfTussen` s een nieuwe golf die telkens iets groter is, tot het plafond `max`.
-//   Een deel van elke golf verschijnt verspreid over de kaart, de rest op `spawnAfstand` blokken van een (willekeurige)
-//   speler, steeds op een plek om te staan.
-// - Typen: gewone zombie, baby, chicken jockey, vuur (steekt je aan), knockback (hardere duw), TNT (knalt bij zijn dood),
-//   speler (een gestorven speler) en de zeer zeldzame reus. Het type zit in het positiebericht; de modellen staan in
-//   js/soorten/zombie.js (de kip van de jockey is een eigen model).
+//   Een deel van elke golf verschijnt verspreid over de kaart, de rest op `spawnAfstand` blokken van een speler (om de
+//   beurt gekozen), steeds op een plek om te staan.
+// - Typen: gewone zombie, baby (klein, snel, slaat vaker), chicken jockey (snel, springt hoger), vuur (steekt je 5 s aan
+//   en steekt blokken in brand), knockback (hardere duw ook omhoog), TNT (knippert rood met een lont van 1 s als je dichtbij
+//   komt of meteen bij een dodelijke klap, en knalt dan met straal 4; andere TNT in de buurt ontploft mee), speler (een
+//   gestorven speler, sterker dan een gewone zombie) en de zeer zeldzame reus (3×3 muren slopen, slag raakt iedereen).
+//   Het type zit in het positiebericht (bit 7 = TNT-lont brandt); de modellen staan in js/soorten/zombie.js (de kip van de
+//   jockey is een eigen model).
 // - Beweging: padvinden met één gedeeld stroomveld (js/zombieveld.js): Dijkstra vanaf alle spelers tegelijk, gespreid over
 //   meerdere ticks, met opstappen (1 blok), vallen (tot 3) en slopen als dure stap. Elke zombie kiest bij elke nieuwe cel de
 //   beste buurcel uit dat veld (zo loopt hij naar de dichtstbijzijnde speler). Dichtbij (< `nabij` blokken, op gelijke
 //   hoogte) lopen ze rechtstreeks op hun doel af (de dichtstbijzijnde speler, elke 4 ticks opnieuw gekozen); zonder veld ook.
 //   Een stap omhoog is een echte sprong (zwaartekracht, ook bij een rand). Staat er een muur in het pad dan slopen ze hem:
-//   één blok tegelijk per zombie, elk blok duurt `sloopTijd` ticks. Voltooide blokken worden verzameld en elke `sloopRaster`
-//   ticks in één change gezet.
+//   één blok tegelijk per zombie (de reus 3×3), elk blok duurt `sloopTijd` ticks (per type korter). Voltooide blokken worden
+//   verzameld en elke `sloopRaster` ticks in één change gezet. Geslagen zombies jagen eerst een tijdje op hun aanvaller.
 // - Klap: de zombie licht ~0,4 s rood op, vliegt terug en is even verdoofd; na `hp` klappen valt hij om (~0,6 s, rood) en
 //   verdwijnt dan in een rookwolkje. Een TNT-zombie knalt meteen bij zijn dood.
 // - Botsing: een doos van 0,6 x 1,95 op een blokrooster (solide = niet lucht, niet vloeibaar, geen plant); zwaartekracht
 //   zoals de speler. De doos schaalt mee met het type (baby, reus). Zombies duwen elkaar licht uit elkaar (O(n²) maar n <= max).
-// - Speler: raakt een zombie je dan schade (`schade`, doodsoorzaak 'zombies') en een zetje; per zombie `aanvalWacht` ticks pauze.
+// - Speler: raakt een zombie je dan schade (`schade`, doodsoorzaak 'zombies') en een zetje; per zombie `wacht` ticks pauze.
 //   Een vuurzombie steekt je ook aan, een knockback-zombie duwt harder. Wie tijdens de ramp sterft, wordt zelf een zombie.
 //
 // Wat draait waar (plan-rampen-server.md):
@@ -126,6 +129,7 @@ export function zombies() {
         const fx = ctx.effecten;
         if (fx?.kruimels) for (let j = 0; j + 2 < m.kr.length; j += 3) fx.kruimels(m.kr[j], m.kr[j + 1], m.kr[j + 2], 5);
       }
+      if (m.vuur) ctx.vuur?.zetAlles?.(m.vuur);   // voor wie later binnenkomt: brandende blokken van vuurzombies
       // Een zombie slaat iemand: alleen de eigen speler krijgt schade en een zetje (weg van de zombie).
       if (m.raak !== undefined && String(m.wie) === String(ctx.ikId?.() ?? 'jij')) {
         const p = ctx.player();
@@ -206,7 +210,7 @@ function teken(ctx, s) {
   for (let j = 0; j < A.n; j++) idxA[da[j * PAK.bytes]] = j;
   let n = 0, levend = 0;
   for (let j = 0; j < B.n && n < S.max; j++) {
-    const o = j * PAK.bytes, nr = db[o], type = db[o + 7], vl = db[o + 8];
+    const o = j * PAK.bytes, nr = db[o], tb = db[o + 7], type = tb & PAK.typeMask, lont = (tb & PAK.lont) !== 0, vl = db[o + 8];
     let x = u16(db, o + 1) / sc, y = u16(db, o + 3) / sc - yo, z = u16(db, o + 5) / sc, h = (vl & 63) / 64 * TWEEPI;
     const ia = idxA[nr];
     if (ia >= 0 && f < 1) {
@@ -231,6 +235,7 @@ function teken(ctx, s) {
     } else {
       rood = s.flits[nr] / S.flits;
       if (s.flits[nr] > 0) s.flits[nr]--;
+      if (lont) rood = Math.max(rood, 0.25 + 0.5 * (((s.lokaal + nr) >> 1) & 1));   // TNT-lont knippert rood
       levend++;
     }
     y += rol !== 0 ? Math.abs(Math.sin(rol)) * 0.5 : 0;   // liggend: niet in de grond
