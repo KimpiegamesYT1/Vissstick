@@ -44,146 +44,84 @@
   .user button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 6px 8px; border-radius: 999px; }
   .user button:hover { background: var(--raise); color: var(--text); }
 
-  main { max-width: 760px; margin: 0 auto; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 2px 18px; }
-  .top h1 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: .3px; }
-  .top p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-  .make { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 12px; padding: 10px 15px; font-weight: 800; font-size: 15px;
-    background: var(--accent); color: #241600; transition: filter .15s, transform .15s; }
-  .make:hover { filter: brightness(1.08); }
-  .make:active { transform: scale(.98); }
-  .make svg { width: 15px; height: 15px; }
-  .make small { font-weight: 700; opacity: .65; }
-  .make.off { background: var(--raise); color: var(--muted); pointer-events: none; }
-
-  .login { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; color: var(--muted); font-size: 14px; }
+  main { max-width: 640px; margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 18px; }
+  .top h1 { margin: 0; font-size: 26px; font-weight: 900; }
+  .make { flex: none; text-decoration: none; border-radius: 12px; padding: 10px 16px; font-weight: 800; font-size: 15px; background: var(--raise); color: var(--text); }
+  .make:hover { filter: brightness(1.2); }
+  .login { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; font-size: 15px; }
   code { background: var(--raise); color: var(--text); padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+  h2 { margin: 32px 2px 10px; font-size: 17px; font-weight: 800; }
+  .empty { border: 1px dashed rgba(255,255,255,.14); border-radius: 18px; padding: 32px 18px; text-align: center; color: var(--muted); }
+  .empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-  /* Tabbladen: Lopend / Afgelopen */
-  .tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 14px; }
-  .tab { border: 0; background: none; color: var(--muted); font-weight: 800; font-size: 14px; padding: 7px 14px; border-radius: 9px; cursor: pointer; }
-  .tab[aria-selected="true"] { background: var(--raise); color: var(--text); }
-  .tab span { font-weight: 700; opacity: .6; margin-left: 4px; font-variant-numeric: tabular-nums; }
-  .empty { border: 1px dashed rgba(255,255,255,.1); border-radius: var(--radius); padding: 30px 18px; text-align: center; color: var(--muted); }
+  /* Een weddenschap waar je op kunt inzetten */
+  .bet { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 14px; scroll-margin-top: 20px; }
+  .flash { animation: flash 1.8s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--gold); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .q { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+  .meta { margin: 5px 0 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .side { border: 2px solid transparent; border-radius: 14px; padding: 12px 10px; cursor: pointer; text-align: center; transition: filter .15s, opacity .15s; }
+  .side b { display: block; font-size: 22px; font-weight: 900; line-height: 1.2; }
+  .side small { display: block; font-size: 13px; font-weight: 600; margin-top: 2px; color: var(--text); opacity: .75; }
+  .ja { --c: var(--green); --t: #7be59d; --bg2: rgba(76,212,123,.15); --ink: #08180e; }
+  .nee { --c: var(--red); --t: #ff9084; --bg2: rgba(239,91,76,.16); --ink: #250805; }
+  .side { background: var(--bg2); }
+  .side b { color: var(--t); }
+  .side:not(:disabled):hover { filter: brightness(1.2); }
+  .side:disabled { cursor: default; }
+  .side.on { border-color: var(--c); }
+  .side.off { opacity: .45; }
 
-  /* Profielfoto's */
-  .av { width: 26px; height: 26px; border-radius: 50%; flex: none; object-fit: cover; background: var(--raise); display: inline-grid; place-items: center;
-    font-size: 11px; font-weight: 800; color: var(--muted); box-shadow: 0 0 0 2px var(--panel); }
-  .av.lg { width: 30px; height: 30px; font-size: 13px; }
-  .stack { display: flex; align-items: center; }
-  .stack .av + .av { margin-left: -8px; }
-  .stack .more { margin-left: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
-
-  /* Lopende weddenschap */
-  .bet { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; scroll-margin-top: 20px; }
-  .bet.flash { animation: flash 1.6s ease-out; }
-  @keyframes flash { 0% { box-shadow: 0 0 0 2px var(--gold); } 100% { box-shadow: 0 0 0 0 transparent; } }
-  .who { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
-  .who b { color: var(--text); font-weight: 700; }
-  .who .state { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .who .state.open { color: var(--green); }
-  .who .state.wait { color: var(--orange); }
-  .q { margin: 10px 0 14px; font-size: 19px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
-
-  .odds { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
-  .odds .ja { color: var(--green); }
-  .odds .nee { color: var(--red); }
-  .odds small { color: var(--muted); font-weight: 700; margin: 0 4px; }
-  .bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--raise); gap: 2px; }
-  .bar i { display: block; transition: width .4s; }
-  .bar .j { background: var(--green); }
-  .bar .n { background: var(--red); }
-  .bar.none i { display: none; }
-  .backers .nobody.center { flex: 1; text-align: center; }
-  .backers { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; min-height: 26px; }
-  .backers .stack.right { flex-direction: row-reverse; }
-  .backers .stack.right .av + .av { margin-left: 0; margin-right: -8px; }
-  .backers .stack.right .more { margin: 0 6px 0 0; }
-  .backers .pot { font-size: 12px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
-  .nobody { font-size: 12px; color: var(--muted); }
-
-  details.list { margin-top: 8px; font-size: 13px; }
-  details.list summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: 12px; list-style: none; display: inline-block; }
-  details.list summary::-webkit-details-marker { display: none; }
-  details.list summary::after { content: ' ▾'; }
-  details.list[open] summary::after { content: ' ▴'; }
-  .cols { font-size: 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; }
-  .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row .a { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 700; }
-  .row .a.won { color: var(--green); }
-  .row.me .n { color: var(--gold); font-weight: 700; }
-  .cols .head { font-size: 11px; font-weight: 800; letter-spacing: 1px; }
-  .cols .head.ja { color: var(--green); }
-  .cols .head.nee { color: var(--red); }
-
-  .play { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .seg { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: 11px; padding: 3px; }
-  .amt { border: 0; background: none; border-radius: 8px; padding: 7px 11px; font-weight: 800; font-size: 14px; cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .amt[aria-pressed="true"] { background: var(--raise); color: var(--gold); }
-  .amt:disabled { opacity: .3; cursor: default; }
-  .choose { display: flex; gap: 6px; margin-left: auto; }
-  .go { border: 0; border-radius: 10px; padding: 9px 20px; font-weight: 900; font-size: 15px; cursor: pointer; transition: filter .15s, transform .15s, background .15s; }
-  .go.ja { background: rgba(76,212,123,.16); color: var(--green); }
-  .go.nee { background: rgba(239,91,76,.16); color: #ff7a6c; }
-  .go.ready.ja { background: var(--green); color: #08180e; }
-  .go.ready.nee { background: var(--red); color: #250805; }
-  .go:not(:disabled):hover { filter: brightness(1.12); }
-  .go:not(:disabled):active { transform: scale(.97); }
-  .go:disabled { cursor: default; opacity: .55; }
-  .hint { font-size: 12px; color: var(--muted); }
-  .play .label { font-size: 13px; font-weight: 800; color: var(--muted); }
-  .mine { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--muted); }
+  .step { margin-top: 16px; }
+  .step p { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+  .step p.sum { margin: 12px 0; font-weight: 500; color: var(--muted); }
+  .sum b { color: var(--text); }
+  .amts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .amt { border: 2px solid transparent; background: var(--raise); border-radius: 11px; padding: 11px 0; font-weight: 800; font-size: 15px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .amt[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+  .amt:disabled { opacity: .35; cursor: default; }
+  .confirm { width: 100%; border: 0; border-radius: 13px; padding: 14px; font-weight: 900; font-size: 17px; cursor: pointer; background: var(--c); color: var(--ink); }
+  .confirm:not(:disabled):hover { filter: brightness(1.1); }
+  .confirm:disabled { opacity: .6; cursor: default; }
+  .plain { border: 0; background: none; padding: 6px 0; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .plain:hover { color: var(--text); }
+  .mine { margin: 14px 0 0; font-size: 15px; color: var(--muted); line-height: 1.45; }
   .mine b { color: var(--text); }
-  .mine b.ja { color: var(--green); }
-  .mine b.nee { color: var(--red); }
-  .owner { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,.1); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-  .owner span { flex: 1; min-width: 200px; }
-  .owner b { color: var(--text); }
-  .owner .go { padding: 7px 14px; font-size: 13px; }
-  .msg { width: 100%; font-size: 13px; font-weight: 700; }
-  .msg:empty { display: none; }
-  .msg.good { color: var(--green); }
-  .msg.bad { color: #f0867b; }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 10px; }
+  .msg { margin: 12px 0 0; font-size: 15px; font-weight: 700; color: #ff9084; }
 
-  /* Afgelopen: compacte rijen */
-  .past { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-  .past-row { }
-  .past-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; transition: background .15s; }
-  .past-head:hover, .past-row.open .past-head { background: rgba(255,255,255,.025); }
-  .past-head:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-  .chev { flex: none; color: var(--muted); font-size: 12px; transition: transform .2s; }
-  .past-row.open .chev { transform: rotate(180deg); }
-  .past-body { padding: 4px 16px 16px 74px; }
-  .past-facts { font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
-  .past-row + .past-row { border-top: 1px solid var(--line); }
-  .badge { flex: none; width: 46px; text-align: center; border-radius: 8px; padding: 5px 0; font-size: 12px; font-weight: 900; letter-spacing: .5px; }
-  .badge.ja { background: rgba(76,212,123,.14); color: var(--green); }
-  .badge.nee { background: rgba(239,91,76,.14); color: #ff7a6c; }
-  .past-main { flex: 1; min-width: 0; }
-  .past-q { font-weight: 700; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
-  .past-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
-  .past-sub .me-won { color: var(--green); font-weight: 700; }
-  .past-sub .me-lost { color: #f0867b; font-weight: 700; }
-  .past-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-  .past-side .pot { font-size: 12px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; font-size: 14px; }
+  .who h3 { margin: 0 0 6px; font-size: 13px; font-weight: 800; }
+  .who h3.ja, .who h3.nee { color: var(--t); }
+  .row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 0; }
+  .row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .a { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row.me .n { font-weight: 800; }
+  .nobody { color: var(--muted); }
+  .av { width: 24px; height: 24px; border-radius: 50%; flex: none; object-fit: cover; background: var(--raise); display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--muted); }
 
-  .rules { margin: 28px 2px 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
-  .rules summary { cursor: pointer; font-weight: 800; color: var(--text); }
-  .rules p { margin: 8px 0 0; }
+  /* Wacht op uitslag en afgelopen: een regel per weddenschap */
+  .lines { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .line + .line { border-top: 1px solid var(--line); }
+  .line-head { width: 100%; border: 0; background: none; text-align: left; display: flex; align-items: center; gap: 14px; padding: 13px 16px; cursor: pointer; }
+  .line-head:hover { background: rgba(255,255,255,.03); }
+  .line-head:focus-visible { outline-offset: -3px; }
+  .line-main { flex: 1; min-width: 0; }
+  .line-q { display: block; font-weight: 700; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+  .line-sub { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .res { flex: none; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .res.won { color: var(--green); }
+  .res.lost { color: #ff9084; }
+  .line-body { padding: 0 16px 16px; }
 
-  @media (max-width: 600px) {
-    .bet { padding: 14px; }
-    .q { font-size: 17px; }
-    .play .seg { width: 100%; }
-    .play .label { width: 100%; }
-    .amt { flex: 1; }
-    .choose { margin-left: 0; width: 100%; }
-    .choose .go { flex: 1; }
-    .past-head { padding: 12px; gap: 10px; }
-    .past-body { padding: 4px 12px 14px; }
-    .past-side .stack { display: none; }
-  }
+  .rules { margin: 28px 2px 0; font-size: 14px; color: var(--muted); line-height: 1.55; }
+  .rules summary { cursor: pointer; font-weight: 700; }
+  .rules ol { margin: 10px 0 0; padding-left: 20px; }
+  .rules li { margin-bottom: 4px; }
+
   @media (max-width: 520px) {
     .app { padding: 10px; }
     header { flex-wrap: wrap; }
@@ -191,8 +129,10 @@
     .user { margin-left: auto; }
     .nav { order: 3; width: 100%; margin: 0; }
     .top h1 { font-size: 22px; }
+    .bet { padding: 16px 14px; }
+    .amts { grid-template-columns: repeat(3, 1fr); }
   }
-  @media (prefers-reduced-motion: reduce) { .bet.flash { animation: none; } .bar i { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 </style>
 <script src="/skins.js?v=2"></script>
 <script src="/connection.js?v=37"></script>
@@ -216,30 +156,22 @@
 
   <main>
     <div class="top">
-      <div>
-        <h1>Weddenschappen</h1>
-        <p>JA of NEE? Zet in hier of in Discord, alles loopt live gelijk.</p>
-      </div>
-      <a class="make" id="make" href="/weddenschappen/nieuw">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
-        Weddenschap maken <small id="make-left"></small>
-      </a>
+      <h1>Weddenschappen</h1>
+      <a class="make" href="/weddenschappen/nieuw">Zelf maken</a>
     </div>
 
-    <div class="login" id="login" hidden>Je kijkt mee. Om in te zetten of zelf een weddenschap te maken: typ <code>/weddenschap</code> in Discord.</div>
+    <div class="login" id="login" hidden>Meedoen? Typ <code>/weddenschap</code> in Discord en open je eigen link.</div>
 
-    <div class="tabs" role="tablist">
-      <button class="tab" id="tab-active" role="tab" type="button" aria-selected="true">Lopend<span id="n-active"></span></button>
-      <button class="tab" id="tab-recent" role="tab" type="button" aria-selected="false">Afgelopen<span id="n-recent"></span></button>
-    </div>
-
-    <section id="list" aria-live="polite"></section>
+    <div id="content"></div>
 
     <details class="rules">
       <summary>Hoe werkt het?</summary>
-      <p>Kies een bedrag (<span id="amounts-text">50, 100, 250, 500, 1000 of 2000</span> punten) en zet in op JA of NEE. Dat kan één keer per weddenschap, op de site of in Discord.</p>
-      <p>Na de sluittijd kan niemand meer inzetten. De maker geeft de uitslag door en een admin keurt die goed. Daarna krijgen de winnaars hun inzet terug, plus een deel van de pot van de verliezers naar verhouding van hun inzet (maximaal <span id="cap-text">3</span>x je inzet).</p>
-      <p>Weddenschappen lopen door na de maandreset. De winst komt dan bij je nieuwe saldo.</p>
+      <ol>
+        <li>Kies JA of NEE en hoeveel punten je inzet. Dat kan één keer per weddenschap.</li>
+        <li>Heb je het goed? Dan krijg je je inzet terug, plus een deel van de punten van wie het fout had. Samen hoogstens <span id="cap">3</span>x je inzet.</li>
+        <li>Heb je het fout? Dan ben je je inzet kwijt.</li>
+        <li>De maker geeft de uitslag door. Een admin controleert die, daarna krijg je je punten.</li>
+      </ol>
     </details>
   </main>
 </div>
@@ -247,20 +179,20 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const points = n => `${Number(n).toLocaleString('nl-NL')} punten`;
   const num = n => Number(n).toLocaleString('nl-NL');
-  let status = null;       // laatste /api/bets/status (met de lopende bets uit de stream erin)
+  const points = n => `${num(n)} punten`;
+  let status = null;       // laatste /api/bets/status (met de weddenschappen uit de stream erin)
   let clockOffset = 0;     // serverTijd - lokale tijd
   let busy = false;
-  let tab = new URLSearchParams(location.search).get('tab') === 'afgelopen' ? 'recent' : 'active'; // ?tab=afgelopen
-  const chosen = {};       // betId -> gekozen bedrag
-  const notes = {};        // betId -> { text, good, until }
-  const openLists = new Set(); // betIds waarvan de inzetlijst openstaat (blijft open bij live updates)
-  const openPast = new Set();  // uitgeklapte afgelopen weddenschappen
+  let pick = null;         // waar je nu mee bezig bent: { id, kind: 'bet' | 'result', choice, amount }
+  let error = null;        // { id, text }
+  let showAllPast = false;
+  const open = new Set();  // sleutels van wat uitgeklapt is (blijft zo bij live updates)
 
   // Element maken; tekst altijd als textContent (vragen en namen zijn van gebruikers)
   function h(tag, props = {}, children = []) {
     const el = document.createElement(tag);
+    if (tag === 'button') el.type = 'button';
     for (const [key, value] of Object.entries(props)) {
       if (value === undefined || value === null || value === false) continue;
       if (key === 'text') el.textContent = value;
@@ -272,15 +204,14 @@
     return el;
   }
 
-  // Resterende tijd: 3d 4u, 5u 12m, 12m 05s
+  // "nog 3 dagen", "nog 5 uur", "nog 12 min"
   function left(until) {
-    const s = Math.max(0, Math.floor((until - (Date.now() + clockOffset)) / 1000));
-    if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}u`;
-    if (s >= 3600) return `${Math.floor(s / 3600)}u ${Math.floor(s / 60) % 60}m`;
-    return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+    const min = Math.ceil((until - (Date.now() + clockOffset)) / 60000);
+    if (min <= 0) return 'sluit nu';
+    if (min < 60) return `nog ${min} min`;
+    if (min < 48 * 60) return `nog ${Math.floor(min / 60)} uur`;
+    return `nog ${Math.floor(min / 1440)} dagen`;
   }
-  const inzetten = n => `${n} ${n === 1 ? 'inzet' : 'inzetten'}`;
-  const day = ms => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 
   function renderUser(me) {
     const box = $('user');
@@ -292,238 +223,220 @@
   }
 
   // Profielfoto, of de eerste letter als we die niet hebben
-  function avatar(userId, name, size = '') {
+  function avatar(userId, name) {
+    const letter = () => h('span', { class: 'av', 'aria-hidden': 'true', text: (name || '?').charAt(0).toUpperCase() });
     const url = status.avatars && status.avatars[userId];
-    if (url) {
-      const img = h('img', { class: `av ${size}`, src: url, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy', title: name });
-      img.addEventListener('error', () => img.replaceWith(h('span', { class: `av ${size}`, title: name, text: (name || '?').charAt(0).toUpperCase() })));
-      return img;
-    }
-    return h('span', { class: `av ${size}`, title: name, text: (name || '?').charAt(0).toUpperCase() });
+    if (!url) return letter();
+    const img = h('img', { class: 'av', src: url, alt: '', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => img.replaceWith(letter()));
+    return img;
   }
 
-  function stack(entries, right = false, max = 5) {
-    if (!entries.length) return h('span', { class: 'nobody', text: 'nog niemand' });
-    const shown = entries.slice(0, max).map(e => avatar(e.userId, `${e.name} (${num(e.amount)})`));
-    return h('div', { class: `stack${right ? ' right' : ''}` }, [...shown, entries.length > max ? h('span', { class: 'more', text: `+${entries.length - max}` }) : null]);
-  }
-
-  // Wat je terugkrijgt per ingezet punt als die kant wint
-  function multiplier(own, other) {
-    if (own <= 0) return null;
-    return Math.min(1 + other / own, status.payoutCap);
-  }
+  const side = (bet, choice) => bet[choice.toLowerCase()];
+  const other = choice => (choice === 'JA' ? 'NEE' : 'JA');
+  const people = n => (n === 0 ? 'nog niemand' : n === 1 ? '1 persoon' : `${n} mensen`);
+  const isOwner = bet => status.linked && bet.creatorId === status.user.id;
 
   function myEntry(bet) {
     if (!status.linked) return null;
-    for (const choice of ['ja', 'nee']) {
-      const entry = bet[choice].entries.find(e => e.userId === status.user.id);
-      if (entry) return { ...entry, choice: choice.toUpperCase() };
+    for (const choice of ['JA', 'NEE']) {
+      const entry = side(bet, choice).entries.find(e => e.userId === status.user.id);
+      if (entry) return { ...entry, choice };
     }
     return null;
   }
 
-  function stateText(bet) {
-    if (bet.proposedOutcome) return h('span', { class: 'state wait', text: `Uitslag ${bet.proposedOutcome} wacht op admin` });
-    if (!bet.open) return h('span', { class: 'state wait', text: 'Gesloten · wacht op uitslag' });
-    if (bet.closesAt) return h('span', { class: 'state open', 'data-closes': bet.closesAt, text: `Sluit over ${left(bet.closesAt)}` });
-    return h('span', { class: 'state open', text: 'Open' });
+  // Wat je terugkrijgt als jouw kant wint, met de inzetten van nu (zelfde som als resolveBet op de server)
+  function payout(bet, choice, amount, alreadyIn) {
+    const own = side(bet, choice).pool + (alreadyIn ? 0 : amount);
+    const share = Math.floor(side(bet, other(choice)).pool * (amount / own));
+    return Math.min(amount + share, amount * status.payoutCap);
   }
 
-  function note(bet) {
-    const n = notes[bet.id];
-    const show = n && n.until > Date.now();
-    return h('div', { class: `msg${show ? (n.good ? ' good' : ' bad') : ''}`, role: 'status', text: show ? n.text : '' });
-  }
-
-  async function post(action, body, betId) {
+  async function post(action, body) {
     busy = true;
+    error = null;
     render();
     let result = { ok: false, message: 'Er ging iets mis. Probeer het opnieuw.' };
     try {
       const res = await fetch(`/api/bets/${action}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       result = await res.json();
-    } catch (error) { /* melding hieronder */ }
+    } catch (e) { /* melding hieronder */ }
     busy = false;
-    notes[betId] = { text: result.message, good: Boolean(result.ok), until: Date.now() + 6000 };
+    if (result.ok) pick = null;
+    else error = { id: body.id, text: result.message };
     await load();
   }
 
-  // Volledige lijst van wie wat inzette, ingeklapt
-  function entriesCols(bet) {
-    const resolved = bet.status === 'resolved';
-    const col = (key, label) => {
-      const won = resolved && bet.outcome === label;
-      return [h('div', { class: `head ${key}`, text: label }), ...bet[key].entries.map(e => h('div', { class: `row${status.linked && e.userId === status.user.id ? ' me' : ''}` }, [
-        avatar(e.userId, e.name),
-        h('span', { class: 'n', text: e.name }),
-        h('span', { class: `a${won ? ' won' : ''}`, text: won ? `+${num(e.payout)}` : num(e.amount) })
-      ]))];
+  function toggle(key) {
+    if (open.has(key)) open.delete(key); else open.add(key);
+    render();
+  }
+
+  // Wie zette wat in, per kant
+  function whoList(bet) {
+    return h('div', { class: 'who' }, ['JA', 'NEE'].map(choice => {
+      const { entries } = side(bet, choice);
+      return h('div', {}, [
+        h('h3', { class: choice.toLowerCase(), text: choice }),
+        ...(entries.length ? entries.map(e => h('div', { class: `row${status.linked && e.userId === status.user.id ? ' me' : ''}` }, [
+          avatar(e.userId, e.name), h('span', { class: 'n', text: e.name }), h('span', { class: 'a', text: num(e.amount) })
+        ])) : [h('div', { class: 'nobody', text: 'Niemand' })])
+      ]);
+    }));
+  }
+
+  function sideButtons(bet, selected, onpick, label) {
+    return h('div', { class: 'sides' }, ['JA', 'NEE'].map(choice => h('button', {
+      class: `side ${choice.toLowerCase()}${selected ? (selected === choice ? ' on' : ' off') : ''}`,
+      'data-key': `${bet.id}-${label ? 'r' : 'b'}-${choice}`,
+      'aria-pressed': String(selected === choice), disabled: busy || !onpick,
+      onclick: () => onpick(choice)
+    }, [h('b', { text: choice }), label ? null : h('small', { text: people(side(bet, choice).entries.length) })])));
+  }
+
+  // Stap 2: hoeveel, met wat je kunt winnen
+  function amountStep(bet) {
+    if (status.balance < status.amounts[0]) {
+      return h('div', { class: 'step' }, h('p', { text: `Je hebt minstens ${points(status.amounts[0])} nodig om in te zetten.` }));
+    }
+    const { choice, amount } = pick;
+    const back = payout(bet, choice, amount, false);
+    const sum = back > amount
+      ? ['Wordt het ', h('b', { text: choice }), '? Dan krijg je nu ', h('b', { text: points(back) }), ' terug. Dit verandert als er meer mensen inzetten.']
+      : [`Er heeft nog niemand op ${other(choice)} ingezet. Blijft dat zo, dan krijg je bij ${choice} alleen je inzet terug.`];
+    return h('div', { class: `step ${choice.toLowerCase()}` }, [
+      h('p', { text: 'Hoeveel punten zet je in?' }),
+      h('div', { class: 'amts', role: 'group', 'aria-label': 'Inzet' }, status.amounts.map(a => h('button', {
+        class: 'amt', 'data-key': `${bet.id}-a-${a}`, 'aria-pressed': String(a === amount), disabled: busy || status.balance < a, text: num(a),
+        onclick: () => { pick.amount = a; render(); }
+      }))),
+      h('p', { class: 'sum' }, sum),
+      h('button', {
+        class: 'confirm', 'data-key': `${bet.id}-go`, disabled: busy || status.balance < amount, text: `Zet ${num(amount)} in op ${choice}`,
+        onclick: () => post('place', { id: bet.id, choice, amount })
+      })
+    ]);
+  }
+
+  // Uitslag doorgeven (maker, of de beheerder)
+  function resultStep(bet) {
+    const choice = pick && pick.kind === 'result' && pick.id === bet.id ? pick.choice : null;
+    return h('div', { class: 'step' }, [
+      h('p', { text: 'Wat is het geworden?' }),
+      sideButtons(bet, choice, c => { pick = { id: bet.id, kind: 'result', choice: c }; error = null; render(); }, true),
+      choice ? h('div', { class: choice.toLowerCase() }, [
+        h('p', { class: 'sum', text: `${bet.open ? 'Niemand kan daarna nog inzetten. ' : ''}Een admin controleert de uitslag, daarna krijgen de winnaars hun punten.` }),
+        h('button', { class: 'confirm', 'data-key': `${bet.id}-send`, disabled: busy, text: `Het is ${choice} geworden`, onclick: () => post('propose', { id: bet.id, outcome: choice }) })
+      ]) : null
+    ]);
+  }
+
+  const errorLine = bet => (error && error.id === bet.id ? h('p', { class: 'msg', role: 'alert', text: error.text }) : null);
+
+  function openCard(bet) {
+    const mine = myEntry(bet);
+    const picking = !mine && status.linked && pick && pick.kind === 'bet' && pick.id === bet.id;
+    const total = bet.ja.entries.length + bet.nee.entries.length;
+    const whoKey = `who-${bet.id}`, resultKey = `result-${bet.id}`;
+    const choose = choice => {
+      error = null;
+      if (picking && pick.choice === choice) pick = null;
+      else pick = { id: bet.id, kind: 'bet', choice, amount: picking ? pick.amount : status.balance >= 100 ? 100 : status.amounts[0] };
+      render();
     };
-    const ja = col('ja', 'JA'), nee = col('nee', 'NEE');
-    const cells = [];
-    for (let i = 0; i < Math.max(ja.length, nee.length); i++) cells.push(ja[i] || h('div'), nee[i] || h('div'));
-    return h('div', { class: 'cols' }, cells);
-  }
-
-  function entriesList(bet) {
-    const all = bet.ja.entries.length + bet.nee.entries.length;
-    if (!all) return null;
-    const details = h('details', { class: 'list' }, [h('summary', { text: `Wie zette in? (${all})` }), entriesCols(bet)]);
-    details.open = openLists.has(bet.id);
-    details.addEventListener('toggle', () => { if (details.open) openLists.add(bet.id); else openLists.delete(bet.id); });
-    return details;
-  }
-
-  function playRow(bet, mine) {
-    if (!status.linked) return null;
+    let mineText = null;
     if (mine) {
-      return h('div', { class: 'play' }, [
-        h('span', { class: 'mine' }, ['Je zette ', h('b', { text: points(mine.amount) }), ' in op ', h('b', { class: mine.choice.toLowerCase(), text: mine.choice })]),
-        note(bet)
-      ]);
+      const back = payout(bet, mine.choice, mine.amount, true);
+      mineText = h('p', { class: 'mine' }, ['Je zette ', h('b', { text: points(mine.amount) }), ' in op ', h('b', { text: mine.choice }), '. ',
+        ...(back > mine.amount ? ['Heb je het goed, dan krijg je nu ', h('b', { text: points(back) }), ' terug.'] : [`Er heeft nog niemand op ${other(mine.choice)} ingezet.`])]);
     }
-    if (!bet.open) return notes[bet.id] ? h('div', { class: 'play' }, [note(bet)]) : null;
-
-    const amount = chosen[bet.id] || null;
-    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Inzet' }, status.amounts.map(a => h('button', {
-      class: 'amt', type: 'button', 'aria-pressed': String(amount === a), disabled: busy || status.balance < a,
-      title: status.balance < a ? 'Niet genoeg punten' : null, text: String(a),
-      onclick: () => { chosen[bet.id] = a; render(); }
-    })));
-    const go = choice => h('button', {
-      class: `go ${choice.toLowerCase()}${amount ? ' ready' : ''}`, type: 'button', disabled: busy || !amount,
-      title: amount ? null : 'Kies eerst een bedrag',
-      text: `${choice === 'JA' ? 'Ja' : 'Nee'}${amount ? ` · ${amount}` : ''}`,
-      onclick: () => {
-        if (!amount || busy) return;
-        if (!confirm(`${points(amount)} inzetten op ${choice}?\n\n"${bet.question}"\n\nJe kunt maar één keer inzetten.`)) return;
-        post('place', { id: bet.id, choice, amount }, bet.id);
-      }
-    });
-    return h('div', { class: 'play' }, [
-      h('span', { class: 'label', text: amount ? 'Inzet' : 'Kies je inzet' }),
-      seg,
-      h('div', { class: 'choose' }, [go('JA'), go('NEE')]),
-      note(bet)
-    ]);
-  }
-
-  // De maker (en de beheerder) geeft de uitslag door
-  function ownerRow(bet) {
-    if (!status.linked || bet.status === 'resolved') return null;
-    if (bet.creatorId !== status.user.id && !status.isAdmin) return null;
-    if (bet.proposedOutcome) return null; // staat al in de kopregel
-    const propose = outcome => h('button', {
-      class: `go ready ${outcome.toLowerCase()}`, type: 'button', disabled: busy, text: outcome,
-      onclick: () => {
-        const extra = bet.open ? '\n\nHet inzetten sluit dan meteen.' : '';
-        if (!confirm(`De uitslag van "${bet.question}" is ${outcome}?${extra}\n\nEen admin keurt hem goed, daarna wordt er uitbetaald.`)) return;
-        post('propose', { id: bet.id, outcome }, bet.id);
-      }
-    });
-    const text = bet.open
-      ? ['Jouw weddenschap. Uitslag al bekend?']
-      : [h('b', { text: 'Inzetten gesloten.' }), ' Wat is de uitslag?'];
-    return h('div', { class: 'owner' }, [h('span', {}, text), propose('JA'), propose('NEE')]);
-  }
-
-  function activeCard(bet) {
-    const mine = myEntry(bet);
-    const total = bet.ja.pool + bet.nee.pool;
-    const jaPct = total ? Math.round((bet.ja.pool / total) * 100) : 50;
-    const mJa = multiplier(bet.ja.pool, bet.nee.pool), mNee = multiplier(bet.nee.pool, bet.ja.pool);
     return h('article', { class: 'bet', id: `bet-${bet.id}` }, [
-      h('div', { class: 'who' }, [avatar(bet.creatorId, bet.creatorName, 'lg'), h('span', {}, [h('b', { text: bet.creatorName || 'Admin' })]), stateText(bet)]),
-      h('div', { class: 'q', text: bet.question }),
-      h('div', { class: 'odds' }, [
-        h('span', { class: 'ja' }, ['JA ', h('small', { text: total ? `${jaPct}%${mJa ? ` · ${mJa.toFixed(1)}x` : ''}` : '' })]),
-        h('span', { class: 'nee' }, [h('small', { text: total ? `${mNee ? `${mNee.toFixed(1)}x · ` : ''}${100 - jaPct}%` : '' }), ' NEE'])
-      ]),
-      h('div', { class: `bar${total ? '' : ' none'}`, 'aria-hidden': 'true' }, [h('i', { class: 'j', style: `width:${jaPct}%` }), h('i', { class: 'n', style: `width:${100 - jaPct}%` })]),
-      h('div', { class: 'backers' }, total
-        ? [stack(bet.ja.entries), h('span', { class: 'pot', text: `Pot ${num(total)}` }), stack(bet.nee.entries, true)]
-        : [h('span', { class: 'nobody center', text: 'Nog geen inzetten' })]),
-      entriesList(bet),
-      playRow(bet, mine),
-      ownerRow(bet)
+      h('h3', { class: 'q', text: bet.question }),
+      h('p', { class: 'meta' }, [`Van ${bet.creatorName || 'Admin'}`, bet.closesAt ? ' · ' : null, bet.closesAt ? h('span', { 'data-closes': bet.closesAt, text: left(bet.closesAt) }) : null]),
+      sideButtons(bet, mine ? mine.choice : picking ? pick.choice : null, mine || !status.linked ? null : choose),
+      picking ? amountStep(bet) : null,
+      mineText,
+      errorLine(bet),
+      total || isOwner(bet) ? h('div', { class: 'foot' }, [
+        total ? h('button', { class: 'plain', 'data-key': whoKey, 'aria-expanded': String(open.has(whoKey)), text: open.has(whoKey) ? 'Verberg inzetten' : 'Wie heeft ingezet?', onclick: () => toggle(whoKey) }) : null,
+        isOwner(bet) ? h('button', { class: 'plain', 'data-key': resultKey, 'aria-expanded': String(open.has(resultKey)), text: 'Uitslag al bekend?', onclick: () => toggle(resultKey) }) : null
+      ]) : null,
+      total && open.has(whoKey) ? whoList(bet) : null,
+      isOwner(bet) && open.has(resultKey) ? resultStep(bet) : null
     ]);
   }
 
-  function pastRow(bet) {
-    const mine = myEntry(bet);
-    const winners = bet[bet.outcome === 'JA' ? 'ja' : 'nee'].entries;
-    const sub = [`door ${bet.creatorName || 'Admin'}`];
-    if (bet.resolvedAt) sub.push(` · ${day(bet.resolvedAt)}`);
-    if (mine) {
-      const won = mine.choice === bet.outcome;
-      sub.push(' · ', h('span', { class: won ? 'me-won' : 'me-lost', text: won ? `jij +${num(mine.payout)}` : `jij -${num(mine.amount)}` }));
-    }
-    const open = openPast.has(bet.id);
-    const toggle = () => { if (open) openPast.delete(bet.id); else openPast.add(bet.id); render(); };
-    const head = h('div', {
-      class: 'past-head', role: 'button', tabindex: '0', 'aria-expanded': String(open),
-      onclick: toggle, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }
-    }, [
-      h('span', { class: `badge ${bet.outcome.toLowerCase()}`, text: bet.outcome }),
-      h('div', { class: 'past-main' }, [h('div', { class: 'past-q', text: bet.question }), h('div', { class: 'past-sub' }, sub)]),
-      h('div', { class: 'past-side' }, [h('span', { class: 'pot', text: `Pot ${num(bet.totalPool)}` }), winners.length ? stack(winners, false, 4) : null]),
-      h('span', { class: 'chev', 'aria-hidden': 'true', text: '▾' })
-    ]);
-    let body = null;
-    if (open) {
-      const total = bet.ja.pool + bet.nee.pool;
-      const jaPct = total ? Math.round((bet.ja.pool / total) * 100) : 50;
-      const facts = [`Gemaakt ${bet.createdAt ? day(bet.createdAt) : ''}`];
-      if (bet.closesAt) facts.push(`gesloten ${day(Math.min(bet.closesAt, bet.resolvedAt || bet.closesAt))}`);
-      if (bet.resolvedAt) facts.push(`uitbetaald ${day(bet.resolvedAt)}`);
-      const nWin = winners.length;
-      body = h('div', { class: 'past-body' }, [
-        h('div', { class: 'odds' }, [
-          h('span', { class: 'ja' }, ['JA ', h('small', { text: `${num(bet.ja.pool)} punten · ${inzetten(bet.ja.entries.length)}` })]),
-          h('span', { class: 'nee' }, [h('small', { text: `${inzetten(bet.nee.entries.length)} · ${num(bet.nee.pool)} punten` }), ' NEE'])
-        ]),
-        h('div', { class: `bar${total ? '' : ' none'}`, 'aria-hidden': 'true' }, [h('i', { class: 'j', style: `width:${jaPct}%` }), h('i', { class: 'n', style: `width:${100 - jaPct}%` })]),
-        h('div', { class: 'past-facts', text: `${facts.join(' · ')} · ${nWin ? `${nWin} winnaar${nWin === 1 ? '' : 's'}` : 'geen winnaars'}` }),
-        total ? entriesCols(bet) : h('div', { class: 'nobody', text: 'Niemand zette in.' })
-      ]);
-    }
-    return h('div', { class: `past-row${open ? ' open' : ''}`, id: `bet-${bet.id}` }, [head, body]);
+  // Eigen weddenschap die dicht is: alleen de maker kan verder
+  function todoCard(bet) {
+    return h('article', { class: 'bet', id: `bet-${bet.id}` }, [h('h3', { class: 'q', text: bet.question }), resultStep(bet), errorLine(bet)]);
   }
+
+  function line(bet, sub, result, extra) {
+    const key = `line-${bet.id}`;
+    return h('div', { class: 'line', id: `bet-${bet.id}` }, [
+      h('button', { class: 'line-head', 'data-key': key, 'aria-expanded': String(open.has(key)), onclick: () => toggle(key) }, [
+        h('span', { class: 'line-main' }, [h('span', { class: 'line-q', text: bet.question }), h('span', { class: 'line-sub', text: sub })]),
+        result
+      ]),
+      open.has(key) ? h('div', { class: 'line-body' }, [whoList(bet), extra]) : null
+    ]);
+  }
+
+  function waitLine(bet) {
+    const mine = myEntry(bet);
+    const sub = bet.proposedOutcome ? `${bet.proposedOutcome} doorgegeven, een admin controleert het` : `${bet.creatorName || 'De maker'} moet de uitslag nog doorgeven`;
+    const canResolve = status.linked && status.isAdmin && !bet.proposedOutcome;
+    return line(bet, sub, mine ? h('span', { class: 'res', text: `${num(mine.amount)} op ${mine.choice}` }) : null,
+      canResolve ? h('div', {}, [resultStep(bet), errorLine(bet)]) : null);
+  }
+
+  function pastLine(bet) {
+    const mine = myEntry(bet);
+    let result = null;
+    if (mine) {
+      const diff = mine.payout - mine.amount;
+      result = h('span', { class: `res${diff > 0 ? ' won' : diff < 0 ? ' lost' : ''}`, text: diff > 0 ? `+${num(diff)}` : diff < 0 ? `-${num(-diff)}` : 'Inzet terug' });
+    }
+    return line(bet, `Het werd ${bet.outcome}`, result);
+  }
+
+  const section = (title, body) => [h('h2', { text: title }), body];
 
   function render() {
     if (!status) return;
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
     $('login').hidden = status.linked;
-    const make = $('make');
-    const leftToday = status.linked && !status.isAdmin ? Math.max(0, status.maxPerDay - status.createdToday) : null;
-    make.classList.toggle('off', leftToday === 0);
-    $('make-left').textContent = leftToday === null ? '' : leftToday === 0 ? '(morgen weer)' : `(${leftToday}/${status.maxPerDay})`;
-    $('amounts-text').textContent = status.amounts.slice(0, -1).join(', ') + ' of ' + status.amounts[status.amounts.length - 1];
-    $('cap-text').textContent = status.payoutCap;
-    $('n-active').textContent = status.active.length || '';
-    $('n-recent').textContent = '';
-    $('tab-active').setAttribute('aria-selected', String(tab === 'active'));
-    $('tab-recent').setAttribute('aria-selected', String(tab === 'recent'));
+    $('cap').textContent = status.payoutCap;
 
-    if (tab === 'active') {
-      // Open eerst (wat het eerst sluit bovenaan), daarna die op een uitslag wachten
-      const active = [...status.active].sort((a, b) => (b.open - a.open) || ((a.closesAt || Infinity) - (b.closesAt || Infinity)) || (b.id - a.id));
-      $('list').replaceChildren(...(active.length
-        ? active.map(activeCard)
-        : [h('div', { class: 'empty', text: 'Er lopen nu geen weddenschappen. Maak de eerste!' })]));
-    } else {
-      $('list').replaceChildren(status.recent.length
-        ? h('div', { class: 'past' }, status.recent.map(pastRow))
-        : h('div', { class: 'empty', text: 'Nog geen afgelopen weddenschappen.' }));
-    }
+    // Wat het eerst sluit staat bovenaan
+    const active = [...status.active].sort((a, b) => ((a.closesAt || Infinity) - (b.closesAt || Infinity)) || (b.id - a.id));
+    const canBet = active.filter(b => b.open);
+    const todo = active.filter(b => !b.open && !b.proposedOutcome && isOwner(b));
+    const waiting = active.filter(b => !b.open && !todo.includes(b));
+    const past = showAllPast ? status.recent : status.recent.slice(0, 5);
+
+    const parts = [];
+    if (todo.length) parts.push(...section('Geef de uitslag van jouw weddenschap', h('div', {}, todo.map(todoCard))));
+    if (todo.length && canBet.length) parts.push(h('h2', { text: 'Zet in' }));
+    if (canBet.length) parts.push(...canBet.map(openCard));
+    else parts.push(h('div', { class: 'empty' }, [h('b', { text: 'Er is nu niets om op in te zetten' }), 'Maak zelf een weddenschap, dan kan de klas meedoen.']));
+    if (waiting.length) parts.push(...section('Wacht op de uitslag', h('div', { class: 'lines' }, waiting.map(waitLine))));
+    if (past.length) parts.push(...section('Afgelopen', h('div', { class: 'lines' }, past.map(pastLine))));
+    if (status.recent.length > past.length) parts.push(h('button', { class: 'plain', text: 'Toon meer', onclick: () => { showAllPast = true; render(); } }));
+    $('content').replaceChildren(...parts);
+
+    // Live updates tekenen alles opnieuw: de toetsenbordfocus blijft op dezelfde knop
+    if (focused) { const el = document.querySelector(`[data-key="${CSS.escape(focused)}"]`); if (el) el.focus({ preventScroll: true }); }
   }
 
   async function load() {
     let me;
     try {
       me = await (await fetch('/api/bets/status', { credentials: 'same-origin' })).json();
-    } catch (error) {
-      return; // connection.js toont al een melding als de server weg is
+    } catch (e) {
+      render(); // connection.js toont al een melding als de server weg is
+      return;
     }
     clockOffset = me.serverNow - Date.now();
     status = me;
@@ -543,27 +456,21 @@
     };
   }
 
-  for (const name of ['active', 'recent']) $(`tab-${name}`).addEventListener('click', () => { tab = name; render(); });
-
-  // Aftellen en meldingen weghalen
   setInterval(() => {
-    if (!status || busy) return;
-    for (const el of document.querySelectorAll('[data-closes]')) {
-      const closes = Number(el.dataset.closes);
-      el.textContent = closes > Date.now() + clockOffset ? `Sluit over ${left(closes)}` : 'Sluit nu…';
-    }
-    for (const [id, n] of Object.entries(notes)) if (n.until <= Date.now()) { delete notes[id]; render(); }
-  }, 1000);
+    for (const el of document.querySelectorAll('[data-closes]')) el.textContent = left(Number(el.dataset.closes));
+  }, 5000);
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) load(); });
 
   load().then(() => {
     connect();
-    // Link naar een afgelopen weddenschap: dat tabblad openen en hem uitklappen
-    const linked = Number((location.hash.match(/^#bet-(\d+)$/) || [])[1]);
-    if (linked && status && status.recent.some(b => b.id === linked)) { tab = 'recent'; openPast.add(linked); render(); }
-    // Net gemaakt (#bet-12): daarheen scrollen en even oplichten
-    const target = location.hash && document.querySelector(location.hash.replace(/[^#\w-]/g, ''));
+    // Link naar een weddenschap (#bet-12): uitklappen, erheen scrollen en even oplichten
+    const id = Number((location.hash.match(/^#bet-(\d+)$/) || [])[1]);
+    if (!id || !status) return;
+    if (status.recent.some(b => b.id === id)) showAllPast = true;
+    open.add(`line-${id}`);
+    render();
+    const target = $(`bet-${id}`);
     if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('flash'); }
   });
 })();

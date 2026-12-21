@@ -962,61 +962,53 @@ function buildBetEmbed(bet) {
   const resolved = b.status === 'resolved';
   const open = isBetOpen(b);
 
-  // Hoeveel je terugkrijgt per ingezet punt als deze kant wint (max BET_PAYOUT_CAP)
-  const multiplier = (ownPool, otherPool) => ownPool > 0
-    ? `${Math.min(1 + otherPool / ownPool, BET_PAYOUT_CAP).toFixed(1)}x`
-    : '-';
-
-  const lines = [`**${b.question}**`];
-  if (b.creator_name) lines.push(`Gemaakt door **${b.creator_name}**`);
-  if (resolved) {
-    lines.push('', `Uitslag: **${b.outcome}**`);
-  } else if (b.proposed_outcome) {
-    lines.push('', `Inzetten gesloten. Uitslag doorgegeven: **${b.proposed_outcome}**, wacht op goedkeuring van een admin.`);
-  } else if (!open) {
-    lines.push('', 'Inzetten gesloten. Wacht op de uitslag van de maker.');
-  } else if (b.closes_at) {
-    lines.push(`Inzetten sluit <t:${Math.floor(b.closes_at / 1000)}:R>`);
-  }
+  const lines = [`Van ${b.creator_name || 'Admin'}`];
+  if (resolved) lines.push('', `Het werd **${b.outcome}**.`);
+  else if (b.proposed_outcome) lines.push('', `Inzetten is gesloten. De maker zegt **${b.proposed_outcome}**, een admin controleert het.`);
+  else if (!open) lines.push('', 'Inzetten is gesloten. Wacht op de uitslag.');
+  else if (b.closes_at) lines.push(`Inzetten sluit <t:${Math.floor(b.closes_at / 1000)}:R>`);
 
   const embed = new EmbedBuilder()
-    .setTitle(`🎲 Weddenschap #${b.id}${resolved ? ' (Afgelopen)' : ''}`)
+    .setTitle(b.question.slice(0, 256))
     .setDescription(lines.join('\n'))
-    .setColor(resolved ? '#00FF00' : open ? '#FFD700' : '#FFA500')
+    .setColor(resolved ? '#8d9299' : open ? '#FFD700' : '#FFA500')
     .addFields(
-      { name: `✅ JA (${b.jaVotes.length}) • ${resolved ? `${b.jaPool} punten` : multiplier(b.jaPool, b.neePool)}`, value: betNamesField(b.jaVotes, resolved && b.outcome === 'JA'), inline: true },
-      { name: `❌ NEE (${b.neeVotes.length}) • ${resolved ? `${b.neePool} punten` : multiplier(b.neePool, b.jaPool)}`, value: betNamesField(b.neeVotes, resolved && b.outcome === 'NEE'), inline: true }
+      { name: `JA (${b.jaVotes.length})`, value: betNamesField(b.jaVotes, resolved && b.outcome === 'JA'), inline: true },
+      { name: `NEE (${b.neeVotes.length})`, value: betNamesField(b.neeVotes, resolved && b.outcome === 'NEE'), inline: true }
     )
-    .setFooter({ text: `💰 Pot: ${b.totalPool} punten • Inzet: ${BET_AMOUNTS.join('/')} punten • Ook op de website: /weddenschap` })
-    .setTimestamp();
+    .setFooter({ text: `Weddenschap #${b.id}` });
 
   return { embed, betWithEntries };
 }
 
 /**
- * Knoppen voor de bedragen, in rijen van max 3 (Discord: max 5 knoppen per rij, 5 rijen per bericht)
+ * Stap 2 in Discord: knoppen met de bedragen, in rijen van 3. Wat je niet kunt betalen staat uit.
  */
-function buildBetAmountRows(betId, choice, labelPrefix = '') {
+function buildBetAmountRows(betId, choice, balance = Infinity) {
   const style = choice === 'JA' ? ButtonStyle.Success : ButtonStyle.Danger;
   const rows = [];
   for (let i = 0; i < BET_AMOUNTS.length; i += 3) {
     rows.push(new ActionRowBuilder().addComponents(BET_AMOUNTS.slice(i, i + 3).map(amount =>
       new ButtonBuilder()
         .setCustomId(`bet_${betId}_${choice}_${amount}`)
-        .setLabel(`${labelPrefix}${amount}`)
+        .setLabel(String(amount))
         .setStyle(style)
+        .setDisabled(balance < amount)
     )));
   }
   return rows;
 }
 
 /**
- * Bouw buttons voor een bet: per kant een knop per bedrag. Leeg als het inzetten dicht is.
+ * Stap 1 in Discord: alleen JA of NEE. Leeg als het inzetten dicht is.
  */
 function buildBetButtons(betId) {
   const bet = getDatabase().prepare('SELECT * FROM bets WHERE id = ?').get(betId);
   if (!isBetOpen(bet)) return [];
-  return [...buildBetAmountRows(betId, 'JA', 'Ja · '), ...buildBetAmountRows(betId, 'NEE', 'Nee · ')];
+  return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`bet_${betId}_JA`).setLabel('JA').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`bet_${betId}_NEE`).setLabel('NEE').setStyle(ButtonStyle.Danger)
+  )];
 }
 
 /**

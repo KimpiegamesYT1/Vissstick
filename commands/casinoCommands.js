@@ -1341,8 +1341,9 @@ async function handleDoubleOrNothingButton(interaction, client, config) {
 }
 
 /**
- * Handle bet button interactions: bet_<id>_<JA|NEE>_<bedrag>
- * (oude berichten hebben nog bet_<id>_<JA|NEE>: dan eerst een bedrag kiezen)
+ * Inzetten in Discord, in twee stappen:
+ *   bet_<id>_<JA|NEE>           knop onder de weddenschap: vraagt (alleen voor jou zichtbaar) om een bedrag
+ *   bet_<id>_<JA|NEE>_<bedrag>  bedrag gekozen: inzetten (oudere berichten hebben deze knoppen nog direct)
  */
 async function handleBetButton(interaction, client, config) {
   const customId = interaction.customId;
@@ -1364,23 +1365,35 @@ async function handleBetButton(interaction, client, config) {
       await interaction.reply({ content: '❌ Het inzetten op deze weddenschap is gesloten!', flags: 64 });
       return true;
     }
-    await interaction.reply({ content: `Hoeveel zet je in op **${choice}**?`, components: casino.buildBetAmountRows(betId, choice), flags: 64 });
+    const mine = bet.entries.find(e => e.user_id === interaction.user.id);
+    if (mine) {
+      await interaction.reply({ content: `Je hebt al **${mine.amount} punten** ingezet op **${mine.choice}**. Dat kan één keer per weddenschap.`, flags: 64 });
+      return true;
+    }
+    casino.getOrCreateUser(interaction.user.id, interaction.user.username);
+    const balance = casino.getUserBalance(interaction.user.id);
+    await interaction.reply({
+      content: `**${bet.question}**\nHoeveel punten zet je in op **${choice}**? Je hebt er ${balance}.\nHeb je het goed, dan krijg je je inzet terug plus een deel van de punten van ${choice === 'JA' ? 'NEE' : 'JA'}.`,
+      components: casino.buildBetAmountRows(betId, choice, balance),
+      flags: 64
+    });
     return true;
   }
+
+  // Kwam de klik uit het privébericht met bedragen, dan wordt dat bericht de bevestiging (geen los tweede bericht)
+  const fromPrompt = Boolean(interaction.message && interaction.message.flags && interaction.message.flags.has(64));
+  const answer = content => (fromPrompt ? interaction.update({ content, components: [] }) : interaction.reply({ content, flags: 64 }));
 
   const amount = parseInt(parts[3], 10);
   const result = casino.placeBet(betId, interaction.user.id, interaction.user.username, choice, amount);
   if (!result.success) {
-    await interaction.reply({ content: `❌ ${result.error}`, flags: 64 });
+    await answer(`❌ ${result.error}`);
     return true;
   }
 
   // Het bericht zelf wordt bijgewerkt via casino.betEvents ('updated'), net als bij een inzet op de website
   const newBalance = casino.getUserBalance(interaction.user.id);
-  await interaction.reply({
-    content: `✅ Je hebt **${amount} punten** ingezet op **${choice}**!\n💰 Nieuw saldo: ${newBalance} punten`,
-    flags: 64
-  });
+  await answer(`✅ Je zette **${amount} punten** in op **${choice}**. Je hebt nu nog ${newBalance} punten.`);
   return true;
 }
 
