@@ -117,6 +117,76 @@ export function maakVeld(w, kind, R = 34) {
     return false;
   };
 
+  // Eén knoop uitbreiden (idx, op afstand d). Bewust een eigen functie: stond dit in de lus van v.stap, dan bleef V8 die ene
+  // grote functie terugzetten en opnieuw vertalen, en duurde een tick soms een paar keer achter elkaar 2 ms in plaats van 0,3.
+  const breidUit = (idx, d, dst, bx, bz, DD, DZZ, vlak) => {
+    const SX = sx, SY = sy, SZ = sz, KK = kind, BL = B, stMap = SX * SZ, E = emmer, VOL = volgende, VOR = vorige;
+    const my = Math.floor(idx / vlak), rem = idx - my * vlak, lz = Math.floor(rem / DD), lx = rem - lz * DD;
+    const mx = bx + lx, mz = bz + lz;
+    // De kolom van m van my-1 tot my+4 in één keer: voor de kosten (betreed) en de vrije ruimte bij vallen.
+    const colM = mz * SX + mx;
+    for (let j = 0; j < 6; j++) {
+      const yy = my - 1 + j;
+      mk[j] = yy < 0 ? 2 : yy >= SY ? 0 : KK[BL[yy * stMap + colM]];
+    }
+    const e = mk[0] !== 0 && mk[1] <= 1 && mk[2] <= 1 ? (mk[1] + mk[2]) * SLOOP : 0;
+    const bkm = bk[idx];
+    for (let i = 0; i < 8; i++) {
+      const dx = DX[i], dz = DZ[i], nlx = lx - dx, nlz = lz - dz;
+      if (nlx < 0 || nlz < 0 || nlx >= DD || nlz >= DZZ) continue;
+      const nx = mx - dx, nz = mz - dz, diag = i >= 4;
+      if (diag && e > 0) continue;
+      // De kolom van n van my-2 tot my+4 in één keer.
+      if (nx >= 0 && nz >= 0 && nx < SX && nz < SZ && my >= 2 && my + 4 < SY) {
+        let o = (my - 2) * stMap + nz * SX + nx;
+        for (let j = 0; j < 7; j++, o += stMap) kc[j] = KK[BL[o]];
+      } else for (let j = 0; j < 7; j++) kc[j] = k(nx, my - 2 + j, nz);
+      const ny0 = my > 0 ? my - 1 : 0, ny1 = my + 3 < SY ? my + 3 : SY - 1;
+      for (let ny = ny0; ny <= ny1; ny++) {
+        const f = ny - my + 2;
+        if (kc[f - 1] === 0) continue;         // geen vloer
+        const ka = kc[f], kb = kc[f + 1];
+        if (ka > 1 || kb > 1) continue;
+        const en = (ka + kb) * SLOOP, r = my - ny;
+        let c = (diag ? DIAG : WALK) + e;
+        if (r > 0) {
+          if (diag || kc[f + 2] !== 0) continue;
+          c += 1;
+        } else if (r < 0) {
+          if (e > 0) continue;
+          let vrij = true;
+          for (let y = my + 2; y <= ny + 1; y++) if (mk[y - my + 1] !== 0) { vrij = false; break; }
+          if (!vrij) continue;
+          c -= r;
+        }
+        // Schuin: de twee hoekcellen naast n moeten vrij zijn (m en n liggen binnen het kader).
+        if (diag) {
+          const c1 = ny * stMap + nz * SX + mx, c2 = ny * stMap + mz * SX + nx;
+          if (KK[BL[c1]] !== 0 || KK[BL[c2]] !== 0) continue;
+          if (ny + 1 < SY && (KK[BL[c1 + stMap]] !== 0 || KK[BL[c2 + stMap]] !== 0)) continue;
+        }
+        const nd = d + c;
+        if (nd >= MAXC) continue;
+        const nb = en > 0 ? bkm + 1 : 0;
+        if (nb > BKMAX) continue;
+        const ni = ny * vlak + nlz * DD + nlx;
+        if (nd < dst[ni]) {
+          const oud = dst[ni];
+          if (oud < INF) {   // lag al in een emmer: eruit halen en straks op de betere afstand terugzetten
+            const p = VOR[ni], nx2 = VOL[ni];
+            if (p >= 0) VOL[p] = nx2; else E[oud] = nx2;
+            if (nx2 >= 0) VOR[nx2] = p;
+          } else inEmmer++;
+          dst[ni] = nd; bk[ni] = nb;
+          VOL[ni] = E[nd]; VOR[ni] = -1;
+          if (E[nd] >= 0) VOR[E[nd]] = ni;
+          E[nd] = ni;
+          if (inEmmer > v.heapMax) v.heapMax = inEmmer;
+        }
+      }
+    }
+  };
+
   // Elke tick: wissen en uitbreiden binnen het budget (aantal knopen).
   v.stap = budget => {
     const b = v.bouwt;
@@ -141,88 +211,23 @@ export function maakVeld(w, kind, R = 34) {
         if (inEmmer > v.heapMax) v.heapMax = inEmmer;
       }
     }
-    const bx = ox[b], bz = oz[b], SX = sx, SY = sy, SZ = sz, KK = kind, BL = B, DD = D, DZZ = DZ_, stMap = SX * SZ;
-    const E = emmer, VOL = volgende, VOR = vorige;
-    let hui = huidig, inE = inEmmer, n = 0;
+    const bx = ox[b], bz = oz[b];
+    let hui = huidig, n = 0;
     while (n < budget) {
-      while (hui < MAXC && E[hui] < 0) hui++;
+      while (hui < MAXC && emmer[hui] < 0) hui++;
       if (hui >= MAXC) break;
-      const idx = E[hui], nx = VOL[idx];
-      E[hui] = nx;
-      if (nx >= 0) VOR[nx] = -1;
-      inE--;
+      const idx = emmer[hui], nx = volgende[idx];
+      emmer[hui] = nx;
+      if (nx >= 0) vorige[nx] = -1;
+      inEmmer--;
       if (dst[idx] !== hui) continue;   // kan niet met de koppelingen, maar veilig
-      const d = hui;
       n++;
-      const my = Math.floor(idx / vlak), rem = idx - my * vlak, lz = Math.floor(rem / DD), lx = rem - lz * DD;
-      const mx = bx + lx, mz = bz + lz;
-      // De kolom van m van my-1 tot my+4 in één keer: voor de kosten (betreed) en de vrije ruimte bij vallen.
-      const colM = mz * SX + mx;
-      for (let j = 0; j < 6; j++) {
-        const yy = my - 1 + j;
-        mk[j] = yy < 0 ? 2 : yy >= SY ? 0 : KK[BL[yy * stMap + colM]];
-      }
-      const e = mk[0] !== 0 && mk[1] <= 1 && mk[2] <= 1 ? (mk[1] + mk[2]) * SLOOP : 0;
-      const bkm = bk[idx];
-      for (let i = 0; i < 8; i++) {
-        const dx = DX[i], dz = DZ[i], nlx = lx - dx, nlz = lz - dz;
-        if (nlx < 0 || nlz < 0 || nlx >= DD || nlz >= DZZ) continue;
-        const nx = mx - dx, nz = mz - dz, diag = i >= 4;
-        if (diag && e > 0) continue;
-        // De kolom van n van my-2 tot my+4 in één keer.
-        if (nx >= 0 && nz >= 0 && nx < SX && nz < SZ && my >= 2 && my + 4 < SY) {
-          let o = (my - 2) * stMap + nz * SX + nx;
-          for (let j = 0; j < 7; j++, o += stMap) kc[j] = KK[BL[o]];
-        } else for (let j = 0; j < 7; j++) kc[j] = k(nx, my - 2 + j, nz);
-        const ny0 = my > 0 ? my - 1 : 0, ny1 = my + 3 < SY ? my + 3 : SY - 1;
-        for (let ny = ny0; ny <= ny1; ny++) {
-          const f = ny - my + 2;
-          if (kc[f - 1] === 0) continue;         // geen vloer
-          const ka = kc[f], kb = kc[f + 1];
-          if (ka > 1 || kb > 1) continue;
-          const en = (ka + kb) * SLOOP, r = my - ny;
-          let c = (diag ? DIAG : WALK) + e;
-          if (r > 0) {
-            if (diag || kc[f + 2] !== 0) continue;
-            c += 1;
-          } else if (r < 0) {
-            if (e > 0) continue;
-            let vrij = true;
-            for (let y = my + 2; y <= ny + 1; y++) if (mk[y - my + 1] !== 0) { vrij = false; break; }
-            if (!vrij) continue;
-            c -= r;
-          }
-          // Schuin: de twee hoekcellen naast n moeten vrij zijn (m en n liggen binnen het kader).
-          if (diag) {
-            const c1 = ny * stMap + nz * SX + mx, c2 = ny * stMap + mz * SX + nx;
-            if (KK[BL[c1]] !== 0 || KK[BL[c2]] !== 0) continue;
-            if (ny + 1 < SY && (KK[BL[c1 + stMap]] !== 0 || KK[BL[c2 + stMap]] !== 0)) continue;
-          }
-          const nd = d + c;
-          if (nd >= MAXC) continue;
-          const nb = en > 0 ? bkm + 1 : 0;
-          if (nb > BKMAX) continue;
-          const ni = ny * vlak + nlz * DD + nlx;
-          if (nd < dst[ni]) {
-            const oud = dst[ni];
-            if (oud < INF) {   // lag al in een emmer: eruit halen en straks op de betere afstand terugzetten
-              const p = VOR[ni], nx2 = VOL[ni];
-              if (p >= 0) VOL[p] = nx2; else E[oud] = nx2;
-              if (nx2 >= 0) VOR[nx2] = p;
-            } else inE++;
-            dst[ni] = nd; bk[ni] = nb;
-            VOL[ni] = E[nd]; VOR[ni] = -1;
-            if (E[nd] >= 0) VOR[E[nd]] = ni;
-            E[nd] = ni;
-            if (inE > v.heapMax) v.heapMax = inE;
-          }
-        }
-      }
+      breidUit(idx, hui, dst, bx, bz, D, DZ_, vlak);
     }
     v.knopen += n;
     let leeg = hui >= MAXC;
-    if (!leeg) { while (hui < MAXC && E[hui] < 0) hui++; leeg = hui >= MAXC; }
-    huidig = hui; inEmmer = inE;
+    if (!leeg) { while (hui < MAXC && emmer[hui] < 0) hui++; leeg = hui >= MAXC; }
+    huidig = hui;
     if (leeg) {   // klaar: dit is nu het veld om te lezen
       v.lees = b; v.bouwt = -1; v.leesTik = v.nu || 0; v.gebouwd++;
       lpos.set(bpos.subarray(0, nb * 3)); nl = nb; v.nDoelen = nb;

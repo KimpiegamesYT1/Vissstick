@@ -52,6 +52,7 @@ export function zuurregen() {
           s.aan.delete(i);
           w.markeerBlok(x, y, z, -1, MARK.barst);
           if (kode === 4) ctx.effecten?.kruimels(x, y, z);   // het blok staat er nog (de wijziging komt erna)
+          if (kode === 4) ctx.effecten?.vonken?.(x + 0.5, y + 0.9, z + 0.5, 6, 0x8cff3a);   // sissend zuur
         } else {
           s.aan.add(i);
           w.markeerBlok(x, y, z, kode - 1, MARK.barst);
@@ -64,6 +65,17 @@ export function zuurregen() {
     tick(ctx, s) {
       const w = ctx.world;
       w.blokMarkering.bijwerken();
+
+      // Opspattend zuur op de daken om je heen (alleen beeld).
+      const eigen = ctx.player(), fx = ctx.effecten;
+      if (eigen && fx?.spetters) {
+        const [sx, , sz] = w.size;
+        for (let k = 0; k < 4; k++) {
+          const x = Math.floor(eigen.pos.x + (Math.random() - 0.5) * 30), z = Math.floor(eigen.pos.z + (Math.random() - 0.5) * 30);
+          const top = x >= 0 && z >= 0 && x < sx && z < sz ? w.roof?.[z * sx + x] : 0;
+          if (top) fx.spetters(x + 0.5, top + 0.1, z + 0.5, 2, 0x86ff2e);
+        }
+      }
 
       // Schade zonder dak boven je hoofd.
       const p = ctx.player();

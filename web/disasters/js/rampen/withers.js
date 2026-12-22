@@ -55,6 +55,7 @@ export function withers() {
       const groep = ctx.effecten?.group;
       s.pr = groep ? new Projectielen({ groep }) : null;   // zonder bijInslag: alleen beeld, de server beslist
       ctx.wezens?.zet?.('withers', s.k);
+      ctx.effecten?.sfeer?.('withers', 'wither', 0.8);
     },
 
     // Bericht van het server-deel (zie bovenaan).
@@ -83,6 +84,7 @@ export function withers() {
         k.hoek[i] = s.vh[i] + dh * f;
       }
       s.pr?.tick(ctx.world, null);
+      if (ctx.effecten?.flits) spoor(ctx.effecten, s);
       // Wither-effect: schade over tijd en zwarte hartjes.
       const p = ctx.player(), aan = p && !p.dead && s.tikken < s.effectTot;
       if (aan !== s.zwart) { s.zwart = aan; ctx.hud?.healthEl?.classList.toggle('wither', aan); }
@@ -104,12 +106,31 @@ export function withers() {
 
     stop(ctx, s) {
       ctx.wezens?.zet?.('withers', null);
+      ctx.effecten?.sfeer?.('withers', null);
       if (s.k) s.k.n = 0;
       if (s.pr) { s.pr.wis(); s.pr.verwijder(); s.pr = null; }
       ctx.hud?.healthEl?.classList.remove('wither');
       s.stijl?.remove();
     },
   };
+}
+
+// Beeld: de schedels gloeien en trekken rook, onder de withers hangt een zwarte walm.
+function spoor(fx, s) {
+  const pr = s.pr;
+  for (let i = 0; pr && i < pr.n; i++) {
+    const blauw = pr.blauw[i];
+    fx.flits(pr.x[i], pr.y[i], pr.z[i], blauw ? 3.5 : 2.4, blauw ? 0x3f8cff : 0x8a3ad0, 0.2, 0.8, 0.5);
+    if ((s.tikken + i) % 2 === 0) fx.rookje(pr.x[i], pr.y[i] - 0.2, pr.z[i]);
+  }
+  const k = s.k;
+  for (let i = 0; i < k.n; i++) {
+    // Donkerpaarse gloed om elke wither, zwarte walm eronder en paarse sintels die eraf druipen.
+    fx.flits(k.x[i], k.y[i] + 1, k.z[i], 7, 0x5a0f8c, 0.15, 0.4);
+    if ((s.tikken + i) % 2 === 0) fx.rookje(k.x[i] + (Math.random() - 0.5) * 1.5, k.y[i] - 0.3, k.z[i] + (Math.random() - 0.5) * 1.5);
+    fx.decoVonk?.(k.x[i] + (Math.random() - 0.5) * 2, k.y[i] + Math.random() * 2, k.z[i] + (Math.random() - 0.5) * 2,
+      (Math.random() - 0.5), -1 - Math.random(), (Math.random() - 0.5), 0.9, 0.18, Math.random() < 0.5 ? 0x9a35e0 : 0x3a0a60, 3);
+  }
 }
 
 // { w: [x, y, z, hoek, …] }: de eerste keer meteen op de plek zetten, daarna schuiven.
@@ -138,6 +159,8 @@ function schedel(s, a) {
 function knal(ctx, s, [id, x, y, z, blauw]) {
   s.pr?.wegId(id);
   explosieBeeld(ctx, x, y, z, blauw ? S.straalBlauw : S.straal);
+  ctx.effecten?.ring?.(x, y + 0.4, z, 7, 0.6, blauw ? 0x6aa0ff : 0x7a2ab0, 0.6);
+  ctx.effecten?.sintelregen?.(x, y + 0.3, z, 14, 8, blauw ? 0x3f8cff : 0xa040e0);
   const schade = explosieSpeler(ctx, x, y, z, {
     straal: blauw ? S.straalBlauw : S.straal, schade: blauw ? S.schadeBlauw : S.schade, kracht: S.kracht, oorzaak: 'withers',
   });

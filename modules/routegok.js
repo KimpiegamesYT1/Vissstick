@@ -625,11 +625,12 @@ function settle(r) {
 // =====================================================
 // SATELLIETTEGELS (proxy + cache)
 // =====================================================
-const TILE_CACHE_MAX = 3000;
+const TILE_CACHE_MAX_BYTES = 24 * 1024 * 1024; // ruim 1000 tegels: de laatste paar routes; oudere worden opnieuw opgehaald
 const FREE_ZOOM = 3;       // wereld en continenten mogen altijd
 const WIDE_ZOOM = 7;       // tot dit niveau mag het pas na het gokken, ruim rond de route (uitzoomen bij de jackpot/maan)
 const MAX_TILE_ZOOM = 18;
 const tileCache = new Map();
+let tileCacheBytes = 0;
 const tileInflight = new Map();
 
 function tileBounds(z, x, y) {
@@ -702,7 +703,12 @@ async function getTile(z, x, y) {
       if (!res.ok) return null;
       const body = Buffer.from(await res.arrayBuffer());
       tileCache.set(key, body);
-      if (tileCache.size > TILE_CACHE_MAX) tileCache.delete(tileCache.keys().next().value);
+      tileCacheBytes += body.length;
+      for (const [oudste, tegel] of tileCache) {
+        if (tileCacheBytes <= TILE_CACHE_MAX_BYTES) break;
+        tileCache.delete(oudste);
+        tileCacheBytes -= tegel.length;
+      }
       return body;
     } catch (error) {
       return null;

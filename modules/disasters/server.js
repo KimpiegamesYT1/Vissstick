@@ -30,6 +30,18 @@ const PAD = '/disasters/ws';
 const TPS = 20;
 const MAX_BERICHTEN_PER_S = 60;   // posities (binair, 20/s) plus JSON; ruim genoeg
 const PING_MS = 15000;
+// Achterstand van een trage verbinding (bytes die nog in de rij staan, ws.bufferedAmount).
+const POS_ACHTER = 16 * 1024;           // posities overslaan (ze zijn toch zo verouderd)
+const BLOK_ACHTER = 256 * 1024;         // blokberichten overslaan; later in één keer bijwerken
+const BLOK_VRIJ = 32 * 1024;            // zover moet de rij leeg zijn voor dat bijwerken
+const DOOD_ACHTER = 4 * 1024 * 1024;    // hopeloos: verbreken (de browser verbindt opnieuw)
+// Alleen grotere berichten inpakken (blokken, toestand, grote rampberichten); posities blijven rauw, dus geen vertraging.
+// Gemeten (scripts/perf/geheugen-ws.js, 20 spelers): ±0,7 MB geheugen per speler en 10-20% van één kern, voor de helft
+// minder verkeer. Na veel verbinden en verbreken blijft het proces ±35 MB hoger staan, maar dat groeit niet door.
+// Daarom standaard uit (22 dec 2026): geheugen en rekentijd wegen hier zwaarder dan ±6 kB/s per speler.
+// Aanzetten: DISASTERS_INPAKKEN=1 in de omgeving.
+const INPAKKEN_AAN = process.env.DISASTERS_INPAKKEN === '1';
+const INPAKKEN = { threshold: 256, serverMaxWindowBits: 13, concurrencyLimit: 10, zlibDeflateOptions: { level: 3, memLevel: 6 } };
 
 /** Tijdelijke gastspeler; de naam uit de URL alleen met veilige tekens, anders "Gast 1234". */
 let gastTeller = 0;
@@ -79,12 +91,14 @@ function laadMaps(dir, log = (...a) => console.warn('[DISASTERS]', ...a)) {
  * @param {string} [o.mapsDir]
  * @param {object} [o.instellingen]  overschrijft de timers van de lobby (tests)
  * @param {() => boolean} [o.isOpen]  staat het spel open voor bezoekers? (anders: binnenkort)
+ * @param {import('./balans-dienst').BalansDienst} [o.balans]  zelflerende balans (docs/disasters/balans.md); zonder = standaard
  * @param {string} [o.versie]  overschrijft de versie (tests); standaard de hash van modules/disasters/versie.js
  */
-function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, isOpen = () => true, versie = berekenVersie(), log = (...a) => console.log('[DISASTERS]', ...a) }) {
+function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, instellingen, isOpen = () => true, balans = null, versie = berekenVersie(), log = (...a) => console.log('[DISASTERS]', ...a) }) {
   const maps = laadMaps(mapsDir || path.join(__dirname, '../../web/disasters/maps'), log);
-  const lobby = new Lobby({ maps, isAdmin, geefPunten, instellingen, versie, log });
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const lobby = new Lobby({ maps, isAdmin, geefPunten, instellingen, versie, balans, log });
+  // maxPayload geldt ook voor het uitgepakte bericht, dus een "zip-bom" van een browser wordt niet groter dan 4 kB.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: INPAKKEN_AAN ? INPAKKEN : false });
 
   function onUpgrade(req, socket, head) {
     let url;
@@ -142,12 +156,17 @@ function attachDisasters(httpServer, { getUser, isAdmin, geefPunten, mapsDir, in
     if (!s) { try { ws.close(4001, 'vol'); } catch { /* al weg */ } return; }
     // Posities (binair): achterblijvers (volle buffer) slaan een update over in plaats van op te stapelen.
     s.sendBin = buf => {
-      if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 64 * 1024) return;
-      try { ws.send(buf); } catch { /* verbinding sluit */ }
+      if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount >= POS_ACHTER) return false;
+      try { ws.send(buf); return true; } catch { return false; }
     };
-    // Blokwijzigingen (binair) mogen nooit wegvallen, anders loopt de wereld uit de pas.
+    // Blokwijzigingen (binair): de wereld mag nooit uit de pas lopen. Bij een volle buffer slaan we ze allemaal over en
+    // stuurt de lobby daarna alles in één keer (type 3 = origineel + veranderingen), zodat de rij niet blijft groeien.
+    s.blokVrij = () => ws.readyState === WebSocket.OPEN && ws.bufferedAmount < BLOK_VRIJ;
     s.sendBlok = buf => {
       if (ws.readyState !== WebSocket.OPEN) return;
+      if (ws.bufferedAmount >= DOOD_ACHTER) { log(`${user.username}: verbinding te ver achter, verbroken`); ws.terminate(); return; }
+      if (s.blokAchter) return;
+      if (ws.bufferedAmount >= BLOK_ACHTER) { s.blokAchter = true; return; }
       try { ws.send(buf); } catch (e) { log('blokken sturen faalde:', e.message); }
     };
     ws.levend = true;

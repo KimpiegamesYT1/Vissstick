@@ -1,5 +1,5 @@
 // installeer eerst met: npm install discord.js node-fetch better-sqlite3
-const { Client, GatewayIntentBits, Partials, ActivityType, EmbedBuilder } = require("discord.js");
+const { Client, GatewayIntentBits, Partials, Options, ActivityType, EmbedBuilder } = require("discord.js");
 const config = require('./config.json');
 const cron = require('node-cron');
 const http = require('http');
@@ -24,6 +24,7 @@ const dailySpin = require('./modules/dailySpin.js');
 const { createCasinoWebHandler } = require('./api/casinoWeb');
 const { attachDisasters } = require('./modules/disasters/server');
 const disastersInstellingen = require('./modules/disasters/instellingen');
+const { BalansDienst } = require('./modules/disasters/balans-dienst');
 const metrics = require('./modules/metrics.js');
 
 // Config wordt nu geïmporteerd uit config.json
@@ -167,6 +168,10 @@ const client = new Client({
     GatewayIntentBits.GuildVoiceStates,
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction],
+  // Berichten ouder dan 6 uur niet in het geheugen houden (standaard blijven er 200 per kanaal staan). Reacties op oude
+  // berichten (starboard, 🔔) blijven werken: die komen als partial binnen en worden dan opgehaald, net als na een
+  // herstart. Leden en gebruikers blijven wel staan: zonder gebruiker in de cache valt een weggehaalde ster weg.
+  sweepers: { ...Options.DefaultSweeperSettings, messages: { interval: 3600, lifetime: 6 * 3600 } },
 });
 metrics.attachDiscordClient(client);
 
@@ -271,6 +276,7 @@ function startPublicApiServer() {
       isAdmin: id => id === casino.SHOP_ADMIN_ID,
       geefPunten: (id, naam, punten) => casino.addBalance(id, naam, punten, 'Disasters overleefd'),
       isOpen: () => disastersInstellingen.isOpen(),
+      balans: new BalansDienst({ db: () => require('./database').getDatabase(), log: (...a) => console.log('[DISASTERS]', ...a) }),
     });
   } catch (error) {
     console.error('[DISASTERS] Kon de WebSocket niet starten:', error);

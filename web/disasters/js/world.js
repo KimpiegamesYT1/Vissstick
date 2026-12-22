@@ -4,14 +4,17 @@
 
 import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
-import { createAtlas } from './atlas.js';
+import { createAtlas, toonTex } from './atlas.js';
+import { steunVan, ruimLosseSier } from './siervormen.js';
 import { Decoraties } from './decoraties.js';
 import { CUTOUT, lightProps, computeLight, lightRegion, updateLight } from './light.js';
 import { MARK } from './rampen/voeten.js';
+import { ChunkSoort, zonderBatchMatrix } from './chunkpagina.js';
 
 export const CHUNK = 16;
 const SETTLE = 150, MAX_WAIT = 1500;   // ms, zie update()
 // Soorten meshes die schaduw werpen. Planten niet (dunne kruisjes geven streepjes); bladeren laten gevlekt licht door.
+const KINDS = ['opaque', 'cutout', 'leaves', 'glow', 'plant', 'glass', 'water'];
 const SHADOW_KINDS = ['opaque', 'cutout', 'leaves', 'glow'];
 
 // Per richting: normaal + 4 hoeken (tegen de klok in, van buiten gezien: linksonder, rechtsonder, rechtsboven, linksboven).
@@ -66,6 +69,7 @@ class MeshBuf {
   grow(cap) {
     const copy = (a, k, T) => { const b = new T(cap * k); if (a) b.set(a.subarray(0, this.n * k)); return b; };
     this.pos = copy(this.pos, 3, Float32Array);
+    this.posBits = new Int32Array(this.pos.buffer);
     this.nrm = copy(this.nrm, 3, Float32Array);
     this.col = copy(this.col, 3, Float32Array);
     this.uv = copy(this.uv, 2, Float32Array);
@@ -158,7 +162,7 @@ export class VoxelWorld {
     this.size = header.size;
     this.blocks = blocks;
     this.group = new THREE.Group();
-    this.chunks = new Map();
+    this.soorten = {};   // soort -> ChunkSoort: de meshes van de chunks (zie chunkpagina.js)
     // Chunks die opnieuw gebouwd moeten worden: key -> { first, last } (wanneer voor het eerst / laatst gemarkeerd).
     this.dirty = new Map();
     this.shadowSig = new Map();   // key -> handtekening van de vormen die schaduw werpen
@@ -166,6 +170,7 @@ export class VoxelWorld {
     this.shadowSinds = 0;         // ms-tijdstip waarop shadowDirty voor het eerst sinds de vorige update aan ging
     this.bouwde = false;          // is er deze frame een chunk gebouwd? (schaduwwerk niet op dezelfde frame)
     this.version = 0;   // telt op bij elke verandering van de wereld
+    this.ruimSier = false;   // losse sierblokken zelf laten vallen: alleen offline; online doet de server dat
     this.buildAvg = 2;  // ms: gemiddelde tijd om een chunk te bouwen (zie update)
     this.atlas = createAtlas();
 
@@ -179,21 +184,26 @@ export class VoxelWorld {
       const m = mats[matId] || {};
       const boxes = shapeBoxes(shape);
       const full = shape === 'vol';
+      const toon = toonTex(color, shape, tex);   // eigen tile per vorm/kleur, alleen voor het beeld
       const kind = i === 0 ? null
         : m.vloeibaar && matId !== 15 ? 'water'
           : m.lichtgevend || tex === 'lava' ? 'glow'
             : shape === 'plant' ? 'plant'
               : tex === 'bladeren' ? 'leaves'
-                : CUTOUT.has(tex) ? 'cutout'
+                : CUTOUT.has(tex) || toon === 'tralies' || m.sier ? 'cutout'
               : m.doorzichtig ? 'glass' : 'opaque';
       return {
         air: i === 0,
         material: m,
         color: new THREE.Color().setHex(color),
         shape, boxes, full,
-        plant: shape === 'plant',
+        plant: shape === 'plant' || !!m.sier,   // voor rampen: telt als plant
+        kruis: shape === 'plant',               // getekend als twee gekruiste vlakken
+        steun: m.sier ? steunVan(shape) : null,
+        pot: shape === 'pot' && tex !== 'pot_leeg' ? tex : null,
+        stamAs: tex === 'stam_x' ? 0 : tex === 'stam_z' ? 2 : -1,
         kind,
-        faces: { top: this.atlas.faceTex(tex, 'top'), side: this.atlas.faceTex(tex, 'side'), bottom: this.atlas.faceTex(tex, 'bottom') },
+        faces: { top: this.atlas.faceTex(toon, 'top'), side: this.atlas.faceTex(toon, 'side'), bottom: this.atlas.faceTex(toon, 'bottom') },
         // Dekt een buurvlak volledig af (dan hoeft dat vlak niet getekend te worden)?
         occludes: i !== 0 && full && kind === 'opaque' && !!m.vast,
         ...lightProps(mats, header.palette[i], i),
@@ -201,7 +211,7 @@ export class VoxelWorld {
         lava: tex === 'lava',
         solidFull: i !== 0 && full && !!m.vast,
         // Houdt regen tegen (zuurregen, later ook bliksem/zon): alles behalve lucht en planten. Water ook.
-        stopsRain: i !== 0 && shape !== 'plant',
+        stopsRain: i !== 0 && shape !== 'plant' && !m.sier,
       };
     });
     this.computeRoof();
@@ -213,11 +223,18 @@ export class VoxelWorld {
     // Per bloksoort en per kant: plek in de atlas en grondkleur.
     for (const b of this.info) {
       b.faceData = FACES.map(F => {
-        const ft = b.faces[F.kind], r = ft.rect;
+        // Liggende stam: kopse kanten aan de uiteinden van de as, schors in de lengte.
+        const ft = b.stamAs < 0 ? b.faces[F.kind] : F.axis === b.stamAs ? this.atlas.faceTex('stam_top', 'side')
+          : this.atlas.faceTex(b.stamAs === 2 && F.axis === 1 ? 'stam' : 'stam_liggend', 'side'), r = ft.rect;
         const c = ft.color !== undefined ? new THREE.Color().setHex(ft.color) : ft.tint ? b.color : WHITE;
         return { u0: r.u0, du: r.u1 - r.u0, v0: r.v0, dv: r.v1 - r.v0, r: c.r, g: c.g, b: c.b };
       });
     }
+    // Plantjes voor in de bloempotten (welk plantje hangt van de plek af).
+    const potje = t => ({ color: WHITE, faces: { side: this.atlas.faceTex(t, 'side') } });
+    this.potPlanten = ['potplant', 'potplant', 'bloem_rood', 'bloem_geel', 'bloem_wit'].map(potje);   // oude maps (pot zonder soort)
+    this.potSoort = Object.fromEntries(Object.entries({ rood: 'bloem_rood', geel: 'bloem_geel', wit: 'bloem_wit', blauw: 'bloem_blauw', roze: 'bloem_roze', cactus: 'potcactus', paddenstoel: 'potpaddenstoel', groen: 'potplant' })
+      .map(([k, t]) => ['pot_' + k, potje(t)]));
     this.pad = { blocks: new Uint16Array(P * P * P), sky: new Uint8Array(P * P * P), lamp: new Uint8Array(P * P * P) };
     this.bufs = {};   // soort -> MeshBuf (hergebruikt bij elke chunk)
 
@@ -272,10 +289,14 @@ export class VoxelWorld {
       // Pas aan het eind van een tick: hooguit één upload (±48 kB) per tick, en alleen als er iets veranderde.
       bijwerken() { if (this.veranderd) { this.veranderd = false; tex.needsUpdate = true; } },
     };
-    for (const m of Object.values(this.materials)) markeerbaar(m, { ...this.markering, ...this.blokMarkering.uniforms });
+    for (const m of Object.values(this.materials)) zonderBatchMatrix(markeerbaar(m, { ...this.markering, ...this.blokMarkering.uniforms }));
     this.materials.plant = this.materials.cutout;
     this.materials.leaves = this.materials.cutout;
-    this.leafDepth = leafDepthMaterial(map);
+    this.dieptes = {
+      gewoon: zonderBatchMatrix(new THREE.MeshDepthMaterial()),
+      gaten: zonderBatchMatrix(new THREE.MeshDepthMaterial({ map, alphaTest: 0.5 })),
+      blad: zonderBatchMatrix(leafDepthMaterial(map)),
+    };
 
     this.computeLight();
 
@@ -290,13 +311,12 @@ export class VoxelWorld {
     this.group.removeFromParent();
     this.decoraties?.dispose();
     this.decoraties = null;
-    for (const meshes of this.chunks.values()) for (const m of meshes) if (!m.userData.gtaoOnly) m.geometry.dispose();
-    this.chunks.clear();
+    for (const s of Object.values(this.soorten)) s.dispose();
     this.dirty.clear();
     this.group.clear();
     const mats = new Set(Object.values(this.materials));
     for (const m of mats) m.dispose();
-    this.leafDepth.dispose();
+    for (const m of Object.values(this.dieptes)) m.dispose();
     this.atlas.texture.dispose();
     this.blokMarkering.uniforms.uBlokTex.value.dispose();
     this.blokMarkering.uniforms.uBarstTex.value.dispose();
@@ -352,6 +372,15 @@ export class VoxelWorld {
       if (z < box.z0) box.z0 = z; if (z > box.z1) box.z1 = z;
     }
     if (!touched.length) return null;
+    // Sierblokken die hun steun kwijt zijn verdwijnen mee (dezelfde regel als BlokWereld op de server).
+    if (this.ruimSier) ruimLosseSier(this, touched, (i, oud) => {
+      touched.push(i);
+      if (this.info[oud].emits) lichtGewijzigd.push(i);
+      const x = i % sx, z = ((i / sx) | 0) % sz, y = (i / (sx * sz)) | 0;
+      if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
+      if (y < box.y0) box.y0 = y; if (y > box.y1) box.y1 = y;
+      if (z < box.z0) box.z0 = z; if (z > box.z1) box.z1 = z;
+    });
     const cols = new Set();
     for (const i of touched) cols.add(i % (sx * sz));
     for (const c of cols) this.roofColumn(c);
@@ -498,22 +527,14 @@ export class VoxelWorld {
   }
 
   buildChunk(key, cx, cy, cz) {
-    const old = this.chunks.get(key);
-    if (old) {
-      // De GTAO-dubbelganger van glas deelt zijn geometry met de glas-mesh: één keer opruimen is genoeg.
-      for (const mesh of old) { this.group.remove(mesh); if (!mesh.userData.gtaoOnly) mesh.geometry.dispose(); }
-      this.chunks.delete(key);
-    }
-
     const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
     const x1 = Math.min(x0 + CHUNK, this.size[0]), y1 = Math.min(y0 + CHUNK, this.size[1]), z1 = Math.min(z0 + CHUNK, this.size[2]);
     this.fillPad(x0, y0, z0);
     const { blocks: pb, sky: ps, lamp: pl } = this.pad;
     const { occ, isWater, isSolidFull, info } = this;
-    const used = [];
     const buf = kind => {
       let b = this.bufs[kind] || (this.bufs[kind] = new MeshBuf());
-      if (!b.used) { b.used = true; b.n = b.ni = 0; used.push(kind); }
+      if (!b.used) { b.used = true; b.n = b.ni = 0; }
       return b;
     };
     const ao = TMP_AO, lr = TMP_R, lg = TMP_G, lb = TMP_B, skyAt = TMP_SKY, p = TMP_P;
@@ -524,12 +545,16 @@ export class VoxelWorld {
           const pi = ((y - y0 + 1) * P + (z - z0 + 1)) * P + (x - x0 + 1);
           const id = pb[pi];
           if (!id) continue;
+          // Vol dekkend blok met rondom dekkende buren (het meeste van de grond en dikke muren): niets te tekenen.
+          if (occ[id] && occ[pb[pi + DX]] && occ[pb[pi - DX]] && occ[pb[pi + DY]] && occ[pb[pi - DY]] && occ[pb[pi + DZ]] && occ[pb[pi - DZ]]) continue;
           const b = info[id];
           const target = buf(b.kind);
           // Kleine variatie per blok, zodat grote vlakken niet egaal ogen.
           const noise = 0.94 + 0.06 * hash3(x, y, z);
 
-          if (b.plant) { this.emitPlant(target, b, x, y, z, noise, ps[pi], pl[pi]); continue; }
+          if (b.kruis) { this.emitPlant(target, b, x, y, z, noise, ps[pi], pl[pi]); continue; }
+          // Bloempot: klein plantje erbovenop (alleen beeld, planten botsen niet).
+          if (b.pot) this.emitPlant(buf('plant'), this.potSoort[b.pot] || this.potPlanten[(hash3(z, y, x) * 5) | 0], x, y, z, noise, ps[pi], pl[pi], 0.55, 6 / 16);
 
           // Water: bovenkant iets lager als er geen water boven zit.
           let boxes = b.boxes;
@@ -606,14 +631,14 @@ export class VoxelWorld {
           }
         }
 
-    // Handtekening van de vormen die schaduw werpen: gelijk = schaduwkaart hoeft niet opnieuw.
+    // Handtekening van de vormen die schaduw werpen: gelijk = schaduwkaart hoeft niet opnieuw. Over de bits van de hoeken.
     let sig = 0;
     for (const kind of SHADOW_KINDS) {
       const data = this.bufs[kind];
       if (!data?.used) continue;
-      const pos = data.pos, len = data.n * 3;
-      sig += len * 7919;
-      for (let i = 0; i < len; i++) sig = (sig + pos[i] * ((i % 13) + 1)) % 1e9;
+      const bits = data.posBits, len = data.n * 3;
+      sig = Math.imul(sig ^ len, 0x01000193);
+      for (let i = 0; i < len; i++) sig = Math.imul(sig ^ bits[i], 0x01000193) + (sig >>> 15) | 0;
     }
     if (this.shadowSig.get(key) !== sig) {
       this.shadowSig.set(key, sig);
@@ -622,53 +647,31 @@ export class VoxelWorld {
       this.bouwde = true;
     }
 
-    const meshes = [];
-    for (const kind of used) {
+    for (const kind of KINDS) {
       const data = this.bufs[kind];
-      data.used = false;
-      if (!data.ni) continue;
-      const nv = data.n;
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(data.pos.slice(0, nv * 3), 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(data.nrm.slice(0, nv * 3), 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(data.col.slice(0, nv * 3), 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(data.uv.slice(0, nv * 2), 2));
-      if (kind === 'water') geo.setAttribute('wdata', new THREE.BufferAttribute(data.wd.slice(0, nv * 2), 2));
-      const idx = data.idx.subarray(0, data.ni);
-      geo.setIndex(nv > 65535 ? new THREE.BufferAttribute(idx.slice(), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
-      geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, this.materials[kind]);
-      mesh.castShadow = SHADOW_KINDS.includes(kind);
-      mesh.receiveShadow = kind !== 'glow';
-      // Chunks staan op hun plek (geen verplaatsing): scheelt per frame het doorrekenen van honderden matrices.
-      mesh.matrixAutoUpdate = false;
-      mesh.userData.chunk = true;   // blokwereld: mag in de dieptepass van GTAO ver weg vallen (zie disasters.html)
-      if (kind === 'leaves') mesh.customDepthMaterial = this.leafDepth;
-      // Doorzichtig spul telt niet mee voor de schaduw in hoeken (GTAO), anders worden ruiten en water vlekkerig.
-      mesh.userData.noAO = kind === 'glass' || kind === 'water' || kind === 'plant';
-      if (kind === 'glass') mesh.renderOrder = 1;
-      if (kind === 'water') mesh.renderOrder = 2;
-      this.group.add(mesh);
-      meshes.push(mesh);
-      // Glas moet de schaduw in hoeken (GTAO) erachter wél tegenhouden: anders rekent GTAO de hoeken van de kamer
-      // achter de ruit uit en die schaduw zie je dan op de ruit. Deze onzichtbare dubbelganger (zelfde geometry,
-      // geen eigen tekenwerk) is alleen zichtbaar in de dieptepass van GTAO (zie de haak in disasters.html) en
-      // krijgt dus zelf geen AO.
-      if (kind === 'glass') {
-        const occluder = new THREE.Mesh(geo, this.materials.glass);
-        occluder.visible = false;
-        occluder.matrixAutoUpdate = false;   // staat net als de glas-mesh op zijn plek (geometry in wereldcoördinaten)
-        occluder.userData.gtaoOnly = true;
-        occluder.userData.chunk = true;
-        this.group.add(occluder);
-        meshes.push(occluder);
-      }
+      if (data?.used && data.ni) (this.soorten[kind] ||= this.maakSoort(kind)).zet(key, data);
+      else this.soorten[kind]?.weg(key);
+      if (data) data.used = false;
     }
-    if (meshes.length) this.chunks.set(key, meshes);
+  }
+
+  maakSoort(kind) {
+    return new ChunkSoort(this.group, {
+      materiaal: this.materials[kind],
+      diepte: !SHADOW_KINDS.includes(kind) ? null : kind === 'leaves' ? this.dieptes.blad : kind === 'cutout' ? this.dieptes.gaten : this.dieptes.gewoon,
+      schaduw: SHADOW_KINDS.includes(kind),
+      ontvangt: kind !== 'glow',
+      doorzichtig: kind === 'glass' || kind === 'water',
+      volgorde: kind === 'glass' ? 1 : kind === 'water' ? 2 : 0,
+      // Water en planten tellen niet mee voor de schaduw in hoeken (GTAO), anders worden ze vlekkerig. Glas wél: anders
+      // rekent GTAO de hoeken van de kamer achter de ruit uit en zie je die schaduw op de ruit.
+      geenAO: kind === 'water' || kind === 'plant',
+      water: kind === 'water',
+    });
   }
 
   // Plant: twee diagonale vlakken in een kruis.
-  emitPlant(target, b, x, y, z, noise, sky, lamp) {
+  emitPlant(target, b, x, y, z, noise, sky, lamp, maat = 1, omhoog = 0) {
     const r = b.faces.side.rect;
     const c = b.faces.side.tint ? b.color : WHITE;
     const s = LIGHT_S[61 + sky], l = LIGHT_L[61 + lamp];
@@ -679,7 +682,7 @@ export class VoxelWorld {
       const base = target.quad();
       for (let v = 0; v < 4; v++) {
         const q = pts[v], t = PLANT_UV[v];
-        target.vert(x + q[0], y + q[1], z + q[2], 0, 1, 0, r.u0 + t[0] * (r.u1 - r.u0), r.v0 + t[1] * (r.v1 - r.v0), cr, cg, cb);
+        target.vert(x + 0.5 + (q[0] - 0.5) * maat, y + omhoog + q[1] * maat, z + 0.5 + (q[2] - 0.5) * maat, 0, 1, 0, r.u0 + t[0] * (r.u1 - r.u0), r.v0 + t[1] * (r.v1 - r.v0), cr, cg, cb);
       }
       target.tri(base, base + 1, base + 2); target.tri(base, base + 2, base + 3);
     }
@@ -687,9 +690,9 @@ export class VoxelWorld {
 
   stats() {
     let triangles = 0, meshes = 0;
-    for (const list of this.chunks.values()) for (const m of list) {
-      if (m.userData.gtaoOnly) continue;   // dubbelganger van glas voor GTAO, telt niet als mesh
-      meshes++; triangles += m.geometry.index.count / 3;
+    for (const soort of Object.values(this.soorten)) for (const p of soort.paginas) {
+      meshes++;
+      for (const v of p.vakken.values()) triangles += v.ni / 3;
     }
     return { triangles, meshes };
   }
@@ -752,6 +755,7 @@ if (uBlokAan > 0.5) {
 }`);
   };
   mat.customProgramCacheKey = () => sleutel + '+markering';
+  return mat;
 }
 
 // Barsten zoals het breken van een blok in Minecraft: 3 stappen van 16×16 pixels onder elkaar (16 × 48), elke stap

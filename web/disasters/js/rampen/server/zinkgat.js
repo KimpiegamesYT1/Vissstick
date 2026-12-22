@@ -5,6 +5,7 @@
 // blokwijziging, zodat de kleuren van de blokken nog kloppen):
 //   { start: 1, x, z, y0, k, max, a, m, nieuw: 1 }  de plek en de stand (de browser rekent de groei zelf mee, voor het
 //                                                   doodsbericht en de kruimels); nieuw alleen bij de start
+//   { groei: 2 }           eindfase: het gat groeit vanaf nu zoveel keer zo snel (ook in de toestand)
 //   { m: [kode, …] }       barsten die veranderden: kode = blokindex × 8 + 0 weg | 1..3 barst 1..3 (zoals in voeten.js)
 //   { v: [x, y, z, …] }    een paar weggezakte blokken om stukjes bij te laten vallen (≤ 3 per cel, om de vallenElke ticks)
 // toestand(): de plek, de groei en alle barsten die nu staan (laatkomer, herladen).
@@ -20,12 +21,12 @@ import { vormen } from '../voeten.js';
 export const id = 'zinkgat';
 
 export const ZINKGAT = {
-  snelheid: 0.32,       // blok/s dat de straal van het gat aan het oppervlak groeit (34 na ±1,75 min; 15 dec 2026, was 0,22)
+  snelheid: 0.45,       // blok/s dat de straal van het gat aan het oppervlak groeit (34 na ±75 s; 22 dec 2026, was 0,32)
   start: 0.6,           // beginstraal van het gat aan het oppervlak
   gatBoven: 34,         // grootste straal van het gat aan het oppervlak als de bol zijn grootste straal heeft (was 24)
   diepte: 0.5,          // op het eind ligt het middelpunt op deze fractie van de hoogte onder het oppervlak
   bolMax: 52,           // grootste straal van de bol (behalve als de bol anders de bodem niet haalt)
-  rand: 24,             // minstens zoveel kolommen van de rand van het bebouwde deel (het gat mag over de rand heen)
+  rand: 32,             // minstens zoveel kolommen van de rand van het bebouwde deel (het gat mag over de rand heen)
   emmer: 0.25,          // blok: breedte van een afstandsemmer
   waarschuwing: 2,      // blok buiten de straal waar de barsten beginnen
   cel: 12,              // blokken: zijde van de cel (kubus) waarin een ctx.change wordt gedaan
@@ -121,7 +122,7 @@ export function maakServer() {
     },
 
     // Laatste 20 s van het spel (golven.js, eindfase): heftiger. 15 dec 2026.
-    eindfase(ctx, s) { s.eind = true; },   // groeit 2× zo snel door
+    eindfase(ctx, s) { s.eind = true; ctx.zend({ groei: 2 }); },   // groeit 2× zo snel door
 
     tick(ctx, s) {
       const w = ctx.world, Z = ZINKGAT, [sx, , sz] = w.size, rnd = ctx.random;
@@ -203,7 +204,7 @@ export function maakServer() {
       const [sx, , sz] = ctx.world.size, m = [];
       for (let k = 0; k < s.nKol; k++)
         if (s.kolFase[k]) m.push((s.kolY[k] * sx * sz + s.kolZ[k] * sx + s.kolX[k]) * 8 + s.kolFase[k]);
-      return { start: 1, x: s.c.x, z: s.c.z, y0: s.y0, k: Math.round(s.k * 1000) / 1000, max: Math.round(s.max * 100) / 100, a: Math.round(s.a * 100) / 100, m };
+      return { start: 1, x: s.c.x, z: s.c.z, y0: s.y0, k: Math.round(s.k * 1000) / 1000, max: Math.round(s.max * 100) / 100, a: Math.round(s.a * 100) / 100, ...(s.eind ? { groei: 2 } : {}), m };
     },
   };
 }

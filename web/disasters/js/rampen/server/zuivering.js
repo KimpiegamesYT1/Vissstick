@@ -78,7 +78,7 @@ export function maakServer() {
       if (!geldigeRaak(sctx, spelerId, doel)) return;                  // levend, niet zichzelf, dichtbij genoeg
       if (!magSlaan(s.cooldowns, spelerId, ZUIVERING.cooldown)) return; // niet sneller dan twee keer per seconde
       // Alleen het doelwit krijgt dit; zijn browser past de schade toe (health is client-side).
-      sctx.zendNaar(doel, { soort: 'geraakt', doel, door: spelerId, schade: ZUIVERING.schade, van: positieVan(sctx, spelerId) });
+      sctx.zendNaar(doel, { soort: 'geraakt', doel, door: spelerId, schade: ZUIVERING.schade + (sctx.slagExtra?.(spelerId) ?? 0), van: positieVan(sctx, spelerId) });
     },
 
     toestand(sctx, s) {

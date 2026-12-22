@@ -13,6 +13,7 @@
 
 import { bereik, EXPLOSIE } from '../../explosie.js';
 import { valEnkele, valAantal } from '../../valblokken.js';
+import { intensiteit } from '../../intensiteit.js';
 
 export const id = 'stormloop';
 
@@ -176,7 +177,7 @@ function beginWaarschuwing(ctx, s) {
   s.y0 = kiesHoogte(ctx, w, ctx.spelers(), sx, sy, sz);
   s.fase = 'waarschuwing';
   s.loopStart = s.tikken + Math.round(S.waarschuwing * ctx.tps);
-  s.volgende = s.tikken + Math.round(rnd(ctx, S.tussen) * ctx.tps / (s.eind ? 2 : 1));
+  s.volgende = s.tikken + Math.round(rnd(ctx, S.tussen) * ctx.tps / (s.eind ? 2 : 1) / intensiteit(ctx));
   ctx.zend({ w: [s.dirNr, s.y0, s.loopStart - s.tikken] });
 }
 

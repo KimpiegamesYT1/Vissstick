@@ -74,6 +74,25 @@
   check(`aan het eind is de bodem ook open (±${Z.gatBoven})`, Math.abs(openR(0) - Z.gatBoven) < 1.5, `straal ${openR(0).toFixed(1)}`);
   check('de ramp groeit niet meer na het eind', s.a === s.max, `a ${s.a}`);
 
+  // Eindfase: de server zegt dat het gat 2x zo snel groeit; het browser-deel moet dan dezelfde straal houden.
+  {
+    const srv2 = maakServer(), s2 = {}, uit = [];
+    const w2 = { size: [sx, sy, sz], blocks: new Uint8Array(sx * sy * sz).fill(1, 0, sx * sz * grond), info, roof };
+    const ctx2 = { world: w2, tps: 20, random: () => 0.5, zend: m => uit.push(m), change: () => {} };
+    srv2.start(ctx2, s2);
+    const { zinkgat } = await import('../../web/disasters/js/rampen/zinkgat.js');
+    const def = zinkgat(), b = {}, ctxB = { tps: 20, player: () => null, world: { size: [sx, sy, sz], markeerBlok() {}, blokMarkering: { aan() {}, uit() {}, bijwerken() {} } } };
+    def.start(ctxB, b);
+    let ergst = 0;
+    for (let k = 0; k < 900; k++) {
+      if (k === 400) srv2.eindfase(ctx2, s2);
+      for (const m of uit.splice(0)) def.ontvang(ctxB, b, m);
+      srv2.tick(ctx2, s2); def.tick(ctxB, b);
+      ergst = Math.max(ergst, Math.abs(b.a - s2.a));
+    }
+    check('eindfase: browser en server houden dezelfde straal', ergst < 0.05 && srv2.toestand(ctx2, s2).groei === 2, `verschil ${ergst.toFixed(3)}, straal ${s2.a.toFixed(1)}`);
+  }
+
   // Elk bovenste blok moet eerst minstens één keer gebarsten zijn (het eerste blok valt samen met de start weg).
   const deel = topGewaarschuwd / Math.max(1, topWeg);
   check('bovenste blokken barsten vóór ze weg zijn', deel >= 0.98, `${topGewaarschuwd} van ${topWeg} (${(100 * deel).toFixed(1)}%)`);

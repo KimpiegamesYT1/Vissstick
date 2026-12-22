@@ -29,6 +29,8 @@ import { maakVeld } from '../../zombieveld.js';
 import { explosieBlokken } from '../../explosie.js';
 import { valExplosie } from '../../valblokken.js';
 import { vuurVoor, vuurToestand, vuurOntvang } from '../../vuurlogica.js';
+import { intensiteit } from '../../intensiteit.js';
+import { afstandLijn } from '../../items/gegevens.js';
 
 export const id = 'zombies';
 
@@ -172,22 +174,23 @@ export function maakServer() {
     tick(ctx, s) {
       s.tikken++;
       const sp = ctx.spelers();
+      const zie = ctx.doelen?.() ?? sp;   // onzichtbare spelers zien ze niet (items.md): dan lopen ze naar de laatst geziene plek
       const w = ctx.world;
-      veldBeheer(s, sp);
+      veldBeheer(s, zie);
       if (s.veld.gebouwd !== s.veldWas) {   // nieuw stroomveld: iedereen kiest zijn eerstvolgende cel opnieuw
         s.veldWas = s.veld.gebouwd;
         s.cel.fill(-1); s.heeftT.fill(0);
       }
-      doodgegaan(ctx, s, sp);
-      spawnen(ctx, s, sp);
+      doodgegaan(ctx, s, sp, zie);
+      spawnen(ctx, s, sp, zie);
       // Elke zombie kiest om de 4 ticks (gespreid) de dichtstbijzijnde levende speler; zonder spelers het laatste doel.
-      if (sp.length) for (let i = s.tikken & 3; i < s.n; i += 4) kiesDoel(s, i, sp);
+      if (zie.length) for (let i = s.tikken & 3; i < s.n; i += 4) kiesDoel(s, i, zie);
       // De slooplijst loopt door tot het raster: een blok dat op een andere tick klaar is, gaat niet verloren.
       const uit = s.uit;
       const n = s.n;
       for (let i = 0; i < n; i++) beweeg(s, w, i, uit);
       if (n > 1 && (s.tikken & 1) === 0) duwen(s);
-      if (sp.length) for (let i = 0; i < n; i++) aanval(ctx, s, i, sp);
+      if (zie.length) for (let i = 0; i < n; i++) aanval(ctx, s, i, zie);
       // Voltooide blokken in één keer weg, op het raster.
       if (uit.length && s.tikken % S.sloopRaster === 0) {
         const kr = new Array(uit.length * 3);
@@ -215,13 +218,22 @@ export function maakServer() {
       if (i < 0 || s.dood[i] > 0) return;
       if (Math.hypot(s.x[i] - p.pos.x, s.z[i] - p.pos.z) > S.slaBereik || Math.abs(s.y[i] - p.pos.y) > 4) return;
       s.slaTik.set(spelerId, s.tikken);
-      const t = TYPEN[s.type[i]];
-      klap(s, i, p.pos.x, p.pos.z, spelerId);
-      ctx.zend({ klap: s.nr[i] });
-      if (s.dood[i] > 0) {
-        if (t.vuur) vuurVoor(ctx).ontsteekRond(s.x[i], s.y[i] + 0.5, s.z[i], S.vuurRond, S.vuurAantal, 'zombies');   // vuurzombie: vuurgolf bij zijn dood
-        if (t.knal) knal(ctx, s, i);   // TNT-zombie: meteen ontploffen
+      geslagen(ctx, s, i, p.pos.x, p.pos.z, spelerId, ctx.slagExtra?.(spelerId) ? 2 : 1);   // een zwaard (items.md) telt dubbel
+    },
+
+    // Een sneeuwbal (alleen een zetje, en hij wordt boos op de gooier) of gooi-TNT (3 klappen) uit items/logica.js.
+    projectiel(ctx, s, { soort, van, naar, v, straal, door }) {
+      if (!s.nr) return false;
+      const bal = soort === 'sneeuwbal', n = s.n;
+      let raak = false;
+      for (let i = 0; i < n; i++) {
+        const h = S.hoog * s.schaal[i];
+        if (s.dood[i] > 0 || afstandLijn(s.x[i], s.y[i] + h / 2, s.z[i], van, naar) > straal + h / 4) continue;
+        geslagen(ctx, s, i, bal ? s.x[i] - v[0] : naar[0], bal ? s.z[i] - v[2] : naar[2], door, bal ? 0 : 3);
+        raak = true;
+        if (bal) break;
       }
+      return raak;
     },
 
     toestand(ctx, s) {
@@ -313,11 +325,11 @@ function raakt(w, s, x, y, z, sc = 1) {
 
 // Golven. Een deel (`S.verdeeld`) verschijnt op een willekeurige plek over de kaart, de rest op `spawnAfstand`
 // van een willekeurige levende speler. Zo komt niet elke golf uit één hoek bij de spelers vandaan.
-function spawnen(ctx, s, sp) {
+function spawnen(ctx, s, sp, zie = sp) {
   if (s.tikken >= s.volgendeGolf) {
     s.nogSpawnen += Math.min(S.golfMax, S.golfBasis + s.golf * S.golfGroei) * (s.eind ? 2 : 1);
     s.golf++;
-    s.volgendeGolf = s.tikken + Math.round(S.golfTussen * ctx.tps / (s.eind ? 2 : 1));
+    s.volgendeGolf = s.tikken + Math.round(S.golfTussen * ctx.tps / (s.eind ? 2 : 1) / intensiteit(ctx));
     ctx.zend({ golf: s.golf });
   }
   if (s.tikken < s.spawnWacht || s.nogSpawnen <= 0 || s.n >= S.max || !sp.length) return;
@@ -327,7 +339,7 @@ function spawnen(ctx, s, sp) {
     const [x, y, z] = plek;
     const i = nieuweZombie(ctx, s, x + 0.5, y, z + 0.5, kiesType(ctx.random()));
     if (i >= 0) {
-      kiesDoel(s, i, sp);
+      kiesDoel(s, i, zie);
       onthoudPlek(s, x, z);
       s.nogSpawnen--;
       if (s.n >= S.max || s.nogSpawnen <= 0) return;
@@ -350,8 +362,9 @@ function kiesPlek(ctx, s, sp) {
       spelerY = dichtst.y;
     } else {
       // Om de beurt een speler: zo komt een golf niet steeds bij dezelfde speler uit de grond.
-      const keuze = s.spelerBeurt;
-      s.spelerBeurt = (s.spelerBeurt + 1) % sp.length;
+      // % sp.length ook bij het lezen: er kunnen sinds de vorige keer spelers weggevallen zijn.
+      const keuze = s.spelerBeurt % sp.length;
+      s.spelerBeurt = (keuze + 1) % sp.length;
       const p = sp[keuze].pos;
       const hoek = ctx.random() * TWEEPI, r = s.rnd(S.spawnAfstand);
       x = Math.floor(p.x + Math.cos(hoek) * r); z = Math.floor(p.z + Math.sin(hoek) * r);
@@ -414,7 +427,7 @@ function kiesType(r) {
 }
 
 // Een speler die uit de lijst van levenden verdwijnt (dood, tijdens deze ramp) wordt zelf een zombie.
-function doodgegaan(ctx, s, sp) {
+function doodgegaan(ctx, s, sp, zie = sp) {
   const tik = ++s.gezienTik;
   let nieuw = 0;
   for (let j = 0; j < sp.length; j++) {
@@ -444,7 +457,7 @@ function doodgegaan(ctx, s, sp) {
       if (!gevonden) continue;
     }
     const i = nieuweZombie(ctx, s, x, y, z, TYPE.speler);
-    if (i >= 0 && sp.length) kiesDoel(s, i, sp);
+    if (i >= 0 && zie.length) kiesDoel(s, i, zie);
   }
 }
 
@@ -675,8 +688,18 @@ function knal(ctx, s, i) {
   }
 }
 
-// Zombie i wordt geslagen door een speler op (px, pz); `wie` is de spelerId van de aanvaller.
-function klap(s, i, px, pz, wie) {
+// Een klap met alles wat daarbij hoort: iedereen ziet hem, een vuurzombie steekt bij zijn dood blokken aan, TNT ontploft.
+function geslagen(ctx, s, i, px, pz, wie, kracht) {
+  const t = TYPEN[s.type[i]];
+  klap(s, i, px, pz, wie, kracht);
+  ctx.zend({ klap: s.nr[i] });
+  if (s.dood[i] === 0) return;
+  if (t.vuur) vuurVoor(ctx).ontsteekRond(s.x[i], s.y[i] + 0.5, s.z[i], S.vuurRond, S.vuurAantal, 'zombies');
+  if (t.knal) knal(ctx, s, i);
+}
+
+// Zombie i wordt geslagen vanaf (px, pz); `wie` is de spelerId van de aanvaller, kracht = hoeveel klappen het telt.
+function klap(s, i, px, pz, wie, kracht = 1) {
   let dx = s.x[i] - px, dz = s.z[i] - pz;
   const d = Math.hypot(dx, dz) || 1;
   dx /= d; dz /= d;
@@ -686,7 +709,7 @@ function klap(s, i, px, pz, wie) {
   s.verdoofd[i] = Math.max(1, Math.round(S.verdoofd * (1 - res * 0.5)));
   s.sleutel[i] = -1;
   if (wie != null) { s.boos[i] = S.boos; s.boosId[i] = wie; }
-  if (--s.hp[i] <= 0) {   // omvallen; het rookwolkje komt pas als hij ligt (browser, als hij uit het bericht verdwijnt)
+  if ((s.hp[i] -= kracht) <= 0) {   // omvallen; het rookwolkje komt pas als hij ligt (browser, als hij uit het bericht verdwijnt)
     s.dood[i] = 1;
     s.verslagen++;
   }

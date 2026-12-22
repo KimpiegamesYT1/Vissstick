@@ -7,6 +7,7 @@
 //   (bezinken) één keer herbouwd.
 
 import { maakKode } from '../voeten.js';
+import { intensiteit } from '../../intensiteit.js';
 
 export const id = 'zuurregen';
 
@@ -55,7 +56,7 @@ export function maakServer() {
       let m = null, change = null;   // m: barstberichten; change: blokken die nu echt weg mogen
 
       // Zuur op willekeurige kolommen.
-      const hits = Math.ceil(area * ZUURREGEN.raak * (s.eind ? 2 : 1));
+      const hits = Math.ceil(area * ZUURREGEN.raak * (s.eind ? 2 : 1) * intensiteit(ctx));
       for (let h = 0; h < hits; h++) {
         const c = (random() * area) | 0;
         const top = w.roof[c];

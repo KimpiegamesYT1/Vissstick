@@ -54,6 +54,9 @@ export function gravityshift() {
       const p = ctx.player();
       if (p && !p.dead) zetAan(p);
       ctx.lucht?.tint(TINT, TINT_MATE, 0);
+      ctx.effecten?.sfeer?.('gravityshift', 'zweef', 0.9);
+      ctx.effecten?.sfeer?.('gravityshift-blok', 'zweefblok', 1);
+      if (p && !p.dead) ctx.effecten?.ring?.(p.pos.x, p.pos.y + 0.2, p.pos.z, 14, 1.2, 0x9a6cff, 0.8);
       ctx.melding?.([['GRAVITY SHIFT! ', 'paars'], ['Spatie = omlaag · Shift = omhoog', 'geel']], GRAVITYSHIFT.melding);
     },
 
@@ -91,6 +94,8 @@ export function gravityshift() {
 
     stop(ctx) {
       ctx.lucht?.tint(null);
+      ctx.effecten?.sfeer?.('gravityshift', null);
+      ctx.effecten?.sfeer?.('gravityshift-blok', null);
       const p = ctx.player();
       if (p?.gravityShift) p.stopGravityShift();
     },

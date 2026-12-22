@@ -128,6 +128,7 @@ const adminPanel = require('../modules/adminPanel');
 const skins = require('../modules/skins');
 const disastersInstellingen = require('../modules/disasters/instellingen');
 const { berekenVersie: disastersVersie } = require('../modules/disasters/versie');
+const { voorladen: disastersVoorladen } = require('../modules/disasters/voorladen');
 const { createRateLimiter, getClientIp } = require('./security');
 
 const WEB_DIR = path.join(__dirname, '..', 'web');
@@ -135,6 +136,7 @@ const COOKIE_NAME = 'rk_session';
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 const MAX_STREAM_CLIENTS = 300;
 const HEARTBEAT_MS = 15000;
+const MAX_SSE_BUFFER_BYTES = 1024 * 1024; // zoveel mag er voor één kijker klaarstaan die niets meer ophaalt
 const MAX_BODY_BYTES = 1024;
 const MAX_ROULETTE_BODY_BYTES = 8192; // een volle roulettetafel past niet in 1 kB
 const MAX_WAPEN_BODY_BYTES = 450 * 1024; // een tekening (PNG als data-URL)
@@ -166,6 +168,7 @@ const ONLINE_GAMES = {
 };
 const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/bakers-game', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
 const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
+const THREE_VERSIE = require(path.join(THREE_DIR, 'package.json')).version;   // ?v= voor Disasters (lang bewaren)
 const VENDOR_FILES = {
   'three.module.js': path.join(THREE_DIR, 'build', 'three.module.js'),
   'three.core.js': path.join(THREE_DIR, 'build', 'three.core.js'),
@@ -378,6 +381,12 @@ function createCasinoWebHandler() {
     else if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `${meta}\n</head>`);
     else if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => `${m}\n${meta}`);
     else html = `${meta}\n${html}`;
+    // Snel laden: alle modules (ook three.js) met ?v= in de importmap en meteen voorgeladen (modules/disasters/voorladen.js).
+    try {
+      html = disastersVoorladen(html, { versie: disastersVersie(), jsDir: path.join(WEB_DIR, 'disasters', 'js'), vendor: VENDOR_FILES, vendorVersie: THREE_VERSIE });
+    } catch (error) {
+      console.error('[CASINO_WEB] Disasters voorladen mislukt:', error.message);   // dan de gewone pagina
+    }
     pages.disasters = Buffer.from(html, 'utf8');
   }
   const staticCache = new Map();
@@ -488,19 +497,27 @@ function createCasinoWebHandler() {
       lastMeSent.set(userId, text);
       const message = `event: me\ndata: ${text}\n\n`;
       for (const res of targets) {
-        try { res.write(message); } catch (error) { /* verbinding is al weg */ }
+        try { stuurLive(res, message); } catch (error) { /* verbinding is al weg */ }
       }
     }
   }, 1000).unref();
 
+  // Een slapend tabblad of weggevallen telefoon haalt niets meer op; alles blijft dan in het geheugen wachten tot de
+  // verbinding na een kwartier afbreekt. Boven de grens gaat hij dicht; de pagina verbindt zelf opnieuw (EventSource)
+  // en krijgt dan de actuele stand.
+  function stuurLive(res, text) {
+    if (res.writableLength > MAX_SSE_BUFFER_BYTES) { res.destroy(); return; }
+    res.write(text);
+  }
+
   function broadcast(stream) {
     const message = `data: ${JSON.stringify(stream.getState())}\n\n`;
-    for (const res of stream.clients) res.write(message);
+    for (const res of stream.clients) stuurLive(res, message);
   }
 
   chat.events.on('message', message => {
     const text = `event: chat\ndata: ${JSON.stringify(message)}\n\n`;
-    for (const res of liveClients) res.write(text);
+    for (const res of liveClients) stuurLive(res, text);
   });
   rocketGame.events.on('update', () => broadcast(streams.rocket));
   blackjackTable.events.on('update', () => broadcast(streams.blackjack));
@@ -512,7 +529,7 @@ function createCasinoWebHandler() {
   // Bowlen: waar de gooier mikt, zodat de rest meekijkt
   bowling.events.on('aim', payload => {
     const text = `event: aim\ndata: ${JSON.stringify(payload)}\n\n`;
-    for (const res of streams.bowling.clients) res.write(text);
+    for (const res of streams.bowling.clients) stuurLive(res, text);
   });
   wapentekenen.events.on('update', () => broadcast(streams.wapentekenen));
   // Weddenschappen: elke wijziging (Discord, website, admin, sluittijd) live naar de pagina; gebundeld per tik
@@ -526,22 +543,22 @@ function createCasinoWebHandler() {
   wieIsJson.events.on('cursors', payload => {
     const text = `event: cursors\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const res of streams.wieisjson.clients) {
-      if (wieIsJson.canSeeCursors(jsonStreamUsers.get(res))) res.write(text);
+      if (wieIsJson.canSeeCursors(jsonStreamUsers.get(res))) stuurLive(res, text);
     }
   });
   // De Appelman is gevonden: appelregen op elke open pagina
   wieIsJson.events.on('apples', payload => {
     const text = `event: apples\ndata: ${JSON.stringify(payload)}\n\n`;
-    for (const res of liveClients) res.write(text);
+    for (const res of liveClients) stuurLive(res, text);
   });
 
   // Houdt verbindingen (en de Cloudflare tunnel) open en geeft de browser een verse server tijd
   setInterval(() => {
     const message = `event: time\ndata: ${JSON.stringify({ serverNow: Date.now() })}\n\n`;
     for (const stream of Object.values(streams)) {
-      for (const res of stream.clients) res.write(message);
+      for (const res of stream.clients) stuurLive(res, message);
     }
-    for (const res of liveClients) res.write(message);
+    for (const res of liveClients) stuurLive(res, message);
   }, HEARTBEAT_MS).unref();
 
   // Wie er online is: alleen ingelogde spelers met een zichtbaar tabblad (connection.js pingt elke 15 s)
@@ -1299,7 +1316,8 @@ function createCasinoWebHandler() {
 
       const vendorMatch = pathname.match(/^\/vendor\/three\/((?:addons\/[a-z]+\/)?[A-Za-z.]+\.js)$/);
       if (vendorMatch && Object.hasOwn(VENDOR_FILES, vendorMatch[1])) {
-        sendStatic(res, readStatic(VENDOR_FILES[vendorMatch[1]]), 'text/javascript; charset=utf-8');
+        sendStatic(res, readStatic(VENDOR_FILES[vendorMatch[1]]), 'text/javascript; charset=utf-8',
+          url.searchParams.get('v') === THREE_VERSIE ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
         return true;
       }
       const tileMatch = pathname.match(/^\/api\/routegok\/tile\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.jpg$/);
@@ -1348,7 +1366,10 @@ function createCasinoWebHandler() {
       if (disastersJsMatch) {
         const file = path.join(WEB_DIR, 'disasters', 'js', disastersJsMatch[1]);
         if (!fs.existsSync(file)) return false;
-        sendStatic(res, readStatic(file), 'text/javascript; charset=utf-8', 'no-cache');
+        // Met de juiste ?v= (de importmap in disasters.html) mag de browser hem lang bewaren. De inhoud verandert binnen
+        // één versie niet: readStatic houdt vast wat er bij het starten stond.
+        sendStatic(res, readStatic(file), 'text/javascript; charset=utf-8',
+          url.searchParams.get('v') === disastersVersie() ? 'public, max-age=31536000, immutable' : 'no-cache');
         return true;
       }
       // Maps, previews en geluiden zijn onveranderlijk binnen één versie: de pagina vraagt ze met ?v=<versie> op

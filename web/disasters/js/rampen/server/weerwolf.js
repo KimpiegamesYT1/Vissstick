@@ -113,7 +113,7 @@ export function maakServer() {
         soort: 'geraakt',
         doel,                       // de browser van het doelwit controleert dit (m.doel === ctx.ikId())
         door: spelerId,
-        schade: wolfSlaat ? WEERWOLF.schadeWeerwolf : WEERWOLF.schadeSpeler,
+        schade: wolfSlaat ? WEERWOLF.schadeWeerwolf : WEERWOLF.schadeSpeler + (sctx.slagExtra?.(spelerId) ?? 0),   // zwaard uit items
         oorzaak,
         van: positieVan(sctx, spelerId),   // voor het zetje in de browser
       });

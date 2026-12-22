@@ -40,6 +40,8 @@ export function zonnevlam() {
       s.warn = 0;
       ctx.lucht?.tint(ZONNEVLAM.tint, ZONNEVLAM.tintMate);
       ctx.lucht?.zonnevlam?.(1);
+      ctx.effecten?.sfeer?.('zonnevlam', 'hitte', 0.8);
+      s.uitbarsting = 20;
     },
 
     ontvang(ctx, s, b) {
@@ -79,6 +81,18 @@ export function zonnevlam() {
           fx.rookje(x + 0.5, top, z + 0.5);
           fx.vonken?.(x + 0.5, top, z + 0.5, 2, ZONNEVLAM.vlamKleur);
         }
+        // Af en toe een vlammenfontein ergens in de zon, wat verder weg (alleen beeld).
+        if (fx.sintelregen && --s.uitbarsting <= 0) {
+          s.uitbarsting = 8 + Math.floor(Math.random() * 12);
+          const a = Math.random() * 6.2832, d = 8 + Math.random() * 16;
+          const x = Math.floor(p.pos.x + Math.cos(a) * d), z = Math.floor(p.pos.z + Math.sin(a) * d);
+          const top = x >= 0 && z >= 0 && x < sx && z < sz ? roof[z * sx + x] : 0;
+          if (top) {
+            fx.flits(x + 0.5, top + 2, z + 0.5, 9, 0xff8a08, 0.9, 0.85, 13);
+            fx.vuurzuil?.(x + 0.5, top, z + 0.5, 9);
+            fx.sintelregen(x + 0.5, top + 0.3, z + 0.5, 30, 12);
+          }
+        }
       }
 
       const inZon = w.roofAt(Math.floor(p.pos.x), Math.floor(p.pos.z)) <= p.pos.y + 1.62;
@@ -93,6 +107,7 @@ export function zonnevlam() {
     stop(ctx) {
       ctx.lucht?.tint(null);
       ctx.lucht?.zonnevlam?.(0);
+      ctx.effecten?.sfeer?.('zonnevlam', null);
       ctx.hud?.zon?.(false);
     },
   };

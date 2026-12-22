@@ -6,6 +6,7 @@
 // blok "is" (water, lava, solidFull, stopsRain), pas het dan hier ook aan: server en browser moeten het eens zijn.
 
 import { CUTOUT } from './light.js';
+import { steunVan, ruimLosseSier } from './siervormen.js';
 
 // Eigenschappen per paletnummer die rampen gebruiken.
 export function blokInfo(header) {
@@ -18,6 +19,7 @@ export function blokInfo(header) {
       : m.vloeibaar && matId !== 15 ? 'water'
         : m.lichtgevend || tex === 'lava' ? 'glow'
           : shape === 'plant' ? 'plant'
+            : m.sier ? 'cutout'
             : tex === 'bladeren' ? 'leaves'
               : CUTOUT.has(tex) ? 'cutout'
                 : m.doorzichtig ? 'glass' : 'opaque';
@@ -25,12 +27,13 @@ export function blokInfo(header) {
       air: i === 0,
       material: m,
       shape, full, kind,
-      plant: shape === 'plant',
+      plant: shape === 'plant' || !!m.sier,
+      steun: m.sier ? steunVan(shape) : null,
       occludes: i !== 0 && full && kind === 'opaque' && !!m.vast,
       water: kind === 'water',
       lava: tex === 'lava',
       solidFull: i !== 0 && full && !!m.vast,
-      stopsRain: i !== 0 && shape !== 'plant',
+      stopsRain: i !== 0 && shape !== 'plant' && !m.sier,
     };
   });
 }
@@ -47,6 +50,7 @@ export class BlokWereld {
     this.isWater = Uint8Array.from(this.info, b => b.water ? 1 : 0);
     this.occ = Uint8Array.from(this.info, b => b.occludes ? 1 : 0);
     this.veranderd = new Set();
+    this.ruimSier = false;        // alleen wie de wereld bepaalt (de server) laat losse sierblokken vallen
     this.versie = 0;              // telt op bij elke echte verandering (de controle rekent alleen opnieuw als die anders is)   // indexen die sinds het laden veranderd zijn (voor wie later binnenkomt)
     const [sx, , sz] = this.size;
     this.roof = new Uint16Array(sx * sz);
@@ -80,6 +84,12 @@ export class BlokWereld {
       cols.add(i % (sx * sz));
       uit.push(i, value);
     }
+    // Sierblokken die hun steun kwijt zijn verdwijnen mee (en gaan mee in het bericht naar de browsers).
+    if (this.ruimSier && uit.length) {
+      const gewijzigd = [];
+      for (let k = 0; k < uit.length; k += 2) gewijzigd.push(uit[k]);
+      ruimLosseSier(this, gewijzigd, i => { this.veranderd.add(i); uit.push(i, 0); });
+    }
     for (const c of cols) this.roofColumn(c);
     if (uit.length) this.versie++;
     return uit;
@@ -101,7 +111,11 @@ export class BlokWereld {
 }
 
 // ---------- Blokwijzigingen over het netwerk (binair, little-endian) ----------
-// Type 2, live (elke ctx.change op de server):  u8 2 · u8 0 · u16 settle (ms) · u32 n · n × (u32 index · u16 blok)
+// Type 2, live (elke ctx.change op de server):  u8 2 · u8 0 · u16 settle (ms) · u32 n (aantal blokken) · reeksen.
+//          Een reeks is een rij opeenvolgende indexen met hetzelfde blok, in de volgorde van de server:
+//          getal sprong t.o.v. het eind van de vorige reeks (zigzag) · getal lengte × 2 (+1 = zelfde blok als de vorige)
+//          · getal blok (alleen als het anders is). Een getal is 7 bits per byte, laagste eerst, 128 = er volgt meer.
+//          Water dat stijgt kost zo ±0,2 byte per blok in plaats van 6.
 // Type 3, alles sinds het laden (voor wie binnenkomt of herlaadt): u8 3 · u8 0 · u16 0 · gzip van
 //          [u32 n · n × u32 verschil met de vorige index (oplopend) · n × u16 blok]. Lange rijen water worden zo bijna niets.
 // index = (y * sizeZ + z) * sizeX + x, zoals in het mapformaat.
@@ -127,11 +141,24 @@ export function maakControleBericht(hash) {
 
 export function maakBlokBericht(plat, settle = 0) {
   const n = plat.length / 2;
-  const buf = new ArrayBuffer(BLOK.kop + n * 6);
+  const lijf = [];
+  const getal = w => { while (w > 127) { lijf.push((w & 127) | 128); w >>>= 7; } lijf.push(w); };
+  let eind = 0, vorigBlok = -1;
+  for (let k = 0; k < n;) {
+    const i = plat[2 * k], blok = plat[2 * k + 1];
+    let len = 1;
+    while (k + len < n && plat[2 * (k + len)] === i + len && plat[2 * (k + len) + 1] === blok) len++;
+    const sprong = i - eind;
+    getal(sprong >= 0 ? sprong * 2 : -sprong * 2 - 1);
+    getal(len * 2 + (blok === vorigBlok ? 1 : 0));
+    if (blok !== vorigBlok) getal(blok);
+    eind = i + len; vorigBlok = blok; k += len;
+  }
+  const buf = new ArrayBuffer(BLOK.kop + lijf.length);
   const v = new DataView(buf);
   const ms = Number.isFinite(settle) ? Math.max(0, Math.min(65535, Math.round(settle))) : 0;
   v.setUint8(0, BLOK.live); v.setUint16(2, ms, true); v.setUint32(4, n, true);
-  for (let k = 0, o = BLOK.kop; k < n; k++, o += 6) { v.setUint32(o, plat[2 * k], true); v.setUint16(o + 4, plat[2 * k + 1], true); }
+  new Uint8Array(buf, BLOK.kop).set(lijf);
   return buf;
 }
 
@@ -171,7 +198,25 @@ export function leesBlokken(size, data, alles = false) {
   if (u8.byteLength < BLOK.kop) throw new RangeError('blokbericht te kort');
   if (v.getUint8(0) !== BLOK.live) throw new RangeError('geen type-2-blokbericht');
   const n = v.getUint32(4, true);
-  if (u8.byteLength < BLOK.kop + n * 6) throw new RangeError('blokbericht te kort');
-  for (let k = 0, o = BLOK.kop; k < n; k++, o += 6) zet(v.getUint32(o, true), v.getUint16(o + 4, true));
+  if (n > size[0] * size[1] * size[2] * 4) throw new RangeError('onmogelijk aantal blokken');
+  let o = BLOK.kop;
+  const getal = () => {
+    let w = 0;
+    for (let factor = 1; factor <= 0x10000000; factor *= 128) {
+      if (o >= u8.byteLength) throw new RangeError('blokbericht te kort');
+      const b = u8[o++];
+      w += (b & 127) * factor;
+      if (b < 128) return w;
+    }
+    throw new RangeError('ongeldig getal in blokbericht');
+  };
+  for (let k = 0, eind = 0, blok = -1; k < n;) {
+    const s = getal(), i = eind + (s % 2 ? -(s + 1) / 2 : s / 2);
+    const l = getal(), len = Math.floor(l / 2);
+    if (!(l % 2)) blok = getal();
+    if (len < 1 || len > n - k || blok < 0) throw new RangeError('ongeldige reeks in blokbericht');
+    for (let j = 0; j < len; j++) zet(i + j, blok);
+    eind = i + len; k += len;
+  }
   return { settle: v.getUint16(2, true), lijst };
 }

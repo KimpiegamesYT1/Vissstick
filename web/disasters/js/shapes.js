@@ -2,6 +2,8 @@
 // Wordt gebruikt voor het tekenen en straks ook voor botsingen.
 // 'plant' is geen kader maar een kruis van twee vlakken (zie world.js).
 
+import { sierBoxes } from './siervormen.js';
+
 const FULL = [[0, 0, 0, 16, 16, 16]];
 const cache = new Map();
 
@@ -59,7 +61,7 @@ function build(shape) {
     case 'hek': return connected(a, [6, 0, 6, 10, 16, 10], [[7, 6, 0, 9, 9, 6], [7, 12, 0, 9, 15, 6]]);
     case 'muur': return connected(a, [4, 0, 4, 12, 16, 12], [[5, 0, 0, 11, 14, 4]]);
     case 'plant': return [];
-    default: return FULL;
+    default: return sierBoxes(shape, rotate) || FULL;
   }
 }
 

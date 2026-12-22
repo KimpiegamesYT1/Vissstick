@@ -4,6 +4,8 @@
 // { soort, zegt, rest } (of null tussen twee opdrachten). Of je de opdracht deed en de schade bepaalt de browser voor
 // de eigen speler (zie ../vissstickzegt.js). Een opdracht duurt voor iedereen even lang; wie hem eerder doet wacht op de volgende.
 
+import { intensiteit } from '../../intensiteit.js';
+
 export const id = 'vissstickzegt';
 
 export const VISSSTICKZEGT = {
@@ -32,7 +34,7 @@ export function maakServer() {
       if (o) {
         if (--o.rest > 0) return;
         s.opdracht = null;
-        s.pauze = VISSSTICKZEGT.pauze[0] + Math.floor(ctx.random() * (VISSSTICKZEGT.pauze[1] - VISSSTICKZEGT.pauze[0] + 1));
+        s.pauze = Math.round((VISSSTICKZEGT.pauze[0] + Math.floor(ctx.random() * (VISSSTICKZEGT.pauze[1] - VISSSTICKZEGT.pauze[0] + 1))) / intensiteit(ctx));
         ctx.zend({ einde: true });
       } else if (--s.pauze <= 0) {
         let soort;

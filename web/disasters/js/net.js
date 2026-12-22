@@ -98,7 +98,7 @@ export class Verbinding {
       if (typeof e.data !== 'string') {
         if (!e.data || typeof e.data.byteLength !== 'number' || e.data.byteLength < 1) return;
         const soort = new Uint8Array(e.data, 0, 1)[0];
-        if (soort === 1) this.emit('posities', e.data);
+        if (soort === 1 || soort === 5) this.emit('posities', e.data);   // volledig of verschillen
         else if (soort === 2 || soort === 3 || soort === 4) this.emit('blokken', e.data);
         return;
       }

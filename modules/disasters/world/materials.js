@@ -7,6 +7,8 @@
 //
 // sterkte: hoe lang een blok zuur, explosies enz. weerstaat (1 = gemiddeld, Infinity = onbreekbaar)
 
+const sier = require('./sier');
+
 const MATERIALS = [
   { id: 0, key: 'lucht', vast: false },
   { id: 1, key: 'steen', sterkte: 3, vast: true },
@@ -33,6 +35,10 @@ const MATERIALS = [
   { id: 22, key: 'plant', sterkte: 0.1, vast: false, doorzichtig: true, brandbaar: true },
   // Onzichtbaar maar wel vast: voor kaarten die met barrier-blokken een vloer of grens maken (bijv. Hide & Seek-maps).
   { id: 23, key: 'onzichtbaar', sterkte: Infinity, vast: true, doorzichtig: true },
+  // Sierblokken (zie sier.js): niet vast (geen botsing), houden geen regen tegen, tellen voor rampen als planten.
+  { id: 24, key: 'sier', sterkte: 0.1, vast: false, doorzichtig: true, sier: true },
+  { id: 25, key: 'sierhout', sterkte: 0.1, vast: false, doorzichtig: true, sier: true, brandbaar: true },
+  { id: 26, key: 'sierlicht', sterkte: 0.1, vast: false, doorzichtig: true, sier: true, lichtgevend: true },
 ];
 const M = Object.fromEntries(MATERIALS.map(m => [m.key, m.id]));
 
@@ -93,8 +99,8 @@ function mix(a, b, t) {
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 }
 
-// Blokken die we weglaten: klein, niet vast of puur decoratie. Deuren en hekpoorten laten we weg,
-// zodat doorgangen open zijn.
+// Klein, niet vast of puur decoratie: wordt een sierblok zonder botsing (sier.js), of anders weggelaten.
+// Deuren en hekpoorten staan dan altijd open, zodat doorgangen open zijn.
 const DROP = /(button|pressure_plate|sign|banner|torch|^(soul_)?lantern$|^(soul_)?fire$|rail|lever|tripwire|cobweb|_head$|_skull$|_door$|fence_gate|cake|brewing_stand|^redstone(_wire)?$|repeater|comparator|^snow$|sugar_cane|kelp|seagrass|^string$|^light$|structure_void|daylight_detector|hopper|cauldron|candle|chain$|end_rod|vine)/;
 
 // Planten: kruisvormig, met bloemkleur.
@@ -190,7 +196,7 @@ function shapeOf(name, p) {
   if (name.endsWith('_slab')) return p.type === 'top' ? 'boven' : p.type === 'double' ? 'vol' : 'onder';
   if (name.endsWith('_stairs')) return `trap:${(p.facing || 'north')[0]}:${p.half === 'top' ? 'boven' : 'onder'}:${p.shape || 'straight'}`;
   if (name.endsWith('_carpet')) return 'tapijt';
-  if (name.endsWith('_bed')) return 'bed';
+  if (name.endsWith('_bed')) return `bed:${(p.facing || 'north')[0]}`;
   if (name === 'ladder') return `ladder:${(p.facing || 'north')[0]}`;
   if (name.endsWith('trapdoor')) return `luik:${p.half === 'top' ? 'boven' : 'onder'}:${p.open === 'true' ? 'open' : 'dicht'}:${(p.facing || 'north')[0]}`;
   if (name.endsWith('glass_pane') || name === 'iron_bars') return `ruit:${sides(p)}`;
@@ -198,6 +204,18 @@ function shapeOf(name, p) {
   if (name.endsWith('_wall')) return `muur:${sides(p)}`;
   if (name === 'flower_pot' || name.startsWith('potted_')) return 'pot';
   return 'vol';
+}
+
+// Plantje in een bloempot.
+function potPlant(plant) {
+  if (/poppy|red_tulip|rose/.test(plant)) return 'rood';
+  if (/dandelion|torchflower|orange_tulip/.test(plant)) return 'geel';
+  if (/daisy|white_tulip|lily|azure/.test(plant)) return 'wit';
+  if (/orchid|cornflower/.test(plant)) return 'blauw';
+  if (/allium|pink/.test(plant)) return 'roze';
+  if (/cactus/.test(plant)) return 'cactus';
+  if (/mushroom|fungus/.test(plant)) return 'paddenstoel';
+  return 'groen';
 }
 
 // Vertaalt een Minecraft-blok naar { material, color, shape, tex } of null (weglaten).
@@ -210,11 +228,16 @@ function translate(fullName, props = {}, unknown) {
   if (/^(kelp|kelp_plant|seagrass|tall_seagrass|sea_pickle|bubble_column|.*_coral_fan|.*_coral_wall_fan)$/.test(name)) {
     return { material: M.water, color: 0x3a66d0, shape: 'vol', tex: 'water' };
   }
-  if (DROP.test(name)) return null;
+  if (DROP.test(name)) {
+    const verf = kleur => calm(DYES[kleur] ?? DYES.white, 0.85);
+    const hout = n => WOODS[n.match(WOOD_RE)?.[1]] ?? WOODS.oak;
+    return sier.vertaal(name, props, { M, hout, verf });
+  }
 
   const potted = name.startsWith('potted_');
   // Hoge planten (twee blokken): eigen texture per helft.
   const boven = props.half === 'upper';
+  if (name === 'cobweb' || name === 'sugar_cane') return sier.vertaal(name, props, { M });
   if (!potted && PLANT.test(name)) {
     const tex = /^(tall_grass|large_fern)$/.test(name) ? (boven ? 'hoog_gras_boven' : 'hoog_gras_onder') : 'plant';
     return { material: M.plant, color: 0x72a24a, shape: 'plant', tex };
@@ -229,6 +252,7 @@ function translate(fullName, props = {}, unknown) {
     const c = DYES[dye[1]];
     const rest = name.slice(dye[0].length);
     const col = k => DYE_COLOR[k](dye[1], c);
+    if (rest === 'bed' && props.part === 'head') return { material: M.wol, color: col('wol'), shape, tex: `kussen_${(props.facing || 'north')[0]}` };
     if (/^wool|^bed|^carpet/.test(rest)) return { material: M.wol, color: col('wol'), shape, tex: 'wol' };
     if (/^glazed_terracotta/.test(rest)) return { material: M.klei, color: col('glazuur'), shape, tex: 'stenen' };
     if (/^terracotta/.test(rest)) return { material: M.klei, color: col('klei'), shape, tex: 'klei' };
@@ -237,6 +261,9 @@ function translate(fullName, props = {}, unknown) {
     if (/^stained_glass/.test(rest)) return { material: M.glas, color: col('glas'), shape, tex: 'glas' };
     if (/^shulker_box/.test(rest)) return { material: M.steen, color: col('shulker'), shape, tex: 'glad' };
   }
+
+  // Een pot onthoudt welke plant erin stond (world.js zet hem erbovenop).
+  if (potted || name === 'flower_pot') return { material: M.klei, color: 0x9c5a3c, shape, tex: `pot_${potted ? potPlant(name.slice(7)) : 'leeg'}` };
 
   for (const [re, material, color, tex] of SPECIFIC) {
     if (re.test(name)) return { material, color, shape, tex };
@@ -248,7 +275,7 @@ function translate(fullName, props = {}, unknown) {
   if (wood) {
     const c = WOODS[wood[1]];
     if (gestript) return { material: M.hout, color: mix(c, 0xffffff, 0.08), shape, tex: 'planken' };
-    if (/(log|_wood|stem|hyphae)$/.test(name)) return { material: M.hout, color: mix(c, 0x000000, 0.2), shape, tex: 'stam' };
+    if (/(log|_wood|stem|hyphae)$/.test(name)) return { material: M.hout, color: mix(c, 0x000000, 0.2), shape, tex: props.axis === 'x' || props.axis === 'z' ? `stam_${props.axis}` : 'stam' };
     if (/(planks|stairs|slab|fence|trapdoor)$/.test(name)) return { material: M.hout, color: c, shape, tex: 'planken' };
   }
   if (name === 'nether_brick_fence') return { material: M.baksteen, color: 0x3a1d20, shape, tex: 'baksteen' };

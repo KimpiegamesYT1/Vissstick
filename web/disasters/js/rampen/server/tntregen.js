@@ -14,6 +14,7 @@
 import { explosieBlokken, EXPLOSIE } from '../../explosie.js';
 import { valExplosie } from '../../valblokken.js';
 import { shapeBoxes } from '../../shapes.js';
+import { intensiteit, telOpnieuw } from '../../intensiteit.js';
 
 export const id = 'tntregen';
 
@@ -97,7 +98,7 @@ export function maakServer() {
 
       // Nieuwe TNT boven de map.
       if (--s.random <= 0) {
-        s.random = TNTREGEN.elke;
+        s.random = telOpnieuw(s.random, TNTREGEN.elke, intensiteit(ctx));
         for (let n = s.eind ? 4 : 1; n > 0 && s.tnt.length < TNTREGEN.max * (s.eind ? 2 : 1); n--) {
           for (let k = 0; k < 20; k++) {   // een kolom zoeken waar iets staat (anders valt hij in de leegte)
             const x = Math.floor(ctx.random() * sx), z = Math.floor(ctx.random() * sz);

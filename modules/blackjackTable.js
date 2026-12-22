@@ -337,6 +337,11 @@ function sweepAbsent() {
     changed = true;
   });
 
+  // Wie weg is en nergens meer zit of wacht, hoeft niet onthouden te worden
+  for (const [userId, p] of presence) {
+    if (p.count === 0 && now - p.goneSince > AWAY_GRACE_MS && !seatsOf(userId).length && !table.queue.some(q => q.userId === userId)) presence.delete(userId);
+  }
+
   if (changed) {
     checkBettingState();
     emit();

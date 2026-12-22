@@ -684,6 +684,27 @@ CREATE TABLE IF NOT EXISTS app_settings (
 -- Disasters is nog niet open: de kaart zegt "binnenkort" tot de beheerder hem opent.
 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('disasters_open', '0');
 
+-- Disasters: gemeten potjes voor de zelflerende balans (docs/disasters/balans.md). Anoniem: alleen aantallen, tijden en
+-- oorzaken, geen namen of id's. Begrensd: de laatste 600 meetellende en 100 andere potjes (modules/disasters/balans-dienst.js).
+CREATE TABLE IF NOT EXISTS disasters_potjes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    op INTEGER NOT NULL,          -- ms, einde van het potje
+    map TEXT NOT NULL,
+    deelnemers INTEGER NOT NULL,  -- echte spelers bij de start (geen bots of toeschouwers)
+    speltijd REAL NOT NULL,       -- s
+    status TEXT NOT NULL,         -- 'telt', of waarom niet: afgebroken, beheerd, bots, test, onvolledig
+    rampen TEXT NOT NULL,         -- JSON [[ramp, van s, tot s, golf], ...]
+    spelers TEXT NOT NULL,        -- JSON [[s geleefd, oorzaak of null, 1 = ging weg], ...], op tijd gesorteerd
+    intensiteit TEXT NOT NULL     -- JSON { ramp: intensiteit } voor zover niet 1
+);
+
+-- De geleerde stand (intensiteit en gewicht per ramp), één rij.
+CREATE TABLE IF NOT EXISTS disasters_balans (
+    sleutel TEXT PRIMARY KEY,
+    waarde TEXT NOT NULL,
+    op INTEGER NOT NULL
+);
+
 -- =====================================================
 -- INITIAL DATA
 -- =====================================================

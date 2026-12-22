@@ -337,7 +337,288 @@ const BLOEMEN = {
 };
 for (const [kleur, [top, blad]] of Object.entries(BLOEMEN)) TILES['bloem_' + kleur] = (px, r) => bloem(px, r, top, blad);
 
-const UNTINTED = new Set(['gras_zijkant', 'bloemstruik', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit', 'onzichtbaar']);
+// ---------- Eigen texturen voor blokken die eerst op een algemene tile vielen ----------
+// Welke tile een paletregel krijgt, hangt af van vorm en kleur (zie toonTex). Alleen het beeld: het palet,
+// het licht en de botsing blijven zoals ze zijn.
+const vul = (px, f) => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) f(x, y); };
+const kader = (x, y) => x === 0 || y === 0 || x === 15 || y === 15;
+Object.assign(TILES, {
+  // IJzeren tralies: spijlen met drie dwarsverbindingen, verder open (ruim de helft dicht, anders verdwijnen ze ver weg).
+  tralies(px, r) {
+    const spijl = v => v % 6 === 1 || v % 6 === 2;   // 1-2, 7-8, 13-14
+    vul(px, (x, y) => {
+      const dwars = y < 2 || y > 13 || y === 7 || y === 8;
+      if (!spijl(x) && !dwars) return px(x, y, 0, 0);
+      px(x, y, (spijl(x) ? (x % 6 === 1 ? 236 : 170) : (y === 0 || y === 7 || y === 14 ? 214 : 156)) + r() * 10);
+    });
+  },
+  // IJzeren luik: plaat met rand, vier verzonken vakken en klinknagels.
+  luik_ijzer(px, r) {
+    vul(px, (x, y) => {
+      const vx = (x >= 3 && x <= 6) || (x >= 9 && x <= 12), vy = (y >= 3 && y <= 6) || (y >= 9 && y <= 12);
+      let v = kader(x, y) ? (x === 15 || y === 15 ? 150 : 250) : 208 + r() * 10;
+      if (vx && vy) v = (x === 3 || x === 9 || y === 3 || y === 9) ? 90 : (x === 6 || x === 12 || y === 6 || y === 12) ? 232 : 128 + r() * 10;
+      if ((x === 1 || x === 14) && (y === 1 || y === 14)) v = 120;
+      px(x, y, v);
+    });
+  },
+  // Houten luik: lijst rondom, staande planken en twee donkere ijzeren banden.
+  luik_hout(px, r) {
+    vul(px, (x, y) => {
+      let v = 214 + Math.sin(y * 0.9 + (x >> 2) * 2) * 6 + r() * 12;
+      if (x % 4 === 0) v = 165;
+      if (x < 2 || x > 13 || y < 2 || y > 13) v = (x === 0 || y === 0) ? 250 : (x === 15 || y === 15) ? 150 : 228 + r() * 10;
+      if ((y === 4 || y === 11) && x > 1 && x < 14) v = x % 4 === 2 ? 190 : 112;
+      px(x, y, v);
+    });
+  },
+  // Ton/kist (kisten, tonnen, werkbanken): planken met een ijzeren band en een sluiting.
+  krat(px, r) {
+    vul(px, (x, y) => {
+      const v = 0.9 + r() * 0.14;
+      let c = y % 4 === 3 ? [92, 62, 36] : [158, 114, 68];
+      if (x === 0 || x === 15) c = [104, 72, 42];
+      if (y === 0) c = [182, 138, 86];
+      if (y === 15) c = [80, 52, 30];
+      if (y === 5 || y === 6) c = y === 5 ? [112, 112, 120] : [72, 72, 80];
+      if (x >= 7 && x <= 8 && y >= 5 && y <= 9) c = y === 5 ? [226, 226, 232] : [170, 170, 180];
+      px(x, y, c.map(k => k * v));
+    });
+  },
+  // Bloempot: lichte rand boven (rij 10-11: de pot is 6 pixels hoog) en een donkere voet.
+  pot(px, r) {
+    vul(px, (x, y) => px(x, y, (y === 10 ? 252 : y === 11 ? 232 : y === 12 ? 150 : y === 15 ? 160 : 208) + r() * 12 - (x === 5 ? -14 : x === 10 ? 26 : 0)));
+  },
+  pot_boven(px, r) {
+    vul(px, (x, y) => {
+      const rand = x <= 5 || x >= 10 || y <= 5 || y >= 10;
+      px(x, y, rand ? [178 + r() * 14, 106, 74] : [72 + r() * 26, 48 + r() * 16, 32]);
+    });
+  },
+  // Rood bed: deken met een omgeslagen laken, en op de zijkant houten pootjes (bed is 9 pixels hoog).
+  bed(px, r) {
+    vul(px, (x, y) => {
+      const k = 0.92 + r() * 0.12;
+      const c = kader(x, y) ? [118, 30, 30] : (x + y * 2) % 7 === 0 ? [186, 54, 50] : [168, 44, 42];
+      px(x, y, c.map(v => v * k));
+    });
+  },
+  bed_zij(px, r) {
+    vul(px, (x, y) => {
+      const k = 0.92 + r() * 0.12;
+      let c = [168, 44, 42];
+      if (y === 7) c = [232, 228, 220];
+      else if (y === 8) c = [204, 62, 56];
+      else if (y >= 12) c = (x < 3 || x > 12) ? [116, 80, 46] : y === 12 ? [152, 112, 68] : [44, 30, 22];
+      px(x, y, c.map(v => v * k));
+    });
+  },
+  // Lamp in het plafond: melkglas in een metalen lijst met een kruis.
+  lamp(px, r) {
+    vul(px, (x, y) => {
+      let v = 250 - Math.hypot(x - 7.5, y - 7.5) * 3 + r() * 6;
+      if (x === 7 || x === 8 || y === 7 || y === 8) v = 214;
+      if (x < 2 || x > 13 || y < 2 || y > 13) v = kader(x, y) ? 140 : 176;
+      px(x, y, v);
+    });
+  },
+  gloeisteen(px, r) {
+    const pts = Array.from({ length: 11 }, () => [r() * T, r() * T, r()]);
+    vul(px, (x, y) => {
+      let d = 1e9, k = 0;
+      for (const [a, b, c] of pts) for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) { const e = Math.hypot(x - a - ox, y - b - oy); if (e < d) { d = e; k = c; } }
+      px(x, y, d > 2.4 ? 168 + r() * 20 : k > 0.55 ? 255 : 218 + r() * 22);
+    });
+  },
+  zeelantaarn(px, r) {
+    vul(px, (x, y) => {
+      const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+      px(x, y, kader(x, y) ? 180 : d > 4.5 ? ((x + y) % 5 < 2 ? 205 : 232) + r() * 12 : d > 3.5 ? 212 : 248 + r() * 7);
+    });
+  },
+  pompoen(px, r) { vul(px, (x, y) => px(x, y, (x % 5 === 0 ? 165 : x % 5 === 1 ? 216 : 242) + r() * 13 - (y === 0 || y === 15 ? 30 : 0))); },
+  pompoen_boven(px, r) {
+    vul(px, (x, y) => {
+      const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+      px(x, y, d < 2 ? [98, 118 + r() * 24, 46] : [190 + r() * 16 - (Math.floor(d) % 3 ? 0 : 34), 116 - (Math.floor(d) % 3 ? 0 : 20), 28]);
+    });
+  },
+  // Lantaarnpompoen: uitgesneden gezicht dat licht geeft.
+  lantaarnpompoen(px, r) {
+    const G = ['..oo......oo..', '.oooo....oooo.', '..............', '......oo......', '..............', 'o.oo.oooo.oo.o', 'oooooooooooooo', '..oo.oooo.oo..'];
+    vul(px, (x, y) => {
+      const open = G[y - 4]?.[x - 1] === 'o';
+      px(x, y, open ? [255, 224 + r() * 24, 112] : [(x % 5 === 0 ? 150 : 205) + r() * 14, x % 5 === 0 ? 84 : 122, 28]);
+    });
+  },
+  meloen(px, r) { vul(px, (x, y) => px(x, y, ((x + (r() < 0.3 ? 1 : 0)) % 5 < 2 ? 168 : 242) + r() * 13)); },
+  meloen_boven(px, r) { vul(px, (x, y) => px(x, y, (Math.floor(Math.hypot(x - 7.5, y - 7.5)) % 3 === 0 ? 180 : 232) + r() * 18)); },
+  cactus(px, r) {
+    vul(px, (x, y) => px(x, y, x === 0 || x === 15 ? 150 : (x % 4 === 2) ? ((y + x) % 5 === 0 ? 255 : 172) : 222 + r() * 20));
+  },
+  cactus_boven(px, r) {
+    vul(px, (x, y) => px(x, y, kader(x, y) ? 160 : (Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))) % 2 ? 232 : 196) + r() * 14));
+  },
+  netherrack(px, r) {
+    vul(px, (x, y) => {
+      const g = Math.sin(x * 1.3 + Math.sin(y * 0.9) * 2) + Math.cos(y * 1.7 - x * 0.5);
+      px(x, y, (g > 0.8 ? 250 : g < -0.9 ? 150 : 205) + r() * 30);
+    });
+  },
+  paddenstoel_bruin(px, r) { vul(px, (x, y) => px(x, y, (r() < 0.09 ? 200 : 228) + r() * 16)); },
+  paddenstoel_rood(px, r) {
+    const stip = [[3, 3, 2], [11, 2, 1.4], [8, 8, 2.4], [2, 12, 1.4], [13, 12, 2]];
+    vul(px, (x, y) => {
+      const wit = stip.some(([a, b, s]) => Math.abs(x - a) + Math.abs(y - b) <= s);
+      px(x, y, wit ? [226 + r() * 14, 218, 204] : [164 + r() * 18, 46, 38]);
+    });
+  },
+  hooi_boven(px, r) {
+    vul(px, (x, y) => px(x, y, (Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))) % 3 === 2 ? 168 : 214) + r() * 40));
+  },
+  // Plantje in een bloempot (world.js zet het klein bovenop elke pot).
+  potplant(px, r) {
+    vul(px, (x, y) => px(x, y, 0, 0));
+    for (let y = 8; y < T; y++) px(7, y, [84, 112, 50], 255);
+    for (let i = 0; i < 46; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r());
+      const x = Math.round(7.5 + Math.cos(a) * d * 6), y = Math.round(6 + Math.sin(a) * d * 5);
+      const k = 0.85 + r() * 0.3 - (y > 8 ? 0.15 : 0);
+      px(x, y, [74 * k, 148 * k, 52 * k], 255); px(x + 1, y, [60 * k, 124 * k, 42 * k], 255); px(x, y + 1, [52 * k, 104 * k, 36 * k], 255);
+    }
+  },
+});
+
+// ---------- Texturen voor sierblokken (siervormen.js). Geschilderd in blokruimte: de vorm knipt eruit wat hij toont. ----------
+const leeg = px => vul(px, (x, y) => px(x, y, 0, 0));
+const HOUT_STOK = [132, 98, 58];
+function fakkel(px, r, boven, vlam, stok) {   // boven = rij waar de vlam begint
+  leeg(px);
+  for (let y = boven; y < T; y++) for (const x of [7, 8]) px(x, y, (y < boven + 2 ? vlam[(x + y) % 2] : stok.map(c => c * (x === 8 ? 0.75 : 1) * (0.9 + r() * 0.15))), 255);
+  if (boven + 2 < T) for (const x of [7, 8]) px(x, boven + 2, stok.map(c => c * 0.45), 255);
+}
+const VLAM = [[255, 240, 150], [255, 170, 40]], VLAM_R = [[255, 90, 60], [200, 30, 20]], VLAM_B = [[170, 245, 255], [60, 190, 220]];
+function rail(px, r, spoor, bocht) {
+  leeg(px);
+  const hout = [128, 92, 54], staal = [176, 176, 184];
+  if (bocht) {   // kwartcirkel rond de hoek in `bocht` (bijv. 'se' = rechtsonder)
+    const cx = bocht[1] === 'e' ? 16 : 0, cy = bocht[0] === 's' ? 16 : 0;
+    vul(px, (x, y) => {
+      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy), a = Math.abs(Math.atan2(y + 0.5 - cy, x + 0.5 - cx)) * 6;
+      if (d > 2 && d < 14 && (a % 2) < 0.9) px(x, y, hout, 255);
+      if (Math.abs(d - 3.5) < 1 || Math.abs(d - 12.5) < 1) px(x, y, staal.map(c => c * (0.9 + r() * 0.15)), 255);
+    });
+    return;
+  }
+  for (let y = 1; y < T; y += 4) for (let x = 1; x < 15; x++) { px(x, y, hout, 255); px(x, y + 1, hout.map(c => c * 0.75), 255); }
+  for (let y = 0; y < T; y++) for (const x of [3, 12]) { px(x, y, spoor || staal, 255); px(x + 1, y, (spoor || staal).map(c => c * 0.7), 255); }
+}
+const draai = tekenaar => (px, r) => { const p = []; tekenaar((x, y, v, a) => { if (x >= 0 && y >= 0 && x < T && y < T) p[y * T + x] = [v, a]; }, r); vul(px, (x, y) => { const q = p[x * T + y]; if (q) px(x, y, q[0], q[1]); }); };
+Object.assign(TILES, {
+  stam_liggend(px, r) { for (let y = 0; y < T; y++) { const basis = 185 + r() * 40; for (let x = 0; x < T; x++) px(x, y, basis + r() * 25 - (r() < 0.12 ? 40 : 0)); } },
+  deur_boven(px, r) {
+    vul(px, (x, y) => {
+      const raam = y >= 2 && y <= 9 && ((x >= 3 && x <= 6) || (x >= 9 && x <= 12));
+      let v = (x < 2 || x > 13 || y < 2 ? 214 : 232) + r() * 14 - (x % 4 === 0 ? 30 : 0);
+      if (raam && y > 2) return px(x, y, 0, 0);
+      px(x, y, raam ? 140 : v);
+    });
+  },
+  deur_onder(px, r) {
+    vul(px, (x, y) => {
+      let v = 228 + r() * 14 - (x % 4 === 0 ? 34 : 0) - (y === 4 || y === 12 ? 50 : 0) - (y === 15 ? 40 : 0);
+      if (x >= 12 && x <= 13 && y >= 1 && y <= 3) v = 80;
+      px(x, y, v);
+    });
+  },
+  bordje(px, r) { vul(px, (x, y) => px(x, y, (y === 0 || y === 8 ? 250 : y % 4 === 3 ? 196 : 228) + r() * 14)); },
+  fakkel(px, r) { fakkel(px, r, 6, VLAM, HOUT_STOK); },
+  fakkel_muur(px, r) { fakkel(px, r, 3, VLAM, HOUT_STOK); },
+  fakkel_rood(px, r) { fakkel(px, r, 6, VLAM_R, HOUT_STOK); },
+  fakkel_muur_rood(px, r) { fakkel(px, r, 3, VLAM_R, HOUT_STOK); },
+  fakkel_blauw(px, r) { fakkel(px, r, 6, VLAM_B, HOUT_STOK); },
+  fakkel_muur_blauw(px, r) { fakkel(px, r, 3, VLAM_B, HOUT_STOK); },
+  ketel(px, r) { vul(px, (x, y) => px(x, y, (y < 2 ? 250 : y > 12 ? 170 : 208) + r() * 22)); },
+  ketel_boven(px, r) { vul(px, (x, y) => px(x, y, x < 2 || x > 13 || y < 2 || y > 13 ? [112 + r() * 20, 112, 120] : [26 + r() * 10, 26, 30])); },
+  ketel_water(px, r) { vul(px, (x, y) => px(x, y, x < 2 || x > 13 || y < 2 || y > 13 ? [112 + r() * 20, 112, 120] : [52, 100 + r() * 24, 200 + r() * 30])); },
+  ketel_lava(px, r) { vul(px, (x, y) => px(x, y, x < 2 || x > 13 || y < 2 || y > 13 ? [112 + r() * 20, 112, 120] : [240, 110 + r() * 90, 30])); },
+  rail_nz(px, r) { rail(px, r); },
+  rail_ow: draai((px, r) => rail(px, r)),
+  rail_nz_goud(px, r) { rail(px, r, [236, 196, 70]); },
+  rail_ow_goud: draai((px, r) => rail(px, r, [236, 196, 70])),
+  rail_nz_rood(px, r) { rail(px, r, [190, 70, 60]); },
+  rail_ow_rood: draai((px, r) => rail(px, r, [190, 70, 60])),
+  rail_se(px, r) { rail(px, r, null, 'se'); }, rail_sw(px, r) { rail(px, r, null, 'sw'); },
+  rail_ne(px, r) { rail(px, r, null, 'ne'); }, rail_nw(px, r) { rail(px, r, null, 'nw'); },
+  web(px) {
+    leeg(px);
+    for (let i = 0; i < T; i++) for (const [x, y] of [[i, i], [15 - i, i], [7, i], [i, 7]]) px(x, y, 232, 255);
+    for (const s of [3, 6]) for (let i = -s; i <= s; i++) { const j = s - Math.abs(i); for (const [x, y] of [[7 + i, 7 - j], [7 + i, 7 + j]]) px(x, y, 215, 255); }
+  },
+  riet(px, r) {
+    leeg(px);
+    for (const x0 of [3, 8, 12]) for (let y = 0; y < T; y++) { const v = y % 6 === x0 % 6 ? 160 : 225 + r() * 25; px(x0, y, v, 255); px(x0 + 1, y, v - 40, 255); if (y % 7 === 3) px(x0 - 1, y, v, 255); }
+  },
+  rank(px, r) {
+    vul(px, (x, y) => { const blad = Math.sin(x * 1.3 + Math.sin(y * 0.8) * 2) + Math.cos(y * 1.1 - x * 0.5) + r() - 0.5; if (blad > 0.25) px(x, y, 150 + r() * 100, 255); else px(x, y, 0, 0); });
+  },
+  brouwstandaard(px, r) {
+    vul(px, (x, y) => {
+      if (y >= 14) return px(x, y, [96 + r() * 20, 96, 102]);
+      if (x === 7 || x === 8) return px(x, y, [236, 190, 80]);
+      px(x, y, y >= 6 && y <= 12 ? (y < 8 ? [200, 220, 232] : [170, 90, 190]) : [130, 130, 138]);
+    });
+  },
+  taart(px, r) { vul(px, (x, y) => px(x, y, y < 10 || y === 8 ? [244, 240, 232] : y === 10 && x % 3 ? [244, 240, 232] : [176 + r() * 20, 108, 60])); },
+  taart_boven(px, r) { vul(px, (x, y) => px(x, y, (x % 5 === 2 && y % 5 === 2) ? [200, 40, 40] : [240 + r() * 12, 236, 228])); },
+  lantaarn(px, r) { vul(px, (x, y) => px(x, y, x === 5 || x === 10 || y < 9 || y === 15 || y === 10 ? [72, 74, 84] : [255, 214 + r() * 30, 112])); },
+  lantaarn_blauw(px, r) { vul(px, (x, y) => px(x, y, x === 5 || x === 10 || y < 9 || y === 15 || y === 10 ? [72, 74, 84] : [130, 232 + r() * 20, 244])); },
+  daglichtsensor(px, r) { vul(px, (x, y) => px(x, y, x % 5 === 0 || y % 5 === 0 || y > 10 ? [128 + r() * 18, 98, 60] : [176 + r() * 20, 190, 204])); },
+  redstoneplaat(px, r) { vul(px, (x, y) => { const stip = (x === 5 || x === 10) && y >= 4 && y <= 11; px(x, y, stip ? [190, 40, 30] : [170 + r() * 14, 170, 172]); }); },
+  hendel(px, r) { vul(px, (x, y) => px(x, y, (x === 7 || x === 8) && y < 13 ? HOUT_STOK : [132 + r() * 30, 132, 136])); },
+  hoofd(px, r) { kopTegel(px, r, [198, 150, 112], [78, 52, 34], [54, 70, 130]); },
+  hoofd_zombie(px, r) { kopTegel(px, r, [96, 140, 82], [56, 88, 48], [20, 24, 20]); },
+  hoofd_creeper(px, r) { kopTegel(px, r, [100, 172, 84], [86, 152, 74], [16, 24, 16]); },
+  hoofd_donker(px, r) { kopTegel(px, r, [52, 48, 56], [30, 28, 34], [220, 220, 230]); },
+  schedel(px, r) { kopTegel(px, r, [196, 196, 188], [176, 176, 170], [44, 44, 46]); },
+  potcactus(px, r) { leeg(px); for (let y = 4; y < T; y++) for (let x = 6; x <= 9; x++) px(x, y, [70, x === 6 || x === 9 ? 112 : 142 + r() * 20, 46], 255); },
+  potpaddenstoel(px, r) { leeg(px); for (let y = 10; y < T; y++) for (const x of [7, 8]) px(x, y, [222, 214, 196], 255); for (let y = 6; y < 10; y++) for (let x = 3 + (y === 6 ? 2 : 0); x <= 12 - (y === 6 ? 2 : 0); x++) px(x, y, (x + y) % 5 === 0 ? [236, 230, 220] : [178 + r() * 20, 48, 40], 255); },
+});
+// Kop van 8×8 (kolommen 4..11); haar boven, ogen en mond op een vaste hoogte, voor kop op de grond en aan de muur.
+function kopTegel(px, r, huid, haar, oog) {
+  vul(px, (x, y) => px(x, y, (y < 7 || (y < 10 && (x < 5 || x > 10)) ? haar : huid).map(c => c * (0.92 + r() * 0.12))));
+  for (const x of [5, 6, 9, 10]) px(x, 10, x === 6 || x === 9 ? oog : [236, 236, 236]);
+  for (let x = 6; x <= 9; x++) px(x, 13, huid.map(c => c * 0.55));
+}
+// Bed: kussen aan de kant van het hoofd (bovenaanzicht, rij 0 = noord, kolom 0 = west).
+for (const d of 'nesw') TILES['bed_kop_' + d] = (px, r) => vul(px, (x, y) => {
+  const t = d === 'n' ? y : d === 's' ? 15 - y : d === 'w' ? x : 15 - x, s = d === 'n' || d === 's' ? x : y;
+  const kussen = t >= 1 && t <= 6 && s >= 2 && s <= 13;
+  px(x, y, (kussen ? (t === 6 || s === 2 || s === 13 ? [206, 206, 214] : [238, 238, 242]) : t === 8 ? [232, 228, 220] : [168, 44, 42]).map(c => c * (0.93 + r() * 0.1)));
+});
+
+const DOOR_KLEUR = {   // tex|kleur uit het palet -> eigen tile
+  'licht|fff0c8': 'lamp', 'licht|f2d48a': 'gloeisteen', 'licht|d6ece4': 'zeelantaarn', 'licht|9fe6db': 'zeelantaarn',
+  'pilaar|c07a1e': 'pompoen', 'pilaar|d98a2b': 'lantaarnpompoen', 'pilaar|6f9022': 'meloen',
+  'paddenstoel|956f51': 'paddenstoel_bruin', 'paddenstoel|a23a30': 'paddenstoel_rood',
+  'steen|6e3634': 'netherrack', 'steen|4f7d35': 'cactus', 'steen|241a33': 'obsidiaan',
+};
+// Tile die je ziet bij een paletregel. Het palet zelf (en daarmee licht en botsing) verandert niet.
+export function toonTex(color, shape, tex) {
+  if (shape.startsWith('ruit') && tex === 'metaal') return 'tralies';
+  if (shape.startsWith('luik')) return tex === 'metaal' ? 'luik_ijzer' : tex === 'planken' ? 'luik_hout' : tex;
+  if (shape === 'pot') return 'pot';
+  if (shape === 'bed' || shape.startsWith('bed:')) {   // alle bedden in de maps zijn rood
+    const kop = tex.startsWith('kussen_');
+    return color !== 0x902e2a ? 'wol' : kop ? 'bed_kop_' + tex.slice(7) : 'bed';
+  }
+  if (tex === 'planken' && color === 0x8a6440 && shape === 'vol') return 'krat';
+  return DOOR_KLEUR[`${tex}|${color.toString(16).padStart(6, '0')}`] || tex;
+}
+
+const UNTINTED = new Set(['gras_zijkant', 'bloemstruik', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit', 'onzichtbaar',
+  'krat', 'pot_boven', 'bed', 'bed_zij', 'pompoen_boven', 'lantaarnpompoen', 'paddenstoel_rood', 'potplant', 'potcactus', 'potpaddenstoel',
+  ...Object.keys(TILES).filter(n => /^(fakkel|rail_|ketel_|brouw|taart|lantaarn|daglicht|redstone|hendel|hoofd|schedel|bed_kop)/.test(n))]);
 
 // Andere texture voor boven/onder/zijkant: { top, side, bottom } met optionele vaste kleur.
 const FACE_TEX = {
@@ -345,7 +626,20 @@ const FACE_TEX = {
   stam: { top: { tile: 'stam_top' }, bottom: { tile: 'stam_top' } },
   pilaar: { top: { tile: 'kwarts' }, bottom: { tile: 'kwarts' } },
   boekenkast: { top: { tile: 'planken' }, bottom: { tile: 'planken' } },
+  hooi: { top: { tile: 'hooi_boven' }, bottom: { tile: 'hooi_boven' } },
+  krat: { top: { tile: 'planken', color: 0x8a6440 }, bottom: { tile: 'planken', color: 0x8a6440 } },
+  pot: { top: { tile: 'pot_boven' } },
+  bed: { side: { tile: 'bed_zij' }, bottom: { tile: 'planken', color: 0x8a6440 } },
+  pompoen: { top: { tile: 'pompoen_boven' }, bottom: { tile: 'pompoen_boven' } },
+  lantaarnpompoen: { top: { tile: 'pompoen_boven' }, bottom: { tile: 'pompoen_boven' } },
+  meloen: { top: { tile: 'meloen_boven' }, bottom: { tile: 'meloen_boven' } },
+  cactus: { top: { tile: 'cactus_boven' }, bottom: { tile: 'cactus_boven' } },
+  ketel: { top: { tile: 'ketel_boven' } },
+  ketel_water: { side: { tile: 'ketel', color: 0x56565c } },
+  ketel_lava: { side: { tile: 'ketel', color: 0x56565c } },
+  taart: { top: { tile: 'taart_boven' } },
 };
+for (const d of 'nesw') FACE_TEX['bed_kop_' + d] = { side: { tile: 'bed_zij' }, bottom: { tile: 'planken', color: 0x8a6440 } };
 
 export function createAtlas() {
   const names = Object.keys(TILES);

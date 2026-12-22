@@ -3,7 +3,7 @@
 //
 // - 3 draken vliegen blijvend dwars over de HELE map, zoals op Hypixel: elke vlucht gaat door een willekeurig punt in de
 //   map (op de hoogte van de daken daar, dus dwars door gebouwen heen) en eindigt buiten de map aan de overkant. Daar
-//   maakt de draak een grote bocht en begint aan de volgende vlucht. Af en toe (om de 30-55 s, hooguit één tegelijk)
+//   maakt de draak een grote bocht en begint aan de volgende vlucht. Af en toe (om de 18-34 s, hooguit één tegelijk)
 //   duikt een draak op een speler af (het dichtstbijzijnde doel uit sctx.spelers()) en vliegt daarna weer verder.
 // - Een paar van de gesloopte blokken vallen als echt blok naar beneden (js/valblokken.js): de map vervormt.
 // - Slopen: een bal rond het lijf en een kleinere rond de kop. Cellen komen in een wachtrij (typed array, geen dubbele);
@@ -11,10 +11,13 @@
 //   De porties zijn klein gehouden: in de browser kost applyChanges tijd (6-25 ms voor een grote sloop).
 // - Berichten naar de browsers (sctx.zend), 10× per seconde:
 //     { p: [x, y, z, yaw, pitch, ...] }   per draak 5 getallen (2 decimalen), in vaste volgorde; ook toestand()
+//     { duik: spelerId }                  er begint een duik op deze speler (waarschuwing in zijn browser)
 //     { b: [x, y, z, ...] }               een paar blokken die zo weg gaan (voor de brokstukken, vóór de blokwijziging)
 // - De schade aan de speler rekent de browser (op de posities).
 
 import { valLos } from '../../valblokken.js';
+import { intensiteit } from '../../intensiteit.js';
+import { afstandLijn } from '../../items/gegevens.js';
 
 export const id = 'draken';
 
@@ -33,7 +36,9 @@ export const DRAKEN = {
   buiten: 14,               // het eindpunt van een vlucht ligt zoveel blokken buiten de map, aan de overkant
   uitMap: 40,               // verder dan dit buiten de map komt een draak niet (clamp van de plek)
   // Duiken (zeldzaam: de draken vliegen vooral rond; af en toe een korte duik)
-  duikTussen: [30, 55],     // s tot de volgende duik van een draak
+  duikTussen: [18, 34],     // s tot de volgende duik van een draak (22 dec 2026, was 30-55)
+  duikUitstel: [2, 5],      // s wachten als er al een ander duikt of als hij te dichtbij is
+  duikVan: 18,              // alleen van minstens zo ver: dan zie je hem ±1,3 s aankomen
   duikMax: 4,               // s hooguit duiken
   duikKlaar: 4,             // afstand tot de speler waarop de duik klaar is
   maxDuikers: 1,
@@ -50,6 +55,7 @@ export const DRAKEN = {
   wiekTempo: 4.2,
   schud: 0.3, schudAfstand: 22,
   melding: 3,
+  schrik: 6,                // s niet duiken nadat hij door een sneeuwbal of gooi-TNT geraakt is (items.md)
   // Netwerk
   zendElke: 2,              // ticks tussen twee positieberichten (10 per seconde)
 };
@@ -103,7 +109,7 @@ export function maakServer() {
         const x = kant === 0 ? -10 : kant === 1 ? sx + 10 : f * sx, z = kant === 2 ? -10 : kant === 3 ? sz + 10 : f * sz;
         s.x[i] = x; s.y[i] = hoog + sctx.random() * 6; s.z[i] = z;
         s.yaw[i] = Math.atan2(sz / 2 - z, sx / 2 - x); s.v[i] = S.snelheid;
-        s.duikVolgende[i] = Math.round(rnd(S.duikTussen) * sctx.tps) + i * 40;
+        s.duikVolgende[i] = Math.round(rnd(S.duikTussen) * sctx.tps / intensiteit(sctx)) + i * 40;
         kiesDoel(sctx, s, i, false);
         s.hx[i] = Math.cos(s.yaw[i]); s.hz[i] = Math.sin(s.yaw[i]);
       }
@@ -125,6 +131,22 @@ export function maakServer() {
       }
       flush(sctx, s, false);
       if (s.tikken % S.zendElke === 0) sctx.zend(positie(s));
+    },
+
+    // Een sneeuwbal of gooi-TNT (items/logica.js) langs het stukje van → naar: de draak breekt zijn duik af en vliegt weg.
+    // Een sneeuwbal raakt er één, TNT alle draken in de buurt (ook wie niet duikt, kiest dan een andere vlucht).
+    projectiel(sctx, s, { soort, van, naar, straal }) {
+      let raak = false;
+      for (let i = 0; i < (s.n || 0); i++) {
+        const lijf = afstandLijn(s.x[i], s.y[i], s.z[i], van, naar) - S.lijfRaak, k = S.kopVoor;
+        const kop = afstandLijn(s.x[i] + s.hx[i] * k, s.y[i] + s.hy[i] * k, s.z[i] + s.hz[i] * k, van, naar) - S.kopRaak;
+        if (Math.min(lijf, kop) > straal) continue;
+        raak = true;
+        if (s.mode[i] === DUIK || soort === 'gooitnt') kiesDoel(sctx, s, i, true);
+        s.duikVolgende[i] = Math.max(s.duikVolgende[i], s.tikken + Math.round(S.schrik * sctx.tps));
+        if (soort !== 'gooitnt') break;
+      }
+      return raak;
     },
 
     // Voor wie later binnenkomt of herlaadt: waar de draken nu zijn.
@@ -202,13 +224,14 @@ function vlieg(sctx, s, i) {
   } else if (heeftSpeler && mode === ROND && s.tikken >= s.duikVolgende[i]) {
     let duikers = 0;
     for (let j = 0; j < s.n; j++) if (s.mode[j] === DUIK) duikers++;
-    if (duikers < S.maxDuikers * (s.eind ? 2 : 1)) {
-      const p = dichtstbij(s, i);
+    const p = dichtstbij(s, i);
+    if (duikers < S.maxDuikers * (s.eind ? 2 : 1) && Math.hypot(p.pos.x - s.x[i], p.pos.y - s.y[i], p.pos.z - s.z[i]) >= S.duikVan) {
+      sctx.zend({ duik: p.id });
       s.mode[i] = DUIK; mode = DUIK; s.doel[i] = p.id;
       s.tot[i] = s.tikken + Math.round(S.duikMax * sctx.tps);
       s.tx[i] = p.pos.x; s.ty[i] = p.pos.y + 1; s.tz[i] = p.pos.z;
-      s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps / (s.eind ? 3 : 1));
-    } else s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps / (s.eind ? 3 : 1));
+      s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikTussen) * sctx.tps / (s.eind ? 3 : 1) / intensiteit(sctx));
+    } else s.duikVolgende[i] = s.tikken + Math.round(s.rnd(S.duikUitstel) * sctx.tps);
   }
 
   const dx = s.tx[i] - s.x[i], dy = s.ty[i] - s.y[i], dz = s.tz[i] - s.z[i];

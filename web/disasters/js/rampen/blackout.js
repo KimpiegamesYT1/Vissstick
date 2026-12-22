@@ -18,9 +18,12 @@ import { BLACKOUT, maakServer } from './server/blackout.js';
 
 export { BLACKOUT };
 
+// Een emmer melk (items.md) heft het even op, zoals in Minecraft.
+const melk = p => !!p?.items?.heeft('melk');
+
 // Blind zolang je leeft; dood of toeschouwer niet. Alleen bij een wissel naar ctx.lucht (die fadet zelf in ~1 s).
 function zetBlind(ctx, s) {
-  const p = ctx.player(), blind = !p || !p.dead;
+  const p = ctx.player(), blind = !p || (!p.dead && !melk(p));
   if (blind === s.blind) return;
   s.blind = blind;
   ctx.lucht?.blind(blind ? BLACKOUT.mate : 0, BLACKOUT.ver);
@@ -41,13 +44,13 @@ export function blackout() {
       s.blind = null;
       zetBlind(ctx, s);
       const p = ctx.player();
-      if (p) p.sprintenUit = true;
+      if (p) p.sprintenUit = !melk(p);
       ctx.melding([['BLACK-OUT! ', 'rood'], ['Je bent verblind en kunt niet sprinten!', 'geel']], BLACKOUT.melding);
     },
 
     tick(ctx, s) {
       const p = ctx.player();
-      if (p) p.sprintenUit = true;   // ook na een respawn
+      if (p) p.sprintenUit = !melk(p);   // ook na een respawn
       zetBlind(ctx, s);              // dood of toeschouwer: weer zien (15 dec 2026)
     },
 

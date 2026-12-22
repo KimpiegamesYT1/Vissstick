@@ -11,6 +11,7 @@
 // - een zombie die een speler raakt: zendNaar die speler met { raak, wie };
 // - een klap ({ sla: nr }) van te ver weg of van een onbekende speler telt niet; dichtbij wel (hp omlaag, { klap } naar
 //   iedereen), hooguit één per tick per speler; na `hp` klappen valt hij om en verdwijnt;
+// - spelers die wegvallen tijdens een golf stoppen de ramp niet;
 // - toestand() en de tijd per tick met 20 spelers en 36 zombies.
 
 const assert = require('assert');
@@ -295,6 +296,25 @@ function opDak(w, p, van = 5, tot = 8) {
   srv.ontvang(ctx, s, 'b', { sla: s.nr[i] });
   for (let t = 0; t < 8; t++) srv.tick(ctx, s, t / 20);
   check('geslagen zombie jaagt op zijn aanvaller', s.dX[i] === Math.fround(B.pos.x) && s.boos[i] > 0);
+}
+
+// 9b. Spelers vallen weg terwijl er een golf uit de grond komt: de beurt wees dan naar een speler die er niet meer was en
+// de ramp stopte met een fout.
+{
+  const w0 = verse();
+  const vier = [-6, -2, 2, 6].map((d, i) => speler('p' + i, mx + d, mz, w0));
+  const { ctx, srv, s } = opzet(vier);
+  const oud = ZOMBIES.verdeeld;
+  ZOMBIES.verdeeld = 0;   // alle zombies om de beurt bij een speler
+  try {
+    let fout = null;
+    for (let beurt = 0; beurt < 4; beurt++) for (const over of [vier.slice(0, 1), vier.slice(0, 2), []]) {
+      ctx.spelers = () => over;
+      s.spelerBeurt = beurt; s.spawnWacht = 0; s.nogSpawnen = 3;
+      try { for (let t = 0; t < 20; t++) srv.tick(ctx, s, t / 20); } catch (e) { fout ||= e; }
+    }
+    check(`spelers vallen weg tijdens een golf: geen fout${fout ? ` (${fout.message})` : ''}`, !fout && s.n > 0);
+  } finally { ZOMBIES.verdeeld = oud; }
 }
 
 // 10. Tijd per tick: 20 spelers die rondlopen, 36 zombies.

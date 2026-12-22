@@ -93,6 +93,13 @@ export function tornado() {
 
       // --- Rondvliegende blokken ---
       blokken(s, t, w, sx, sy, sz, fx);
+      // Opgezweept stof: een golf over de grond rond de voet en zuilen die meedraaien (alleen beeld).
+      if (s.tikken % 12 === 0) fx?.ring?.(t.x, t.bodem + 0.4, t.z, t.rOnder * 6, 0.8, 0xbba27c, 0.55);
+      if (s.tikken % 7 === 0) fx?.stofring?.(t.x, t.bodem, t.z, t.rOnder * 2.2, 9);
+      if (s.tikken % 5 === 0) {
+        const a = s.tikken * 0.35 * t.draai, d = t.rOnder * 1.8;
+        fx?.stofzuil?.(t.x + Math.cos(a) * d, t.bodem, t.z + Math.sin(a) * d, 11);
+      }
 
       // --- Speler ---
       const p = ctx.player();
@@ -114,6 +121,7 @@ export function tornado() {
     stop(ctx, s) {
       ctx.effecten?.tornado?.(null);
       ctx.effecten?.wind?.(0, 0, 1, 0);
+      ctx.effecten?.sfeer?.('tornado', null);
       ctx.lucht?.tint(null);
       if (s.t) s.t.nBlokken = 0;
       s.vang = false;
@@ -191,6 +199,7 @@ function speler(ctx, s, t, p, fx) {
   const inv = d > 1e-3 ? 1 / d : 0;
   const tx = -rz * inv * t.draai, tz = rx * inv * t.draai;
   fx?.wind?.(cx, cz, t.draai, windSterkte(d));
+  if (s.tikken % 10 === 0) fx?.sfeer?.('tornado', d < 40 ? 'gruis' : null, 0.8 * (1 - d / 40));
   if (fx && d < TORNADO.schudBereik) {
     const q = 1 - d / TORNADO.schudBereik;
     fx.schud = Math.max(fx.schud, TORNADO.schudMax * q * q);

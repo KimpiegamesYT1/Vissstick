@@ -40,6 +40,7 @@ const DUUR = {
   vloerlava: 'golf', zonnevlam: 'golf', blackout: 'golf', disco: 'golf', vissstickzegt: 'golf',
   atoombom: 'zelf', aandegrond: 'zelf', vleermuizen: 'zelf',
   heteaardappel: 'zelf', zuivering: 'zelf', wisselen: 'golf', weerwolf: 'zelf',
+  ketting: 'golf',
 };
 
 // Paren die nooit tegelijk aan staan.
@@ -67,6 +68,8 @@ const NOOIT_SAMEN = [
   ['roodlicht', 'vissstickzegt'],  // "spring" of "draai een rondje" tijdens rood licht
   ['roodlicht', 'stormloop'],      // spelers: stilstaan terwijl een kudde op je af komt
   ['roodlicht', 'vloerlava'],      // forum: stilstaan op een blok dat lava wordt
+  ['roodlicht', 'earthquake'],     // over een bevingsgolf moet je springen; rood licht straft dat
+  ['vissstickzegt', 'earthquake'], // "Spring!" zonder "Vissstick zegt" of "Sluip" precies als er een golf komt
   ['vloerlava', 'brekendegrond'],  // allebei het blok onder je voeten (en dezelfde markering)
   // PvP-rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf).
   ['zuivering', 'roodlicht'],      // PvP vraagt om bewegen/slaan; rood licht straft bewegen
@@ -76,6 +79,21 @@ const NOOIT_SAMEN = [
   ['wisselen', 'vloerlava'],       // onderzoek 7b: je wordt op een blok gezet dat lava wordt
   ['wisselen', 'zinkgat'],         // wisselen bij/boven een gat geeft val- of leegtedoden
   ['wisselen', 'overstroming'],    // wisselen in diep/stijgend water is niet te overzien
+  // Laserveger: springen of bukken op het juiste moment.
+  ['laserveger', 'earthquake'],    // twee keer "SPRING NU!" door elkaar, en het lijkt op elkaar
+  ['laserveger', 'aandegrond'],    // niet kunnen springen
+  ['laserveger', 'gravityshift'],  // zwevend raakt geen balk je
+  ['laserveger', 'roodlicht'],     // springen moet, bewegen mag niet
+  ['laserveger', 'vissstickzegt'], // tegenstrijdige opdrachten "spring" en "sluip"
+  // Aan de ketting: je wordt getrokken en moet bij je maatje blijven.
+  ['ketting', 'wisselen'],         // wisselen breekt elke ketting
+  ['ketting', 'weerwolf'],         // vast aan de wolf, of de wolf die niet kan jagen
+  ['ketting', 'zuivering'],        // vast aan wie jou slaat
+  ['ketting', 'heteaardappel'],    // niet weg kunnen van wie je tikt
+  ['ketting', 'tornado'],          // allebei trekken ze aan je; de tornado tilt een heel paar mee
+  ['ketting', 'vleermuizen'],      // de vleermuizen duwen je steeds weg van je maatje
+  ['ketting', 'roodlicht'],        // de trek telt als bewegen
+  ['ketting', 'gravityshift'],     // zwevend met omgedraaide besturing aan een ketting is niet te sturen
 ];
 
 const RAMPEN_DIR = path.join(__dirname, '../../web/disasters/js/rampen');
@@ -102,9 +120,11 @@ function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) 
  * @param {Set<string>} o.gehad    wat dit spel al aan stond (komt niet terug)
  * @param {boolean|number} [o.pvp] aantal levende spelers voor de PvP-rampen (true = genoeg, false = geen PvP)
  * @param {number} [o.golf]        nummer van de golf (1..3), voor NIET_IN_GOLF
+ * @param {(id, erbij: string[]) => number} [o.gewicht]  kans van een ramp naast wat al aan staat of net gekozen is
+ *        (balans.js); alleen binnen de regels hierboven. Zonder gewicht heeft elke ramp evenveel kans.
  * @returns {string[]}
  */
-function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false, pvp = true, golf = 0 }) {
+function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false, pvp = true, golf = 0, gewicht = null }) {
   const gekozen = [];
   const spelers = pvp === true ? Infinity : pvp === false ? 0 : pvp;
   const pvpMag = id => !PVP_RAMPEN.has(id) || spelers >= (PVP_MIN[id] || 2);
@@ -112,7 +132,12 @@ function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair 
     ![...actief, ...gekozen].some(a => botst(a, id));
   const trek = soort => {
     const lijst = Object.keys(soorten).filter(id => soorten[id] === soort && mag(id));
-    return lijst.length ? lijst[Math.floor(random() * lijst.length)] : null;
+    if (!lijst.length) return null;
+    if (!gewicht) return lijst[Math.floor(random() * lijst.length)];
+    const erbij = [...actief, ...gekozen], w = lijst.map(id => gewicht(id, erbij));
+    let r = random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < lijst.length; i++) if ((r -= w[i]) < 0) return lijst[i];
+    return lijst[lijst.length - 1];
   };
   const p = trek('primair');
   if (p) gekozen.push(p);
@@ -131,10 +156,11 @@ class Golven {
    * @param {(id) => boolean} [o.uit]   ramp kan niet op deze map
    * @param {() => boolean|number} [o.pvp]  aantal levende spelers voor PvP-rampen (of true/false)
    * @param {{ momenten: number[] }} [o.plan]  uit planGolven(); zonder plan de vaste momenten uit cfg
+   * @param {(id, erbij: string[]) => number} [o.gewicht]  zie kiesGolf (zelflerende balans, het hele spel hetzelfde)
    */
-  constructor({ rampen, soorten, speltijd, cfg = {}, random = Math.random, opGolf = () => {}, opEindfase = () => {}, uit = () => false, pvp = () => true, plan = null, log = () => {} }) {
+  constructor({ rampen, soorten, speltijd, cfg = {}, random = Math.random, opGolf = () => {}, opEindfase = () => {}, uit = () => false, pvp = () => true, plan = null, gewicht = null, log = () => {} }) {
     this.rampen = rampen; this.soorten = soorten; this.speltijd = speltijd; this.plan = plan;
-    this.cfg = { ...GOLVEN, ...cfg }; this.random = random; this.opGolf = opGolf; this.opEindfase = opEindfase; this.uit = uit; this.pvp = pvp; this.log = log;
+    this.cfg = { ...GOLVEN, ...cfg }; this.random = random; this.opGolf = opGolf; this.opEindfase = opEindfase; this.uit = uit; this.pvp = pvp; this.gewicht = gewicht; this.log = log;
     this.nr = 0; this.momenten = []; this.eind = 0; this.eindfaseGedaan = false;
     this.golfRampen = [];   // rampen met duur 'golf' van de huidige golf
   }
@@ -171,7 +197,7 @@ class Golven {
     this.golfRampen = [];
     const pvp = this.pvp();
     const ids = kiesGolf({ soorten: this.soorten, actief: new Set(this.rampen.active.keys()), gehad: new Set(this.rampen.gehad),
-      random: this.random, kansSecundair: this.cfg.kansSecundair, uit: this.uit, pvp, golf: this.nr });
+      random: this.random, kansSecundair: this.cfg.kansSecundair, uit: this.uit, pvp, golf: this.nr, gewicht: this.gewicht });
     this.opGolf(this.nr, this.van, ids);
     for (const id of ids) {
       if (!this.rampen.start(id)) continue;

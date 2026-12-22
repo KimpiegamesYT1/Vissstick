@@ -4,7 +4,9 @@
 // Waarom: de ramp moet deterministisch zijn (alleen ctx.random op de server), elk gebroken blok moet eerst drie
 // barststappen krijgen (en de melding ervan vóór de blokwijziging), onbreekbare blokken/water/lava/planten mogen niet
 // breken (een plant bovenop een vallend blok mag wel mee), het aantal blokken per seconde moet beheerst blijven en
-// toestand() moet een laatkomer de juiste staande barsten geven. Daarna stopt de ramp vanzelf.
+// toestand() moet een laatkomer de juiste staande barsten geven. Daarna stopt de ramp vanzelf. Verder: golven ruim vooraf
+// aangekondigd, instortingen met 2,25 s waarschuwing die niemand opsluiten, de eindfase, de intensiteit, en (test/golf.mjs, met
+// het echte browser-deel en de echte speler) springen ontwijkt een golf, ook met vertraging, en stilstaan niet.
 (async () => {
   const { maakServer, EARTHQUAKE: E } = await import('../../web/disasters/js/rampen/server/earthquake.js');
   const { veranderbaar } = await import('../../web/disasters/js/rampen/voeten.js');
@@ -155,9 +157,9 @@
   for (const c of A.log.changes) perSec.set(Math.floor(c.tick / 20), (perSec.get(Math.floor(c.tick / 20)) || 0) + c.lijst.length);
   for (const c of A.log.changes) gepland += c.lijst.length;
   const piek = Math.max(...perSec.values());
-  check('niet te veel blokken in één seconde', piek <= 110, `piek ${piek}/s`);
+  check('niet te veel blokken in één seconde', piek <= 200, `piek ${piek}/s`);
   check('totaal onder de grens', gepland <= E.maxBlokken + 20, `${gepland} blokken (max ${E.maxBlokken} + planten)`);
-  check('duur redelijk (20-60 s)', A.tick / 20 >= 20 && A.tick / 20 <= 60, `${(A.tick / 20).toFixed(1)} s`);
+  check('duur redelijk (80-90 s)', A.tick / 20 >= 80 && A.tick / 20 <= 90, `${(A.tick / 20).toFixed(1)} s`);
 
   // Toestand voor een laatkomer: de staande barsten kloppen met de fase in de berichten.
   check('toestand() voor een laatkomer', !!A.log.toestand && A.log.toestand.start === 1 && Number.isFinite(A.log.toestand.nu) && Array.isArray(A.log.toestand.m), A.log.toestand ? `tick ${A.log.toestand.nu}, ${A.log.toestand.m.length} barsten` : 'geen');
@@ -216,11 +218,72 @@
     for (let i = 0; i < 2000; i++) { tick = i + 1; uit = srv.tick(ctx, s); if (uit === 'klaar') break; }
     piekEcht = Math.max(...perSeconde.values());
     const duur = tick / 20;
-    check(`castle zaad ${zaad}: stopt zelf in 20-60 s`, uit === 'klaar' && duur >= 20 && duur <= 60, `${duur.toFixed(1)} s`);
-    check(`castle zaad ${zaad}: beheerst aantal blokken`, solidWeg >= 20 && solidWeg <= E.maxBlokken && piekEcht <= 110, `${solidWeg} blokken, piek ${piekEcht}/s`);
+    check(`castle zaad ${zaad}: stopt zelf in 80-90 s`, uit === 'klaar' && duur >= 80 && duur <= 90, `${duur.toFixed(1)} s`);
+    check(`castle zaad ${zaad}: beheerst aantal blokken`, solidWeg >= 20 && solidWeg <= E.maxBlokken && piekEcht <= 200, `${solidWeg} blokken, piek ${piekEcht}/s`);
     check(`castle zaad ${zaad}: alleen breekbare blokken of planten weg`, foutRamp === 0, `${foutRamp} fouten`);
     check(`castle zaad ${zaad}: weinig berichten`, bytes / duur < 1024, `${msgs} berichten, ${(bytes / duur / 1024).toFixed(2)} kB/s`);
   }
+
+  // ---------- 3. Met spelers: golven, instortingen en uitwegen, op de testkaart ----------
+  const { bereikbaar } = await import('../../web/disasters/js/rampen/server/earthquake.js');
+  const { ServerRampen } = require('../../modules/disasters/rampen');
+  const metSpelers = (zaad, { u = 1, eind = 0 } = {}) => {
+    const r = new ServerRampen({ stuurAlle: m => { if (m.t === 'ramp' && m.id === 'earthquake') log.push([k, m.b]); }, stuurBlokken() {}, spelers: () => sp, random: rndSeed(zaad) });
+    const log = [], sp = [];
+    let k = 0;
+    r.nieuweWereld(kaart.laad());
+    r.intensiteit = { earthquake: u };
+    for (let i = 0; i < 4; i++) { const q = r.world.header.spawns[(i * 3 + zaad) % r.world.header.spawns.length]; sp.push({ id: `p${i}`, levend: true, pos: { x: q[0], y: q[1], z: q[2], yaw: 0, pitch: 0 }, hoek: i }); }
+    r.start('earthquake');
+    const e = r.active.get('earthquake'), st = e.state, begin = r.world.blocks.reduce((a, b) => a + (b > 0), 0);
+    const uit = { golven: new Map(), vroegst: Infinity, stort: 0, stortWacht: Infinity, laagBreuk: 0, opgesloten: 0, dichtbij: Infinity, tegelijk: 0, tijd: [] };
+    while (r.active.has('earthquake') && k < 4000) {
+      k++;
+      for (const p of sp) {   // rondlopen op dezelfde vloer, zoals een speler die uitkijkt
+        p.hoek += 0.04;
+        const x = p.pos.x + Math.cos(p.hoek) * 0.2, z = p.pos.z + Math.sin(p.hoek) * 0.2, y = Math.round(p.pos.y);
+        for (const yy of [y, y + 1, y - 1, y - 2]) if (st.dicht[r.world.getBlock(Math.floor(x), yy - 1, Math.floor(z))] && !st.dicht[r.world.getBlock(Math.floor(x), yy, Math.floor(z))] && !st.dicht[r.world.getBlock(Math.floor(x), yy + 1, Math.floor(z))]) { p.pos.x = x; p.pos.z = z; p.pos.y = yy; break; }
+      }
+      const n0 = log.length;
+      if (eind && k === eind) r.eindfase();
+      const vrij0 = sp.map(p => bereikbaar(e.ctx, st, p.pos, new Set()));
+      const t0 = performance.now(); r.tick(); uit.tijd.push(performance.now() - t0);
+      uit.tegelijk = Math.max(uit.tegelijk, st.stort.length);
+      for (const [, b] of log.slice(n0)) {
+        for (const [nr, x, , z, w] of (b.start ? [] : b.g || [])) {
+          uit.golven.set(nr, k + w); uit.vroegst = Math.min(uit.vroegst, w);
+          if (nr > 1) uit.dichtbij = Math.min(uit.dichtbij, ...sp.map(p => Math.hypot(p.pos.x - x, p.pos.z - z)));
+        }
+        if (b.i && !b.start) {
+          uit.stort++; uit.stortWacht = Math.min(uit.stortWacht, b.i[2]);
+          sp.forEach((p, i) => { if (vrij0[i] >= E.vrijCellen && bereikbaar(e.ctx, st, p.pos, new Set()) < E.vrijCellen) uit.opgesloten++; });
+        }
+      }
+    }
+    uit.duur = k / 20; uit.nr = st.golfNr; uit.weg = 1 - r.world.blocks.reduce((a, b) => a + (b > 0), 0) / begin;
+    uit.tijd.sort((a, b) => a - b); uit.p95 = uit.tijd[Math.floor(uit.tijd.length * 0.95)];
+    uit.over = st.taken.length + st.lopend.length + st.golven.length + st.stort.length + st.bezet.size;
+    return uit;
+  };
+  for (const zaad of [1, 2]) for (const u of [0.75, 1, 1.3]) {
+    const a = metSpelers(zaad, { u }), n = `spelers, zaad ${zaad}, intensiteit ${u}`;
+    check(`${n}: negen golven, minstens 2,4 s vooraf bekend`, a.nr === 9 && a.golven.size === 8 && a.vroegst >= 48, `${a.nr} golven (de eerste bij de start), ${a.vroegst} ticks`);
+    check(`${n}: instortingen, 2,25 s waarschuwing, hooguit ${E.maxTegelijk} tegelijk`, a.stort >= 12 && a.stort <= E.maxInstortingen * u + 1 && a.stortWacht >= 45 && a.tegelijk <= E.maxTegelijk, `${a.stort} keer, ${a.stortWacht} ticks, ${a.tegelijk} tegelijk`);
+    check(`${n}: een instorting sluit niemand op`, a.opgesloten === 0, `${a.opgesloten} keer`);
+    check(`${n}: naschokken nooit dichter dan ${E.nasVrij} blokken`, a.dichtbij >= E.nasVrij - 0.5, a.dichtbij.toFixed(1));
+    check(`${n}: hooguit 2% van de map weg, alles opgeruimd, p95 < 1 ms`, a.weg < 0.02 && a.over === 0 && a.p95 < 1, `${(a.weg * 100).toFixed(2)}%, over ${a.over}, p95 ${a.p95.toFixed(2)} ms`);
+  }
+  const tussen = a => [...a.golven.values()].slice(-3);
+  for (const eind of [200, 600, 1300]) {
+    const a = metSpelers(3, { eind }), [g1, g2, g3] = tussen(a);
+    check(`eindfase op ${eind / 20} s: de finale komt binnen 5 s`, g1 - eind > 45 && g1 - eind < 100 && g2 - g1 === E.finaleTussen && g3 - g2 === E.finaleTussen, `na ${((g1 - eind) / 20).toFixed(1)} s`);
+  }
+
+  // ---------- 4. De golf met een echte speler (test/golf.mjs, met de loader van de browsertests) ----------
+  const path = require('path');
+  const g = require('child_process').spawnSync(process.execPath, ['--import', path.join(__dirname, 'test/registreer.mjs'), path.join(__dirname, 'test/golf.mjs')], { encoding: 'utf8', timeout: 60000 });
+  process.stdout.write(g.stdout);
+  if (g.status !== 0) { console.log(`FOUT test/golf.mjs ${(g.stderr || '').slice(-800)}`); fout++; }
 
   console.log(fout ? `\n${fout} fout(en)` : '\nalles goed');
   process.exit(fout ? 1 : 0);

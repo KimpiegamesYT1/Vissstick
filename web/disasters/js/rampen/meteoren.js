@@ -43,6 +43,7 @@ export function meteoren() {
       Object.assign(s, meteoorTabellen(ctx.world));
       s.m = [];
       ctx.effecten?.meteoren(s.m);
+      ctx.effecten?.sfeer?.('meteoren', 'as', 0.8);
       ctx.lucht?.tint(METEOREN.tint, METEOREN.tintMate, 1);
     },
 
@@ -61,7 +62,7 @@ export function meteoren() {
           explosieBeeld(ctx, x, y, z, METEOREN.straal, !nat);
           if (fx) {
             fx.schudden?.(x, y, z, METEOREN.schudBereik);
-            if (!nat) fx.vonken(x, y, z, 14, 0xff7a1a);
+            if (!nat) { fx.vonken(x, y, z, 14, 0xff7a1a); fx.inslag?.(x, y, z, METEOREN.straal); }
             else fx.spetters?.(x, y + 0.5, z, 24, 0x3f76e4);   // plons
           }
         }
@@ -94,6 +95,7 @@ export function meteoren() {
     stop(ctx, s) {
       if (s.m) s.m.length = 0;
       ctx.effecten?.meteoren(null);
+      ctx.effecten?.sfeer?.('meteoren', null);
       ctx.lucht?.tint(null);
     },
   };

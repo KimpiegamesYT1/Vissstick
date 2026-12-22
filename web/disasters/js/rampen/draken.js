@@ -49,9 +49,11 @@ export function draken() {
       s.snaps = [];   // ontvangen posities: { t (ms), p: [x, y, z, yaw, pitch, ...] }, oudste eerst
       s.tikken = 0; s.immuunTot = -1; s.laatsteTreffer = -1e9; s.treffers = 0;
       ctx.wezens?.zet?.('draken', s.k);
+      ctx.effecten?.sfeer?.('draken', 'mot', 0.7);
     },
 
     ontvang(ctx, s, m) {
+      if (m.duik !== undefined && m.duik === ctx.ikId?.()) ctx.melding?.([['DUIK! ', 'rood'], ['Een draak komt op je af, ga opzij!', 'geel']], 2);
       if (Array.isArray(m.p) && m.p.length >= S.aantal * 5) {
         const snaps = s.snaps;
         snaps.push({ t: nu(), p: m.p });
@@ -61,7 +63,9 @@ export function draken() {
       if (Array.isArray(m.b) && m.b.length >= 3 && ctx.effecten?.brokken) {
         const lijst = [];
         for (let j = 0; j + 2 < m.b.length; j += 3) lijst.push([m.b[j], m.b[j + 1], m.b[j + 2], 0]);
-        ctx.effecten.brokken(lijst[0][0] + 0.5, lijst[0][1] + 0.5, lijst[0][2] + 0.5, S.brokkenStraal, lijst, 0);
+        const [x, y, z] = lijst[0];
+        ctx.effecten.brokken(x + 0.5, y + 0.5, z + 0.5, S.brokkenStraal, lijst, 0);
+        ctx.effecten.sintelregen?.(x + 0.5, y + 0.5, z + 0.5, 10, 9, 0xbe46ff);
       }
     },
 
@@ -69,6 +73,7 @@ export function draken() {
       s.tikken++;
       if (!s.k.n) return;
       volg(s, nu(), false);
+      if (ctx.effecten?.decoVonk) spoor(ctx, s);
       const p = ctx.player();
       if (p && !p.dead) for (let i = 0; i < s.k.n; i++) raak(ctx, s, i, p);
     },
@@ -82,6 +87,7 @@ export function draken() {
 
     stop(ctx, s) {
       ctx.wezens?.zet?.('draken', null);
+      ctx.effecten?.sfeer?.('draken', null);
       if (s.k) s.k.n = 0;
     },
   };
@@ -106,6 +112,26 @@ function volg(s, nuMs, eerste) {
     k.hoek[i] = a.p[o + 3] + hoekVerschil(b.p[o + 3] - a.p[o + 3]) * f;
     k.kantel[i] = a.p[o + 4] + (b.p[o + 4] - a.p[o + 4]) * f;
     if (eerste) { k.px[i] = k.x[i]; k.py[i] = k.y[i]; k.pz[i] = k.z[i]; }
+  }
+}
+
+// --- Beeld ---
+// Elke draak trekt een paars spoor, gloeit licht en blaast stof op als hij laag over de blokken scheert.
+function spoor(ctx, s) {
+  const k = s.k, fx = ctx.effecten, w = ctx.world, [sx, , sz] = w.size;
+  for (let i = 0; i < k.n; i++) {
+    const hx = Math.cos(k.hoek[i]), hz = Math.sin(k.hoek[i]);
+    fx.flits(k.x[i], k.y[i] - 1.5, k.z[i], 10, 0x8a20e0, 0.15, 0.25);
+    for (let j = 0; j < 4; j++) {
+      fx.decoVonk(k.x[i] - hx * (2 + j) + (Math.random() - 0.5) * 2, k.y[i] + (Math.random() - 0.5) * 1.5, k.z[i] - hz * (2 + j) + (Math.random() - 0.5) * 2,
+        (Math.random() - 0.5) * 1.5, -0.5 - Math.random(), (Math.random() - 0.5) * 1.5, 1 + Math.random(), 0.22 + Math.random() * 0.26,
+        Math.random() < 0.4 ? 0xe59bff : 0xbe46ff);
+    }
+    if ((s.tikken + i) % 3) continue;
+    const x = Math.floor(k.x[i]), z = Math.floor(k.z[i]);
+    if (x < 0 || z < 0 || x >= sx || z >= sz || !w.roof) continue;
+    const top = w.roof[z * sx + x];
+    if (top > 0 && k.y[i] - top < 9) fx.stofwolk(k.x[i], top, k.z[i], -hx * 3, -hz * 3);
   }
 }
 

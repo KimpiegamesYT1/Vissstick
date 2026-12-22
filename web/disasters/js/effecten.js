@@ -1,16 +1,21 @@
 // Effecten voor rampen (ctx.effecten): de knal (wolkjes zoals Minecraft), rook en brokstukken van een explosie,
 // vallende TNT, en het schudden van de camera.
 //
-// Zuinig: alle knalwolkjes samen zijn één InstancedMesh, net als de rook, de brokstukken, de TNT, de vonken en de bliksemstralen:
-// hooguit 6 draw calls, hoeveel explosies er ook tegelijk zijn, en 0 als er niets is (dan staan ze onzichtbaar). Geen lampen, geen schaduw,
-// niet in de diepte voor GTAO. De CPU schrijft per frame alleen een positie, grootte en leeftijd per bol.
+// Zuinig: alle knalwolkjes samen zijn één InstancedMesh, net als de rook, de brokstukken, de TNT, de vonken, de bliksemstralen,
+// de gloed en de schokgolfringen (gloed.js): een vast aantal draw calls, hoeveel explosies er ook tegelijk zijn, en 0 als er
+// niets is (dan staan ze onzichtbaar). Versiering schaalt mee met `kwaliteit` (0..1) en laat ruimte vrij in de pools voor
+// waarschuwingen. Geen lampen, geen schaduw, niet in de diepte voor GTAO. De CPU schrijft per frame alleen een positie, grootte en leeftijd per bol.
 // De shaders worden bij het laden al gecompileerd (zie de pagina), zodat de eerste knal niet hapert.
 
 import * as THREE from '/vendor/three/three.module.js';
+import { Gloed, Ringen, Sfeer, Paddenstoel } from './gloed.js';
+import { Bevinggolf } from './bevinggolf.js';
+import { Laserbeeld } from './laserbeeld.js';
+import { Kettingbeeld } from './kettingbeeld.js';
 
 export const EFFECT = {
   maxKnal: 200,     // knalwolkjes
-  maxRook: 160,
+  maxRook: 260,
   maxBrok: 200,
   knalPerKnal: 16,  // witte wolkjes die kort na elkaar opploppen (zoals de explosie-deeltjes in Minecraft)
   knalDuur: [0.3, 0.6],
@@ -22,13 +27,20 @@ export const EFFECT = {
   schudAfstand: 2.5,    // × de straal: alleen vlakbij schudt het beeld
   maxSpetter: 400,      // spetters (water en lava dat opspat)
   spetterDuur: [0.6, 1.1],
-  maxVonk: 520,         // vonken (waarschuwing van de Bliksem, spoor van meteoren, sintels)
+  maxVonk: 800,         // vonken (waarschuwing van de Bliksem, spoor van meteoren, sintels)
   vonkDuur: [0.5, 1],
   maxStralen: 4,        // bliksemstralen tegelijk
   stukken: 24,          // stukjes per straal (kartelig)
   stralHoogte: 60,      // blokken boven het inslagpunt waar de straal begint
   stralDuur: 0.5,       // s zichtbaar; flikkert 2× (10 dec 2026: was 0,25 s, te kort om te zien)
   stralDikte: 0.5,
+  takken: 3,            // zijtakken per bliksemstraal
+  takStukken: 6,
+  maxGloed: 128,        // lichtvlekken (gloed.js): knal, meteoorkop en -spoor, bliksem, schedels
+  maxRing: 14,          // schokgolfringen
+  decoVonk: 0.5,        // versiering (knal, draken, ...) vult de vonken-pool hooguit tot dit deel
+  decoRook: 0.7,        // en de rook-pool tot dit deel
+  rokendeBrokken: 4,    // zoveel brokstukken per knal trekken een rooksliert
   maxMeteoor: 8,        // meteoren tegelijk (Meteorenregen)
   meteoorGrootte: 1.6,  // blokken
   spoorVonken: 45,      // vonken per seconde per meteoor
@@ -81,6 +93,8 @@ varying float vFace;
 void main() {
   // Zoals de explosie-deeltjes in Minecraft: eerst wit (een tikje warm), dan steeds grijzer en weg.
   vec3 c = mix(vec3(1.0, 0.97, 0.9), vec3(0.42, 0.41, 0.4), smoothstep(0.0, 0.85, vLife)) * (0.8 + 0.25 * vUp);
+  // Heel even een hete kern: geel aan de bovenkant, oranje onderaan.
+  c = mix(mix(vec3(0.95, 0.3, 0.02), vec3(1.0, 0.78, 0.18), vUp), c, smoothstep(0.12, 0.6, vLife));
   float a = (1.0 - smoothstep(0.55, 1.0, vLife)) * smoothstep(0.0, 0.3, vFace);
   gl_FragColor = vec4(min(c, vec3(1.0)), a);
   #include <fog_fragment>
@@ -97,8 +111,11 @@ void main() {
   vec3 c = mix(vec3(0.25, 0.24, 0.23), vec3(0.45, 0.44, 0.43), smoothstep(0.0, 0.7, vLife)) * (0.65 + 0.5 * vUp);
   // Bruin stof (aKleur = 1, ±0x8a7356): lichter, warmer en iets doorzichtiger dan rook.
   vec3 bruin = mix(vec3(0.36, 0.29, 0.21), vec3(0.54, 0.45, 0.34), smoothstep(0.0, 0.5, vLife)) * (0.75 + 0.4 * vUp);
-  c = mix(c, bruin, vKleur);
-  float a = mix(0.75, 0.55, vKleur) * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
+  float vuur = step(1.5, vKleur), stof = clamp(vKleur, 0.0, 1.0) * (1.0 - vuur);
+  c = mix(c, bruin, stof);
+  // Vuurrook (aKleur = 2): begint oranje gloeiend (onderkant het felst) en koelt af tot donkere rook.
+  c = mix(c, mix(vec3(1.0, 0.72, 0.2), vec3(0.85, 0.22, 0.03), vUp), vuur * (1.0 - smoothstep(0.05, 0.45, vLife)));
+  float a = mix(0.75, 0.55, stof) * (1.0 - vLife * vLife) * smoothstep(0.0, 0.1, vLife) * smoothstep(0.0, 0.55, vFace);
   gl_FragColor = vec4(c, a);
   #include <fog_fragment>
 }`;
@@ -185,7 +202,7 @@ class Brokken {
     this.world = world;
     this.n = 0;
     const f = () => new Float32Array(max);
-    this.d = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), age: f(), dur: f(), s: f(), rx: f(), ry: f(), wx: f(), wy: f(), r: f(), g: f(), b: f() };
+    this.d = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), age: f(), dur: f(), s: f(), rx: f(), ry: f(), wx: f(), wy: f(), r: f(), g: f(), b: f(), rook: f() };
     const geo = new THREE.BoxGeometry(1, 1, 1);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -197,9 +214,11 @@ class Brokken {
     this.p = new THREE.Vector3(); this.sc = new THREE.Vector3();
   }
 
-  add(x, y, z, vx, vy, vz, dur, size, color) {
+  // rook: 1 = trekt tijdens het vliegen een rooksliert.
+  add(x, y, z, vx, vy, vz, dur, size, color, rook = 0) {
     if (this.n >= this.max) return;
     const i = this.n++, d = this.d;
+    d.rook[i] = rook;
     d.x[i] = x; d.y[i] = y; d.z[i] = z; d.vx[i] = vx; d.vy[i] = vy; d.vz[i] = vz;
     d.age[i] = 0; d.dur[i] = dur; d.s[i] = size;
     d.rx[i] = Math.random() * 6; d.ry[i] = Math.random() * 6; d.wx[i] = (Math.random() - 0.5) * 16; d.wy[i] = (Math.random() - 0.5) * 16;
@@ -216,7 +235,7 @@ class Brokken {
     return w.isSolidFull[w.blocks[(by * sz + bz) * sx + bx]] === 1;
   }
 
-  update(dt) {
+  update(dt, fx) {
     const d = this.d, arr = this.mesh.instanceMatrix.array, col = this.mesh.instanceColor.array;
     const { q, e, m, p, sc } = this;
     let n = 0;
@@ -238,8 +257,10 @@ class Brokken {
       d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = vx; d.vy[n] = vy; d.vz[n] = vz;
       d.age[n] = age; d.dur[n] = d.dur[i]; d.s[n] = d.s[i];
       d.rx[n] = d.rx[i] + wx * dt; d.ry[n] = d.ry[i] + wy * dt; d.wx[n] = wx; d.wy[n] = wy;
-      d.r[n] = d.r[i]; d.g[n] = d.g[i]; d.b[n] = d.b[i];
+      d.r[n] = d.r[i]; d.g[n] = d.g[i]; d.b[n] = d.b[i]; d.rook[n] = d.rook[i];
       const t = age / d.dur[n];
+      if (fx && d.rook[n] && t < 0.7 && Math.floor(age * 14) !== Math.floor((age - dt) * 14) && vx * vx + vy * vy + vz * vz > 9 &&
+        fx.rook.n < fx.rook.max * EFFECT.decoRook) fx.rook.add(x, y, z, 0, 0.2, 0, 0.55, 0.14, 0.42 * (1 - t));
       const s = d.s[n] * (t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1);   // het laatste kwart wegkrimpen
       q.setFromEuler(e.set(d.rx[n], d.ry[n], 0));
       m.compose(p.set(x, y, z), q, sc.set(s, s, s));
@@ -442,6 +463,9 @@ class MeteoorBlokken {
       q.setFromEuler(e.set(a * 1.3 + sd * 6.28, a + sd * 3, a * 0.7 + sd * 9));
       m.compose(p.set(x, y, z), q, sc).toArray(arr, i * 16);
       pu[i] = 0.5 + 0.5 * Math.sin((t.leeftijd + alpha) * 0.5 + sd * 20);
+      // Gloeiende kop (alleen dit frame).
+      fx.gloed.add(x, y, z, 6 + pu[i], 0, 0, 0xffb018, 0.7);
+      fx.gloed.add(x, y, z, 3.2, 0, 0, 0xffe860, 0.85);
       // Spoor: vonken en rook achter de meteoor (tegen de vliegrichting in), zoveel als dt toelaat.
       if (dt > 0) {
         const vx = t.x - t.px, vy = t.y - t.py, vz = t.z - t.pz;
@@ -451,6 +475,12 @@ class MeteoorBlokken {
           fx.vonk.add(x - vx * b * 0.9 + (Math.random() - 0.5) * 1.2, y - vy * b * 0.9 + (Math.random() - 0.5) * 1.2, z - vz * b * 0.9 + (Math.random() - 0.5) * 1.2,
             -vx * 2 + (Math.random() - 0.5) * 1.5, -vy * 2 + (Math.random() - 0.5) * 1.5, -vz * 2 + (Math.random() - 0.5) * 1.5,
             0.5 + Math.random() * 0.6, 0.3 + Math.random() * 0.4, Math.random() < 0.4 ? 0xffc23a : 0xff6a14);
+        }
+        // Vurige staart: lichtvlekken die achterblijven en krimpen.
+        k = dt * 24 * fx.kwaliteit; k = Math.floor(k) + (Math.random() < k % 1 ? 1 : 0);
+        while (k-- > 0) {
+          const b = 0.4 + Math.random() * 0.8;
+          fx.gloed.add(x - vx * b, y - vy * b, z - vz * b, 3.4, 0.4, 0.45 + Math.random() * 0.2, Math.random() < 0.4 ? 0xffd828 : 0xffa008, 0.75);
         }
         k = dt * EFFECT.spoorRook; k = Math.floor(k) + (Math.random() < k % 1 ? 1 : 0);
         while (k-- > 0) {
@@ -476,7 +506,7 @@ class Vonken {
     this.max = max;
     this.n = 0;
     const f = () => new Float32Array(max);
-    this.d = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), age: f(), dur: f(), s: f(), r: f(), g: f(), b: f() };
+    this.d = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), age: f(), dur: f(), s: f(), r: f(), g: f(), b: f(), zw: f() };
     this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -486,12 +516,13 @@ class Vonken {
     this.c = new THREE.Color();
   }
 
-  add(x, y, z, vx, vy, vz, dur, size, kleur) {
+  // zw: zwaartekracht (blokken/s²), 0 = zweeft door.
+  add(x, y, z, vx, vy, vz, dur, size, kleur, zw = 0) {
     if (this.n >= this.max) return;
     const i = this.n++, d = this.d, c = this.c.setHex(kleur);
     d.x[i] = x; d.y[i] = y; d.z[i] = z; d.vx[i] = vx; d.vy[i] = vy; d.vz[i] = vz;
     d.age[i] = 0; d.dur[i] = dur; d.s[i] = size;
-    d.r[i] = c.r; d.g[i] = c.g; d.b[i] = c.b;
+    d.r[i] = c.r; d.g[i] = c.g; d.b[i] = c.b; d.zw[i] = zw;
   }
 
   update(dt) {
@@ -500,8 +531,9 @@ class Vonken {
     for (let i = 0; i < this.n; i++) {
       const age = d.age[i] + dt;
       if (age >= d.dur[i]) continue;
-      const x = d.x[i] + d.vx[i] * dt, y = d.y[i] + d.vy[i] * dt, z = d.z[i] + d.vz[i] * dt;
-      d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = d.vx[i]; d.vy[n] = d.vy[i]; d.vz[n] = d.vz[i];
+      const vy = d.vy[i] - d.zw[i] * dt;
+      const x = d.x[i] + d.vx[i] * dt, y = d.y[i] + vy * dt, z = d.z[i] + d.vz[i] * dt;
+      d.x[n] = x; d.y[n] = y; d.z[n] = z; d.vx[n] = d.vx[i]; d.vy[n] = vy; d.vz[n] = d.vz[i]; d.zw[n] = d.zw[i];
       d.age[n] = age; d.dur[n] = d.dur[i]; d.s[n] = d.s[i]; d.r[n] = d.r[i]; d.g[n] = d.g[i]; d.b[n] = d.b[i];
       const t = age / d.dur[n];
       const s = d.s[n] * (1 - t * t);   // krimpt langzaam, dan snel weg
@@ -575,6 +607,8 @@ class Spetters extends Vonken {
 class Stralen {
   constructor(max, stukken) {
     this.max = max;
+    this.hoofd = stukken;
+    stukken += EFFECT.takken * EFFECT.takStukken;
     this.stukken = stukken;
     this.n = 0;   // stralen
     // Per straal: leeftijd en per stuk begin- en eindpunt (6 getallen).
@@ -585,6 +619,14 @@ class Stralen {
     this.mesh.frustumCulled = false;
     this.mesh.userData.noAO = true;
     this.mesh.count = 1;
+    // Blauwe gloedmantel om de straal heen (additief, dezelfde stukken maar dikker).
+    this.mantel = new THREE.InstancedMesh(this.mesh.geometry, new THREE.MeshBasicMaterial({
+      color: 0x4a7dff, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
+    }), max * stukken);
+    this.mantel.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mantel.frustumCulled = false;
+    this.mantel.userData.noAO = true;
+    this.mantel.count = 1;
     this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4();
     this.p = new THREE.Vector3(); this.sc = new THREE.Vector3(); this.dir = new THREE.Vector3();
     this.omhoog = new THREE.Vector3(0, 1, 0);
@@ -596,7 +638,7 @@ class Stralen {
       this.age.copyWithin(0, 1, this.max);
       this.n--;
     }
-    const k = this.stukken, pad = this.pad, o = this.n * k * 6;
+    const k = this.hoofd, pad = this.pad, o = this.n * this.stukken * 6;
     let ox = 0, oz = 0, px = x, py = y + EFFECT.stralHoogte, pz = z;
     for (let i = 0; i < k; i++) {
       const f = (i + 1) / k;   // 0 boven .. 1 op het inslagpunt
@@ -607,6 +649,18 @@ class Stralen {
       const j = o + i * 6;
       pad[j] = px; pad[j + 1] = py; pad[j + 2] = pz; pad[j + 3] = nx; pad[j + 4] = ny; pad[j + 5] = nz;
       px = nx; py = ny; pz = nz;
+    }
+    // Zijtakken: vanaf een punt op de hoofdstraal schuin naar buiten en omlaag, dood in de lucht.
+    let j = o + k * 6;
+    for (let t = 0; t < EFFECT.takken; t++) {
+      const van = o + (3 + Math.floor(Math.random() * (k - 9))) * 6, hoek = Math.random() * 6.2832;
+      let tx = pad[van], ty = pad[van + 1], tz = pad[van + 2];
+      for (let i = 0; i < EFFECT.takStukken; i++, j += 6) {
+        const nx = tx + Math.cos(hoek) * 1.5 + (Math.random() - 0.5) * 2, ny = ty - 0.8 - Math.random() * 2,
+          nz = tz + Math.sin(hoek) * 1.5 + (Math.random() - 0.5) * 2;
+        pad[j] = tx; pad[j + 1] = ty; pad[j + 2] = tz; pad[j + 3] = nx; pad[j + 4] = ny; pad[j + 5] = nz;
+        tx = nx; ty = ny; tz = nz;
+      }
     }
     this.age[this.n++] = 0;
   }
@@ -634,18 +688,21 @@ class Stralen {
           dir.multiplyScalar(1 / len);
           q.setFromUnitVectors(omhoog, dir);
           p.set((pad[j] + pad[j + 3]) * 0.5, (pad[j + 1] + pad[j + 4]) * 0.5, (pad[j + 2] + pad[j + 5]) * 0.5);
-          sc.set(dik, len + dik, dik);   // een tikje langer, zodat de stukken op elkaar aansluiten
+          const d = i < this.hoofd ? dik : dik * 0.4;
+          sc.set(d, len + d, d);   // een tikje langer, zodat de stukken op elkaar aansluiten
           this.m.compose(p, q, sc).toArray(m, stukken * 16);
+          this.m.compose(p, q, sc.set(d * 3.5, len + d, d * 3.5)).toArray(this.mantel.instanceMatrix.array, stukken * 16);
           stukken++;
         }
       }
       n++;
     }
     this.n = n;
-    this.mesh.count = stukken;
-    this.mesh.visible = stukken > 0;
+    this.mesh.count = this.mantel.count = stukken;
+    this.mesh.visible = this.mantel.visible = stukken > 0;
     if (stukken) {
       this.mesh.instanceMatrix.clearUpdateRanges(); this.mesh.instanceMatrix.addUpdateRange(0, stukken * 16); this.mesh.instanceMatrix.needsUpdate = true;
+      this.mantel.instanceMatrix.clearUpdateRanges(); this.mantel.instanceMatrix.addUpdateRange(0, stukken * 16); this.mantel.instanceMatrix.needsUpdate = true;
     }
   }
 }
@@ -1038,7 +1095,9 @@ export class Effecten {
   zetWereld(world) {
     this.world = this.brok.world = this.spetter.world = world;
     // Losse deeltjes weg (TNT, meteoren, tornado en wind horen bij rampen: die stoppen vóór het wisselen).
-    for (const d of [this.knal, this.rook, this.brok, this.vonk, this.spetter, this.straal, this.barriereBeeld]) d.n = 0;
+    for (const d of [this.knal, this.rook, this.brok, this.vonk, this.spetter, this.straal, this.barriereBeeld, this.gloed, this.ringen]) d.n = 0;
+    this.sfeerBeeld.wis();
+    this.paddo.wis();
     this.schud = 0;
   }
 
@@ -1067,11 +1126,19 @@ export class Effecten {
     this.tornadoBeeld = new Tornado(EFFECT.maxTornadoBlok, EFFECT.stofDeeltjes, EFFECT.trechterSegmenten, EFFECT.maxTornadoBlok);
     this.windBeeld = new Wind(EFFECT.maxWind, EFFECT.windBox);
     this.barriereBeeld = new Barrieres(EFFECT.maxBarriere);
+    this.gloed = new Gloed(EFFECT.maxGloed);
+    this.ringen = new Ringen(EFFECT.maxRing);
+    this.sfeerBeeld = new Sfeer();
+    this.paddo = new Paddenstoel();
+    this.golfBeeld = new Bevinggolf();
+    this.laserBeeld = new Laserbeeld();
+    this.kettingBeeld = new Kettingbeeld();
+    this.kwaliteit = 1;   // 0..1: hoeveel versiering (de pagina zet dit per kwaliteitsniveau)
     this.knal.mesh.renderOrder = 5;
     this.rook.mesh.renderOrder = 4;
     // Zichtbaar tot de pagina de shaders gecompileerd heeft; de eerste update verbergt ze.
     this.knal.mesh.count = this.rook.mesh.count = 1;
-    this.group.add(...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.barriereBeeld.mesh, this.vonk.mesh, this.spetter.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
+    this.group.add(this.gloed.mesh, this.ringen.mesh, ...this.sfeerBeeld.meshes, this.paddo.mesh, ...this.golfBeeld.meshes, ...this.laserBeeld.meshes, ...this.kettingBeeld.meshes, this.straal.mantel, ...this.tornadoBeeld.meshes, this.windBeeld.mesh, this.barriereBeeld.mesh, this.vonk.mesh, this.spetter.mesh, this.straal.mesh, this.tntBlokken.mesh, this.meteoorBlokken.mesh, this.brok.mesh, this.rook.mesh, this.knal.mesh);
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
@@ -1079,25 +1146,132 @@ export class Effecten {
   }
 
   // Knal zoals in Minecraft: witte wolkjes die kort na elkaar opploppen, grijs worden en weg zijn, en wat rook.
-  // Het beeld schudt alleen als je er vlak bij staat.
+  // Daarbij een lichtflits op de plek zelf, een schokgolfring, wegspattende sintels en inslagstof. Vlakbij schudt het
+  // beeld flink, verder weg alleen bij grotere knallen en zachtjes.
   explosie(x, y, z, straal = 4) {
-    const r = straal;
-    for (let k = 0; k < EFFECT.knalPerKnal; k++) {
+    const r = straal, kw = this.kwaliteit;
+    const wolken = Math.round(EFFECT.knalPerKnal * (0.4 + 0.6 * kw));
+    for (let k = 0; k < wolken; k++) {
       // Willekeurig in de bol (het eerste wolkje in het midden), iets naar buiten drijvend.
       const [dx, dy, dz] = richting(0.3), afst = k === 0 ? 0 : r * (0.25 + Math.random() * 0.65);
       const dur = EFFECT.knalDuur[0] + Math.random() * (EFFECT.knalDuur[1] - EFFECT.knalDuur[0]);
       this.knal.add(x + dx * afst, y + dy * afst * 0.7, z + dz * afst, dx * 1.5, dy * 1.5 + 0.5, dz * 1.5,
         dur, r * 0.15, r * (0.28 + Math.random() * 0.2), k === 0 ? 0 : Math.random() * EFFECT.knalSpreiding);
     }
-    for (let k = 0; k < EFFECT.rookPerKnal; k++) {
+    const rook = Math.round(EFFECT.rookPerKnal * (0.4 + 0.6 * kw));
+    for (let k = 0; k < rook; k++) {
       const [dx, dy, dz] = richting(0.5), sp = r * (0.5 + Math.random());
       const dur = EFFECT.rookDuur[0] + Math.random() * (EFFECT.rookDuur[1] - EFFECT.rookDuur[0]);
+      // De helft begint als vuur.
       this.rook.add(x + dx * r * 0.4, y + dy * r * 0.3, z + dz * r * 0.4, dx * sp, dy * sp * 0.6, dz * sp,
-        dur, r * 0.15, r * (0.3 + Math.random() * 0.2), 0.1 + Math.random() * 0.2);
+        dur, r * 0.15, r * (0.3 + Math.random() * 0.2), 0.1 + Math.random() * 0.2, k % 2 ? 2 : 0);
+    }
+    if (this.gloed.n < 16) {   // veel knallen tegelijk tellen niet op tot een waas
+      this.gloed.add(x, y + 0.8, z, r * 2.4, r * 4, 0.4, 0xffa010, 0.85);
+      this.gloed.add(x, y + 0.8, z, r * 1.4, r * 2.2, 0.2, 0xffe890, 1);
+    }
+    if (r >= 1.5 && this.ringen.n < 8) this.ring(x, y + 0.15, z, r * 2.8, 0.55, 0xffd9a0, 0.95);
+    this.sintelregen(x, y, z, Math.round(r * 6), r * 2.6);
+    this.stofring(x, y - Math.min(1.5, r * 0.35), z, r, Math.round(10 * kw));
+    // Een rookkolom die blijft hangen.
+    if (r >= 2.5 && this.rook.n < this.rook.max * EFFECT.decoRook) {
+      for (let k = 0; k < Math.round(3 * kw); k++) {
+        this.rook.add(x + (Math.random() - 0.5) * r * 0.6, y + k * r * 0.35, z + (Math.random() - 0.5) * r * 0.6,
+          0, 1.2 + k * 0.8, 0, 2.4 + Math.random(), r * 0.25, r * 0.55, 0.3 + k * 0.1);
+      }
     }
     const c = this.camera.position;
     const d = Math.hypot(c.x - x, c.y - y, c.z - z);
     this.schud = Math.max(this.schud, Math.min(1, 1.2 - d / (r * EFFECT.schudAfstand)) * Math.min(1, r / 3));
+    this.trilling(x, y, z, r * 9, 0.4 * Math.min(1, r / 4));
+  }
+
+  // Zware inslag (meteoor): knal plus een tweede ring, een grote gloed die even nagloeit en donkere rook die blijft staan.
+  inslag(x, y, z, straal = 4) {
+    const r = straal, kw = this.kwaliteit;
+    this.ring(x, y + 0.6, z, r * 4, 0.8, 0xffb860, 0.5);
+    this.gloed.add(x, y + 1, z, r * 4.5, r * 3, 0.7, 0xffa414, 0.75);
+    this.gloed.add(x, y + 0.5, z, r * 2, r * 1, 2.2, 0xffb818, 0.6);
+    this.sintelregen(x, y + 0.5, z, 24, r * 4, 0xffc23a);
+    for (let k = 0; k < Math.round(6 * kw) && this.rook.n < this.rook.max * EFFECT.decoRook; k++) {
+      this.rook.add(x + (Math.random() - 0.5) * r, y + k * 0.7, z + (Math.random() - 0.5) * r,
+        0, 0.8 + k * 0.55, 0, 2.5 + Math.random() * 1.5, r * 0.25, r * (0.4 + Math.random() * 0.25), k * 0.08, k < 3 ? 2 : 0);
+    }
+  }
+
+  // Schokgolfring over de grond.
+  ring(x, y, z, straal, duur = 0.5, kleur = 0xffffff, alpha = 0.5) { this.ringen.add(x, y, z, straal, duur, kleur, alpha); }
+
+  // Lichtvlek; duur 0 = alleen dit frame. Eind: grootte aan het eind (standaard gelijk).
+  flits(x, y, z, grootte, kleur, duur = 0.25, alpha = 0.8, eind = grootte) { this.gloed.add(x, y, z, grootte, eind, duur, kleur, alpha); }
+
+  // Wegspattende sintels die met een boog neervallen.
+  sintelregen(x, y, z, n = 16, snelheid = 10, kleur = 0xff8a1a) {
+    const v = this.vonk;
+    n = Math.round(Math.min(n, 40) * this.kwaliteit);
+    for (let k = 0; k < n && v.n < v.max * EFFECT.decoVonk; k++) {
+      const [dx, dy, dz] = richting(0.45), sp = snelheid * (0.4 + Math.random() * 0.8);
+      v.add(x, y, z, dx * sp, dy * sp + 2, dz * sp, 0.5 + Math.random() * 0.9, 0.16 + Math.random() * 0.22,
+        k % 3 === 0 ? 0xffe27a : kleur, 16);
+    }
+  }
+
+  // Bruin stof dat rondom over de grond wegschiet.
+  stofring(x, y, z, straal = 4, n = 10) {
+    for (let k = 0; k < n && this.rook.n < this.rook.max * EFFECT.decoRook; k++) {
+      const a = (k + Math.random() * 0.6) / n * 6.2832, ca = Math.cos(a), sa = Math.sin(a), sp = straal * (2.6 + Math.random());
+      this.rook.add(x + ca * straal * 0.4, y + 0.3, z + sa * straal * 0.4, ca * sp, 0, sa * sp,
+        0.9 + Math.random() * 0.7, straal * 0.18, straal * 0.48, 0, 1);
+    }
+  }
+
+  // Opschietende stofzuil (Aardbeving, Zinkgat).
+  stofzuil(x, y, z, hoogte = 6) {
+    for (let k = 0; k < 3 && this.rook.n < this.rook.max * EFFECT.decoRook; k++) {
+      this.rook.add(x + (Math.random() - 0.5), y + 0.3, z + (Math.random() - 0.5),
+        (Math.random() - 0.5) * 1.5, hoogte * (0.8 + k * 0.7), (Math.random() - 0.5) * 1.5,
+        1.2 + Math.random() * 0.8, 0.5, 1.8 + Math.random(), k * 0.05, 1);
+    }
+  }
+
+  // Vlammenzuil (Zonnevlam): vuurrook die omhoog schiet.
+  vuurzuil(x, y, z, hoogte = 8) {
+    for (let k = 0; k < 6 && this.rook.n < this.rook.max * EFFECT.decoRook; k++) {
+      this.rook.add(x + (Math.random() - 0.5), y + 0.3, z + (Math.random() - 0.5),
+        (Math.random() - 0.5) * 2, hoogte * (0.5 + k * 0.55), (Math.random() - 0.5) * 2,
+        1 + Math.random() * 0.8, 0.8, 2.6 - k * 0.2, k * 0.04, 2);
+    }
+  }
+
+  // Versiering-vonk met eigen snelheid: alleen zolang er ruimte is (waarschuwingen gaan voor).
+  decoVonk(x, y, z, vx, vy, vz, duur, maat, kleur, zwaarte = 0) {
+    if (this.vonk.n < this.vonk.max * EFFECT.decoVonk) this.vonk.add(x, y, z, vx, vy, vz, duur, maat, kleur, zwaarte);
+  }
+
+  // Trilling die met de afstand afneemt (zonder de extra schok vlakbij van schudden()).
+  trilling(x, y, z, bereik, sterkte) {
+    const c = this.camera.position;
+    const f = 1 - Math.hypot(c.x - x, c.y - y, c.z - z) / bereik;
+    if (f > 0) this.schud = Math.max(this.schud, f * sterkte);
+  }
+
+  // Deeltjes om de speler heen (gloed.js, SFEER); soort null = uit.
+  sfeer(id, soort, sterkte = 1, duur = Infinity) { this.sfeerBeeld.zet(id, soort, sterkte, duur); }
+
+  // Aardbeving: { golven, tegels } dat de ramp elke tick bijwerkt (bevinggolf.js), of null = weg.
+  beving(beeld) { this.golfBeeld.beeld = beeld || null; }
+
+  // Laserveger (laserbeeld.js) en Aan de ketting (kettingbeeld.js): het beeld dat de ramp elke tick bijwerkt, of null = weg.
+  laser(beeld) { this.laserBeeld.beeld = beeld || null; }
+  ketting(beeld) { this.kettingBeeld.beeld = beeld || null; }
+
+  // Paddenstoelwolk (Atoombom) met gloed op de plek zelf. (x, y, z) = grondvlak onder de steel.
+  paddenstoel(x, y, z, straal, hoogte) {
+    const [sx, , sz] = this.world.size;
+    this.paddo.start(x, y, z, straal, hoogte, this.kwaliteit, sx, sz);
+    this.gloed.add(x, y + 8, z, straal * 3.5, straal * 2, 1.4, 0xffd040, 0.9);
+    this.gloed.add(x, y + hoogte * 0.7, z, straal * 2.5, straal * 3.5, 4, 0xffa018, 0.35);
+    this.sintelregen(x, y + 3, z, 40, straal * 1.5);
   }
 
   // Brokstukken uit de blokken die weg gaan: lijst[van..] = [[x, y, z, ...], ...] (nog vóór het weghalen).
@@ -1113,8 +1287,9 @@ export class Effecten {
       const l = Math.hypot(dx, dy, dz) || 1;
       dx /= l; dy /= l; dz /= l;
       const sp = 5 + Math.random() * 7 * (1.2 - l / (straal * 1.2));
+      const rook = k < EFFECT.rokendeBrokken * this.kwaliteit ? 1 : 0;
       this.brok.add(px, py, pz, dx * sp + (Math.random() - 0.5) * 3, Math.abs(dy) * sp + 5 + Math.random() * 6, dz * sp + (Math.random() - 0.5) * 3,
-        EFFECT.brokDuur[0] + Math.random() * (EFFECT.brokDuur[1] - EFFECT.brokDuur[0]), 0.2 + Math.random() * 0.25, info.color);
+        EFFECT.brokDuur[0] + Math.random() * (EFFECT.brokDuur[1] - EFFECT.brokDuur[0]), 0.2 + Math.random() * 0.25, info.color, rook);
     }
   }
 
@@ -1173,7 +1348,17 @@ export class Effecten {
   }
 
   // Bliksem: een kartelige straal van hoog in de lucht naar (x, y, z), 0,5 s zichtbaar en flikkert 2×.
-  bliksem(x, y, z) { this.straal.add(x, y, z); }
+  bliksem(x, y, z) {
+    this.straal.add(x, y, z);
+    // Lokale gloed: op de inslag en langs de straal (zo zie je hem ook vanuit je ooghoek), een ring en vonken.
+    this.gloed.add(x, y + 1, z, 14, 9, 0.45, 0x6a92ff, 0.85);
+    this.gloed.add(x, y + 0.6, z, 5, 2, 0.3, 0xeaf2ff, 1);
+    this.gloed.add(x, y + 18, z, 22, 18, 0.35, 0x5a7cff, 0.35);
+    this.gloed.add(x, y + 45, z, 40, 30, 0.45, 0x6a8cff, 0.35);
+    this.ring(x, y + 0.2, z, 8, 0.45, 0xcfe0ff, 0.7);
+    this.sintelregen(x, y + 0.5, z, 22, 12, 0x9fc4ff);
+    this.trilling(x, y, z, 45, 0.5);
+  }
 
   // TNT-regen: de lijst met TNT ({ x, y, z, px, py, pz, leeftijd }) die de ramp bijhoudt, of null.
   tnt(lijst) { this.tntBlokken.lijst = lijst; }
@@ -1196,9 +1381,12 @@ export class Effecten {
   // Gloeiende sintels die rustig omlaag dwarrelen, in een vierkant van ±r rond (x, z), tussen y en y + r/2 (zelfde pool
   // als de vonken, met een vaste bovengrens zodat het spoor van de meteoren er altijd bij kan).
   sintels(x, y, z, r, n = 3) {
-    const v = this.vonk;
+    const v = this.vonk, w = this.world, [sx, , sz] = w.size;
     for (let k = 0; k < n && v.n < v.max * EFFECT.sintelMax; k++) {
-      v.add(x + (Math.random() * 2 - 1) * r, y + Math.random() * r * 0.5, z + (Math.random() * 2 - 1) * r,
+      const px = x + (Math.random() * 2 - 1) * r, py = y + Math.random() * r * 0.5, pz = z + (Math.random() * 2 - 1) * r;
+      // Niet binnen: onder een dak geen sintels.
+      if (w.roof && px >= 0 && pz >= 0 && px < sx && pz < sz && py < w.roof[Math.floor(pz) * sx + Math.floor(px)]) continue;
+      v.add(px, py, pz,
         (Math.random() - 0.5) * 0.8 + 0.4, -(0.8 + Math.random() * 1.2), (Math.random() - 0.5) * 0.8,
         2.5 + Math.random() * 2, 0.14 + Math.random() * 0.14, Math.random() < 0.3 ? 0xffc23a : 0xff6a14);
     }
@@ -1238,15 +1426,23 @@ export class Effecten {
   update(dt, alpha = 1) {
     if (!this.klaar) return;
     this.tornadoBeeld.update(dt, alpha, this);
+    this.sfeerBeeld.update(dt, this.kwaliteit, this.world);
+    if (this.paddo.mesh.visible) this.paddo.update(dt);
+    if (this.golfBeeld.beeld || this.golfBeeld.vast.visible) this.golfBeeld.update(alpha, this.camera, this.world, this.kwaliteit);
+    if (this.laserBeeld.beeld || this.laserBeeld.vast.visible) this.laserBeeld.update(dt, alpha);
+    if (this.kettingBeeld.beeld || this.kettingBeeld.vast.visible) this.kettingBeeld.update(dt, alpha, this.camera);
     this.windBeeld.update(dt, this.camera.position);
     if (this.barriereBeeld.n || this.barriereBeeld.mesh.visible) this.barriereBeeld.update(dt);
     if (this.tntBlokken.lijst || this.tntBlokken.mesh.visible) this.tntBlokken.update(alpha);
     if (this.meteoorBlokken.lijst || this.meteoorBlokken.mesh.visible) this.meteoorBlokken.update(alpha, this.meteoorBlokken.lijst ? dt : 0, this);
     if (this.knal.n || this.knal.mesh.visible) this.knal.update(dt, 0);
     if (this.rook.n || this.rook.mesh.visible) this.rook.update(dt, 1.2);
-    if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt);
+    if (this.brok.n || this.brok.mesh.visible) this.brok.update(dt, this);
     if (this.vonk.n || this.vonk.mesh.visible) this.vonk.update(dt);
     if (this.spetter.n || this.spetter.mesh.visible) this.spetter.update(dt);
     if (this.straal.n || this.straal.mesh.visible) this.straal.update(dt);
+    // Als laatste: de rest mag dit frame nog lichtvlekken en ringen toevoegen.
+    if (this.gloed.n || this.gloed.mesh.visible) this.gloed.update(dt);
+    if (this.ringen.n || this.ringen.mesh.visible) this.ringen.update(dt);
   }
 }

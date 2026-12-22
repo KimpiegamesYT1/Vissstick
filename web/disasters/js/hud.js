@@ -367,7 +367,7 @@ export class Hud {
     const eigen = t.jij;
     const stemming = stem || fase === 'laden' || fase === 'wachten';
     const isWeg = s => s.rol === 'toeschouwer' || (!stemming && !s.levend);
-    const sig = spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${isWeg(s) ? 1 : 0}\u0001${s.id === eigen ? 1 : 0}`).join('\u0002');
+    const sig = spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${s.skin || ''}\u0001${isWeg(s) ? 1 : 0}\u0001${s.id === eigen ? 1 : 0}`).join('\u0002');
     if (sig === this.rosterSig) return;
     this.rosterSig = sig;
     this.rosterEl.hidden = false;
@@ -387,6 +387,8 @@ export class Hud {
         im.src = s.avatar;
         av.appendChild(im);
       }
+      const metSkin = window.VSkin?.wrap(av, s.skin, { small: true });   // web/skins.js: de art boven de foto
+      if (metSkin && metSkin !== av) rij.prepend(metSkin);
       el('span', 'dh-naam', rij).textContent = naam;
     }
   }

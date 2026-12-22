@@ -74,6 +74,8 @@ export class DisasterManager {
       // Bericht van het browser-deel naar het server-deel van ramp id (oefenmodus: meteen, als 'jij').
       naarServer: (id, bericht) => {
         if (this.modus === 'online') { this.naarServerOnline?.(id, bericht); return; }
+        if (id === 'items') { this.items?.ontvang('jij', bericht); return; }   // js/items/oefen.js
+        if (bericht?.soort === 'raak' || Number.isInteger(bericht?.sla)) this.items?.sloeg('jij');
         const e = this.active.get(id);
         if (e?.sctx) e.def.server.ontvang?.(e.sctx, e.sstate, 'jij', bericht);
         else if (!e) for (const n of this.nalopers.values()) n.ontvang?.('jij', bericht);
@@ -86,6 +88,7 @@ export class DisasterManager {
     this.luisteraars = new Map();   // naam -> fn(bericht) voor zendAls (ctx.luister)
     this.gehad = [];           // online: rampen die dit spel al aan stonden (van de server, voor het scoreboard)
     this.stilTot = 0;          // tot dan geen losse rampentitel (golfTitel toont er één voor de hele golf)
+    this.items = null;              // oefenmodus: de items (js/items/oefen.js); online draaien die op de server
     this.nalopers = new Map();      // oefenmodus: sleutel -> fn() (sctx.naloop)
     this.eindeHaken = [];           // oefenmodus: [{ id, fn }] (sctx.bijEinde); er is lokaal geen automatisch ronde-einde
     this.meldingTicks = 0;
@@ -116,6 +119,8 @@ export class DisasterManager {
         return [{ id: 'jij', naam: 'jij', levend: true,
           pos: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.invoer?.yaw ?? 0, pitch: p.pitch ?? 0, grond: !!p.onGround, sluip: !!p.sneaking } }];
       },
+      doelen: () => { const l = sctx.spelers(); return m.items ? m.items.doelen(l) : l; },   // zoals modules/disasters/rampen.js
+      slagExtra: id => m.items?.slagExtra(id) ?? 0,
       // Daarna maakt stroomWek water/lava wakker waar een blok ernaast leeg werd (js/stroming.js).
       change: (list, opts) => { const uit = m.ctx.world.applyChanges(list, opts); stroomWek(sctx, list); return uit; },
       zend: bericht => entry.def.ontvang?.(m.ctx, entry.state, bericht),
@@ -195,7 +200,7 @@ export class DisasterManager {
   toggle(id) { return this.isActive(id) ? this.stop(id) : this.start(id); }
 
   // Alles uit, ook online (zonder de server te vragen): bij een nieuwe wereld of het einde van de ronde.
-  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); this.nalopers.clear(); this.eindeHaken = []; this.gehad = []; }
+  stopAll() { for (const id of [...this.active.keys()]) this.einde(id); this.nalopers.clear(); this.items = null; this.eindeHaken = []; this.gehad = []; }
 
   // Oefenmodus: de bijEinde-haken één keer uitvoeren (een test of een ramp die het spel lokaal beëindigt). Online
   // doet de lobby dit vóór de uitslag; hier is er geen automatisch ronde-einde, dus dit is een veilige no-op als er

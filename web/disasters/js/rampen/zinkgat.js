@@ -3,7 +3,7 @@
 // location. A crumbling sound and block breaking animations happen near the edge of the sinkhole to warn nearby
 // players before blocks are broken. Sinkhole is a persistent disaster and will last until the end of the game."
 // - Middelpunt: een willekeurige kolom op het bebouwde deel (niet te dicht bij de rand), op het oppervlak.
-// - Het gat begint klein (straal 0,6) en wordt 0,22 blok/s breder tot ±24 (na ±1,8 min). De bol zakt daarbij mee: het
+// - Het gat begint klein (straal 0,6) en wordt 0,45 blok/s breder tot ±34 (na ±75 s). De bol zakt daarbij mee: het
 //   middelpunt ligt k · a onder het oppervlak (a = straal van het gat boven), zodat de rand boven precies met die
 //   snelheid groeit. Aan het eind ligt het middelpunt halverwege oppervlak en bodem en gaat de bol door de bodem van
 //   de map (een gat naar de leegte). Alles binnen de bol verdwijnt, behalve onbreekbare blokken (sterkte Infinity).
@@ -53,6 +53,7 @@ export function zinkgat() {
       s.r = 0;              // straal van de bol
       s.cy = 0;             // hoogte van het middelpunt
       s.t = 0;
+      s.groei = 1;          // eindfase: 2 (van de server)
       s.laatstIn = -1e9;    // tick waarop de speler voor het laatst in de bol was (voor het doodsbericht)
       s.mk = new Map();     // kolom -> [x, y, z, fase 1..3]: de barsten die nu staan
       s.kr = [];            // de barsten van fase 2 en 3 (voor de kruimels), opnieuw opgebouwd als er iets veranderde
@@ -62,11 +63,13 @@ export function zinkgat() {
 
     ontvang(ctx, s, bericht) {
       const w = ctx.world, [sx, , sz] = w.size;
+      if (bericht.groei) s.groei = bericht.groei;
       if (bericht.start) {
         s.c = { x: bericht.x, z: bericht.z };
         s.y0 = bericht.y0; s.k = bericht.k; s.max = bericht.max; s.a = bericht.a;
         s.r = s.a * Math.hypot(1, s.k);
         s.cy = s.y0 - s.k * s.a;
+        ctx.effecten?.ring?.(s.c.x, s.y0 + 1.2, s.c.z, Math.max(10, s.a * 2), 1.2, 0xc8ac80, 0.6);
         if (bericht.nieuw) ctx.hud?.message([['Zinkgat: ', 'cyaan'], ['rond (' + Math.floor(bericht.x) + ', ' + Math.floor(bericht.z) + ') zakt de grond weg!', 'grijs']]);
       }
       if (bericht.m) for (const v of bericht.m) {
@@ -93,11 +96,30 @@ export function zinkgat() {
       const Z = ZINKGAT;
       s.t++;
       if (!s.c) return;
-      s.a = Math.min(s.max, s.a + Z.snelheid / ctx.tps);
+      s.a = Math.min(s.max, s.a + Z.snelheid * s.groei / ctx.tps);
       s.r = s.a * Math.hypot(1, s.k);
       s.cy = s.y0 - s.k * s.a;
       const p = ctx.player();
       if (p && !p.dead && Math.hypot(p.pos.x - s.c.x, p.pos.y - s.cy, p.pos.z - s.c.z) <= s.r + Z.marge) s.laatstIn = s.t;
+
+      // Gruis en een lichte trilling bij de rand, stofzuilen uit de diepte (alleen beeld).
+      const fx = ctx.effecten;
+      if (fx && p && !p.dead && s.t % 4 === 0) {
+        const d = Math.hypot(p.pos.x - s.c.x, p.pos.z - s.c.z) - s.a;
+        const q = Math.max(0, Math.min(1, 1 - d / 24));
+        fx.sfeer?.('zinkgat', q > 0 ? 'gruis' : null, q * 0.7);
+        if (s.a < s.max && q > 0) fx.schud = Math.max(fx.schud || 0, 0.22 * q);
+      }
+      // Stofrand langs het gat: wolken die van de rand opkomen.
+      if (s.t % 2 === 0 && s.a > 1) {
+        const h = Math.random() * 6.2832;
+        fx?.stofwolk?.(s.c.x + Math.cos(h) * s.a, s.y0 + 0.3, s.c.z + Math.sin(h) * s.a, -Math.cos(h) * 1.5, -Math.sin(h) * 1.5);
+      }
+      if (s.t % 24 === 0 && s.a > 1) fx?.ring?.(s.c.x, s.y0 + 1.2, s.c.z, s.a * 1.7 + 3, 1.1, 0xc8ac80, 0.7);
+      if (s.t % 5 === 0 && s.a > 1) {
+        const h = Math.random() * 6.2832, d = Math.random() * s.a * 0.7;
+        fx?.stofzuil?.(s.c.x + Math.cos(h) * d, Math.max(1, s.y0 - 5), s.c.z + Math.sin(h) * d, 14);
+      }
 
       // Kruimels: elke tick een paar bij blokken die bijna wegzakken.
       if (ctx.effecten) {
@@ -123,6 +145,7 @@ export function zinkgat() {
       for (const [x, y, z] of s.mk.values()) w.markeerBlok(x, y, z, -1, MARK.barst);
       w.blokMarkering.bijwerken();
       w.blokMarkering.uit();
+      ctx.effecten?.sfeer?.('zinkgat', null);
     },
   };
 }

@@ -44,6 +44,7 @@ export function aambeeldregen() {
     start(ctx, s) {
       s.tab = maakTabellen(ctx.world);
       s.lijst = [];
+      s.t = 0;
       const group = ctx.effecten?.group;
       s.beeld = group ? new Aambeelden(group, s.lijst, ctx.tps || 20) : null;
     },
@@ -58,6 +59,12 @@ export function aambeeldregen() {
         if (i >= 0) s.lijst.splice(i, 1);   // zelfde array: het beeld houdt hem vast
         if (soort === 1) ctx.effecten?.kruimels(bx, by, bz, 3);
         else if (soort === 0) ctx.effecten?.kruimels(bx, by, bz, AAMBEELDREGEN.kruimels);
+        if (soort !== 1) {   // zware klap: stofring en een korte dreun
+          ctx.effecten?.stofring?.(bx + 0.5, by + 1, bz + 0.5, 2.6, 10);
+          ctx.effecten?.ring?.(bx + 0.5, by + 1.1, bz + 0.5, 4.5, 0.45, 0xe8e2d8, 0.85);
+          ctx.effecten?.sintelregen?.(bx + 0.5, by + 1.2, bz + 0.5, 10, 7, 0xffb020);
+          ctx.effecten?.trilling?.(bx + 0.5, by + 1, bz + 0.5, 14, 0.4);
+        }
       }
     },
 
@@ -67,6 +74,8 @@ export function aambeeldregen() {
         const t = s.lijst[i];
         if (t.geland) { t.px = t.x; t.py = t.y; t.pz = t.z; continue; }   // wacht op het bericht van de server
         val(t, ctx.world, s.tab);
+        // Luchtspoor achter een vallend aambeeld, zodat je hem ziet aankomen.
+        if (s.t++ % 2 === 0) ctx.effecten?.decoVonk?.(t.x + (Math.random() - 0.5) * 0.6, t.y + 1.4, t.z + (Math.random() - 0.5) * 0.6, 0, 1.5, 0, 0.35, 0.16, 0xd8d8de);
         if (t.plons) ctx.effecten?.spetters(t.x, t.y + 0.5, t.z, 14);   // plons
 
         // Treffer: de speler zit tussen de oude en de nieuwe hoogte van het aambeeld (en ervoor 1 hoog).

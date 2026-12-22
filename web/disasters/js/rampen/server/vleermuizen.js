@@ -14,6 +14,9 @@
 //   { sla: nr }                          de speler sloeg vleermuis nr (de server controleert de afstand)
 // toestand(): { p, d: [[nr, wie], …] } voor wie later binnenkomt.
 
+import { intensiteit } from '../../intensiteit.js';
+import { afstandLijn } from '../../items/gegevens.js';
+
 export const id = 'vleermuizen';
 
 export const VLEERMUIZEN = {
@@ -73,11 +76,18 @@ export function maakServer() {
     sctx.zend({ l: i });
   }
 
+  // Geslagen of geraakt: de drager laat los, een andere schrikt weg.
+  function schrik(sctx, s, i) {
+    if (s.wie[i] !== null) { laatLos(sctx, s, i); s.vy[i] = 0.1; }
+    else { s.mode[i] = VLUCHT; s.koel[i] = s.tikken + V.vlucht_s * sctx.tps; }
+    s.hdg[i] += Math.PI * 0.5;
+  }
+
   return {
     start(sctx, s) {
       const w = sctx.world, [sx, sy, sz] = w.size, rnd = sctx.random;
       const sp = sctx.spelers();
-      const N = Math.min(V.aantal, Math.max(V.minAantal, V.perSpeler * sp.length));
+      const N = Math.min(V.aantal, Math.round(Math.max(V.minAantal, V.perSpeler * sp.length) * intensiteit(sctx)));
       s.n = N;
       s.x = new Float32Array(N); s.y = new Float32Array(N); s.z = new Float32Array(N);
       s.hdg = new Float32Array(N); s.vy = new Float32Array(N);
@@ -108,7 +118,7 @@ export function maakServer() {
       const w = sctx.world, tps = sctx.tps, rnd = sctx.random, N = s.n;
       const tik = ++s.tikken;
       if (tik >= V.duur * tps) { for (let i = 0; i < N; i++) laatLos(sctx, s, i); return 'klaar'; }
-      const sp = sctx.spelers(), np = sp.length;
+      const sp = sctx.doelen?.() ?? sctx.spelers(), np = sp.length;   // onzichtbare spelers zien ze niet (items.md)
       const [sx, sy, sz] = w.size;
 
       for (let i = 0; i < N; i++) {
@@ -205,10 +215,18 @@ export function maakServer() {
       if (!q) return;
       const ex = s.x[i] - q.pos.x, ey = s.y[i] - (q.pos.y + 1.62), ez = s.z[i] - q.pos.z;
       if (ex * ex + ey * ey + ez * ez > V.slaBereik * V.slaBereik) return;
-      // De drager laat los, een andere schrikt weg.
-      if (s.wie[i] !== null) { laatLos(sctx, s, i); s.vy[i] = 0.1; }
-      else { s.mode[i] = VLUCHT; s.koel[i] = s.tikken + V.vlucht_s * sctx.tps; }
-      s.hdg[i] += Math.PI * 0.5;
+      schrik(sctx, s, i);
+    },
+
+    // Een sneeuwbal of gooi-TNT (items/logica.js) langs het stukje van → naar: geraakte vleermuizen laten los en vluchten.
+    projectiel(sctx, s, { soort, van, naar, straal }) {
+      let raak = false;
+      for (let i = 0; i < s.n; i++) {
+        if (afstandLijn(s.x[i], s.y[i] + 0.2, s.z[i], van, naar) > straal + 0.2) continue;
+        schrik(sctx, s, i); raak = true;
+        if (soort === 'sneeuwbal') break;
+      }
+      return raak;
     },
 
     stop(sctx, s) { for (let i = 0; i < s.n; i++) laatLos(sctx, s, i); },

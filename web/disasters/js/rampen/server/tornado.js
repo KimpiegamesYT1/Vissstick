@@ -11,6 +11,7 @@
 // toestand(): { p } voor wie later binnenkomt.
 
 import { valEnkele, valAantal } from '../../valblokken.js';
+import { intensiteit } from '../../intensiteit.js';
 
 export const id = 'tornado';
 
@@ -156,7 +157,7 @@ function kiesDoel(sctx, s) {
   const w = sctx.world, [sx, , sz] = w.size, rand = sctx.random;
   s.nieuwDoel = false;
   const sp = sctx.spelers();
-  if (sp.length && rand() < TORNADO.doelBijSpeler) {
+  if (sp.length && rand() < TORNADO.doelBijSpeler * intensiteit(sctx)) {
     const p = sp[Math.floor(rand() * sp.length)].pos;
     const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * TORNADO.doelStraal;
     const x = Math.floor(p.x + Math.cos(a) * r), z = Math.floor(p.z + Math.sin(a) * r);

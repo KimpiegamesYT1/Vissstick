@@ -12,6 +12,7 @@ const { getDatabase } = require('../database');
 const casino = require('./casino');
 
 // Volgorde = volgorde in de shop. De art zelf staat in web/skins.js (zelfde id's).
+// Nieuwe skin? Ook een 3D-model (zelfde id) in web/disasters/js/hoofddeksels.js, voor op het hoofd in Disasters.
 const SKINS = {
   feest: { name: 'Feesthoedje', rarity: 'common', price: 5000 },
   visser: { name: 'Vissershoed', rarity: 'uncommon', price: 10000 },

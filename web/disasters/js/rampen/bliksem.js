@@ -43,6 +43,7 @@ export function bliksem() {
       s.qgemeld = new Uint8Array(k); // al een melding voor deze inslag gegeven?
       s.n = 0;                      // inslagen in de waarschuwing
       ctx.lucht?.tint(BLIKSEM.lucht, 0.7);
+      ctx.effecten?.sfeer?.('bliksem', 'spat', 0.45);   // stormwind met druppels
     },
 
     ontvang(ctx, s, m) {
@@ -73,6 +74,8 @@ export function bliksem() {
         const x = s.qx[i], z = s.qz[i];
         if (--s.qt[i] > 0) {
           ctx.effecten?.vonken(x + 0.5, w.roof[z * sx + x], z + 0.5, BLIKSEM.vonkenPerTick, BLIKSEM.vonkKleur);
+          // Gele gloed op de plek, die vlak voor de inslag sneller knippert.
+          if (s.qt[i] % (s.qt[i] < 8 ? 2 : 5) === 0) ctx.effecten?.flits?.(x + 0.5, w.roof[z * sx + x] + 0.4, z + 0.5, 2.6, 0xffd21e, 0.2, 0.55);
           // Dichtbij ook een melding in de actiebalk: de vonken op het dak zie je niet als je binnen staat.
           if (!s.qgemeld[i] && Math.hypot(x + 0.5 - px, z + 0.5 - pz) <= BLIKSEM.meldBereik) {
             s.qgemeld[i] = 1;
@@ -88,6 +91,7 @@ export function bliksem() {
 
     stop(ctx) {
       ctx.lucht?.tint(null);
+      ctx.effecten?.sfeer?.('bliksem', null);
     },
   };
 }

@@ -49,16 +49,20 @@ class ServerRampen {
    * @param {() => object[]} o.spelers              levende spelers met positie (zie disasters.js, sctx.spelers)
    * @param {(id, oorzaak) => boolean} [o.dood]      speler laten sterven (Lobby.dood: alleen tijdens het spel)
    * @param {(id, x, y, z) => boolean} [o.teleporteer]  speler verplaatsen (Lobby.teleporteer: alleen levend in het spel)
+   * @param {(id, aan: boolean) => void} [o.opWissel]  een ramp ging aan of uit (meten voor de balans)
    * @param {() => number} [o.random]
    * @param {(...a) => void} [o.log]
    */
-  constructor({ stuurAlle, stuurNaar = () => {}, stuurBlokken, spelers, dood = () => false, teleporteer = () => false, random = Math.random, log = () => {} }) {
+  constructor({ stuurAlle, stuurNaar = () => {}, stuurBlokken, spelers, dood = () => false, teleporteer = () => false, opWissel = () => {}, random = Math.random, log = () => {} }) {
     this.stuurAlle = stuurAlle;
     this.stuurNaar = stuurNaar;
     this.stuurBlokken = stuurBlokken;
     this.spelers = spelers;
     this.opDood = dood;
     this.opTeleporteer = teleporteer;
+    this.opWissel = opWissel;
+    this.intensiteit = {};     // id -> intensiteit in dit potje (balans.md); de lobby zet hem bij de start van het spel
+    this.items = null;         // Items van dit spel (items.js, startItems); null = geen items
     this.random = random;
     this.log = log;
     this.defs = laadServerDelen(log).map(d => ({ id: d.id, server: d.maak() }));
@@ -78,14 +82,18 @@ class ServerRampen {
   /** Nieuwe ronde: de wereld van de gekozen map (een kopie van de blokken; het origineel blijft ongemoeid). */
   nieuweWereld(kaart) {
     this.stopAlles(false);
+    this.alles = null;   // het bewaarde inhaalbericht (en de oude wereld) loslaten
     this.nalopers.clear();
     this.eindeHaken = [];
     this.gehad = [];
+    this.intensiteit = {};
+    this.items = null;
     this.hash = { versie: -1, waarde: 0 };
     if (!kaart) { this.world = null; return; }
     const header = JSON.parse(JSON.stringify(kaart.header));
     extraBlokken(header);   // zelfde extra paletnummers als de browser (lava, obsidiaan)
     this.world = new BlokWereld({ header, blocks: kaart.blocks.slice() });
+    this.world.ruimSier = true;   // de server bepaalt de wereld: losse sierblokken vallen hier (en gaan mee in het bericht)
   }
 
   ctxVoor(entry) {
@@ -93,8 +101,13 @@ class ServerRampen {
     const ctx = {
       world: this.world,
       tps: TPS,
+      intensiteit: this.intensiteit[entry.def.id] ?? 1,   // vast zolang deze ramp aan staat (js/intensiteit.js)
       random: this.random,
       spelers: () => this.spelers(),
+      // Items (docs/disasters/items.md). doelen(): wie wezens zien (onzichtbare spelers niet); gebruik spelers() voor botsingen
+      // en voor wie er nog leeft. slagExtra(id): extra schade (halve hartjes) als deze speler een zwaard vasthoudt; slijt hem.
+      doelen: () => { const l = r.spelers(); return r.items ? r.items.doelen(l) : l; },
+      slagExtra: spelerId => r.items?.slagExtra(spelerId) ?? 0,
       change(list, { settle = 0 } = {}) {
         const plat = r.world.applyChanges(list);
         if (plat.length) r.stuurBlokken(Buffer.from(maakBlokBericht(plat, settle)));
@@ -130,6 +143,7 @@ class ServerRampen {
     entry.ctx = this.ctxVoor(entry);
     this.active.set(id, entry);
     if (!this.gehad.includes(id)) this.gehad.push(id);
+    this.opWissel(id, true);
     // Eerst de lijst (de browser start zijn deel), dan pas de berichten van het server-deel.
     this.stuurLijst();
     try { def.server.start?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} start mislukt: ${e.stack || e.message}`); this.stop(id); return false; }
@@ -141,6 +155,7 @@ class ServerRampen {
     const entry = this.active.get(id);
     if (!entry) return false;
     this.active.delete(id);
+    this.opWissel(id, false);
     // De einde-haak van deze ramp hoort bij dit exemplaar: weg ermee, ook als de ramp voortijdig stopt.
     this.eindeHaken = this.eindeHaken.filter(h => h.id !== id);
     try { entry.def.server.stop?.(entry.ctx, entry.state); } catch (e) { this.log(`ramp ${id} stop: ${e.message}`); }
@@ -176,6 +191,13 @@ class ServerRampen {
   /** Bericht van een browser voor het server-deel van ramp id. */
   ontvang(spelerId, id, b) {
     if (!b || typeof b !== 'object') return;
+    if (this.items) {
+      try {
+        if (id === 'items') { this.items.ontvang(spelerId, b); return; }
+        if (b.soort === 'raak' || Number.isInteger(b.sla)) this.items.sloeg(spelerId);   // slaan: niet meer onzichtbaar
+      } catch (e) { this.log(`items ontvang: ${e.stack || e.message}`); return; }
+    }
+    if (id === 'items') return;
     const entry = this.active.get(id);
     if (entry) {
       try { entry.def.server.ontvang?.(entry.ctx, entry.state, spelerId, b); }
@@ -222,6 +244,21 @@ class ServerRampen {
     return this.hash.waarde;
   }
 
+  /** Alleen de blokken (type 3) en de controle. Het ingepakte bericht wordt bewaard zolang de wereld niet verandert:
+   *  bij het begin van een ronde vragen alle spelers hetzelfde op. */
+  blokkenBijLaden(sendBlok) {
+    if (!this.world || typeof sendBlok !== 'function') return;
+    if (this.alles?.wereld !== this.world || this.alles.versie !== this.world.versie) {
+      const kop = Buffer.alloc(BLOK.kop);
+      kop.writeUInt8(BLOK.alles, 0);
+      this.alles = { wereld: this.world, versie: this.world.versie, buf: Buffer.concat([kop, zlib.gzipSync(maakAllesLijf(this.world), { level: 6 })]) };
+    }
+    try {
+      sendBlok(this.alles.buf);
+      sendBlok(Buffer.from(maakControleBericht(this.controle())));
+    } catch (e) { this.log(`bijLaden versturen: ${e.message}`); }
+  }
+
   /** Voor wie (opnieuw) binnenkomt met een vers geladen map, of wiens controle niet klopte: alle blokken die al
    *  veranderd zijn (type 3: origineel + veranderingen), de rampen die aan staan en per ramp de huidige toestand,
    *  en meteen een controle. send = JSON, sendBlok = binair. */
@@ -231,11 +268,7 @@ class ServerRampen {
       if (typeof fn !== 'function') return;
       try { fn(waarde); } catch (e) { this.log(`bijLaden versturen: ${e.message}`); }
     };
-    const lijf = zlib.gzipSync(maakAllesLijf(this.world), { level: 6 });
-    const kop = Buffer.alloc(BLOK.kop);
-    kop.writeUInt8(BLOK.alles, 0);
-    stuur(sendBlok, Buffer.concat([kop, lijf]));
-    stuur(sendBlok, Buffer.from(maakControleBericht(this.controle())));
+    this.blokkenBijLaden(sendBlok);
     stuur(send, this.lijst());
     for (const [id, entry] of this.active) {
       let b = null;

@@ -99,6 +99,7 @@
   </div>
 </div>
 
+<script src="/skins.js?v=2"></script>
 <script type="importmap">
 { "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }
 </script>
@@ -109,7 +110,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadMap } from '/disasters/js/map.js';
+import { maakLucht, maakWolken } from '/disasters/js/lucht.js';
 import { VoxelWorld } from '/disasters/js/world.js';
+import { zetAoGrens, zonderBatchMatrix } from '/disasters/js/chunkpagina.js';
 import { Player, PLAYER, collisionTable } from '/disasters/js/player.js';
 import { Hud } from '/disasters/js/hud.js';
 import { DisasterManager } from '/disasters/js/disasters.js';
@@ -127,6 +130,8 @@ import { vloerlava } from '/disasters/js/rampen/vloerlava.js';
 import { brekendegrond } from '/disasters/js/rampen/brekendegrond.js';
 import { zinkgat } from '/disasters/js/rampen/zinkgat.js';
 import { earthquake } from '/disasters/js/rampen/earthquake.js';
+import { laserveger } from '/disasters/js/rampen/laserveger.js';
+import { ketting } from '/disasters/js/rampen/ketting.js';
 import { roodlicht } from '/disasters/js/rampen/roodlicht.js';
 import { disco } from '/disasters/js/rampen/disco.js';
 import { aambeeldregen } from '/disasters/js/rampen/aambeeldregen.js';
@@ -151,13 +156,14 @@ import { zuivering } from '/disasters/js/rampen/zuivering.js';
 import { wisselen } from '/disasters/js/rampen/wisselen.js';
 import { weerwolf } from '/disasters/js/rampen/weerwolf.js';
 import { Slaan } from '/disasters/js/slaan.js';
+import { ItemsBrowser } from '/disasters/js/items/items.js';
 import { Pvp } from '/disasters/js/pvp.js';
 import { Wezens } from '/disasters/js/wezens.js';
 import { AndereSpelers, maakPositie, VLAG } from '/disasters/js/spelers.js';
 import { Vuur } from '/disasters/js/vuur.js';
 import { ValBeeld } from '/disasters/js/valbeeld.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
-import { FPS_OPTIES, KWALITEITEN, NIVEAUS, AUTO_TRAPPEN, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
+import { FPS_OPTIES, KWALITEITEN, NIVEAUS, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
 
 const $ = id => document.getElementById(id);
@@ -193,48 +199,18 @@ const scene = new THREE.Scene();
 const horizon = new THREE.Color(0xcfe3f2);
 scene.background = horizon;
 scene.fog = new THREE.Fog(horizon, 90, 330);
-scene.add(new THREE.HemisphereLight(0xe8f2ff, 0x9a8a70, 1.9));
-const sun = new THREE.DirectionalLight(0xfff0d8, 3.0);
+scene.add(new THREE.HemisphereLight(0xdce9ff, 0xae9272, 2.2));   // koel hemellicht tegenover een warme zon
+const sun = new THREE.DirectionalLight(0xffe4b4, 3.3);
 const SUN_DIR = new THREE.Vector3(0.45, 0.8, 0.35).normalize();
 sun.castShadow = true;
 // Schaduwkaart rond de speler (zie followShadow); de grootte hangt af van de kwaliteit (applyLevel).
-sun.shadow.radius = 3;        // zachte schaduwranden
-sun.shadow.blurSamples = 16;
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.0001;    // klein: de diepte loopt over honderden blokken (radius en normalBias: zie setShadow/followShadow)
 scene.add(sun, sun.target);
 
-// Lucht: koepel met kleurverloop + zon.
-let dome = null, sunDisk = null;
-{
-  const geo = new THREE.SphereGeometry(450, 32, 16);
-  const cols = [];
-  const top = new THREE.Color(0x4f8fd8), c = new THREE.Color();
-  for (let i = 0; i < geo.attributes.position.count; i++) {
-    const t = Math.max(0, geo.attributes.position.getY(i) / 450);
-    c.copy(horizon).lerp(top, Math.pow(t, 0.6));
-    cols.push(c.r, c.g, c.b);
-  }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  const domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
-  // Weer van rampen (lucht.tint): de koepel mengt naar de tintkleur (vermenigvuldigen hield de lucht blauw).
-  domeMat.userData.tint = { uLuchtTint: { value: new THREE.Color() }, uLuchtMate: { value: 0 } };
-  domeMat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, domeMat.userData.tint);
-    sh.fragmentShader = 'uniform vec3 uLuchtTint;\nuniform float uLuchtMate;\n' + sh.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uLuchtTint * (0.55 + 0.7 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), uLuchtMate);');
-  };
-  const domeMesh = dome = new THREE.Mesh(geo, domeMat);
-  domeMesh.renderOrder = -1;
-  // De lucht en de wolken horen niet in de diepte voor GTAO: ze zijn (bijna) doorzichtig en geven anders
-  // schaduw in hoeken rond hun randen. De zonneschijf zit ín de koepel en gaat mee.
-  domeMesh.userData.noAO = true;
-  scene.add(domeMesh);
-  const schijf = sunDisk = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xfff6d0, fog: false }));
-  schijf.position.copy(SUN_DIR).multiplyScalar(420);
-  schijf.lookAt(0, 0, 0);
-  domeMesh.add(schijf);
-}
+// Lucht: koepel met kleurverloop en zongloed + zon (js/lucht.js). De lucht en de wolken horen niet in de diepte
+// voor GTAO: ze zijn (bijna) doorzichtig en geven anders schaduw in hoeken rond hun randen.
+const { koepel: dome, zon: sunDisk } = maakLucht(SUN_DIR, horizon);
+scene.add(dome);
 
 const [AO_RADIUS, AO_THICKNESS, AO_SCALE, AO_DEPTHPHI] = (DEBUG ? (params.get('aot') || '1,0.7,1.2,0.4') : '1,0.7,1.2,0.4').split(',').map(Number), PD_RADIUS = 6, AO_REF_FOV = 95;
 const FOV = (DEBUG && Number(params.get('fov'))) || 100;   // ?fov=115 om het sprinten na te bootsen
@@ -266,15 +242,14 @@ function updateAoForFov() {
 gtao.blendIntensity = 1;
 // Glas, water en planten niet meenemen in de diepte voor GTAO (anders vlekken op ruiten).
 // _overrideVisibility is intern in GTAOPass; we verbergen er hier ook onze eigen objecten mee.
-// Glas heeft een onzichtbare dubbelganger (userData.gtaoOnly, zie world.js): die is alleen tijdens de dieptepass
-// van GTAO zichtbaar, zodat de schaduw in hoeken niet door de ruit heen in de kamer erachter wordt uitgerekend.
 // Chunks verder dan AO_AFSTAND doen niet mee: AO reikt maar ±1 blok, dus verre blokken kunnen niets toevoegen.
 // Dat scheelt honderden draw calls per frame in de dieptepass (vooral met de hele map in beeld).
 const AO_AFSTAND = 40;
 {
   const hide = gtao._overrideVisibility.bind(gtao);
   const toon = gtao._restoreVisibility.bind(gtao);
-  const p = new THREE.Vector3(), getoond = [];
+  const p = new THREE.Vector3();
+  zonderBatchMatrix(gtao.normalMaterial);   // tekent ook de chunkpagina's (js/chunkpagina.js)
   const dichtbij = o => {
     const s = o.geometry?.boundingSphere;
     if (!s) return true;
@@ -283,20 +258,15 @@ const AO_AFSTAND = 40;
   };
   gtao._overrideVisibility = () => {
     hide();
+    zetAoGrens(camera.position, AO_AFSTAND);   // de chunks van de wereld kiest js/chunkpagina.js zelf
     scene.traverse(o => {
-      if (o.userData.gtaoOnly) {          // dubbelganger van glas: alleen in deze dieptepass zichtbaar
-        o.visible = dichtbij(o);
-        if (o.visible) getoond.push(o);
-        return;
-      }
       if (o.userData.chunk && !dichtbij(o)) { o.visible = false; gtao._visibilityCache.push(o); return; }
       if (o.userData.noAO && o.visible) { o.visible = false; gtao._visibilityCache.push(o); }
     });
   };
   gtao._restoreVisibility = () => {
     toon();
-    for (const o of getoond) o.visible = false;   // _restoreVisibility zet alles weer aan; deze horen daarna uit
-    getoond.length = 0;
+    zetAoGrens(null);
   };
 }
 composer.addPass(gtao);
@@ -342,6 +312,8 @@ function setShadow(size, radius) {
     sun.shadow.map?.dispose(); sun.shadow.map = null;
     sun.shadow.mapPass?.dispose(); sun.shadow.mapPass = null;
   }
+  // Zachtheid in schaduwpixels, zo gekozen dat de rand op elke kaartgrootte ongeveer even breed is (±0,13 blok).
+  sun.shadow.radius = size >= 4096 ? 3.5 : size >= 2048 ? 2.2 : 1.5;
   SHADOW_R = radius;
   shadowR = -1;   // dekking opnieuw instellen in followShadow
 }
@@ -355,6 +327,7 @@ function followShadow() {
     shadowR = r;
     Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: mapReach * 4 + r });
     sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = Math.max(0.025, 1.2 * (2 * r) / shadowSize);   // tegen strepen, mee met de pixelgrootte
     sunFx = NaN;
     dirty = true;
   }
@@ -381,6 +354,7 @@ let flying = false, player = null;
 let loading = true;   // laadscherm staat nog: klikken start het spel nog niet
 addEventListener('keydown', e => {
   keys.add(e.code);
+  if (locked && !e.repeat && items?.toets(e.code)) e.preventDefault();   // 1-9 en Q (js/items/items.js)
   if (locked && (e.code === 'Space' || e.ctrlKey)) e.preventDefault();
   // Twee keer snel W = sprinten, zoals in Minecraft.
   if (e.code === 'KeyW' && !e.repeat) { const t = performance.now(); if (t - lastW < 300) tapSprint = true; lastW = t; }
@@ -440,7 +414,10 @@ const mobiel = isMobiel() ? new MobielBesturing({
   start() { locked = true; $('cross').hidden = false; $('msg').parentElement.parentElement.hidden = true; },
   pauze() { locked = false; keys.clear(); $('cross').hidden = true; $('msg').parentElement.parentElement.hidden = false; $('msg').textContent = 'Gepauzeerd'; },
 }) : null;
-addEventListener('wheel', e => { speed = Math.max(2, Math.min(80, speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); });
+// Items: rechtermuisknop = gebruiken, scrollwiel = ander vakje (vliegend: snelheid).
+document.addEventListener('mousedown', e => { if (locked && e.button === 2) items?.gebruik(yaw, pitch); });
+addEventListener('contextmenu', e => { if (locked) e.preventDefault(); });
+addEventListener('wheel', e => { if (locked && items?.wiel(e.deltaY)) return; speed = Math.max(2, Math.min(80, speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); });
 
 let spawnIndex = 0, respawnTimer = 0;
 function respawn() {
@@ -477,6 +454,8 @@ const DOOD = { val: 'is te diep gevallen', void: 'viel in de leegte', test: 'tes
   tornado: ['werd gevangen in het oog van een Tornado', 'werd rondgeslingerd door een Tornado'],
   stormloop: ['kon de Stormloop niet ontlopen', 'werd midden in een Stormloop gevangen', 'werd vertrapt tijdens de Stormloop'],
   earthquake: ['viel door een scheur tijdens de Aardbeving', 'werd verrast door de Aardbeving', 'werd opgeslokt door de Aardbeving'],
+  laserveger: ['sprong te laat voor de Laserveger', 'vergat te bukken voor de Laserveger', 'werd in tweeën gesneden door de Laserveger'],
+  ketting: ['werd meegesleurd aan de ketting', 'had het verkeerde maatje aan de ketting', 'was de zwakste schakel van de ketting'],
   gravityshift: ['viel uit de lucht tijdens Gravity Shift', 'kon de omgekeerde besturing niet aan', 'vloog tijdens Gravity Shift ergens tegenaan'],
   // Nog in aanbouw (de agents van deze rampen vullen de teksten in):
   draken: 'werd gepakt door een Draak', withers: 'werd neergeschoten door een Wither', wither: 'verdorde',
@@ -614,6 +593,7 @@ let spawnGroup = null;
 function toggleSpawns() { if (spawnGroup) spawnGroup.visible = !spawnGroup.visible; }
 
 let wezens = null;    // blokkige dieren en later andere wezens (js/wezens.js), ctx.wezens
+let items = null;   // js/items/items.js (docs/disasters/items.md)
 let vuurwerk = null;   // vuurwerkshow bij de uitslag (js/vuurwerk.js)
 let effecten = null;   // vuurbal, rook en schudden voor explosies (js/effecten.js)
 let world, clouds, rampen, hudStatic = '', hudHelp = '';
@@ -646,18 +626,18 @@ function applyLevel(l) {
   if (pr === oudPr && aoScale !== oudAo) resize(); else updateAoForFov();
   setShadow(Math.min(l.schaduw, renderer.capabilities.maxTextureSize), l.straal);
   if (clouds) clouds.visible = l.wolken;
+  if (effecten) effecten.kwaliteit = l.deeltjes;
   renderer.shadowMap.needsUpdate = true;
 }
 function currentLevel() {
-  return settings.kwaliteit === 'auto' ? AUTO_TRAPPEN[auto.trap] : NIVEAUS[settings.kwaliteit];
+  return settings.kwaliteit === 'auto' ? auto.niveau() : NIVEAUS[settings.kwaliteit];
 }
 function setSetting(key, value) {
   settings[key] = value;
   saveSettings(settings);
   if (key === 'kwaliteit') {
     // Terug naar Auto: begin op de stand waar Auto de vorige keer uitkwam (niet meteen op Hoog).
-    if (value === 'auto') auto.trap = settings.autoTrap;
-    auto.reset(); auto.proef = -1;
+    if (value === 'auto') auto.begin(settings.autoTrap);
   }
   if (key === 'volume') { geluid.zetVolume(value); geluid.start(); geluid.stap('steen', 0.6); }   // meteen horen hoe hard
   applyLevel(currentLevel());
@@ -727,9 +707,20 @@ function mist() {
   const dt = dome.material.userData.tint;
   dt.uLuchtTint.value.copy(weer.tint);
   dt.uLuchtMate.value = weer.mate * weer.koepel;
+  dt.uHorizon.value.copy(SKY_BASE);
   dome.visible = b < 1;
+  zongloed();
+  // Wolken kleuren mee met het weer.
+  clouds?.userData.materiaal.color.copy(domeWhite).lerp(weer.tint, weer.mate * 0.6);
 }
 const domeWhite = new THREE.Color(1, 1, 1);
+// Gloed rond de zon: weg bij zwaar weer, groot en oranje bij Zonnevlam.
+const GLOED = new THREE.Color(0xffe2a8), GLOED_VLAM = new THREE.Color(0xff8a30);
+function zongloed() {
+  const u = dome.material.userData.tint, z = weer.zon;
+  u.uGloed.value.copy(GLOED).lerp(GLOED_VLAM, z);
+  u.uGloedSterkte.value = Math.max(0, 1 - 2 * weer.mate) + 2.2 * z;
+}
 function updateWeer(dt) {
   if (weer.blind !== weer.blindDoel) {
     weer.blind = weer.blind < weer.blindDoel ? Math.min(weer.blindDoel, weer.blind + dt) : Math.max(weer.blindDoel, weer.blind - dt);
@@ -744,6 +735,7 @@ function updateWeer(dt) {
     sunDisk.scale.setScalar((1 + 2.2 * z) * puls);
     sunDisk.material.color.copy(SCHIJF_KLEUR).lerp(SCHIJF_VLAM, z);
     sun.color.copy(SUN_KLEUR).lerp(VLAM_KLEUR, z);
+    zongloed();
   }
   if (weer.mate !== weer.doel) {
     const step = dt / 2;
@@ -841,9 +833,20 @@ function showScoreboard() {
 }
 
 // Regen (zie lucht.regen): de shader nu al compileren, dan hapert het niet als de eerste regenramp begint.
+// Shaders vooraf maken zoals ze in het spel gebruikt worden: de composer tekent de scène in zijn eigen buffer, zonder
+// tone mapping. Zonder dat doel maakte three.js een andere variant en werd de goede pas tijdens een ramp gemaakt
+// (vallend puin bij Draken).
+function compileer(object, doelScene = null) {
+  const doel = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.readBuffer);
+  const klaar = renderer.compileAsync(object, camera, doelScene);
+  renderer.setRenderTarget(doel);
+  return klaar;
+}
+
 function maakRegen() {
     const r = new Regen(world);
-    renderer.compileAsync(r.mesh, camera, scene).then(() => {
+    compileer(r.mesh, scene).then(() => {
       r.mesh.visible = weer.regenAan != null;
       if (weer.regenAan != null) r.setColor(weer.regenAan);
       scene.add(r.mesh);
@@ -854,6 +857,7 @@ function maakRegen() {
 // Effecten, wezens en rampen: één keer, bij de eerste wereld (ze blijven bij een volgende wereld bestaan).
 function maakSysteem() {
   effecten = new Effecten(camera, world);
+  effecten.kwaliteit = level?.deeltjes ?? 1;
   scene.add(effecten.group);
   vuurwerk = new Vuurwerk(geluid);
   scene.add(vuurwerk.group);
@@ -880,6 +884,8 @@ function maakSysteem() {
   rampen.register(brekendegrond());
   rampen.register(zinkgat());
   rampen.register(earthquake());
+  rampen.register(laserveger());
+  rampen.register(ketting());
   rampen.register(roodlicht());
   rampen.register(disco());
   rampen.register(aambeeldregen());
@@ -903,6 +909,7 @@ function maakSysteem() {
   rampen.register(zuivering());
   rampen.register(wisselen());
   rampen.register(weerwolf());
+  items = new ItemsBrowser({ scene, rampen, geluid, mobiel: !!mobiel });   // docs/disasters/items.md
   maakRegen();
 }
 
@@ -919,6 +926,7 @@ function koppelSysteem() {
 function ruimWereldOp() {
   if (!world) return;
   rampen?.stopAll();
+  items?.leeg();
   vuurwerk?.stop();
   if (rampen?.ctx.vuur) { rampen.ctx.vuur.dispose(); rampen.ctx.vuur = null; }   // vlambeeld van deze wereld weg
   if (rampen?.ctx.val) { rampen.ctx.val.dispose(); rampen.ctx.val = null; }
@@ -940,6 +948,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   voortgang(0.1, 'Wereld bouwen…');
   await yieldFrame();
   world = new VoxelWorld(map);
+  world.ruimSier = !online;
   world.waterUniforms.uSunDir.value.copy(SUN_DIR);
   scene.add(world.group);   // nu al, zodat je de map achter het laadscherm ziet opbouwen
 
@@ -972,24 +981,9 @@ async function bouwWereld(id, voortgang = loadProgress) {
   }
   const t2 = performance.now();
 
-  // Wolken: platte blokken die langzaam overdrijven.
-  if (clouds) { clouds.removeFromParent(); clouds.traverse(o => o.geometry?.dispose()); }
-  clouds = new THREE.Group();
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, emissive: 0x9aa4b0 });
-  const rand = (() => { let v = 7; return () => (v = (v * 16807) % 2147483647) / 2147483647; })();
-  for (let i = 0; i < 26; i++) {
-    const cloud = new THREE.Group();
-    const parts = 2 + Math.floor(rand() * 4);
-    for (let j = 0; j < parts; j++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(8 + rand() * 16, 3, 6 + rand() * 12), cloudMat);
-      m.position.set(rand() * 14, 0, rand() * 10);
-      cloud.add(m);
-    }
-    cloud.position.set(center.x + (rand() - 0.5) * 500, sy + 35 + rand() * 20, center.z + (rand() - 0.5) * 500);
-    clouds.add(cloud);
-  }
-  clouds.userData.center = center;
-  clouds.userData.noAO = true;   // doorzichtig: niet in de diepte voor GTAO (en scheelt ~90 draw calls per frame)
+  // Wolken: blokwolken (js/lucht.js) die langzaam overdrijven.
+  if (clouds) { clouds.removeFromParent(); clouds.traverse(o => o.geometry?.dispose()); clouds.userData.materiaal.dispose(); }
+  clouds = maakWolken(center, sy);
   clouds.visible = level.wolken;
   scene.add(clouds);
 
@@ -1007,10 +1001,12 @@ async function bouwWereld(id, voortgang = loadProgress) {
   // Onzichtbare muur: de map plus 4 blokken opzij en 24 erboven (dezelfde maten als de server, MUUR in lobby.js).
   player.muur = { x0: -4, x1: sx + 4, z0: -4, z1: sz + 4, y1: sy + 24 };
   if (!rampen) maakSysteem(); else koppelSysteem();
+  items.koppelSpeler(player);
+  if (!online) (await import('/disasters/js/items/oefen.js')).startOefenItems(rampen, world);
   const s = world.stats();
   if (DEBUG) {
     window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
-    window.__disasters = { world, player, hud, geluid, rampen, effecten, vuurwerk, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+    window.__disasters = { world, player, hud, geluid, rampen, items, effecten, vuurwerk, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
     if (params.has('vuurwerk')) vuurwerk.start(world, camera);   // ?vuurwerk: meteen een show (testen)
   }
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
@@ -1021,7 +1017,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   // Alle shaders (scène, schaduw, GTAO) nu al compileren, niet pas bij het eerste beeld: voorkomt haperen na het laden.
   voortgang(0.6, 'Shaders voorbereiden…');
   await yieldFrame();
-  await renderer.compileAsync(scene, camera);
+  await compileer(scene);
   effecten.klaar = true;
   wezens.klaar = true;
   world.warmLight();
@@ -1226,6 +1222,8 @@ function onlineToestand(t) {
   if (t.fase !== 'uitslag' && vuurwerk?.t > 0.5) vuurwerk.stop();
   sch.toestand(t, net.resterend());
   if (!andere && wezens) andere = new AndereSpelers({ scene, wezens });
+  if (andere) andere.onzichtbaar = id => !!items?.onzichtbaar(id);
+  if (t.fase !== 'spel') items?.rust();   // einde van het potje: niets meer in de wereld of in je handen
   if (andere && rampen) rampen.ctx.andere = andere;   // PvP (js/pvp.js): dezelfde AndereSpelers als het beeld
   andere?.lijst(t);
   const jij = jijVan(t);
@@ -1583,6 +1581,7 @@ function rustFpsNu(now) {
   const k = Math.min(1, (now - rustStart) / RUST_FADE);
   return rustNu = rustVan + (doel - rustVan) * k;
 }
+let rekenMs = 0;   // rekentijd van de vorige frame: Auto ziet daaraan of de processor of de videokaart het knelpunt is
 renderer.setAnimationLoop(now => {
   auto.tik(now);
   const rust = rustFpsNu(now);
@@ -1593,8 +1592,9 @@ renderer.setAnimationLoop(now => {
     nextFrame = now - nextFrame > interval ? now + interval : nextFrame + interval;
   }
   const dt = Math.min(0.1, (now - last) / 1000);
-  if (settings.kwaliteit === 'auto' && !rustig) auto.frame(now - last, settings.maxFps);
+  if (settings.kwaliteit === 'auto' && !rustig && !loading && !warmup) auto.frame(now - last, settings.maxFps, rekenMs);
   last = now;
+  const tBegin = performance.now();
   if ((loading || orbit) && mapCenter && !params.has('cam')) orbitCamera(now);
   else if (toeschouwer && cinemaCamera(dt)) { /* camera en fov: js/cinema.js */ }
   else if (toeschouwer && volgCamera()) setFov(FOV, dt);
@@ -1614,6 +1614,7 @@ renderer.setAnimationLoop(now => {
   vuurwerk?.update(dt);
   // Toeschouwer: de speler die je met 1-9 koos krijgt een omlijning (js/spelers.js, gemarkeerd).
   if (andere) { andere.gemarkeerd = toeschouwer && !cinema ? volgId : null; andere.update(dt, net.servertijd(), camera); stuurPositie(now); }
+  if (items && world) items.update({ actief: !!player && !player.dead && !flying && !orbit && !loading && (!online || laatsteToestand?.fase === 'spel'), yaw, pitch, spelers: andere });
   // Cinema-balken alleen als je echt in cinema toekijkt.
   const cinNu = toeschouwer && cinema && !orbit;
   if (cinNu !== cinBeeld) { cinBeeld = cinNu; if (cinNu) cin ||= new Cinema(document.body); cin?.aan(cinNu); }
@@ -1629,6 +1630,7 @@ renderer.setAnimationLoop(now => {
   }
   followShadow();
   composer.render(dt);
+  rekenMs = performance.now() - tBegin;
   frames++;
   // Opwarmen achter het laadscherm: minstens 30 frames, klaar als de laatste 10 frames rustig zijn (of na 5 s).
   if (warmup) {

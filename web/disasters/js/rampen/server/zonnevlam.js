@@ -3,6 +3,7 @@
 // server (modules/disasters/rampen.js laadt deze map vanzelf) en in de oefenmodus in de browser. Uitleg: ../zonnevlam.js.
 
 import { vuurVoor, vuurToestand, vuurOntvang } from '../../vuurlogica.js';
+import { intensiteit } from '../../intensiteit.js';
 
 export const id = 'zonnevlam';
 
@@ -64,7 +65,8 @@ export function maakServer() {
       let vuur = null;
 
       // Zon op willekeurige kolommen: alleen het bovenste blok.
-      for (let h = 0; h < ZONNEVLAM.kolommen; h++) {
+      const kolommen = Math.round(ZONNEVLAM.kolommen * intensiteit(ctx));
+      for (let h = 0; h < kolommen; h++) {
         const c = (rnd() * area) | 0;
         const top = roof[c];
         if (!top) continue;

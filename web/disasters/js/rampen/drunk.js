@@ -406,7 +406,7 @@ export function drunk() {
       if (!s.fb) return;
       if (s.duur !== Infinity && s.nu < s.duur) s.nu++;
       const p = ctx.player?.();
-      const levend = !!p && !p.dead;
+      const levend = !!p && !p.dead && !p.items?.heeft('melk');   // een emmer melk (items.md): even nuchter
       if (!levend) {
         if (s.levend) { s.levend = false; verbergBeeld(s); }
         return;

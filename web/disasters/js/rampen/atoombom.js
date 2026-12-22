@@ -8,7 +8,8 @@
 // 8×8 kolommen, van het midden naar buiten, binnen een tijdsbudget per tick). Berichten: zie dat bestand.
 // Browser-deel (dit bestand): markering en kleur, aftellen, HUD, knalbeeld en de schade voor de eigen speler
 // (in het kwart bij de knal = dood). Online komen de blokken van de server, in de oefenmodus draaien beide delen hier.
-// - Het beeld: een paar knallen (ctx.effecten) over het kwart terwijl het verdwijnt, geen schermflits.
+// - Het beeld: een paddenstoelwolk midden op het kwart, knallen (ctx.effecten) terwijl het verdwijnt, daarna as om je
+//   heen (±18 s, ook nadat de ramp gestopt is). Geen schermflits.
 
 import { ATOOMBOM, maakServer } from './server/atoombom.js';
 
@@ -78,6 +79,9 @@ export function atoombom() {
           ctx.hud?.count(Math.round(over), 'rood');
           if (binnen) ctx.hud?.actionBar([['Wegwezen uit het rode gebied!', 'rood']], 1.2);
         }
+        // Aanzwellend gerommel tijdens het aftellen.
+        const fx = ctx.effecten;
+        if (fx) fx.schud = Math.max(fx.schud || 0, 0.3 * Math.min(1, t / ATOOMBOM.aftellen));
       } else {
         // Rustig aanzwellen in de eerste halve seconde van elke kleur.
         if (m) m.uMarkMate.value = mate * Math.min(1, 0.4 + t * 1.2);
@@ -94,6 +98,17 @@ export function atoombom() {
       const p = ctx.player();
       if (s.box && p && !p.dead && this.binnen(s, p.pos.x, p.pos.z)) p.damage(Infinity, 'atoombom');
       ctx.hud?.message([['De atoombom is ingeslagen!', 'rood']]);
+      const fx = ctx.effecten;
+      if (s.box && fx?.paddenstoel) {
+        const w = ctx.world, [sx, , sz] = w.size, b = s.box;
+        const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2;
+        const maat = omvang(w);
+        const straal = Math.max(45, Math.min(95, maat.breed * 0.65));
+        const grond = maat.grond;
+        fx.paddenstoel(x, grond, z, straal, maat.top - grond + straal * 1.5);
+        fx.trilling?.(x, grond, z, 400, 1.6);
+        fx.sfeer?.('atoombom', 'as', 1, 18);
+      }
     },
 
     // Een paar blokken bovenin de tegel voor de brokstukken van het knalbeeld (ctx.effecten.brokken).
@@ -110,5 +125,23 @@ export function atoombom() {
     stop(ctx) {
       if (ctx.world.markering) ctx.world.markering.uMarkMate.value = 0;
     },
+  };
+}
+
+// Beeld: hoe groot de bebouwing is (kleinste zijde), het grondniveau en het hoogste gebouw, uit de dakhoogtes.
+function omvang(w) {
+  const [sx, , sz] = w.size, daken = [];
+  let x0 = sx, x1 = 0, z0 = sz, z1 = 0;
+  for (let z = 0; w.roof && z < sz; z++) for (let x = 0; x < sx; x++) {
+    const h = w.roof[z * sx + x];
+    if (!(h > 0)) continue;
+    daken.push(h);
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  daken.sort((a, b) => a - b);
+  return {
+    breed: daken.length ? Math.min(x1 - x0, z1 - z0) + 1 : Math.min(sx, sz),
+    grond: daken[Math.floor(daken.length * 0.3)] || 20,
+    top: daken[daken.length - 1] || 40,
   };
 }

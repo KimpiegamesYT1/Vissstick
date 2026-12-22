@@ -10,18 +10,21 @@
 //
 // Beeld: het lijf (armen en benen die lopen) is soort 'speler' in js/wezens.js (één InstancedMesh voor iedereen). De kop
 // is per speler een eigen box: voorop de Discord-profielfoto als 32 x 32 pixels, en hij kijkt omhoog/omlaag (pitch).
+// Op de kop zit zijn skin uit de shop als 3D-hoofddeksel (js/hoofddeksels.js).
 // Toeschouwers (vlag 8) zijn alleen een doorzichtige zwevende kop, zoals in Minecraft; de server stuurt ze alleen naar
 // andere toeschouwers. Naamkaartjes zijn door muren heen te zien, behalve als die speler sluipt.
 // Elke speler wordt VERTRAGING ms in het verleden getekend, tussen twee ontvangen posities in.
 
 import * as THREE from '/vendor/three/three.module.js';
 import { SPELER } from './soorten/speler.js';
+import { maakHoofddeksel, toonHoofddeksel, beweegHoofddeksel, ruimHoofddekselsOp } from './hoofddeksels.js';
 
 // Compact positieformaat (zie modules/disasters/lobby.js): 11 bytes per speler i.p.v. 18.
 // u8 1 · u8 vlaggen · i16 x · i16 y · i16 z (1/64 blok) · i16 yaw · i8 pitch (±127 = ±π/2).
-export const POS = { type: 1, bytes: 11, kop: 10, schaal: 64 };
+export const POS = { type: 1, bytes: 11, kop: 10, schaal: 64, verschil: 5, stil: 0x80, delta: 0x40 };
 export const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
 const VERTRAGING = 100;     // ms achter de server tekenen: dan liggen er bijna altijd twee posities om tussen te zitten
+const VERTRAGING_MAX = 250; // ms: bij een haperende verbinding (zie pasVertragingAan)
 const OUD = 1500;           // ms zonder nieuwe positie: niet meer tekenen (weg, of in een andere fase)
 const NEK = 1.5, NEK_SLUIP = 1.2, OOG = 1.62;
 const KAARTJE_VER = 64;     // blokken: verder weg geen naamkaartje (zoals Minecraft)
@@ -138,6 +141,11 @@ export class AndereSpelers {
     scene.add(this.groep);
     this.spelers = new Map();   // nr -> speler (zie maak)
     this.jijNr = 0;
+    this.onzichtbaar = null;   // (id) => bool, gezet door de pagina: levende spelers zien hem niet (items.md), toeschouwers wel
+    this.vertraging = VERTRAGING; this.piek = 0; this.nieuwste = NaN;   // zie pasVertragingAan
+    // (id) => bool: draagt deze speler zichtbaar een helm (js/items/)? Dan geen skin-hoofddeksel eroverheen.
+    this.helm = null;
+    this.tijd = 0;   // s, voor het zwevende aureool
     this.kopGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
     this.kopGeo.translate(0, 0.25, 0);   // draaipunt = de nek
     this.gemarkeerd = null;   // spelerId met omlijning (de pagina zet dit: toeschouwer en met 1-9 gekozen)
@@ -170,10 +178,12 @@ export class AndereSpelers {
       if (!s.nr || s.nr === this.jijNr) continue;
       nu.add(s.nr);
       const oud = this.spelers.get(s.nr);
-      if (oud && oud.id === s.id && oud.naam === s.naam && oud.avatar === s.avatar) { oud.levend = s.levend; continue; }
+      // Een andere skin wisselt alleen het hoofddeksel: de speler opnieuw maken zou zijn posities kwijtraken.
+      if (oud && oud.id === s.id && oud.naam === s.naam && oud.avatar === s.avatar) { oud.levend = s.levend; this.zetSkin(oud, s.skin); continue; }
       if (oud) this.verwijder(s.nr);
       const sp = this.maak(s);
       sp.levend = s.levend;
+      this.zetSkin(sp, s.skin);
       this.spelers.set(s.nr, sp);
     }
     for (const nr of [...this.spelers.keys()]) if (!nu.has(nr)) this.verwijder(nr);
@@ -191,7 +201,8 @@ export class AndereSpelers {
     const kaartje = maakKaartje(s.naam);
     kaartje.visible = false;
     this.groep.add(kop, kaartje);
-    const sp = { id: s.id, naam: s.naam, avatar: s.avatar, kop, mats, gezicht, kaartje, monsters: [], fase: s.nr * 1.7, geest: false, zicht: null };
+    const sp = { id: s.id, naam: s.naam, avatar: s.avatar, kop, mats, gezicht, kaartje, monsters: [], fase: s.nr * 1.7, geest: false, zicht: null,
+      skin: null, hoed: null };
     // Profielfoto als gezicht, op KOP_N x KOP_N (32 x 32): meer detail dan de oude 16 x 16, nog steeds blokkig.
     if (s.avatar && AVATAR_OK.test(s.avatar)) {
       const im = new Image();
@@ -208,6 +219,17 @@ export class AndereSpelers {
     return sp;
   }
 
+  // Het skin-hoofddeksel (js/hoofddeksels.js) is een kind van de kop: draait, verdwijnt en gaat weg met de kop.
+  // Geometrie en materialen zijn gedeeld, dus hier valt niets vrij te geven. Onbekende of geen skin: niets.
+  zetSkin(sp, skin) {
+    skin = skin || null;
+    if (skin === sp.skin) return;
+    sp.skin = skin;
+    sp.hoed?.removeFromParent();
+    sp.hoed = maakHoofddeksel(skin);
+    if (sp.hoed) sp.kop.add(sp.hoed);
+  }
+
   verwijder(nr) {
     const sp = this.spelers.get(nr);
     if (!sp) return;
@@ -222,20 +244,44 @@ export class AndereSpelers {
   ontvang(buf) {
     if (!(buf instanceof ArrayBuffer) || buf.byteLength < POS.kop) return;
     const v = new DataView(buf);
-    if (v.getUint8(0) !== POS.type) return;
+    const soort = v.getUint8(0);
+    if (soort !== POS.type && soort !== POS.verschil) return;
     const n = v.getUint8(1), tijd = v.getFloat64(2, true);
-    if (!Number.isFinite(tijd) || buf.byteLength < POS.kop + n * POS.bytes) return;
-    for (let i = 0, o = POS.kop; i < n; i++, o += POS.bytes) {
-      const sp = this.spelers.get(v.getUint8(o));
+    if (!Number.isFinite(tijd)) return;
+    if (!(tijd <= this.nieuwste)) this.nieuwste = tijd;
+    // Volledig (type 1) of verschillen (type 5, zie modules/disasters/lobby.js): per speler 2, 8 of 11 bytes.
+    for (let i = 0, o = POS.kop; i < n; i++) {
+      if (o + 2 > buf.byteLength) return;
+      const sp = this.spelers.get(v.getUint8(o)), vlag = v.getUint8(o + 1);
+      const stil = soort === POS.verschil && !!(vlag & POS.stil), delta = soort === POS.verschil && !!(vlag & POS.delta);
+      const lengte = stil ? 2 : delta ? 8 : POS.bytes;
+      if (o + lengte > buf.byteLength) return;
+      const begin = o;
+      o += lengte;
       if (!sp) continue;
-      const x = v.getInt16(o + 2, true) / POS.schaal, y = v.getInt16(o + 4, true) / POS.schaal, z = v.getInt16(o + 6, true) / POS.schaal;
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-      const m = sp.monsters;
-      if (m.length && m[m.length - 1].t >= tijd) continue;
-      m.push({ t: tijd, vlag: v.getUint8(o + 1), x, y, z,
-        yaw: v.getInt16(o + 8, true) / YAW_S, pitch: v.getInt8(o + 10) * (Math.PI / 2) / PITCH_S });
+      const m = sp.monsters, vorig = m[m.length - 1];
+      // Een verschil zonder beginpunt (net binnen): wachten op het volgende volledige bericht.
+      if ((stil || delta) && !vorig) continue;
+      if (vorig && vorig.t >= tijd) continue;
+      let { x, y, z, yaw, pitch } = vorig || {};
+      if (delta) { x += v.getInt8(begin + 2) / POS.schaal; y += v.getInt8(begin + 3) / POS.schaal; z += v.getInt8(begin + 4) / POS.schaal; }
+      else if (!stil) { x = v.getInt16(begin + 2, true) / POS.schaal; y = v.getInt16(begin + 4, true) / POS.schaal; z = v.getInt16(begin + 6, true) / POS.schaal; }
+      if (!stil) {
+        const h = begin + (delta ? 5 : 8);
+        yaw = v.getInt16(h, true) / YAW_S; pitch = v.getInt8(h + 2) * (Math.PI / 2) / PITCH_S;
+      }
+      m.push({ t: tijd, vlag: vlag & 15, x, y, z, yaw, pitch });
       if (m.length > 30) m.splice(0, m.length - 30);
     }
+  }
+
+  // Hoe ver in het verleden we tekenen: groeit mee als berichten onregelmatig binnenkomen (haperende verbinding),
+  // en zakt langzaam terug. Zo staan andere spelers niet telkens even stil.
+  pasVertragingAan(dt, servertijd) {
+    const leeftijd = servertijd - this.nieuwste;   // zo oud is het nieuwste bericht
+    this.piek = Math.max(this.piek - dt * 20, leeftijd > 0 && leeftijd < 400 ? leeftijd : 0);
+    const doel = Math.min(VERTRAGING_MAX, Math.max(VERTRAGING, this.piek + 10));
+    this.vertraging += Math.max(-dt * 20, Math.min(dt * 200, doel - this.vertraging));
   }
 
   // Nieuwe wereld of nieuwe ronde: oude posities vergeten (anders glijdt iemand van de oude plek naar het spawnpunt).
@@ -261,7 +307,9 @@ export class AndereSpelers {
   }
 
   update(dt, servertijd, camera) {
-    const t = servertijd - VERTRAGING, k = this.kudde, o = this.tmp;
+    this.pasVertragingAan(dt, servertijd);
+    this.tijd += dt;
+    const t = servertijd - this.vertraging, k = this.kudde, o = this.tmp;
     let n = 0, markN = -1, kopMark = false;
     for (const sp of this.spelers.values()) {
       if ((this.jijLevend && !sp.levend) || !this.stand(sp, t, servertijd)) { sp.kop.visible = sp.kaartje.visible = false; sp.zicht = null; continue; }
@@ -269,6 +317,7 @@ export class AndereSpelers {
       sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest, sluip };
       // Een toeschouwer kijkt door de ogen van deze speler: dan zie je zijn eigen model niet.
       if (this.binnen !== null && this.binnen !== undefined && sp.id === this.binnen) { sp.kop.visible = sp.kaartje.visible = false; continue; }
+      if (this.jijLevend && this.onzichtbaar?.(sp.id)) { sp.kop.visible = sp.kaartje.visible = false; continue; }
       const mark = !this.jijLevend && !geest && sp.id === this.gemarkeerd;
       if (geest !== sp.geest) {
         sp.geest = geest;
@@ -293,7 +342,18 @@ export class AndereSpelers {
       // Verder weg groter (even groot op het scherm) en iets hoger, zodat het niet in de kop zakt.
       const groei = Math.min(KAARTJE_GROEI, Math.max(1, ver / KAARTJE_VAST)), hk = KAARTJE_HOOGTE * groei;
       sp.kaartje.scale.set(hk * sp.kaartje.userData.breed, hk, 1);
-      sp.kaartje.position.set(o.x, o.y + nek + 0.6 + hk / 2, o.z);
+      // Met een hoofddeksel schuift het kaartje zoveel omhoog als dat boven de kop uitsteekt.
+      let extra = 0;
+      const hoed = sp.hoed;
+      if (hoed) {
+        hoed.visible = !this.helm?.(sp.id);
+        if (hoed.visible) {
+          toonHoofddeksel(hoed, geest, mark);
+          beweegHoofddeksel(hoed, this.tijd + sp.fase);
+          extra = hoed.userData.hoogte;
+        }
+      }
+      sp.kaartje.position.set(o.x, o.y + nek + 0.6 + extra + hk / 2, o.z);
       sp.kaartje.visible = ver < KAARTJE_VER;
       // Sluipen: kaartje niet door muren heen en vager (zoals Minecraft).
       const mat = sp.kaartje.material;
@@ -315,6 +375,7 @@ export class AndereSpelers {
     for (const nr of [...this.spelers.keys()]) this.verwijder(nr);
     this.groep.removeFromParent();
     this.kopGeo.dispose();
+    ruimHoofddekselsOp();
     this.wezens.zet('spelers', null);
   }
 }

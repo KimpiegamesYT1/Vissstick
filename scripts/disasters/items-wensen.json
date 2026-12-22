@@ -1,0 +1,50 @@
+{
+  "area-51": [
+    [28,33,44,"op de rand van de groene glaskoepel"], [80,32,50,"in de top van de oostkoepel"], [56,24,7,"loopbrug onder het glazen dak"], [79,17,9,"wenteltrap achter het groene glas"],
+    [95,18,14,"werkbank in de zijgang van het lab"], [64,8,17,"in de plantenbak van de kweekkamer"], [28,3,77,"bassin in de donkere kelderhal"], [89,12,28,"oranje balkon boven de labhal"],
+    [18,13,36,"proefkamer met de blauwe buizen"], [28,6,56,"tussen de groene tanks"], [17,15,95,"rode zithoek in het woonblok"], [26,25,15,"op het glazen dak van het lab"],
+    [58,25,31,"op de dakbalk boven het atrium"], [47,32,64,"dak van de wachtpost"], [50,2,5,"onder de blauwe zuil van de ontvangsthal"], [8,18,90,"ladderplatform aan het woonblok"], [79,11,95,"daken van de marskramen"]
+  ],
+  "castle": [
+    [45,57,88,"top van de hoogste kasteeltoren"], [45,49,81,"trappenhuis van de hoge toren"], [27,52,35,"kantelen van de westtoren"], [93,46,91,"uitkijktoren in de hoek"], [95,32,17,"toren van de stadsmuur"],
+    [20,19,24,"galerij van de bibliotheek"], [15,22,75,"balkon boven de troonzaal"], [18,18,64,"rode loper van de troonzaal"], [99,33,101,"torenkamer met het bed"],
+    [50,14,82,"kelderhoek onder het kasteel"], [41,21,88,"smalle trap achter de muur"], [72,30,63,"op het standbeeld op het plein"], [55,22,36,"tussen de zwarte daken"], [97,24,59,"houten brug tussen de poorttorens"],
+    [82,37,65,"nok van het grote huis"], [29,35,39,"dakrand boven de binnenplaats"], [10,16,84,"kist in het bos achter het kasteel"], [72,14,39,"kraampje op de markt"], [87,23,88,"dakje onder de hoektoren"]
+  ],
+  "complex": [
+    [25,52,45,"bovenin de glazen koepel, westkant"], [36,52,55,"bovenin de glazen koepel, oostkant"], [28,54,18,"nok van het glazen dak"], [94,54,51,"voorgevel van het glazen dak"], [28,32,33,"hoge roltrap van het atrium"],
+    [28,25,78,"onder de zwevende trap"], [11,35,70,"donkere zaal van de speelhal"], [84,36,31,"gele stoelenkamer"], [44,34,27,"tussen de aquaria"], [18,26,91,"witte trap in het donkere restaurant"],
+    [18,30,100,"zolder van de rode winkel"], [59,25,11,"dienstgang achter de winkels"], [39,23,17,"doodlopend hoekje in de dienstgang"], [59,19,23,"kasten in het magazijn"], [28,14,72,"fontein op de begane grond"],
+    [82,19,85,"brandtrap aan de achterkant"], [95,36,81,"balkon van de glazenwasser"], [16,51,63,"houten trap naar de koepel"], [70,29,51,"roltrap in de oostvleugel"], [3,18,83,"voorraadgang"]
+  ],
+  "crouse-ship": [
+    [101,62,42,"op de rand van de schoorsteen"], [89,56,53,"zonnedek naast de radarmast"], [82,53,44,"stuurhut van de kapitein"], [82,49,30,"zijvleugel van de brug"], [107,21,12,"in het schoepenrad, stuurboord"],
+    [107,21,77,"in het schoepenrad, bakboord"], [98,26,11,"trapje achter het schoepenrad"], [87,15,79,"in de reddingsboot op het water"], [72,22,15,"davit van de reddingsboten"], [129,13,63,"ruim achterin"],
+    [121,13,17,"machinekamer"], [34,16,49,"dubbele trap van de ontvangsthal"], [55,21,36,"klimplant in het atrium"], [89,22,38,"eetzaal"], [29,39,21,"blauw-witte luifel"], [14,31,59,"bank bij het zwembad"],
+    [111,47,62,"luifel van het achterdek"], [123,35,40,"trap bij de klimmuur"], [102,15,33,"trap in de benedengang"]
+  ],
+  "gondola": [
+    [81,19,83,"trap in de domkerk"], [70,19,83,"zuilengang boven de kerkboeken"], [6,6,78,"boekenkamer aan het water"], [18,6,75,"leeskamer met de lamp"], [77,6,57,"in de gondel onder de brug"], [23,6,62,"in de gondel bij de palen"],
+    [23,31,63,"waslijnbrug hoog boven de gracht"], [30,23,66,"vlaggenlijn boven de gracht"], [6,24,58,"loopbrug tussen de daken"], [44,36,6,"nok naast de schoorsteen"], [95,35,50,"dak met uitzicht op de koepel"],
+    [22,34,49,"grote dak in het westen"], [83,20,74,"zuilenrand van de domkerk"], [50,24,16,"brugje naar de klokkentoren"], [69,6,24,"ladder onder de kade"], [78,5,5,"steiger van het bootshuis"], [22,22,26,"dakje van het terras"],
+    [96,32,20,"dakluik in het oosten"], [36,5,87,"achter de klimop aan het water"], [64,24,90,"richel naast de kerkmuur"]
+  ],
+  "monoroal": [
+    [49,20,49,"naast de monorailtrein"], [68,41,29,"dakrand boven de monorailbaan"], [40,27,32,"vlaggenmast op het dakterras"], [64,53,72,"turkoois dak boven de stad"], [89,54,77,"bovenaan het trappenhuis"], [27,52,27,"bij de zendmast"],
+    [16,34,13,"trap in de glazen toren"], [15,17,13,"onder de trap in de lobby"], [68,45,90,"blauwe balie op de bovenste verdieping"], [68,31,90,"blauwe balie in het restaurant"], [74,11,5,"keldertrap van het oranje huis"],
+    [67,17,5,"kamer met het grote raam"], [91,25,47,"nis in het lichte trappenhuis"], [91,37,47,"nis bovenin het trappenhuis"], [12,21,46,"boven de bibliotheek"], [71,23,52,"balkon in de smalle steeg"], [26,13,79,"steegje achter het blauwe huis"],
+    [89,12,6,"bij de geparkeerde bus"], [17,38,90,"dak met de lichtkoepel"], [30,30,92,"balkontrap aan de binnenplaats"], [98,32,40,"rand van het rode dak"], [83,42,32,"witte dakrand in het oosten"], [10,42,60,"hoekje achter de dakmuur"], [82,31,27,"dakterras met het water"]
+  ],
+  "oil-rig": [
+    [34,63,23,"top van de zendtoren"], [37,53,27,"ladder halverwege de zendtoren"], [34,59,47,"op de rand van de ronde tank"], [97,59,50,"in de arm van de grote kraan"], [89,55,50,"cabine van de grote kraan"],
+    [81,58,56,"contragewicht van de kraan"], [8,47,91,"top van de kleine kraan"], [93,24,93,"onder de uitkijkpost in zee"], [8,6,8,"voet van de westelijke zeepost"], [94,6,94,"voet van de oostelijke zeepost"], [93,7,40,"kier tussen de containers op het schip"],
+    [100,12,63,"brug van het vrachtschip"], [59,33,38,"controlekamer"], [33,9,43,"onder het platform bij de pijler"], [73,9,63,"ladder aan de pijler"], [22,36,67,"achter de rode container"], [28,45,40,"brandtrap van het woonblok"],
+    [49,32,70,"balken boven het boorgat"], [70,36,62,"trap langs de gele silo"], [14,27,78,"randje buiten de reling"], [91,16,49,"bovenop de scheepslading"], [23,18,32,"smalle gang onder het dek"], [85,34,46,"luik bij de gele silo"]
+  ],
+  "paradise": [
+    [61,50,35,"midden op de achtbaanbrug"], [79,49,38,"tunnel van de achtbaan"], [70,18,38,"in de voet van de achtbaan"], [46,28,77,"balkon naast het reuzenrad"], [43,19,90,"kraampje onder het reuzenrad"], [86,16,55,"glijgoot van de fontein"],
+    [20,65,28,"rand van het hoogste flatdak"], [8,51,49,"huisje op het dak"], [8,45,49,"zolderkamer met het blauwe kleed"], [11,33,62,"steeg hoog tussen de flats"], [24,34,56,"groene brandtrap"], [28,33,24,"kabel tussen de flats"],
+    [78,40,8,"trappenhuis van het hotel"], [78,56,8,"bovenste trap van het hotel"], [85,11,5,"lobby van het hotel"], [68,11,12,"plantenhoek in de hotellobby"], [79,59,26,"dakterras van het hotel"], [71,45,72,"rand van het zwembaddak"],
+    [90,44,59,"trap naar het dakzwembad"], [53,25,9,"werkplaats op de hoek"], [75,37,93,"open kamer aan zee"]
+  ]
+}

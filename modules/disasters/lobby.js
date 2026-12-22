@@ -43,6 +43,10 @@
  *   server → browser, elke tick:        u8 1 · u8 aantal · f64 servertijd, dan per speler
  *                                       u8 nr · u8 vlaggen · i16 x · i16 y · i16 z · i16 yaw · i8 pitch  (11 bytes)
  *   x/y/z = de voeten; yaw ∈ [-π, π] geschaald naar ±32767; pitch ∈ [-π/2, π/2] geschaald naar ±127.
+ *   Tussen de volledige berichten (elke 0,5 s, en altijd voor een nieuwe of haperende verbinding) gaan verschillen:
+ *   u8 5 · u8 aantal · f64 servertijd, dan per speler u8 nr · u8 vlaggen en daarna
+ *     vlag 128 (stil): niets (zelfde als de vorige keer) · vlag 64: i8 dx · i8 dy · i8 dz (1/64 blok) · i16 yaw · i8 pitch
+ *     · anders: i16 x · i16 y · i16 z · i16 yaw · i8 pitch.
  *   Oud (browser → server, wordt nog gelezen): u8 1 · u8 vlaggen · f32 x · f32 y · f32 z · i16 yaw · i16 pitch (18 bytes).
  *   Vlaggen: 1 sluipen · 2 sprinten · 4 op de grond · 8 toeschouwer (zet de server zelf).
  *   Zichtbaarheid: levende spelers ziet iedereen; toeschouwers zien alleen andere toeschouwers (niet de levenden).
@@ -50,6 +54,9 @@
 
 const { ServerRampen } = require('./rampen');
 const { Golven, leesSoorten, planGolven, GOLVEN } = require('./golven');
+const { gewichtVan } = require('./balans');
+const { PotjeMeting } = require('./balans-meting');
+const { startItems } = require('./items');
 
 const FASES = ['wachten', 'stemmen', 'laden', 'verspreiden', 'spel', 'uitslag'];
 
@@ -74,7 +81,9 @@ const OORZAAK_MAX = 40;
 const klim = (v, max) => Number.isFinite(v) ? Math.max(-max, Math.min(max, Math.round(v))) : 0;
 
 // Posities (zie boven). bytes = oud 18-byte formaat (wordt nog gelezen), compact = nieuw 11-byte formaat.
-const POS = { type: 1, bytes: 18, compact: 11, kop: 10 };
+// verschil = berichttype met verschillen; stil/delta = bits in de vlag-byte van zo'n bericht.
+const POS = { type: 1, bytes: 18, compact: 11, kop: 10, verschil: 5, stil: 0x80, delta: 0x40 };
+const POS_SLEUTEL = 10;                // elke 10 ticks (0,5 s) alles volledig
 const POS_SCHAAL = 64;                 // x/y/z in 1/64 blok (past ruim binnen ±512 blok)
 const POS_PITCH = 127;                 // pitch i8: ±127 = ±π/2
 const VLAG = { sluip: 1, sprint: 2, grond: 4, toeschouwer: 8 };
@@ -107,9 +116,10 @@ class Lobby {
    * @param {(id) => boolean} [o.isAdmin]
    * @param {() => number} [o.random]
    * @param {object} [o.instellingen]  overschrijft STANDAARD
+   * @param {import('./balans-dienst').BalansDienst} [o.balans]  zelflerende balans (balans.md); zonder = standaardbalans
    * @param {string} [o.versie]  versie van de Disasters-code (modules/disasters/versie.js), voor het bijwerken van browsers
    */
-  constructor({ maps, geefPunten = () => {}, isAdmin = () => false, random = Math.random, instellingen = {}, versie = null, log = () => {} }) {
+  constructor({ maps, geefPunten = () => {}, isAdmin = () => false, random = Math.random, instellingen = {}, versie = null, balans = null, log = () => {} }) {
     if (!maps?.length) throw new Error('Disasters: geen maps');
     this.maps = maps;
     this.geefPunten = geefPunten;
@@ -131,6 +141,7 @@ class Lobby {
     this.ronde = Date.now();
     this.botTeller = 0;
     this.vuil = false;               // toestand veranderd → na de tick naar iedereen sturen
+    this.posTeller = 0;              // telt de positierondes (om de zoveel een volledig bericht)
     this.stemVuil = false;           // alleen stemmen veranderd → hooguit 4× per seconde een snapshot (anders bij een stemgolf 20× per seconde ±100 kB/s)
     this.laatsteStuur = 0;           // servertijd van het laatst verstuurde snapshot
     this.rampen = new ServerRampen({
@@ -145,6 +156,7 @@ class Lobby {
           const p = s.pos;
           uit.push({ id: s.id, naam: s.naam, levend: true, pos: { x: p.x, y: p.y, z: p.z, yaw: p.yaw / 32767 * Math.PI,
             pitch: p.pitch / 32767 * Math.PI / 2, grond: !!(p.vlag & VLAG.grond), sluip: !!(p.vlag & VLAG.sluip) } });
+          if (!s.verbonden && !s.bot) uit[uit.length - 1].weg = true;   // even weggevallen (Aan de ketting laat zo iemand los)
         }
         return uit;
       },
@@ -152,10 +164,29 @@ class Lobby {
       // zodat de anti-cheat de sprong niet terugdraait (zie Lobby.dood en Lobby.teleporteer).
       dood: (id, oorzaak) => { const s = this.spelers.get(id); return s ? this.dood(s, oorzaak) : false; },
       teleporteer: (id, x, y, z) => this.teleporteer(id, x, y, z),
+      opWissel: (id, aan) => this.meting?.ramp(id, aan, this.nu),
       random, log,
     });
     this.soorten = leesSoorten(this.rampen.ids());
     this.golven = null;              // Golven van het huidige spel
+    this.balans = balans;
+    this.balansPlan = null;          // plan van dit potje (bevroren), null = standaard
+    this.meting = null;              // PotjeMeting tijdens het spel (alleen met balans)
+    this.beheerd = false;            // de beheerder greep deze ronde in: niet van leren
+    this.metBalans(b => b.koppel(this.soorten));
+  }
+
+  /** Iets met de zelflerende balans doen; een fout daar mag het spel nooit storen. */
+  metBalans(fn) {
+    if (!this.balans) return null;
+    try { return fn(this.balans); } catch (e) { this.log(`balans: ${e.message}`); return null; }
+  }
+
+  /** De meting van dit potje afronden en doorgeven (opslaan en leren doet de balans later, buiten de tick). */
+  meetKlaar(afgebroken = false) {
+    const m = this.meting;
+    this.meting = null;
+    if (m) this.metBalans(b => b.klaar(m.resultaat(this.nu, afgebroken)));
   }
 
   /** Alles wat de rampen al deden naar één speler die net (opnieuw) geladen heeft. */
@@ -176,6 +207,7 @@ class Lobby {
       if (oud.send && oud.sluit) oud.sluit('elders', 4000);
       oud.send = send; oud.sluit = sluit; oud.verbonden = true; oud.wegSinds = 0; oud.laatstActief = nu;
       oud.zichtbaar = true; oud.verborgenSinds = 0;
+      oud.posVol = true; oud.blokAchter = false;
       Object.assign(oud, { naam: user.username, avatar: user.avatar || null, skin: user.skin || null });
       this.vuil = true;
       // Teruggekomen met de wereld nog in de browser: de gemiste blokken en rampen. (Herladen: dat komt bij 'geladen'.)
@@ -258,6 +290,7 @@ class Lobby {
   controleerLeeg() {
     for (const s of this.spelers.values()) if (s.verbonden && !s.bot) return;
     // Niemand (behalve bots) meer verbonden: alles stil.
+    this.meetKlaar(true);
     this.spelers.clear();
     this.fase = 'wachten'; this.eindigt = 0; this.map = null;
     this.golven = null; this.eindfaseAan = false; this.speltijd = 0; this.deelnemers = 0;
@@ -359,31 +392,58 @@ class Lobby {
    *  levenden; toeschouwers zien iedereen. */
   stuurPosities() {
     if (!POS_FASES.has(this.fase)) return;
-    const met = [...this.spelers.values()].filter(s => s.pos && s.verbonden);
+    const met = [];
+    for (const s of this.spelers.values()) {
+      if (s.pos && s.verbonden) met.push(s);
+      else s.vast = null;   // niet meegestuurd: de volgende keer weer volledig
+    }
     if (!met.length) return;
-    const maak = lijst => {
-      const buf = Buffer.alloc(POS.kop + lijst.length * POS.compact);
-      buf.writeUInt8(POS.type, 0); buf.writeUInt8(lijst.length, 1); buf.writeDoubleLE(this.nu, 2);
+    // Wat er nu per speler verstuurd wordt, naast wat de vorige keer verstuurd is (voor de verschillen).
+    for (const s of met) {
+      const p = s.pos, oud = s.vast;
+      const q = { levend: s.levend, vlag: p.vlag | (s.levend ? 0 : VLAG.toeschouwer),
+        x: klim(p.x * POS_SCHAAL, 32767), y: klim(p.y * POS_SCHAAL, 32767), z: klim(p.z * POS_SCHAAL, 32767),
+        yaw: klim(p.yaw, 32767), pitch: klim(p.pitch * POS_PITCH / 32767, POS_PITCH) };
+      s.vast = q;
+      s.stap = null;
+      // Wisselde de speler van levend naar toeschouwer (of andersom), dan zien andere ontvangers hem: volledig.
+      if (!oud || oud.levend !== q.levend) continue;
+      const dx = q.x - oud.x, dy = q.y - oud.y, dz = q.z - oud.z;
+      if (!dx && !dy && !dz && q.yaw === oud.yaw && q.pitch === oud.pitch && q.vlag === oud.vlag) s.stap = 'stil';
+      else if (Math.abs(dx) <= 127 && Math.abs(dy) <= 127 && Math.abs(dz) <= 127) s.stap = [dx, dy, dz];
+    }
+    const heel = this.posTeller++ % POS_SLEUTEL === 0;
+    const maak = (lijst, sleutel) => {
+      let lengte = POS.kop;
+      for (const s of lijst) lengte += sleutel || !s.stap ? POS.compact : s.stap === 'stil' ? 2 : 8;
+      const buf = Buffer.alloc(lengte);
+      buf.writeUInt8(sleutel ? POS.type : POS.verschil, 0); buf.writeUInt8(lijst.length, 1); buf.writeDoubleLE(this.nu, 2);
       let o = POS.kop;
       for (const s of lijst) {
-        const p = s.pos;
-        buf.writeUInt8(s.nr, o); buf.writeUInt8(p.vlag | (s.levend ? 0 : VLAG.toeschouwer), o + 1);
-        buf.writeInt16LE(klim(p.x * POS_SCHAAL, 32767), o + 2);
-        buf.writeInt16LE(klim(p.y * POS_SCHAAL, 32767), o + 4);
-        buf.writeInt16LE(klim(p.z * POS_SCHAAL, 32767), o + 6);
-        buf.writeInt16LE(klim(p.yaw, 32767), o + 8);
-        buf.writeInt8(klim(p.pitch * POS_PITCH / 32767, POS_PITCH), o + 10);
-        o += POS.compact;
+        const q = s.vast, stap = sleutel ? null : s.stap;
+        buf.writeUInt8(s.nr, o++);
+        if (stap === 'stil') { buf.writeUInt8(q.vlag | POS.stil, o++); continue; }
+        buf.writeUInt8(q.vlag | (stap ? POS.delta : 0), o++);
+        if (stap) { for (const d of stap) buf.writeInt8(d, o++); }
+        else { buf.writeInt16LE(q.x, o); buf.writeInt16LE(q.y, o + 2); buf.writeInt16LE(q.z, o + 4); o += 6; }
+        buf.writeInt16LE(q.yaw, o); buf.writeInt8(q.pitch, o + 2); o += 3;
       }
       return buf;
     };
     const levenden = met.filter(s => s.levend);
-    const voorLevend = levenden.length ? maak(levenden) : null;
     // Zijn er geen toeschouwers, dan is de lijst voor kijkers precies dezelfde: geen tweede buffer maken.
-    const voorKijker = levenden.length === met.length ? voorLevend : maak(met);
+    const zelfde = levenden.length === met.length;
+    const bufs = [];   // [levend/heel, levend/verschil, kijker/heel, kijker/verschil], pas maken als iemand hem nodig heeft
     for (const s of this.spelers.values()) {
-      const buf = s.levend ? voorLevend : voorKijker;
-      if (buf && s.sendBin) s.sendBin(buf);
+      if (!s.sendBin) continue;
+      const lijst = s.levend || zelfde ? levenden : met;
+      if (!lijst.length) continue;
+      // Volledig: periodiek, voor een nieuwe of haperende verbinding, en als je van kijkgroep wisselt.
+      const sleutel = heel || s.posVol !== false || s.posGroep !== s.levend;
+      const i = (lijst === met ? 2 : 0) + (sleutel ? 0 : 1);
+      const gelukt = s.sendBin(bufs[i] ||= maak(lijst, sleutel)) !== false;
+      s.posVol = !gelukt;   // overgeslagen (volle buffer): dan klopt zijn beginpunt niet meer
+      s.posGroep = s.levend;
     }
   }
 
@@ -404,6 +464,7 @@ class Lobby {
   dood(s, oorzaak) {
     if (this.fase !== 'spel' || !s.levend) return false;   // buiten het spel (verspreiden) respawnt de browser zelf
     s.levend = false; s.rol = 'toeschouwer';
+    if (!s.bot) this.meting?.dood(oorzaak, s.wegSinds || this.nu);
     this.stuurAlle({ t: 'dood', id: s.id, naam: s.naam,
       oorzaak: typeof oorzaak === 'string' && oorzaak ? oorzaak.slice(0, OORZAAK_MAX) : 'onbekend' });
     this.vuil = true;
@@ -432,6 +493,7 @@ class Lobby {
 
   admin(s, m) {
     const c = this.cfg;
+    if (RAMP_FASES.has(this.fase) && m.actie !== 'punten') { this.beheerd = true; if (this.meting) this.meting.beheerd = true; }
     switch (m.actie) {
       case 'volgende': this.volgendeFase(); break;
       case 'timers':
@@ -526,6 +588,8 @@ class Lobby {
     const besten = this.maps.filter(k => tel.get(k.id) === hoogst);
     this.map = besten[Math.floor(this.random() * besten.length)];
     this.ronde++;
+    this.beheerd = false;
+    this.metBalans(b => b.ververs());
     try { this.rampen.nieuweWereld(this.map.laad?.() || null); }
     catch (e) { this.log(`map ${this.map.id} laden op de server mislukt: ${e.message}`); this.rampen.nieuweWereld(null); }
     this.fase = 'laden'; this.zetTimer(this.cfg.laden);
@@ -565,15 +629,39 @@ class Lobby {
     this.vuil = true;
     if (!n) { this.naarUitslag(); return; }
     this.golven = null; this.eindfaseAan = false;
+    this.startMeting();
+    this.beginItems();
     if (this.cfg.golven) {
       try { this.startGolven(); }
       catch (e) { this.log(`golven starten mislukt: ${e.message}`); this.golven = null; }
     }
   }
 
+  /** Het balansplan van dit potje vastzetten (verandert daarna niet meer) en beginnen met meten. */
+  startMeting() {
+    this.meting = null;
+    this.balansPlan = this.metBalans(b => b.plan());
+    this.rampen.intensiteit = this.balansPlan?.intensiteit || {};
+    this.metBalans(() => {
+      let echt = 0, bots = 0;
+      for (const s of this.spelers.values()) if (s.deelnemer) { if (s.bot) bots++; else echt++; }
+      if (echt) this.meting = new PotjeMeting({ nu: this.nu, map: this.map.id, deelnemers: echt, bots, soorten: this.soorten, plan: this.balansPlan,
+        beheerd: this.beheerd || this.rampen.active.size > 0, normaal: !!this.plan && !Object.keys(this.cfg.golfCfg).length });
+    });
+  }
+
+  /** Items van dit spel (docs/disasters/items.md). Eigen toeval, zodat ze de keuze van de rampen niet verschuiven. */
+  beginItems() {
+    try {
+      const items = startItems(this.rampen, { random: Math.random, opGebruik: (soort, n) => this.meting?.item(soort, n) });
+      if (items) this.meting?.metItems(items.meting());
+    } catch (e) { this.log(`items starten mislukt: ${e.message}`); }
+  }
+
   startGolven() {
     // De speltijd loopt al (de beheerder kan de golven halverwege aanzetten): golven en eindfase volgen de echte klok.
     const uit = new Set(this.rampen.world?.header?.rampenUit || []);   // per map uit te zetten (zoals Hypixel)
+    const balansPlan = this.balansPlan;
     this.golven = new Golven({
       rampen: this.rampen, soorten: this.soorten, speltijd: (this.eindigt - this.spelBegon) / 1000, cfg: this.cfg.golfCfg, random: this.random,
       uit: id => uit.has(id),
@@ -581,8 +669,9 @@ class Lobby {
       // tussendoor weggaan of bijkomen.
       pvp: () => this.pvpSpelers(),
       plan: this.plan,
+      gewicht: balansPlan ? (id, erbij) => gewichtVan(balansPlan, id, erbij) : null,
       log: this.log,
-      opGolf: (nr, van, ids) => { this.stuurAlle({ t: 'golf', nr, van, rampen: ids }); this.vuil = true; },
+      opGolf: (nr, van, ids) => { this.meting?.opGolf(nr, ids); this.stuurAlle({ t: 'golf', nr, van, rampen: ids }); this.vuil = true; },
       opEindfase: s => { this.eindfaseAan = true; this.stuurAlle({ t: 'eindfase', s }); this.vuil = true; },
     });
     this.golven.start(this.spelBegon);
@@ -599,6 +688,7 @@ class Lobby {
       const overlevers = [];
       for (const s of this.spelers.values()) {
         if (!s.deelnemer || !s.levend) continue;
+        if (!s.bot) this.meting?.overleefd(this.nu, s.wegSinds);
         const punten = this.puntenRonde && !s.bot && !s.gast ? this.cfg.punten : 0;
         if (punten) {
           try { this.geefPunten(s.id, s.naam, punten); } catch (e) { this.log(`punten voor ${s.naam} mislukt: ${e.message}`); }
@@ -608,6 +698,7 @@ class Lobby {
       this.fase = 'uitslag'; this.zetTimer(this.cfg.uitslag);
       this.golven = null;
       this.rampen.stopAlles();   // de wereld blijft zoals hij is tot de volgende ronde
+      this.meetKlaar();
       this.stuurAlle({ t: 'uitslag', overlevers, deelnemers: this.deelnemers || 0, puntenAan: !!this.puntenRonde });
       this.vuil = true;
     } finally { this.uitslagBezig = false; }
@@ -650,7 +741,11 @@ class Lobby {
     }
     if (this.fase !== 'wachten') this.controleerLeeg();
     if (this.eindigt && nu >= this.eindigt) this.volgendeFase();
-    for (const s of this.spelers.values()) if (s.inhalen && s.send) { s.inhalen = false; this.rampenBijLaden(s); }
+    for (const s of this.spelers.values()) {
+      if (s.inhalen && s.send) { s.inhalen = false; this.rampenBijLaden(s); }
+      // Trage verbinding die blokberichten oversloeg (server.js): is de achterstand weg, dan in één keer alle blokken.
+      else if (s.blokAchter && s.blokVrij?.()) { s.blokAchter = false; this.rampen.blokkenBijLaden(buf => s.sendBlok?.(buf)); }
+    }
     if (this.fase === 'spel' && this.golven && this.cfg.golven) this.golven.tick(nu);
     if (RAMP_FASES.has(this.fase)) this.rampen.tick();
     if (this.vuil) {

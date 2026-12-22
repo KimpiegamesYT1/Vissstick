@@ -1,6 +1,8 @@
 // Overstroming, server-deel (plan-multiplayer.md stap 6): het water stijgt laag voor laag. Zonder Three.js: draait op de
 // server (modules/disasters/rampen.js laadt deze map vanzelf) en in de oefenmodus in de browser. Uitleg: ../overstroming.js.
 
+import { intensiteit } from '../../intensiteit.js';
+
 export const id = 'overstroming';
 
 export const OVERSTROMING = {
@@ -44,15 +46,17 @@ export function maakServer({ hoogte } = {}) {
           const tiles = [];
           for (let z0 = 0; z0 < sz; z0 += T) for (let x0 = 0; x0 < sx; x0 += T) {
             const list = [];
-            for (let z = z0; z < Math.min(sz, z0 + T); z++) for (let x = x0; x < Math.min(sx, x0 + T); x++)
-              if (w.getBlock(x, y, z) === 0) list.push([x, y, z, s.water]);
+            for (let z = z0; z < Math.min(sz, z0 + T); z++) for (let x = x0; x < Math.min(sx, x0 + T); x++) {
+              const b = w.getBlock(x, y, z);
+              if (b === 0 || w.info[b].material?.sier) list.push([x, y, z, s.water]);   // sierblokken spoelen weg
+            }
             if (list.length) tiles.push(list);
           }
           if (tiles.length) { s.queue = tiles; break; }
         }
         // Eindfase: de hele laag in ±eindLaagTijd, dus een paar tegels per tick.
         s.perTick = s.eind && s.queue ? Math.ceil(s.queue.length / (OVERSTROMING.eindLaagTijd * ctx.tps * 0.8)) : 1;
-        s.wait = s.eind ? 1 : OVERSTROMING.laagTijd * ctx.tps;
+        s.wait = s.eind ? 1 : Math.round(OVERSTROMING.laagTijd * ctx.tps / intensiteit(ctx));
         if (s.queue) ctx.zend({ level: s.level, stijgt: true });
       }
       if (s.queue) {

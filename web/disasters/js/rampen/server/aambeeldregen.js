@@ -17,6 +17,7 @@
 //   { w: [[nr, bx, by, bz, soort], …] }    aambeelden die weg zijn; soort 0 = blok gebroken, 1 = materiaal (heel), -1 = de kaart uit
 
 import { shapeBoxes } from '../../shapes.js';
+import { intensiteit, telOpnieuw } from '../../intensiteit.js';
 
 export const id = 'aambeeldregen';
 
@@ -118,7 +119,7 @@ export function maakServer() {
       // Nieuw aambeeld boven de map.
       let nieuw = null;
       if (--s.random <= 0) {
-        s.random = s.eind ? 1 : A.elke[0] + Math.floor(ctx.random() * (A.elke[1] - A.elke[0] + 1));   // eind: elke tick (2×)
+        s.random = s.eind ? 1 : telOpnieuw(s.random, A.elke[0] + Math.floor(ctx.random() * (A.elke[1] - A.elke[0] + 1)), intensiteit(ctx));   // eind: elke tick (2×)
         if (s.lijst.length < A.max) for (let k = 0; k < 20; k++) {   // een kolom zoeken waar iets staat
           const x = Math.floor(ctx.random() * sx), z = Math.floor(ctx.random() * sz);
           if (!w.roofAt(x, z)) continue;

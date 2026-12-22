@@ -1,7 +1,7 @@
 /**
  * Wie is JSON - een bord opbouwen en renderen.
  *
- * Het bord wordt op de server als SVG opgebouwd en met sharp (librsvg) naar WebP gerenderd.
+ * Het bord wordt op de server als SVG opgebouwd en met sharp (librsvg) naar WebP gerenderd (tekenaar.js).
  * De browser krijgt dus alleen pixels: wie JSON is staat nergens in de pagina, en een klik wordt
  * op de server nagekeken.
  *
@@ -12,7 +12,7 @@
 
 'use strict';
 
-const sharp = require('sharp');
+const tekenaar = require('./tekenaar');
 const art = require('./art');
 const { W, H, THEME_KEYS, buildScene } = require('./scenes');
 
@@ -336,9 +336,7 @@ function fastOpacity(svg) {
 }
 
 function rasterize(svg, scale, quality = 85) {
-  return sharp(Buffer.from(fastOpacity(svg)), { density: 72 * scale, limitInputPixels: false })
-    .webp({ quality, alphaQuality: 90, effort: 2 })
-    .toBuffer();
+  return tekenaar.rasterize(fastOpacity(svg), 72 * scale, quality); // in een apart proces (geheugen, zie tekenaar.js)
 }
 
 function animAtlas(anims) {

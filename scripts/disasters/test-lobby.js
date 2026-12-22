@@ -17,14 +17,31 @@ function posBuf(x, y, z, vlag = 0, yaw = 0, pitch = 0) {
   b.writeInt16LE(yaw, 8); b.writeInt8(Math.max(-127, Math.min(127, Math.round(pitch * 127 / 32767))), 10);
   return b;
 }
-// Posities van de server uitpakken: { tijd, lijst: [{ nr, vlag, x, y, z }] }.
-function leesBatch(b) {
-  const n = b.readUInt8(1), lijst = [];
-  for (let i = 0, o = POS.kop; i < n; i++, o += POS.compact)
-    lijst.push({ nr: b.readUInt8(o), vlag: b.readUInt8(o + 1), x: b.readInt16LE(o + 2) / 64, y: b.readInt16LE(o + 4) / 64, z: b.readInt16LE(o + 6) / 64,
-      yaw: b.readInt16LE(o + 8), pitch: b.readInt8(o + 10) });
-  return { tijd: b.readDoubleLE(2), lijst, lengte: b.length };
+// Posities van de server uitpakken: { tijd, lijst: [{ nr, vlag, x, y, z }] }. vorig (per ontvanger): nr -> de laatste
+// stand, voor de berichten met verschillen (type 5, zie lobby.js).
+function leesBatch(b, vorig) {
+  const type = b.readUInt8(0), n = b.readUInt8(1), lijst = [];
+  let o = POS.kop;
+  for (let i = 0; i < n; i++) {
+    const nr = b.readUInt8(o), vlag = b.readUInt8(o + 1), oud = vorig.get(nr);
+    o += 2;
+    let p;
+    if (type === POS.verschil && vlag & POS.stil) p = { ...oud, vlag: vlag & 15 };
+    else {
+      const delta = type === POS.verschil && vlag & POS.delta;
+      p = { nr, vlag: vlag & 15 };
+      if (delta) { p.x = oud.x + b.readInt8(o) / 64; p.y = oud.y + b.readInt8(o + 1) / 64; p.z = oud.z + b.readInt8(o + 2) / 64; o += 3; }
+      else { p.x = b.readInt16LE(o) / 64; p.y = b.readInt16LE(o + 2) / 64; p.z = b.readInt16LE(o + 4) / 64; o += 6; }
+      p.yaw = b.readInt16LE(o); p.pitch = b.readInt8(o + 2); o += 3;
+    }
+    assert.ok(Number.isFinite(p.x), 'verschil zonder beginpunt');
+    vorig.set(nr, p);
+    lijst.push(p);
+  }
+  assert.strictEqual(o, b.length, 'positiebericht precies uitgelezen');
+  return { type, tijd: b.readDoubleLE(2), lijst, lengte: b.length };
 }
+const isPositie = b => b[0] === POS.type || b[0] === POS.verschil;
 const { attachDisasters } = require('../../modules/disasters/server');
 
 let ok = 0;
@@ -250,7 +267,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   const post = {}, bin = {};
   const verbind = id => {
     const s = lobby.join({ id, username: id }, m => (post[id] ||= []).push(m), t);
-    s.sendBin = b => (bin[id] ||= []).push(leesBatch(b));
+    const vorig = new Map();
+    s.sendBin = b => (bin[id] ||= []).push(leesBatch(b, vorig));
   };
   verbind('p1'); verbind('p2'); verbind('p3');
   const nr = id => lobby.spelers.get(id).nr;
@@ -283,6 +301,22 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   const zien = id => bin[id].at(-1).lijst.map(p => p.nr).sort().join(',');
   check('levende ziet de toeschouwer niet', zien('p2') === '2,3');
   check('toeschouwer ziet iedereen, zichzelf als toeschouwer', zien('p1') === '1,2,3' && bin.p1.at(-1).lijst.find(p => p.nr === 1).vlag & VLAG.toeschouwer);
+  // Verschillen: na het volledige bericht alleen wat veranderde; elke 0,5 s en na een overgeslagen bericht weer volledig.
+  const reeks = [];
+  for (let i = 0; i < 12; i++) {
+    lobby.positie('p3', posBuf(15 + (i % 2) / 64, 5, 10), t);
+    t += 50; lobby.tick(t);
+    reeks.push(bin.p3.at(-1));
+  }
+  check('tussendoor verschillen, periodiek volledig', reeks.filter(b => b.type === POS.type).length >= 1 && reeks.filter(b => b.type === POS.verschil).length >= 9);
+  check('stil 2 bytes, kleine stap 8 bytes', reeks.some(b => b.type === POS.verschil && b.lengte === POS.kop + 2 + 8));
+  check('positie uit verschillen klopt precies', reeks.at(-1).lijst.find(p => p.nr === nr('p3')).x === 15 + 1 / 64);
+  const p3 = lobby.spelers.get('p3'), gewoon = p3.sendBin;
+  p3.sendBin = () => false;   // volle buffer: overgeslagen
+  t += 50; lobby.tick(t);
+  p3.sendBin = gewoon;
+  t += 50; lobby.tick(t);
+  check('na een overgeslagen bericht volledig', bin.p3.at(-1).type === POS.type);
   lobby.leave('p2', t);
   verbind('p4');
   check('vrij nummer hergebruikt', nr('p4') === 4 || nr('p4') === 2);
@@ -310,7 +344,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
     const ws = new WebSocket(`ws://${host}/disasters/ws${query}`, { headers: { cookie: id ? `test=${id}` : '', origin } });
     ws.post = [];
     ws.bin = [];
-    ws.on('message', (d, binair) => { if (binair) { if (d[0] === POS.type) ws.bin.push(leesBatch(d)); } else ws.post.push(JSON.parse(d)); });   // andere binaire berichten: blokken (test-rampen.js)
+    const vorig = new Map();
+    ws.on('message', (d, binair) => { if (binair) { if (isPositie(d)) ws.bin.push(leesBatch(d, vorig)); } else ws.post.push(JSON.parse(d)); });   // andere binaire berichten: blokken (test-rampen.js)
     ws.on('open', () => resolve(ws));
     ws.on('unexpected-response', (req, res) => resolve({ geweigerd: res.statusCode }));
     ws.on('close', (code) => { ws.sluitcode = code; });

@@ -65,6 +65,11 @@ const CSS = `
 .sch .ds-hotbar-naam:not(.sch-naam) { display: none !important; }
 .sch-av { position: absolute; inset: .45em .4em .35em; border-radius: calc(var(--slot-r) * .5); overflow: hidden; display: grid; place-items: center; font-size: .85em; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .sch-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sch .vsk.sch-avbox { position: absolute; inset: .45em .4em .35em; display: block; }
+.sch .vsk.sch-avbox > .sch-av { inset: 0; }
+.sch-wie { display: flex; align-items: center; gap: .6em; min-width: 0; }
+.sch-wie .sch-av { position: relative; inset: auto; flex: none; width: 2em; height: 2em; border-radius: .3em; }
+.sch-uitslag .ds-lijstregel.sch-metskin { padding-top: 1.1em; }
 .sch-spin { width: 1.6em; height: 1.6em; border-radius: 50%; border: .2em solid rgba(255,255,255,.2); border-top-color: var(--accent); animation: sch-draai .9s linear infinite; }
 @keyframes sch-draai { to { transform: rotate(360deg) } }
 `;
@@ -399,7 +404,8 @@ export class Schermen {
   // ----- uitslag -----
   werkUitslag(t, rest) {
     const m = this.m, ov = m.overlevers || [];
-    const sig = JSON.stringify([ov.map(o => [o.id, o.naam, o.punten]), m.deelnemers, m.puntenAan]);
+    const wie = new Map(t.spelers.map(s => [s.id, s]));   // profielfoto en skin van de winnaars
+    const sig = JSON.stringify([ov.map(o => [o.id, o.naam, o.punten, wie.get(o.id)?.avatar, wie.get(o.id)?.skin]), m.deelnemers, m.puntenAan]);
     if (sig !== this.uitSig) {
       this.uitSig = sig;
       const b = this.uitBody; b.textContent = '';
@@ -408,7 +414,10 @@ export class Schermen {
         b.appendChild(el('div', 'sch-sectie', ov.length === 1 ? 'Overleefd (1)' : `Overleefd (${ov.length})`));
         const l = el('div', 'ds-lijst');
         for (const o of ov) {
-          const r = el('div', 'ds-lijstregel'), nm = el('span', '', o.naam);
+          const r = el('div', 'ds-lijstregel'), nm = el('span', 'sch-wie'), s = wie.get(o.id) || o;
+          const foto = this.gezicht(s), metSkin = window.VSkin?.wrap(foto, s.skin) || foto;
+          if (metSkin !== foto) r.classList.add('sch-metskin');
+          nm.append(metSkin, el('span', '', o.naam));
           r.appendChild(nm);
           if (o.punten) r.appendChild(el('span', 'sch-punten', `+${o.punten}`));
           l.appendChild(r);
@@ -424,6 +433,19 @@ export class Schermen {
     }
   }
 
+  // Profielfoto (of gekleurd letterblokje) van een speler.
+  gezicht(s) {
+    const av = el('div', 'sch-av');
+    av.style.background = `hsl(${hash(String(s.id)) % 360} 50% 42%)`;
+    av.textContent = initialen(s.naam);
+    if (s.avatar && AVATAR_OK.test(s.avatar)) {
+      const im = el('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.draggable = false;
+      im.onload = () => { av.textContent = ''; av.appendChild(im); };
+      im.src = s.avatar;
+    }
+    return av;
+  }
+
   // ----- toeschouwer-hotbar -----
   werkHotbar(t, me) {
     let lijst = [];
@@ -437,7 +459,7 @@ export class Schermen {
       if (this.modus.parentElement !== this.sTop) { this.modus.classList.remove('naast'); this.sTop.appendChild(this.modus); }
       return;
     }
-    const sig = lijst.map(s => s.id + '\u0001' + s.naam + '\u0001' + (s.avatar || '')).join('\u0002');
+    const sig = lijst.map(s => s.id + '\u0001' + s.naam + '\u0001' + (s.avatar || '') + '\u0001' + (s.skin || '')).join('\u0002');
     if (sig !== this.hbSig) { this.hbSig = sig; this.bouwHotbar(lijst); }
     this.zet(this.sHb, true);
   }
@@ -452,15 +474,9 @@ export class Schermen {
     lijst.forEach((s, i) => {
       const slot = slots[i]; if (!slot) return;
       slot.querySelector('.ds-gezicht')?.remove();
-      const av = el('div', 'sch-av');
-      av.style.background = `hsl(${hash(String(s.id)) % 360} 50% 42%)`;
-      av.textContent = initialen(s.naam);
-      if (s.avatar && AVATAR_OK.test(s.avatar)) {
-        const im = el('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.draggable = false;
-        im.onload = () => { av.textContent = ''; av.appendChild(im); };
-        im.src = s.avatar;
-      }
-      slot.appendChild(av);
+      const av = this.gezicht(s), metSkin = window.VSkin?.wrap(av, s.skin, { small: true }) || av;
+      if (metSkin !== av) metSkin.classList.add('sch-avbox');
+      slot.appendChild(metSkin);
       slot.addEventListener('pointerenter', () => this.toonNaam(i));
       slot.addEventListener('pointerleave', () => this.toonNaam(this.hbLijst.findIndex(x => x.id === this.hbKeuze)));
     });

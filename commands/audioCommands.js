@@ -38,9 +38,12 @@ function getAudioFiles() {
 
 /**
  * Clean up voice connection and player
+ * @param {object} [alleenVoor] - alleen opruimen als dit nog de huidige verbinding is (niet een nieuwere van een
+ *   volgende /audioplay)
  */
-function cleanupConnection(guildId) {
+function cleanupConnection(guildId, alleenVoor = null) {
   const connection = activeConnections.get(guildId);
+  if (alleenVoor && connection !== alleenVoor) return;
   const player = activePlayers.get(guildId);
 
   if (player) {
@@ -49,8 +52,8 @@ function cleanupConnection(guildId) {
   }
 
   if (connection) {
-    connection.destroy();
     activeConnections.delete(guildId);
+    if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
   }
 }
 
@@ -189,12 +192,25 @@ async function handleAudioCommands(interaction, client) {
 
       activeConnections.set(interaction.guildId, connection);
 
+      // Uit het kanaal gezet of kanaal weg: anders blijft de speler (met ffmpeg-proces en bestand) gepauzeerd bestaan.
+      // Bij verplaatsen verbindt Discord binnen 5 seconden zelf opnieuw.
+      connection.on(VoiceConnectionStatus.Disconnected, async () => {
+        try {
+          await Promise.race([
+            entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
+            entersState(connection, VoiceConnectionStatus.Connecting, 5_000)
+          ]);
+        } catch {
+          cleanupConnection(interaction.guildId, connection);
+        }
+      });
+
       // Wait for connection to be ready
       try {
         await entersState(connection, VoiceConnectionStatus.Ready, 30_000);
       } catch (error) {
         console.error('Fout bij verbinden met voice channel:', error);
-        cleanupConnection(interaction.guildId);
+        cleanupConnection(interaction.guildId, connection);
         await interaction.editReply({
           content: '❌ Kon niet verbinden met het voice channel.'
         });
@@ -216,13 +232,13 @@ async function handleAudioCommands(interaction, client) {
         console.log(`🎵 Klaar met afspelen: ${fileName}`);
         // Auto disconnect after playing
         setTimeout(() => {
-          cleanupConnection(interaction.guildId);
+          cleanupConnection(interaction.guildId, connection);
         }, 1000);
       });
 
       player.on('error', error => {
         console.error('Audio player error:', error);
-        cleanupConnection(interaction.guildId);
+        cleanupConnection(interaction.guildId, connection);
       });
 
       // Subscribe connection to player

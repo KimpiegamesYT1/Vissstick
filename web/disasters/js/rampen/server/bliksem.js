@@ -9,6 +9,7 @@
 
 import { explosieBlokken } from '../../explosie.js';
 import { valExplosie } from '../../valblokken.js';
+import { intensiteit } from '../../intensiteit.js';
 
 export const id = 'bliksem';
 
@@ -78,7 +79,7 @@ export function maakServer() {
       // Nieuwe inslag plannen.
       if (--s.wacht <= 0 && s.n < BLIKSEM.maxTegelijk) {
         const t = BLIKSEM.elke;
-        s.wacht = Math.max(1, Math.round((t[0] + rnd() * (t[1] - t[0])) * ctx.tps / (s.eind ? 2 : 1)));
+        s.wacht = Math.max(1, Math.round((t[0] + rnd() * (t[1] - t[0])) * ctx.tps / (s.eind ? 2 : 1) / intensiteit(ctx)));
         let soort = BLIKSEM_DOEL.willekeurig, c = -1;
         if (stilste) {
           soort = BLIKSEM_DOEL.stil;

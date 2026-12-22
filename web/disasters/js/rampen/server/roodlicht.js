@@ -3,6 +3,8 @@
 // { rood: bool, wissel: true } bij elke wissel (ook bij de start: groen); toestand() voor laatkomers: { rood, fase }.
 // Of je bewoog bij rood en de schade bepaalt de browser voor de eigen speler (zie ../roodlicht.js).
 
+import { intensiteit } from '../../intensiteit.js';
+
 export const id = 'roodlicht';
 
 export const ROODLICHT = {
@@ -21,6 +23,7 @@ export function maakServer() {
     const [a, b] = rood ? ROODLICHT.rood : ROODLICHT.groen;
     s.rood = rood;
     s.duur = a + Math.floor(ctx.random() * (b - a + 1));
+    if (!rood) s.duur = Math.round(s.duur / intensiteit(ctx));   // korter groen = vaker rood; rood en de speling blijven gelijk
     s.fase = 0;
     ctx.zend({ rood, wissel: true });
   };

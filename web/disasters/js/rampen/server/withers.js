@@ -13,6 +13,7 @@
 
 import { explosieBlokken } from '../../explosie.js';
 import { valExplosie } from '../../valblokken.js';
+import { intensiteit } from '../../intensiteit.js';
 
 export const id = 'withers';
 
@@ -118,20 +119,21 @@ export function maakServer() {
     tick(sctx, s) {
       s.tikken++;
       const w = sctx.world, n = s.n, sp = sctx.spelers();
-      kiesDoelen(s, sp);
+      const zie = sctx.doelen?.() ?? sp;   // onzichtbare spelers zien ze niet (items.md); een schedel raakt ze nog wel
+      kiesDoelen(s, zie);
       // Eén zichtlijn per tick, om de beurt.
-      const i0 = s.tikken % n, d0 = speler(sp, s.doel[i0]);
+      const i0 = s.tikken % n, d0 = speler(zie, s.doel[i0]);
       if (d0) {
         const z = zichtlijn(w, s.x[i0], s.y[i0] + S.kopHoogte, s.z[i0], d0.pos.x, d0.pos.y + 1.2, d0.pos.z) ? 1 : 0;
         s.zicht[i0] = z;
         s.zonder[i0] = z ? 0 : s.zonder[i0] + n;
       }
-      zweef(sctx, s, sp);
+      zweef(sctx, s, zie);
       // Schieten.
-      if (sp.length) for (let i = 0; i < n; i++) {
+      if (zie.length) for (let i = 0; i < n; i++) {
         if (--s.cd[i] > 0) continue;
-        s.cd[i] = Math.round(s.rnd(S.wacht) / (s.eind ? 2 : 1));
-        const d = speler(sp, s.doel[i]);
+        s.cd[i] = Math.round(s.rnd(S.wacht) / (s.eind ? 2 : 1) / intensiteit(sctx));
+        const d = speler(zie, s.doel[i]);
         if (d && s.zicht[i]) schiet(sctx, s, i, d);
       }
       // Schedels: vliegen, inslaan.

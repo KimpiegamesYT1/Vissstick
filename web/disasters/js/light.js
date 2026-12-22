@@ -173,56 +173,102 @@ export function relight(size, blocks, props, sky, lamp, r) {
 }
 
 // ---------- Lokaal bijwerken na een blokwijziging (sneller dan de hele regio opnieuw) ----------
-// Daglicht in een regio wordt nog steeds vanaf de kolommen opnieuw opgebouwd (dat is klein), maar het lamplicht
-// niet: een gewone blokwijziging raakt maar een handvol lampen/lichtstralen. We werken het lamplicht daarom bij
+// Een gewone blokwijziging raakt maar een handvol lampen/lichtstralen. We werken het licht daarom bij
 // met twee wachtrijen (eerst doven wat wegviel, dan opnieuw verspreiden vanaf de overgebleven bronnen), precies
 // zoals de klassieke bloklicht-update. De uitkomst is gelijk aan een volledige herberekening (zie test-zinkgat.js).
-let OLD_SKY = new Uint8Array(0);
-function relightSky(size, blocks, sky, cost, r, add) {
+//
+// Daglicht bij het plaatsen van blokken (vallend puin dat landt, water dat stijgt): ook hier alleen doven wat van de
+// oude toestand kwam en daarna opnieuw verspreiden. De hele regio opnieuw kostte 20 tot 45 ms zodra puin verspreid
+// over de map tegelijk landde (de regio is dan de halve map); de uitkomst is precies gelijk.
+let KOL_MARK = new Uint32Array(0), KOL_GEN = 0;
+const KOLOMMEN = new IndexQueue();
+function relightSkyLokaal(size, blocks, sky, cost, changed, add) {
   const [sx, sy, sz] = size, sxz = sx * sz;
-  const need = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) * (r.z1 - r.z0 + 1);
-  if (OLD_SKY.length < need) OLD_SKY = new Uint8Array(need);
-  const old = OLD_SKY;
-  let k = 0;
-  for (let y = r.y0; y <= r.y1; y++)
-    for (let z = r.z0; z <= r.z1; z++) {
-      const row = y * sxz + z * sx;
-      for (let x = r.x0; x <= r.x1; x++, k++) { const i = row + x; old[k] = sky[i]; sky[i] = 0; }
+  const rem = REM_Q, q = SKY_Q, kol = KOLOMMEN;
+  rem.n = q.n = kol.n = 0;
+  if (KOL_MARK.length < sxz) KOL_MARK = new Uint32Array(sxz);
+  if (++KOL_GEN === 0) { KOL_MARK.fill(0); KOL_GEN = 1; }
+  // Kolommen waar iets veranderde of doofde: daar worden rechtstreeks daglicht en de open zijkant opnieuw gezet.
+  const kolom = c => { if (KOL_MARK[c] !== KOL_GEN) { KOL_MARK[c] = KOL_GEN; kol.push(c); } };
+  // 1. Doven: recht zonlicht dat niet meer klopt. `oud` is de bovengrens van het oude rechte licht in deze kolom (dat
+  // wordt naar beneden nooit sterker); alleen waarden die daarvan kunnen komen gaan uit.
+  for (let k = 0; k < changed.length; k++) kolom(changed[k] % sxz);
+  for (let k = 0, n = kol.n; k < n; k++) {
+    let L = 15, oud = 15;
+    for (let y = sy - 1; y >= 0 && (L > 0 || oud > 0); y--) {
+      const j = y * sxz + kol.a[k], c = cost[blocks[j]], nu = sky[j];
+      if (!c) L = 0; else if (c > 1) L = Math.max(0, L - c);
+      if (nu < oud) oud = nu;
+      if (oud > L && nu === oud) { sky[j] = 0; rem.push(j, nu); }
     }
-  const skyQ = SKY_Q;
-  skyQ.n = 0;
-  for (let z = r.z0; z <= r.z1; z++)
-    for (let x = r.x0; x <= r.x1; x++) {
-      let L = 15;
-      for (let y = sy - 1; y >= r.y0 && L > 0; y--) {
-        const i = y * sxz + z * sx + x;
-        const c = cost[blocks[i]];
-        if (!c) break;
-        if (c > 1) L -= c;
-        if (y <= r.y1) { if (L > 0) sky[i] = L; if (L > 1) skyQ.push(i); }
-      }
+  }
+  for (let k = 0; k < changed.length; k++) {
+    const i = changed[k], nu = sky[i];
+    if (nu > 0) { sky[i] = 0; rem.push(i, nu); }
+  }
+  const verwerk = (j, L) => {
+    const lj = sky[j];
+    if (!lj) return;
+    if (lj < L) { sky[j] = 0; rem.push(j, lj); }
+    else if (lj > 1) q.push(j);   // kan niet van i komen: bron voor het herverspreiden
+  };
+  for (let head = 0; head < rem.n; head++) {
+    const i = rem.a[head], L = rem.l[head];
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
+    kolom(rest);
+    if (x + 1 < sx) verwerk(i + 1, L);
+    if (x > 0) verwerk(i - 1, L);
+    if (y + 1 < sy) verwerk(i + sxz, L);
+    if (y > 0) verwerk(i - sxz, L);
+    if (z + 1 < sz) verwerk(i + sx, L);
+    if (z > 0) verwerk(i - sx, L);
+  }
+  // 2. Bronnen terugzetten: recht zonlicht en licht van buiten de map (zie relight).
+  const zet = zetter(sky, rem, add);
+  for (let k = 0; k < kol.n; k++) {
+    const c0 = kol.a[k], z = (c0 / sx) | 0, x = c0 - z * sx;
+    let L = 15;
+    for (let y = sy - 1; y >= 0; y--) {
+      const j = y * sxz + c0, c = cost[blocks[j]];
+      if (!c) break;
+      if (c > 1) L -= c;
+      if (L <= 0) break;
+      if (sky[j] < L) { sky[j] = L; zet.meld(j); if (L > 1) q.push(j); }
     }
-  for (let y = r.y0; y <= r.y1; y++)
-    for (let z = r.z0; z <= r.z1; z++)
-      for (let x = r.x0; x <= r.x1; x++) {
-        const i = y * sxz + z * sx + x;
-        if ((x === 0 || z === 0 || x === sx - 1 || z === sz - 1) && cost[blocks[i]] && sky[i] < 14) { sky[i] = 14; skyQ.push(i); }
+    if (x === 0 || z === 0 || x === sx - 1 || z === sz - 1)
+      for (let y = 0; y < sy; y++) {
+        const j = y * sxz + c0;
+        if (cost[blocks[j]] && sky[j] < 14) { sky[j] = 14; zet.meld(j); q.push(j); }
       }
-  for (let y = r.y0 - 1; y <= r.y1 + 1; y++)
-    for (let z = r.z0 - 1; z <= r.z1 + 1; z++)
-      for (let x = r.x0 - 1; x <= r.x1 + 1; x++) {
-        if (x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 && z >= r.z0 && z <= r.z1) { x = r.x1; continue; }
-        if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
-        const i = y * sxz + z * sx + x;
-        if (sky[i] > 1) skyQ.push(i);
-      }
-  spread(sky, skyQ, size, blocks, cost, r);
-  k = 0;
-  for (let y = r.y0; y <= r.y1; y++)
-    for (let z = r.z0; z <= r.z1; z++) {
-      const row = y * sxz + z * sx;
-      for (let x = r.x0; x <= r.x1; x++, k++) if (sky[row + x] !== old[k]) add(row + x);
-    }
+  }
+  // 3. Licht dat er al was en nu bij de gewijzigde blokken naar binnen kan.
+  for (let k = 0; k < changed.length; k++) {
+    const i = changed[k];
+    const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
+    if (x + 1 < sx && sky[i + 1] > 1) q.push(i + 1);
+    if (x > 0 && sky[i - 1] > 1) q.push(i - 1);
+    if (y + 1 < sy && sky[i + sxz] > 1) q.push(i + sxz);
+    if (y > 0 && sky[i - sxz] > 1) q.push(i - sxz);
+    if (z + 1 < sz && sky[i + sx] > 1) q.push(i + sx);
+    if (z > 0 && sky[i - sx] > 1) q.push(i - sx);
+  }
+  spread(sky, q, size, blocks, cost, null, zet.meld);
+  zet.klaar();
+}
+
+// Meldt alleen blokken waarvan het licht aan het eind echt anders is. Een gedoofd blok krijgt vaak precies zijn oude
+// waarde terug; zonder deze controle werden daar chunks voor herbouwd die niet veranderd waren.
+// rem = de gedoofde blokken met hun oude waarde (elk blok hooguit één keer).
+let DOOF_MARK = new Uint32Array(0), DOOF_GEN = 0;
+function zetter(licht, rem, add) {
+  if (DOOF_MARK.length < licht.length) DOOF_MARK = new Uint32Array(licht.length);
+  if (++DOOF_GEN === 0) { DOOF_MARK.fill(0); DOOF_GEN = 1; }
+  const gen = DOOF_GEN;
+  for (let k = 0; k < rem.n; k++) DOOF_MARK[rem.a[k]] = gen;
+  return {
+    meld: i => { if (DOOF_MARK[i] !== gen) add(i); },
+    klaar: () => { for (let k = 0; k < rem.n; k++) if (licht[rem.a[k]] !== rem.l[k]) add(rem.a[k]); },
+  };
 }
 
 // Alleen blokken weggehaald (naar lucht): daglicht kan daardoor alleen maar stijgen. We herberekenen alleen de
@@ -281,13 +327,13 @@ function updateLamp(size, blocks, cost, emits, lamp, changed, add) {
   // 1. Doven: de oude waarde op elk gewijzigd blok is mogelijk niet meer geldig.
   for (let k = 0; k < changed.length; k++) {
     const i = changed[k], oud = lamp[i];
-    if (oud > 0) { lamp[i] = 0; add(i); rem.push(i, oud); }
+    if (oud > 0) { lamp[i] = 0; rem.push(i, oud); }
   }
   const verwerk = (j, L) => {
-    if (!cost[blocks[j]]) return;   // dicht blok: daar staat geen licht
+    if (!cost[blocks[j]] && !emits[blocks[j]]) return;   // dicht blok: geen licht, behalve een dichte lamp (die blijft bron)
     const lj = lamp[j];
     if (!lj) return;
-    if (lj < L) { lamp[j] = 0; add(j); rem.push(j, lj); }
+    if (lj < L) { lamp[j] = 0; rem.push(j, lj); }
     else if (lj > 1) addQ.push(j);  // kan niet van i komen: bron voor het herverspreiden
   };
   let head = 0;
@@ -301,11 +347,12 @@ function updateLamp(size, blocks, cost, emits, lamp, changed, add) {
     if (z + 1 < sz) verwerk(i + sx, L);
     if (z > 0) verwerk(i - sx, L);
   }
+  const zet = zetter(lamp, rem, add);
   // 2. Nieuwe lampen aanzetten en de buren van alle gewijzigde blokken als bron voor het verspreiden gebruiken.
   for (let k = 0; k < changed.length; k++) {
     const i = changed[k];
     const e = emits[blocks[i]];
-    if (e > 0 && lamp[i] < e) { lamp[i] = e; add(i); if (e > 1) addQ.push(i); }
+    if (e > 0 && lamp[i] < e) { lamp[i] = e; zet.meld(i); if (e > 1) addQ.push(i); }
     const y = (i / sxz) | 0, rest = i - y * sxz, z = (rest / sx) | 0, x = rest - z * sx;
     if (x + 1 < sx && lamp[i + 1] > 1) addQ.push(i + 1);
     if (x > 0 && lamp[i - 1] > 1) addQ.push(i - 1);
@@ -314,12 +361,14 @@ function updateLamp(size, blocks, cost, emits, lamp, changed, add) {
     if (z + 1 < sz && lamp[i + sx] > 1) addQ.push(i + sx);
     if (z > 0 && lamp[i - sx] > 1) addQ.push(i - sx);
   }
-  spread(lamp, addQ, size, blocks, cost, null, add);
+  spread(lamp, addQ, size, blocks, cost, null, zet.meld);
+  zet.klaar();
 }
 
 let CHG_MARK = new Uint32Array(0), CHG_GEN = 0;
 // Werkt licht bij na wijzigingen (changed = de indexen waarvan het bloklicht-eigenschappen veranderden).
-// Geeft alle indexen terug waarvan dag- of lamplicht veranderde.
+// Geeft alle indexen terug waarvan dag- of lamplicht veranderde. r (de regio) is niet meer nodig: het licht zoekt zelf
+// uit hoe ver het reikt.
 export function updateLight(size, blocks, props, sky, lamp, r, changed, alleenWeg = false) {
   const n = size[0] * size[1] * size[2];
   if (CHG_MARK.length < n) CHG_MARK = new Uint32Array(n);
@@ -329,6 +378,6 @@ export function updateLight(size, blocks, props, sky, lamp, r, changed, alleenWe
   const { cost, emits } = lightTables(props);
   updateLamp(size, blocks, cost, emits, lamp, changed, add);
   if (alleenWeg) relightSkyIncrease(size, blocks, sky, cost, changed, add);
-  else relightSky(size, blocks, sky, cost, r, add);
+  else relightSkyLokaal(size, blocks, sky, cost, changed, add);
   return out;
 }
