@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vissstick Snackmaster</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23e2483d'/%3E%3Cg transform='rotate(-28 20 20)'%3E%3Crect x='6' y='14' width='28' height='12' rx='6' fill='%23e9a548'/%3E%3Cpath d='M13 14l5 12M21 14l5 12' stroke='%238a4a14' stroke-width='1.6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
@@ -21,6 +21,11 @@
   button { font: inherit; color: inherit; }
   [hidden] { display: none !important; }
   .app { max-width: 1500px; margin: 0 auto; padding: 14px 16px 24px; }
+  /* Tijdens het spelen is het hele scherm kraam, ook als de browser geen echt volledig scherm heeft (iPhone) */
+  html.speelt { scrollbar-gutter: auto !important; } html.speelt, html.speelt body { overflow: hidden; overscroll-behavior: none; }
+  html.speelt .stage { position: fixed; z-index: 2147482500; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); bottom: auto; height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); min-height: 0; border: 0; border-radius: 0; box-shadow: 0 0 0 120px #2b180f; touch-action: none; }
+  /* connection.js verhuist de chat mee naar het volledige scherm: onder het spelen even weg */
+  .stage .vch { display: none; }
 
   /* Kopregel (zelfde als de andere spellen) */
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -61,16 +66,24 @@
   .narrow { display: none; }
   .ibtn { display: inline-flex; align-items: center; justify-content: center; }
   .ibtn:hover { background: #5a3524; }
-  .ibtn:focus-visible, .cta:focus-visible, .ticket:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .chip.flame { background: #a8431b; padding-left: 9px; gap: 4px; } .chip.flame.f10 { background: #c7431a; } .chip.flame.f20 { background: #e0451f; }
+  .chip.flame svg { width: 14px; height: 17px; flex: none; } .chip.flame.pop { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+  .chip small:empty { display: none; }
+  .ibtn:focus-visible, .cta:focus-visible, .ticket:focus-visible, .skip:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   /* Bestelbon boven een klant */
-  .ticket { position: absolute; left: 0; top: 0; width: 184px; margin: 0; padding: 9px 11px 10px; border: 0; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; border-radius: 12px; box-shadow: 0 6px 18px rgba(40,18,8,.32); z-index: 2; }
-  .ticket::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
+  .ticket { position: absolute; left: 0; top: 0; width: var(--tw, 184px); margin: 0; padding: 9px 11px 10px; border: 0; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; border-radius: 12px; box-shadow: 0 6px 18px rgba(40,18,8,.32); z-index: 2; }
+  .ticket::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
   .ticket.in { animation: tin .35s cubic-bezier(.2,1.5,.4,1); }
   @keyframes tin { from { opacity: 0; scale: .7; } }
   .ticket:hover { background: #fff; } .ticket:hover::after { border-top-color: #fff; }
   .ticket.match { box-shadow: 0 0 0 4px var(--green), 0 6px 18px rgba(40,18,8,.32); }
+  .ticket.match { animation: hopje 1.3s ease-in-out infinite; }
+  @keyframes hopje { 0%,60%,100% { translate: 0 0; } 30% { translate: 0 -4px; } }
+  .ticket.warn { animation: tril .5s; }
+  @keyframes tril { 20%,60% { rotate: -1.6deg; } 40%,80% { rotate: 1.6deg; } }
   .ticket.no { animation: shake .4s; }
+  .ticket .x15 { position: absolute; right: -5px; top: -9px; background: var(--awning); color: #fff; border-radius: 99px; padding: 2px 7px; font-size: 11px; font-weight: 900; line-height: 1.25; }
   @keyframes shake { 20%,60% { translate: -7px 0; } 40%,80% { translate: 7px 0; } }
   .ticket .ln { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; line-height: 1.15; min-height: 27px; }
   .ticket .ln img { width: 30px; height: 26px; object-fit: contain; flex: none; }
@@ -83,6 +96,28 @@
   .ticket .tp.ok { background: #d5f0dc; }
   .ticket .pt { height: 6px; background: #ecd9bd; border-radius: 9px; margin-top: 8px; overflow: hidden; }
   .ticket .pt i { display: block; height: 100%; border-radius: 9px; background: #45b866; transform-origin: left; }
+
+  /* Smalle bon: alleen aantal en plaatje */
+  .compact .ticket { padding: 6px 6px 7px; border-radius: 9px; }
+  .compact .ticket .ln { font-size: 0; min-height: 24px; gap: 3px; } .compact .ticket .ln b { font-size: 15px; min-width: 20px; } .compact .ticket .ln img { width: 34px; height: 26px; }
+  .compact .ticket .tps { gap: 2px; margin-top: 3px; } .compact .ticket .tp { font-size: 9.500px; padding: 2px 4px; gap: 2px; } .compact .ticket .tp i { width: 6px; height: 6px; }
+  .compact .ticket .pt { margin-top: 5px; }
+
+  /* Wat een klant zegt als hij heeft betaald */
+  .say { position: absolute; left: 0; top: 0; background: #fff; color: var(--ink); padding: 6px 11px; border-radius: 12px; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 12px rgba(40,18,8,.25); z-index: 1; animation: fade .25s; }
+  @keyframes fade { from { opacity: 0; } }
+
+  /* Uitleg: pijltje en een paar woorden bij het echte voorwerp */
+  .hint { position: absolute; left: 0; top: 0; z-index: 2; }
+  .hint .arrow { position: absolute; left: 0; top: 0; width: 34px; height: 40px; margin: -40px 0 0 -17px; } .hint.up .arrow { margin-top: 0; }
+  .hint .arrow svg { display: block; width: 100%; height: 100%; animation: wijs 1s ease-in-out infinite alternate; filter: drop-shadow(0 3px 5px rgba(40,18,8,.45)); } .hint.up .arrow svg { scale: 1 -1; }
+  @keyframes wijs { from { transform: translateY(-7px); } }
+  .hint .txt { position: absolute; left: 0; top: 0; width: max-content; background: var(--paper); color: var(--ink); border-radius: 12px; padding: 8px 14px; font-size: 16px; font-weight: 900; white-space: nowrap; box-shadow: 0 6px 18px rgba(40,18,8,.35); }
+  .skip { position: absolute; right: 12px; top: 52px; z-index: 3; border: 0; background: rgba(43,24,15,.6); color: #fff3df; border-radius: 99px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+  /* Pauze: één klik en je gaat verder */
+  .pausewrap { position: absolute; inset: 0; background: rgba(43,24,15,.55); display: grid; place-items: center; z-index: 3; pointer-events: auto; }
+  .pausewrap .card { width: 280px; display: block; text-align: center; } .plain { margin-top: 8px; width: 100%; border: 0; background: none; color: var(--ink2); font-weight: 800; font-size: 15px; padding: 10px; border-radius: 11px; cursor: pointer; } .plain:hover { background: #f3e2c8; }
 
   .tip { position: absolute; left: 0; top: 0; background: rgba(43,24,15,.92); color: #fff3df; padding: 6px 10px; border-radius: 9px; font-size: 13px; font-weight: 700; white-space: nowrap; z-index: 4; }
   .tip small { color: #e8c9ad; font-weight: 700; margin-left: 6px; }
@@ -109,13 +144,16 @@
   .card { pointer-events: auto; width: 370px; max-width: 100%; max-height: 100%; overflow: auto; background: var(--paper); color: var(--ink); border-radius: 18px; padding: 22px 24px; box-shadow: 0 18px 50px rgba(40,18,8,.42); }
   .card h1 { margin: 0; font-size: 34px; font-weight: 900; line-height: 1; letter-spacing: -.5px; color: var(--awning); }
   .card p { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: #6b4a38; font-weight: 600; }
-  .card ol { list-style: none; margin: 15px 0 0; padding: 0; display: grid; gap: 9px; }
-  .card li { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 11px; font-size: 14px; line-height: 1.35; font-weight: 600; color: #5b3a28; }
-  .card li img { width: 46px; height: 40px; object-fit: contain; }
-  .card li b { color: var(--ink); }
   .card dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 16px 0 0; font-weight: 700; font-size: 15px; }
-  .card dt { color: #7b5945; } .card dd { margin: 0; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .card dt { color: #7b5945; } .card dd { margin: 0; text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }
   .card code { background: #f3e2c8; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
+  /* Snackboek: per soort hoeveel je er verkocht hebt */
+  .book { margin-top: 16px; } .book > div { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: var(--ink2); }
+  .book ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+  .book li { background: #f7e8cf; border-radius: 8px; padding: 3px 0 2px; text-align: center; font-size: 10px; font-weight: 800; line-height: 1.2; color: #7b5945; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 2px var(--medal, transparent); }
+  .book li img { display: block; width: 28px; height: 22px; object-fit: contain; margin: 0 auto; }
+  .book li.dicht { opacity: .38; } .book li.dicht img { filter: grayscale(1); }
+  .book li.m1 { --medal: #bf7a45; } .book li.m2 { --medal: #9aa6b2; } .book li.m3 { --medal: #e3ac1e; background: #ffeeb8; }
   .cta { margin-top: 18px; width: 100%; border: 0; border-radius: 13px; padding: 14px; font-weight: 900; font-size: 18px; color: #fff; background: var(--awning); cursor: pointer; box-shadow: 0 4px 0 #982417; }
   .cta:hover { background: #e54d3b; } .cta:active { transform: translateY(3px); box-shadow: 0 1px 0 #982417; }
   .cta:disabled { opacity: .6; cursor: default; }
@@ -123,17 +161,28 @@
 
   @media (max-width: 760px) {
     .app { padding: 8px 8px 14px; }
-    .stage { height: calc(100dvh - 140px); min-height: 500px; }
+    /* Onder het speelvlak blijft plek voor de chatknop */
+    .stage { height: calc(100dvh - 180px); min-height: 440px; }
     .cardwrap { align-items: flex-end; justify-content: center; padding: 12px; }
-    .card { padding: 17px 18px; max-height: 74%; } .card h1 { font-size: 28px; } .card ol { gap: 6px; margin-top: 11px; } .cta { margin-top: 13px; }
-    .topbar { left: 7px; right: 7px; top: 7px; } .chip { padding: 5px 9px; font-size: 12px; min-height: 30px; gap: 5px; } .chip small { font-size: 11px; } .xp { width: 36px; } .ibtn { height: 30px; min-width: 30px; padding: 0 9px; }
+    .card { padding: 17px 18px; } .card h1 { font-size: 28px; } .card dl { margin-top: 11px; gap: 5px 12px; font-size: 14px; } .book { margin-top: 12px; } .cta { margin-top: 13px; }
+    .topbar { left: 7px; right: 7px; top: 7px; gap: 5px; } .chips { gap: 5px; } .skip { right: 7px; top: 44px; } .hint .txt { font-size: 15px; padding: 7px 12px; } .chip { padding: 5px 9px; font-size: 12px; min-height: 30px; gap: 5px; } .chip small { font-size: 11px; } .xp { width: 28px; } .ibtn { height: 30px; min-width: 30px; padding: 0 9px; }
     .wide, .chip.money small { display: none; } .narrow { display: inline; } .chips { flex-wrap: nowrap; }
-    .ticket { width: 80px; padding: 6px 6px 7px; border-radius: 9px; }
-    .ticket .ln { font-size: 0; min-height: 24px; gap: 3px; } .ticket .ln b { font-size: 15px; min-width: 20px; } .ticket .ln img { width: 34px; height: 26px; }
-    .ticket .tps { gap: 3px; margin-top: 3px; } .ticket .tp { font-size: 10px; padding: 2px 5px; gap: 3px; } .ticket .tp i { width: 7px; height: 7px; }
-    .ticket .pt { margin-top: 5px; }
   }
-  @media (prefers-reduced-motion: reduce) { .chip.rush.on, .banner.show, .ticket.no { animation-duration: .01s; } }
+  @media (max-width: 400px) { .topbar .xp { display: none; } }
+  /* Telefoon op zijn kant; zolang de kraam dicht is rechts een strook voor de chatknop */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .app { padding: 8px 56px 8px 8px; } header { margin-bottom: 8px; }
+    .stage { height: calc(100dvh - 118px); min-height: 0; }
+    .topbar { left: 7px; right: 7px; top: 6px; } .chip, .ibtn { min-height: 30px; height: 30px; font-size: 12px; } .chip { padding: 4px 10px; } .chip small { font-size: 11px; } .xp { width: 40px; } .skip { right: 7px; top: 42px; }
+    .cardwrap { padding: 8px 14px; align-items: center; justify-content: flex-start; }
+    .card { width: auto; max-width: 640px; padding: 14px 18px; display: grid; grid-template-columns: minmax(200px, 260px) auto; column-gap: 20px; align-content: center; } .card h1 { font-size: 25px; } .card p { font-size: 13px; margin-top: 6px; }
+    .card > * { grid-column: 1; } .card .side { grid-column: 2; grid-row: 1 / span 6; align-self: center; width: 290px; } .card dl { font-size: 13px; gap: 3px 12px; margin: 0; } .book { margin-top: 8px; } .cta { margin-top: 10px; padding: 10px; font-size: 16px; }
+    .hint .txt { font-size: 14px; padding: 6px 11px; } .banner { top: 30%; } .toast { bottom: 8px; }
+    /* Twee bestelregels naast elkaar, dan blijft de klant zichtbaar */
+    .compact .ticket { padding: 5px 5px 6px; } .compact .ticket .lns { display: grid; grid-template-columns: 1fr 1fr; } .compact .ticket .ln { min-height: 20px; gap: 1px; } .compact .ticket .ln b { font-size: 13px; min-width: 17px; } .compact .ticket .ln img { width: 24px; height: 19px; }
+  }
+  .stage:fullscreen .topbar { margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  @media (prefers-reduced-motion: reduce) { .chip.rush.on, .banner.show, .ticket.no, .ticket.warn { animation-duration: .01s; } .ticket.match, .hint .arrow svg { animation: none; } }
 </style>
 <script src="/skins.js?v=2"></script>
 <script src="/connection.js?v=38"></script>
@@ -152,18 +201,23 @@
   <div class="stage" id="stage">
     <canvas id="c" aria-label="Snackkraam in 3D"></canvas>
     <div class="hud" id="hud">
+      <div class="pausewrap" id="pausewrap" role="dialog" aria-label="Pauze" hidden></div>
       <div class="topbar" id="topbar" hidden>
         <div class="chips">
           <div class="chip money" title="Verdiend in deze dienst"><b id="money">0</b><small>punten</small></div>
           <div class="chip" title="Niveau: help klanten voor nieuwe snacks"><span id="lvl">1</span><div class="xp"><i id="xp"></i></div></div>
           <div class="chip rush" id="rush"><span id="rushT"></span><small id="rushS"></small></div>
+          <div class="chip flame" id="flame" title="Tevreden klanten op rij" hidden><svg viewBox="0 0 14 17" aria-hidden="true"><path d="M7.4 0c.5 3.2 5.6 5 5.6 10.2C13 14 10.300 17 7 17s-6-2.600-6-6.200C1 8.200 2.500 6.800 3.300 5c.8.700 1.300 1.500 1.500 2.500C6.300 5.700 7.500 3.400 7.400 0z" fill="#ffc23d"/><path d="M7.200 8.500c.3 1.900 2.500 2.700 2.500 4.900 0 1.700-1.200 2.800-2.700 2.800s-2.700-1.100-2.700-2.700c0-1.900 2.500-2.600 2.900-5z" fill="#fff0b8"/></svg><span></span></div>
         </div>
         <div class="chips">
           <button class="ibtn" id="mute" type="button"></button>
-          <button class="ibtn" id="closeBtn" type="button">Sluiten</button>
+          <button class="ibtn" id="pauseBtn" type="button" title="Pauze" aria-label="Pauze"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="currentColor"><rect x="4" y="3" width="4.500" height="14" rx="1.500"/><rect x="11.500" y="3" width="4.500" height="14" rx="1.500"/></svg></button>
+          <button class="ibtn" id="closeBtn" type="button" aria-label="Kraam sluiten"><span class="wide">Sluiten</span><svg class="narrow" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg></button>
         </div>
       </div>
       <div id="tickets"></div>
+      <div class="hint" id="hint" role="status" hidden><div class="arrow"><svg viewBox="0 0 34 40" aria-hidden="true"><path d="M12 3h10v17h9L17 37 3 20h9z" fill="#d8402f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="txt"></div></div>
+      <button class="skip" id="skip" type="button" hidden>uitleg overslaan</button>
       <div class="tip" id="tip" hidden></div>
       <div class="banner" id="banner"><b></b><span></span></div>
       <div class="cardwrap" id="cardwrap" hidden><div class="card" id="card"></div></div>
@@ -305,6 +359,8 @@ const sound = (() => {
   }
   return {
     unlock, music,
+    /** Pauze: heel het geluid stil, en daarna verder waar het was */
+    pause(on) { if (ctx) { if (on) ctx.suspend(); else ctx.resume(); } },
     get muted() { return muted; },
     toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.9; try { localStorage.setItem('sm-mute', muted ? '1' : '0'); } catch (e) { /* privémodus */ } },
     frying(n) { if (fry) fry.gain.setTargetAtTime(n ? Math.min(0.3, 0.07 + n * 0.012) : 0, ctx.currentTime, 0.15); },
@@ -320,6 +376,7 @@ const sound = (() => {
     bell() { tone(1568, 0, 0.7, 'sine', 0.07); tone(2349, 0.01, 0.5, 'sine', 0.035); },
     cash() { burst(0, 0.12, 5200, 0.05); [1319, 1760, 2093].forEach((f, i) => tone(f, 0.05 + i * 0.07, 0.35, 'triangle', 0.075)); },
     wrong() { tone(233, 0, 0.16, 'square', 0.04); tone(185, 0.15, 0.25, 'square', 0.04); },
+    warn() { tone(880, 0, 0.3, 'sine', 0.045); tone(740, 0.16, 0.4, 'sine', 0.04); },
     rush() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.25, 'square', 0.045)); },
     level() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.5, 'triangle', 0.075)); }
   };
@@ -1374,7 +1431,10 @@ function trayBack(p) {
   if (i < 0) { toast('Je uitlekrek ligt vol.'); return; }
   tray.pieces[tray.pieces.indexOf(p)] = null; rack[i] = p;
   const to = rackPos(i); to.y += LOOK[p.key].y;
-  fly(p, gRack, to, { where: 'rack' }); updateTickets();
+  fly(p, gRack, to, { where: 'rack' });
+  // Leeg bakje: saus zonder snack blijft niet liggen
+  if (!tray.pieces.some(Boolean)) { tray.toppings.forEach(discard); tray.toppings.clear(); }
+  updateTickets();
 }
 function addTopping(key) {
   const b = bottles[key], t = TP[key];
@@ -1413,18 +1473,21 @@ function addCustomer(order) {
   if (slot === undefined) return;
   const p = person(order.look), side = slot < 2 ? -1 : 1;
   p.g.position.set(side * (portrait ? 3.4 : 5.2), 0, CUSTOMER_Z - 0.55); p.g.rotation.y = -side * Math.PI / 2; scene.add(p.g);
-  const c = { ...p, order, slot, state: 'in', goal: V3(slotX[slot], 0, CUSTOMER_Z), born: performance.now(), t: 0, hop: 0, ticket: null, sending: false };
+  const c = { ...p, order, slot, state: 'in', goal: V3(slotX[slot], 0, CUSTOMER_Z), born: nowMs(), t: 0, hop: 0, ticket: null, sending: false };
   // Alleen wat boven de toonbank uitkomt
   c.hit = hit(p.g, new THREE.BoxGeometry(0.56, 0.96, 0.3), { type: 'customer', c }, 0, 1.52 / p.scale, 0);
   setMood(c, 'oke'); customers.push(c);
+  if (!hints.off && (order.tutorial || me.stats.served === 0) && !tut.c) tut.c = c;
 }
+// Op de bon dezelfde korte namen als op de flessen
+const SHORT = { zoet: 'Zoet', chili: 'Chili', mayo: 'Mayo', suiker: 'Suiker', sate: 'Saté' };
 function showTicket(c) {
   const o = c.order;
   const lines = o.lines.map(l => el('div', { class: 'ln', 'data-k': l.snack }, [el('b', { text: `${l.qty}×` }), el('img', { src: thumbs[l.snack], alt: '' }), el('span', { text: SN[l.snack].name })]));
-  const tops = o.toppings.map(k => el('span', { class: 'tp', 'data-t': k }, [el('i', { style: `background:${cssColor(SAUCE[k])}` }), TP[k].name.replace('Zoete saus', 'Zoet').replace('Mayonaise', 'Mayo')]));
+  const tops = o.toppings.map(k => el('span', { class: 'tp', 'data-t': k }, [el('i', { style: `background:${cssColor(SAUCE[k])}` }), SHORT[k] || TP[k].name]));
   c.bar = el('i');
-  c.ticket = el('button', { class: 'ticket in', type: 'button', 'aria-label': `Bestelling: ${o.lines.map(l => `${l.qty} ${SN[l.snack].name}`).join(', ')}${o.toppings.length ? `, met ${o.toppings.map(k => TP[k].name).join(' en ')}` : ''}. Klik om het bakje te geven.`, onclick: () => giveTo(c) }, [...lines, tops.length ? el('div', { class: 'tps' }, tops) : null, el('div', { class: 'pt' }, c.bar)]);
-  c.ticket.addEventListener('animationend', () => c.ticket.classList.remove('in', 'no'));
+  c.ticket = el('button', { class: 'ticket in', type: 'button', 'aria-label': `Bestelling: ${o.lines.map(l => `${l.qty} ${SN[l.snack].name}`).join(', ')}${o.toppings.length ? `, met ${o.toppings.map(k => TP[k].name).join(' en ')}` : ''}. Klik om het bakje te geven.`, onclick: () => giveTo(c) }, [o.rush ? el('span', { class: 'x15', text: `${fmt(cfg.rushBonus)}×`, title: 'Kwam in de rush: betaalt meer' }) : null, el('div', { class: 'lns' }, lines), tops.length ? el('div', { class: 'tps' }, tops) : null, el('div', { class: 'pt' }, c.bar)]);
+  c.ticket.addEventListener('animationend', e => e.target.classList.remove('in', 'no', 'warn'));
   $('tickets').append(c.ticket); updateTickets(); sound.bell();
 }
 /** Wat klopt er al? Groen op de bon = ligt in je bakje */
@@ -1442,7 +1505,7 @@ function updateTickets() {
   for (const c of customers) {
     if (!c.ticket) continue;
     const r = compare(c.order);
-    c.ticket.classList.toggle('match', r.ok);
+    c.match = r.ok; c.ticket.classList.toggle('match', r.ok);
     c.ticket.querySelectorAll('.ln').forEach((n, i) => { const l = c.order.lines[i], h = r.lines[l.snack]; n.classList.toggle('ok', h === l.qty); const show = h && (h < l.qty || (alone && h > l.qty)); n.classList.toggle('over', show && h > l.qty); n.firstChild.textContent = show ? `${h}/${l.qty}` : `${l.qty}×`; });
     c.ticket.querySelectorAll('.tp').forEach(n => n.classList.toggle('ok', tray.toppings.has(n.dataset.t)));
   }
@@ -1456,7 +1519,7 @@ function whatsWrong(o) {
 }
 const sleep = ms => new Promise(res => setTimeout(res, ms));
 async function giveTo(c) {
-  if (c.state !== 'wait' || c.sending || tray.away) return;
+  if (c.state !== 'wait' || c.sending || tray.away || shift.paused) return;
   if (tray.pieces.some(p => p && p.where === 'fly')) return;
   if (!compare(c.order).ok) {
     toast(tray.pieces.some(Boolean) ? whatsWrong(c.order) : 'Je bakje is nog leeg.'); sound.wrong(); c.shake = 0.5; if (c.ticket) { c.ticket.classList.remove('no'); void c.ticket.offsetWidth; c.ticket.classList.add('no'); }
@@ -1469,14 +1532,71 @@ async function giveTo(c) {
   const from = t.g.getWorldPosition(V3()), size = t.g.getWorldScale(V3()).x; scene.add(t.g); t.g.position.copy(from);
   tween(0.55, (k, raw) => { const to = c.g.position.clone().add(V3(0, 1.14, 0.36)); t.g.position.lerpVectors(from, to, k); t.g.position.y += Math.sin(Math.PI * raw) * 0.3; t.g.scale.setScalar(lerp(size, 0.68, k)); }, { done: () => { c.tray = t; } });
   const body = { stall: shift.id, order: c.order.id, items: Object.fromEntries(c.order.lines.map(l => [l.snack, l.qty])), toppings: c.order.toppings, quality, burnt: burntSince };
-  let res = await post('/api/snackmaster/serve', body);
-  for (let i = 0; i < 4 && res.code === 'fast'; i++) { await sleep(1300); res = await post('/api/snackmaster/serve', body); }
-  if (!res.ok) { toast(res.message, true); leave(c, false); if (res.code === 'closed') stallLost(); return; }
-  burntSince = 0; shift.earned += res.points; shift.served++; shift.streak = res.streak; shift.best = Math.max(shift.best, res.streak);
-  me.balance = res.balance; const oldLevel = me.stats.level; me.stats = res.stats;
+  const id = shift.id, early = c.left;
+  let res, tries = 0;
+  // Haperende verbinding: dezelfde bestelling nog een paar keer sturen. De server betaalt hem maar één keer uit
+  for (;;) {
+    await pauseSync; res = await post('/api/snackmaster/serve', body);
+    if (res.ok || !['fast', 'offline', 'limit', 'paused'].includes(res.code) || tries >= (res.code === 'fast' ? 6 : 3)) break;
+    if (res.code === 'paused') sendPause(shift.paused);
+    if (res.code === 'offline' && !tries) toast('Even geen verbinding, ik probeer het nog eens…');
+    await sleep(res.code === 'fast' ? 1300 : 1000 * 2 ** tries); tries++;
+    while (shift.paused) await sleep(200);
+  }
+  if (res.ok) { burntSince = 0; if (Number.isFinite(res.balance)) me.balance = res.balance; }
+  if (!shift.active || id !== shift.id) { if (res.ok) { me.stats = { ...me.stats, ...res.stats }; renderBalance(true); } return; }
+  if (res.code === 'login') { loginLost(); return; }
+  if (res.code === 'closed') { stallLost(); return; }
+  if (!res.ok) {
+    toast(res.code === 'gone' ? res.message : res.code === 'offline' ? 'Geen verbinding. Je bakje staat weer klaar, probeer het zo nog eens.' : res.message, true);
+    while (c.tray !== t) await sleep(80);
+    if (!shift.active || id !== shift.id) return;
+    c.tray = null; c.arms.forEach((a, i) => a.rotation.set(0, 0, (i ? 1 : -1) * 0.12)); c.sending = false; takeBack(t);
+    if (res.code === 'gone') leave(c, false);
+    return;
+  }
+  shift.earned += res.points; shift.served++; shift.streak = res.streak; shift.best = Math.max(shift.best, res.streak);
+  const oldLevel = me.stats.level; me.stats = { ...me.stats, ...res.stats }; setPhase(res.phase);
   await sleep(250);
-  pay(c, res); renderHud(true); renderBalance(true);
+  if (!shift.active || id !== shift.id) return;
+  pay(c, res); renderHud(true); renderBalance(true); setTimeout(() => speak(c, quality, early), 850);
+  if (c === tut.c) tut.done = clock + 2.6;
   if (res.levelUp) setTimeout(() => levelUp(oldLevel), 1100);
+  if (res.starUp) setTimeout(starUp, 1100);
+}
+/** De verkoop ging niet door: het bakje komt met alles erin terug op het werkblad */
+function takeBack(t) {
+  const list = t.pieces.filter(Boolean);
+  if (!tray.pieces.some(Boolean) && !tray.away) {
+    dropTray(tray); tray = t; t.away = false;
+    const from = gPrep.worldToLocal(t.g.position.clone()), s0 = t.g.scale.x / gPrep.scale.x; gPrep.add(t.g); t.g.rotation.set(0, 0, 0);
+    tween(0.5, (k, raw) => { t.g.position.lerpVectors(from, TRAY_AT, k); t.g.position.y += Math.sin(Math.PI * raw) * 0.3; t.g.scale.setScalar(lerp(s0, 1, k)); });
+    targets.push(t.hit, ...list.map(p => p.hit)); t.g.add(t.hit); list.forEach(p => p.g.add(p.hit));
+  } else {
+    // Er ligt al iets in het nieuwe bakje: dan naar het rek, en anders naar waar nog plek is
+    for (const p of list) {
+      targets.push(p.hit); p.g.add(p.hit);
+      const i = rack.indexOf(null), k = tray.pieces.indexOf(null), b = baskets.find(x => !x.busy && x.pieces.includes(null));
+      if (i >= 0) { rack[i] = p; const to = rackPos(i); to.y += LOOK[p.key].y; fly(p, gRack, to, { where: 'rack' }); }
+      else if (k >= 0) { tray.pieces[k] = p; const to = trayPos(k); to.y += LOOK[p.key].y; fly(p, tray.g, to, { where: 'tray', scale: 0.93 }); }
+      else if (b) putInBasket(p, b);
+    }
+    trays.delete(t); discard(t.g);
+  }
+  updateTickets();
+}
+const SAY = {
+  goud: ['Lekker krokant!', 'Mooi goudbruin!', 'Hier kom ik voor terug.', 'Wat ruikt dat goed!', 'Precies goed zo.', 'Mmm, dank je!', 'De beste van de markt.'],
+  donker: ['Beetje donker, wel lekker.', 'Lekker knapperig, zeg!', 'Mag iets lichter, hoor.', 'Goed doorbakken!'],
+  snel: ['Dat ging vlot!', 'Zo, dat is snel!', 'Nu al klaar? Top!'],
+  traag: ['Het wachten waard.', 'Eindelijk eten!', 'Ik had zo’n trek!']
+};
+let saidLast = '';
+function speak(c, quality, left) {
+  if (!customers.includes(c)) return;
+  const list = quality < 0.99 ? SAY.donker : left > 0.75 && Math.random() < 0.6 ? SAY.snel : left < 0.3 ? SAY.traag : SAY.goud, pool = list.filter(x => x !== saidLast);
+  saidLast = pool[Math.floor(Math.random() * pool.length)];
+  c.say = el('div', { class: 'say', text: saidLast }); c.sayTo = clock + 2.3; $('tickets').append(c.say);
 }
 function pay(c, res) {
   sound.cash(); setMood(c, 'blij'); c.hop = 1;
@@ -1507,34 +1627,122 @@ function stepCustomers(dt, time) {
       else { const near = Math.abs(dx) < 0.45, tz = near ? c.goal.z : CUSTOMER_Z - 0.55, vz = tz - g.position.z, n = Math.hypot(dx, vz) || 1, v = Math.min(dist, dt * 1.95); g.position.x += dx / n * v; g.position.z += vz / n * v; g.rotation.y = lerp(g.rotation.y, Math.atan2(dx, vz), Math.min(1, dt * 9)); walkPose(c, time, 1); }
     } else if (c.state === 'wait') {
       g.rotation.y = lerp(g.rotation.y, 0, Math.min(1, dt * 8)); g.position.x = lerp(g.position.x, c.goal.x, Math.min(1, dt * 4)); walkPose(c, 0, 0); c.legs.forEach(l => { l.rotation.x = 0; });
-      const left = 1 - (performance.now() - c.born) / c.order.patienceMs;
+      const left = 1 - (nowMs() - c.born) / c.order.patienceMs;
       c.left = left;
+      // Eén zachte waarschuwing als het geduld bijna op is
+      if (left < 0.25 && !c.warned && !c.sending) { c.warned = true; sound.warn(); if (c.ticket) c.ticket.classList.add('warn'); }
       if (!c.sending) setMood(c, left > 0.55 ? 'blij' : left > 0.25 ? 'oke' : 'boos');
       if (c.bar) { c.bar.style.transform = `scaleX(${clamp(left, 0, 1)})`; c.bar.style.background = left > 0.55 ? '#45b866' : left > 0.25 ? '#eeb02e' : '#dc4a38'; }
       c.body.rotation.z = Math.sin(time * 1.3 + c.phase) * 0.022; c.head.rotation.y = Math.sin(time * 0.7 + c.phase) * 0.22; c.head.rotation.x = -0.12 + Math.sin(time * 0.9 + c.phase) * 0.05;
       // Ongeduldig: met de vingers trommelen
       const imp = left < 0.25 ? 1 : 0; c.arms[1].rotation.x = -0.35 * imp + Math.sin(time * 14) * 0.12 * imp;
+      // Zijn bakje staat klaar: even zwaaien
+      c.wave = lerp(c.wave || 0, c.match && !c.sending ? 1 : 0, Math.min(1, dt * 6)); if (c.wave > 0.01) { c.arms[1].rotation.z = 0.12 + c.wave * (2.45 + Math.sin(time * 7) * 0.22); c.arms[1].rotation.x *= 1 - c.wave; }
       if (c.shake > 0) { c.shake -= dt; c.head.rotation.y = Math.sin(c.shake * 26) * 0.4; }
-      if (left <= 0 && !c.sending) { shift.missed++; shift.streak = 0; toast('Een klant had geen zin meer om te wachten.'); leave(c, false); }
+      if (left <= 0 && !c.sending) { shift.missed++; shift.streak = 0; renderHud(); toast('Een klant had geen zin meer om te wachten.'); leave(c, false); }
     } else {
       const wait = c.tray ? 0.25 : 0;
-      if (c.t > wait) { const tx = c.exit * 9, back = g.position.z > CUSTOMER_Z - 0.6 ? -0.8 : 0; g.position.x += c.exit * dt * 1.7; g.position.z += back * dt * 1.3; g.rotation.y = lerp(g.rotation.y, c.exit * Math.PI / 2, Math.min(1, dt * 7)); walkPose(c, time, 1); if (Math.abs(g.position.x) > Math.abs(tx) - 1) { discard(g); if (c.tray) dropTray(c.tray); customers.splice(customers.indexOf(c), 1); } }
+      if (c.t > wait) { const tx = c.exit * 9, back = g.position.z > CUSTOMER_Z - 0.6 ? -0.8 : 0; g.position.x += c.exit * dt * 1.7; g.position.z += back * dt * 1.3; g.rotation.y = lerp(g.rotation.y, c.exit * Math.PI / 2, Math.min(1, dt * 7)); walkPose(c, time, 1); if (Math.abs(g.position.x) > Math.abs(tx) - 1) { discard(g); if (c.tray) dropTray(c.tray); if (c.say) c.say.remove(); customers.splice(customers.indexOf(c), 1); } }
     }
     if (c.hop > 0) { c.hop = Math.max(0, c.hop - dt * 1.1); g.position.y = Math.abs(Math.sin(c.hop * Math.PI * 2)) * 0.07; }
     if (c.tray) { c.arms.forEach((a, i) => { a.rotation.x = -1.25; a.rotation.z = (i ? 1 : -1) * -0.22; }); g.updateMatrixWorld(); c.tray.g.position.copy(g.localToWorld(V3(0, 1.16, 0.42))); c.tray.g.rotation.y = g.rotation.y; }
     blink(c, time);
-    if (c.ticket) {
-      const [sx, sy] = toScreen(g.position.clone().add(V3(0, 1.88 * c.scale, 0))), tw = c.ticket.offsetWidth, th = c.ticket.offsetHeight, top = portrait ? 44 : 52;
-      c.ticket.style.transform = `translate(${clamp(sx - tw / 2, 4, W - tw - 4)}px, ${Math.max(top, sy - th - 8)}px)`;
-    }
   }
+  placeTickets(W);
   for (const w of walkers) { w.g.position.x += w.dir * w.speed * dt; if (Math.abs(w.g.position.x) > 10) w.dir = -Math.sign(w.g.position.x); w.g.rotation.y = lerp(w.g.rotation.y, w.dir * Math.PI / 2, Math.min(1, dt * 5)); walkPose(w, time * 0.75, 0.8); }
+}
+/** Bonnen boven de klanten: zo breed als er ruimte is, en van links naar rechts uit elkaar geschoven */
+let ticketW = 0;
+function placeTickets(W) {
+  const box = $('tickets'), at = (x, y, z) => toScreen(V3(x, y, z));
+  if (view === 0) {
+    const gap = Math.min(...[0, 1, 2].map(i => at(slotX[i + 1], 1.8, CUSTOMER_Z)[0] - at(slotX[i], 1.8, CUSTOMER_Z)[0])) - 6, room = Math.min(gap, (W - 20) / 4), w = Math.round(room >= 150 ? Math.min(184, room) : clamp(room, 76, 96));
+    if (Math.abs(w - ticketW) > 2) { ticketW = w; box.style.setProperty('--tw', `${w}px`); box.classList.toggle('compact', w < 150); }
+  }
+  const top = $('topbar').offsetTop + $('topbar').offsetHeight + 10, list = [];
+  for (const c of customers) {
+    if (!c.ticket && !c.say) continue;
+    const [sx, sy] = toScreen(c.g.position.clone().add(V3(0, 1.88 * c.scale, 0)));
+    if (c.say) { if (clock > c.sayTo) { c.say.remove(); c.say = null; } else c.say.style.transform = `translate(${clamp(sx - c.say.offsetWidth / 2, 4, W - c.say.offsetWidth - 4)}px, ${Math.max(top, sy - 34)}px)`; }
+    if (c.ticket) { const w = c.ticket.offsetWidth; list.push({ n: c.ticket, sx, w, x: clamp(sx - w / 2, 4, W - w - 4), y: Math.max(top, sy - c.ticket.offsetHeight - 8) }); }
+  }
+  list.sort((a, b) => a.sx - b.sx);
+  for (let i = 1; i < list.length; i++) list[i].x = Math.max(list[i].x, list[i - 1].x + list[i - 1].w + 4);
+  for (let i = list.length - 1, max = W - 4; i >= 0; i--) { list[i].x = Math.min(list[i].x, max - list[i].w); max = list[i].x - 4; }
+  for (const t of list) { t.n.style.transform = `translate(${t.x}px, ${t.y}px)`; t.n.style.setProperty('--ax', `${clamp(t.sx - t.x, 14, t.w - 14)}px`); }
 }
 function blink(c, time) { const k = (time + c.phase) % c.blink; c.eyes.scale.y = k < 0.12 ? 0.12 : 1; }
 
 function floatText(world, text, sub) {
   const n = el('div', { class: 'float' }, [text, sub ? el('small', { text: sub }) : null]); $('hud').append(n);
   tween(1.5, k => { const [x, y] = toScreen(world); n.style.transform = `translate(${x}px, ${y - k * 70}px) translate(-50%, -50%) scale(${Math.min(1, 0.5 + k * 3)})`; n.style.opacity = k < 0.7 ? 1 : (1 - k) / 0.3; }, { ease: k => k, done: () => n.remove() });
+}
+
+// =====================================================
+// UITLEG: speelt mee met de eerste klant, elke stap volgt uit wat er op het werkblad ligt
+// =====================================================
+const hints = { off: false, seen: {} };
+try { hints.off = localStorage.getItem('sm-uitleg') === 'uit'; hints.seen = JSON.parse(localStorage.getItem('sm-hints')) || {}; } catch (e) { /* privémodus */ }
+const tut = { c: null, done: 0, tip: null, x: null, y: null, text: '' };
+const tutBusy = () => Boolean(tut.c) && !hints.off;
+$('skip').onclick = () => { hints.off = true; tut.c = tut.tip = null; try { localStorage.setItem('sm-uitleg', 'uit'); } catch (e) { /* privémodus */ } };
+const at3 = (o, x = 0, y = 0, z = 0) => () => o.localToWorld(V3(x, y, z));
+/** Wat moet er nu gebeuren? Geeft de tekst en de plek, of niets */
+function tutStep(c) {
+  const spot = () => V3(slotX[c.slot], 1.2, CUSTOMER_Z + 0.2);
+  if (tut.done) return { text: 'Lekker! Je kunt het.', at: spot, up: true };
+  if (c.state !== 'wait' || c.sending || c.t < 0.6 || tray.away) return null;
+  const r = compare(c.order), fry = baskets.flatMap(b => b.pieces).filter(Boolean), onRack = rack.filter(Boolean), piece = p => at3(p.g, 0, 0.05);
+  const still = (list, where) => list.find(p => p.where === where) || list[0];
+  if (r.ok) return { text: 'Geef het bakje', at: spot, up: true };
+  const wrong = tray.pieces.find(p => p && (r.extra.includes(p.key) || c.order.lines.some(l => l.snack === p.key && r.lines[p.key] > l.qty)));
+  if (wrong) return { text: 'Die hoort er niet bij', at: piece(wrong) };
+  const wanted = c.order.lines.filter(l => r.lines[l.snack] < l.qty), needs = p => wanted.some(l => l.snack === p.key);
+  const gold = fry.filter(p => needs(p) && p.d >= 1 && p.d < D_BURNT);
+  if (gold.length) return { text: 'Nu! Vis ze eruit', at: piece(still(gold, 'basket')) };
+  for (const l of wanted) {
+    const have = r.lines[l.snack] + onRack.filter(p => p.key === l.snack).length + fry.filter(p => p.key === l.snack && p.d < D_BURNT).length, more = l.qty - have, bin = bins.find(b => b.key === l.snack);
+    if (more > 0) return { text: `Tik ${have ? 'nog ' : ''}${more}× op ${l.snack.startsWith('loempia') ? 'de loempia’s' : SN[l.snack].name.toLowerCase()}`, at: at3(bin.g, 0, 0.12) };
+  }
+  if (wanted.length) {
+    const ready = onRack.filter(p => needs(p) && stateOf(p.d) !== 'bleek'), pale = onRack.filter(needs), black = fry.find(p => p.d >= D_BURNT);
+    if (ready.length) return { text: 'Leg ze in het bakje', at: piece(still(ready, 'rack')) };
+    if (pale.length) return { text: 'Nog bleek: terug het vet in', at: piece(still(pale, 'rack')) };
+    if (black) return { text: 'Zwart! Tik hem weg', at: piece(black) };
+    const b = baskets.find(x => x.pieces.some(p => p && needs(p)));
+    return b && { text: 'Even wachten tot goudbruin…', at: at3(b.g, 0, 0.07, -B_D / 2) };
+  }
+  const k = r.extraT[0] || r.missT[0], names = r.missT.map(x => TP[x].name.replace('Zoete saus', 'Zoet').toLowerCase());
+  if (r.extraT.length) return { text: 'Die saus hoort er niet op', at: at3(gPrep, bottles[k].home.x, 0, bottles[k].home.z + 0.05), up: true };
+  const said = names.length > 1 ? names.join(' en ') : `nu nog ${names[0]}`;
+  return { text: `${said[0].toUpperCase()}${said.slice(1)}${names.length > 1 ? ' erop' : ''}`, at: at3(gPrep, bottles[k].home.x, 0, bottles[k].home.z + 0.05), up: true };
+}
+/** Drie losse tips voor later, elk maar één keer */
+function laterTip(key, text, at, until, up) {
+  if (hints.off || hints.seen[key] || tut.c || tut.tip || me.stats.served > 40) return;
+  hints.seen[key] = 1; try { localStorage.setItem('sm-hints', JSON.stringify(hints.seen)); } catch (e) { /* privémodus */ }
+  tut.tip = { text, at, up, until, end: clock + 7 };
+}
+function stepHints(dt) {
+  const c = tut.c;
+  if (c && ((tut.done && clock > tut.done) || (!tut.done && c.state === 'leave'))) { tut.c = null; tut.done = 0; }
+  if (tut.tip && (clock > tut.tip.end || tut.tip.until())) tut.tip = null;
+  if (shift.active && !tut.c && !tut.tip) {
+    const w = customers.find(x => x.ticket && x.order.lines[0].qty > 2), full = baskets.find(b => { const l = b.pieces.filter(Boolean); return l.length >= 6 && l.every(p => p.d >= 1); });
+    if (w && me.stats.served && baskets.every(b => !b.pieces.some(Boolean))) { const n = shift.held || 0; laterTip('hold', 'Ingedrukt houden = steeds meer', at3(bins.find(b => b.key === w.order.lines[0].snack).g, 0, 0.12), () => (shift.held || 0) > n); }
+    if (full) laterTip('greep', 'Tik de greep: alles eruit', at3(full.g, 0, 0.16, B_D / 2 + 0.16), () => full.busy || !full.pieces.some(Boolean));
+  }
+  const s = shift.active ? (tut.c ? tutStep(tut.c) : tut.tip) : null, box = $('hint');
+  $('skip').hidden = !(shift.active && tut.c && !tut.done);
+  box.hidden = !s; if (!s) { tut.x = null; tut.text = ''; return; }
+  const txt = box.lastElementChild, W = stage.clientWidth, H = stage.clientHeight;
+  if (s.text !== tut.text) { tut.text = s.text; txt.textContent = s.text; }
+  box.classList.toggle('up', Boolean(s.up)); box.firstElementChild.hidden = Boolean(tut.c && tut.done);
+  const p = s.at(), [x, y] = Array.isArray(p) ? p : toScreen(p), k = tut.x === null ? 1 : Math.min(1, dt * 12);
+  tut.x = lerp(tut.x ?? x, x, k); tut.y = lerp(tut.y ?? y, y, k); if (tut.x === x) tut.y = y;
+  const w = txt.offsetWidth, h = txt.offsetHeight, ay = s.up ? tut.y + 10 : Math.max(tut.y - 6, h + 100);
+  box.firstElementChild.style.transform = `translate(${tut.x}px, ${ay}px)`;
+  txt.style.transform = `translate(${clamp(tut.x - w / 2, 6, W - w - 6)}px, ${s.up ? Math.min(ay + 44, H - h - 6) : ay - 50 - h}px)`;
 }
 
 // =====================================================
@@ -1610,16 +1818,16 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   setPtr(e);
-  if (!shift.active) return;
+  if (!shift.active || shift.paused) return;
   if (grab) { dragMove(); return; }
   // Slepen door het vet vist alles op wat klaar is
   if (down) { const a = pick(); if (a && a.type === 'piece' && a.p.where === 'basket' && stateOf(a.p.d) !== 'bleek' && !holdKey) pieceClick(a.p); if (holdKey && (!a || a.key !== holdKey)) holdKey = null; }
 });
-const release = e => { drop(e.type === 'pointercancel' || !shift.active); down = false; holdKey = null; if (touch) { ptr.set(9, 9); hover = null; } };
+const release = e => { drop(e.type === 'pointercancel' || !shift.active || shift.paused); down = false; holdKey = null; if (touch) { ptr.set(9, 9); hover = null; } };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', () => { if (!down) ptr.set(9, 9); });
 addEventListener('keydown', e => {
-  if (!shift.active || e.repeat || e.ctrlKey || e.metaKey || /^(input|textarea)$/i.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (!shift.active || shift.paused || e.repeat || e.ctrlKey || e.metaKey || /^(input|textarea)$/i.test(e.target.tagName) || e.target.isContentEditable) return;
   const n = '123'.indexOf(e.key); if (n >= 0) selectBasket(n);
 });
 function tipFor(a) {
@@ -1634,7 +1842,7 @@ function tipFor(a) {
   return null;
 }
 function stepPointer(dt) {
-  if (holdKey && clock > holdAt) { holdAt = clock + 0.17; if (!dropSnack(holdKey)) holdKey = null; }
+  if (holdKey && clock > holdAt) { holdAt = clock + 0.17; if (!dropSnack(holdKey)) holdKey = null; else shift.held = (shift.held || 0) + 1; }
   if (!down && ptr.x < 5) hover = pick(); else if (ptr.x > 5) hover = null;
   const info = shift.active && !touch ? tipFor(hover) : null, tip = $('tip');
   tip.hidden = !info;
@@ -1657,31 +1865,110 @@ const oilPlane = new THREE.Plane(V3(0, 1, 0), -(TOP + OIL_Y + 0.02)), tmp2 = V3(
 let me = null;
 async function post(path, body = {}) {
   try {
-    const res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return await res.json();
+    const res = await fetch(path, { method: 'POST', credentials: 'same-origin', keepalive: true, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!data.ok && !data.code) data.code = res.status === 401 ? 'login' : res.status === 429 ? 'limit' : res.status >= 500 ? 'offline' : '';
+    return data;
   } catch (error) { return { ok: false, code: 'offline', message: 'Geen verbinding met de server.' }; }
 }
 async function loadStatus() {
-  try { me = await (await fetch('/api/snackmaster/status', { credentials: 'same-origin' })).json(); } catch (error) { toast('Geen verbinding met de server.', true); return false; }
-  if (!me.stats) me.stats = { level: 1, levelFrom: 0, levelTo: 3, served: 0 };
+  let got = null;
+  try { got = await (await fetch('/api/snackmaster/status', { credentials: 'same-origin' })).json(); } catch (error) { /* hieronder */ }
+  if (!got || !got.config) return false;
+  me = got; if (!me.stats) me.stats = { level: 1, levelFrom: 0, levelTo: 3, served: 0 };
   renderUser(); return true;
 }
-let nextAt = 0, asking = false, phase = { rush: false, until: 0 };
+/** Bij het openen van de pagina: net zo lang tot de server er is */
+async function loadStatusOrRetry() {
+  while (!(await loadStatus())) await new Promise(again => card([el('h1', { text: 'Snackmaster' }), el('p', { text: 'De kraam is even niet bereikbaar. Dat duurt meestal niet lang.' }), el('button', { class: 'cta', type: 'button', text: 'Opnieuw proberen', onclick: e => { e.target.disabled = true; again(); } })]));
+  card(null); return true;
+}
+// Speltijd in ms: staat stil tijdens de pauze. until = null: voorlopig nog geen rush
+const nowMs = () => (shift.paused ? shift.pausedAt : performance.now());
+let nextAt = 0, asking = false, fails = 0, phase = { rush: false, until: null };
 function setPhase(p) {
   if (!p) return;
-  const was = phase.rush; phase = { rush: p.rush, until: performance.now() + p.leftMs };
-  if (p.rush && !was) { banner('RUSH HOUR', `iedereen betaalt ${fmt(cfg.rushBonus)}×`); sound.rush(); nextAt = Math.min(nextAt, clock + 0.6); }
+  const left = Number.isFinite(p.leftMs) ? p.leftMs : null;
+  // Onze klok loopt een tikje voor op die van de server: dan niet heen en weer springen
+  if (Boolean(p.rush) !== phase.rush && phase.until !== null && left !== null && left < 3000) return;
+  startPhase(Boolean(p.rush), left === null ? null : nowMs() + left);
+}
+function startPhase(rush, until) {
+  const was = phase.rush; phase = { rush, until };
+  if (rush && !was) {
+    banner('RUSH HOUR', `nieuwe klanten betalen ${fmt(cfg.rushBonus)}×`); sound.rush(); nextAt = Math.min(nextAt, clock + 0.6);
+    setTimeout(() => { if (phase.rush) laterTip('rush', 'Drukker, maar ze betalen meer', () => { const r = $('rush'); return [$('topbar').offsetLeft + r.offsetLeft + r.offsetWidth / 2, $('topbar').offsetTop + r.offsetHeight]; }, () => !phase.rush, true); }, 2600);
+  }
+}
+/** Fase voorbij? Dan hier alvast de volgende. Bij de volgende klant geeft de server de precieze tijd */
+function stepPhase() {
+  if (phase.until === null || nowMs() < phase.until + 250) return;
+  const rush = !phase.rush; startPhase(rush, nowMs() + (rush ? cfg.rushMs : cfg.calmMs));
 }
 async function askCustomer() {
-  if (asking || !shift.active || document.hidden) return;
+  if (asking || !shift.active || shift.paused || document.hidden) return;
   asking = true; const id = shift.id;
-  const r = await post('/api/snackmaster/next', { stall: id });
+  await pauseSync; const r = await post('/api/snackmaster/next', { stall: id });
   asking = false; if (!shift.active || id !== shift.id) return;
   setPhase(r.phase);
-  if (r.ok) { addCustomer(r.order); nextAt = clock + r.nextInMs / 1000 + 0.1; }
+  if (r.ok) { fails = 0; addCustomer(r.order); nextAt = clock + r.nextInMs / 1000 + 0.1; }
   else if (r.code === 'closed') stallLost();
-  else { nextAt = clock + Math.max(0.5, (r.retryMs || 4000) / 1000 + 0.1); if (r.code === 'offline') toast(r.message, true); }
+  else if (r.code === 'login') loginLost();
+  else if (r.code === 'full' || r.code === 'wait') { fails = 0; nextAt = clock + Math.max(0.5, (r.retryMs || 4000) / 1000 + 0.1); }
+  else {
+    // Geen verbinding of te druk: 1, 2, 4 en dan om de 8 seconden
+    if (r.code === 'paused' && !shift.paused) sendPause(false);
+    if (r.code === 'offline' && !fails) toast('Geen verbinding. Ik blijf het proberen…', true);
+    nextAt = clock + Math.min(8, 2 ** fails); fails = Math.min(9, fails + 1);
+  }
 }
+
+// ---------- Pauze ----------
+let pauseSync = Promise.resolve();
+/** Pauze en hervatten gaan netjes na elkaar naar de server */
+function sendPause(paused) {
+  const id = shift.id;
+  pauseSync = pauseSync.then(() => post('/api/snackmaster/pause', { stall: id, paused })).then(r => {
+    if (!shift.active || id !== shift.id || shift.paused !== paused) return;
+    if (r.code === 'login') loginLost(); else if (r.code === 'closed') stallLost(); else if (r.ok) setPhase(r.phase);
+  });
+}
+function setPaused(on) {
+  if (!shift.active || Boolean(shift.paused) === on) return;
+  if (on) { shift.pausedAt = performance.now(); down = false; holdKey = null; }
+  else { const d = performance.now() - shift.pausedAt; customers.forEach(c => { c.born += d; }); if (phase.until !== null) phase.until += d; }
+  shift.paused = on; $('pausewrap').hidden = !on; $('pauseBtn').setAttribute('aria-pressed', on); sound.pause(on);
+  $('pausewrap').replaceChildren(...(on ? [el('div', { class: 'card' }, [el('h1', { text: 'Pauze' }), el('button', { class: 'cta', type: 'button', text: 'Verder spelen', onclick: resume }), el('button', { class: 'plain', type: 'button', text: 'Kraam sluiten', onclick: () => closeStall(false) })])] : []));
+  if (on) $('pausewrap').querySelector('.cta').focus({ preventScroll: true });
+  sendPause(on);
+}
+const resume = () => { goFull(); setPaused(false); };
+$('pauseBtn').onclick = () => { if (shift.paused) resume(); else setPaused(true); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && shift.active) setPaused(true); });
+
+// ---------- Volledig scherm ----------
+// De class laat de kraam altijd het hele venster vullen; echt volledig scherm komt erbij als de browser dat kan en wil
+let wasFull = false;
+const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+/** Moet meteen in de klik gebeuren (vóór een await), anders weigert de browser */
+function goFull() {
+  document.documentElement.classList.add('speelt');
+  const ask = stage.requestFullscreen || stage.webkitRequestFullscreen;
+  if (!ask || fullEl()) return;
+  try { const p = ask.call(stage, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => { /* geweigerd: de class is genoeg */ }); } catch (e) { /* idem */ }
+}
+function leaveFull() {
+  wasFull = false; document.documentElement.classList.remove('speelt');
+  if (!fullEl()) return;
+  const quit = document.exitFullscreen || document.webkitExitFullscreen, p = quit && quit.call(document); if (p && p.catch) p.catch(() => { /* al uit */ });
+}
+function fullChanged() {
+  if (fullEl() === stage) { wasFull = true; if (!shift.active && !shift.busy) leaveFull(); }
+  // Speler ging er zelf uit (Esc): pauze. Een geweigerd verzoek komt hier nooit
+  else if (wasFull) { wasFull = false; setPaused(true); }
+}
+document.addEventListener('fullscreenchange', fullChanged); document.addEventListener('webkitfullscreenchange', fullChanged);
 
 // =====================================================
 // SCHERMEN EN HUD
@@ -1690,7 +1977,7 @@ function renderUser() {
   const box = $('user'); box.replaceChildren(); box.hidden = !me.linked; if (!me.linked) return;
   const img = el('img', { alt: '' }); if (me.user.avatar) img.src = me.user.avatar;
   box.append(window.VSkin ? VSkin.wrap(img, me.user.skin) : img, el('div', {}, [el('div', { class: 'name', text: me.user.username }), el('div', {}, el('span', { class: 'balance', id: 'balance' }))]),
-    el('button', { text: 'Uitloggen', onclick: async () => { await closeStall(true); await post('/api/logout'); await loadStatus(); startCard(); } }));
+    el('button', { text: 'Uitloggen', onclick: async () => { await closeStall(true); await post('/api/logout'); if (!(await loadStatus())) { me.linked = false; renderUser(); } startCard(); } }));
   renderBalance();
 }
 let balT = null;
@@ -1698,7 +1985,13 @@ function renderBalance(up) { const n = $('balance'); if (!n) return; n.textConte
 addEventListener('vs:me', e => { if (me && me.linked && !customers.some(c => c.sending) && Number.isFinite(e.detail.balance)) { me.balance = e.detail.balance; renderBalance(); } });
 function renderHud(pop) {
   $('money').textContent = `+${fmt(shift.earned)}`; if (pop) { $('money').classList.remove('pop'); void $('money').offsetWidth; $('money').classList.add('pop'); }
-  const s = me.stats; $('lvl').replaceChildren(el('span', { class: 'wide', text: 'Niveau ' }), el('span', { class: 'narrow', text: 'Niv. ' }), String(s.level)); $('xp').style.width = `${s.levelTo ? (s.served - s.levelFrom) / (s.levelTo - s.levelFrom) * 100 : 100}%`;
+  const s = me.stats, [from, to] = s.levelTo ? [s.levelFrom, s.levelTo] : [s.starFrom, s.starTo];
+  if (s.stars > 0) $('lvl').replaceChildren(el('span', { class: 'wide', text: 'Meester ' }), `★${s.stars}`);
+  else $('lvl').replaceChildren(el('span', { class: 'wide', text: 'Niveau ' }), el('span', { class: 'narrow', text: 'Niv. ' }), String(s.level));
+  $('xp').style.width = `${to ? clamp((s.served - from) / (to - from), 0, 1) * 100 : 100}%`;
+  // Vlammetje bij een mooie reeks, alleen voor de eer
+  const n = shift.streak, f = $('flame'); f.hidden = n < 5; f.lastElementChild.textContent = n; f.classList.toggle('f10', n >= 10); f.classList.toggle('f20', n >= 20);
+  if (pop && (n === 5 || n === 10 || n === 20)) { f.classList.remove('pop'); void f.offsetWidth; f.classList.add('pop'); }
 }
 function banner(title, sub) { const b = $('banner'); b.children[0].textContent = title; b.children[1].textContent = sub; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 function applyLevel() {
@@ -1716,19 +2009,29 @@ function levelUp(old) {
     const at = isSnack ? bins.find(b => b.key === s.key).g : bottles[s.key].g, w = at.getWorldPosition(V3()); for (let k = 0; k < 12; k++) puff(w.clone().add(V3(rnd(-0.12, 0.12), 0.1 + rnd(0.1), rnd(-0.1, 0.1))), { color: 0xffd766, size: 0.04, grow: 0.08, up: 0.35, life: 1, alpha: 0.9, add: true });
   }, i * 1900));
 }
+function starUp() {
+  sound.level(); document.querySelectorAll('.unlock').forEach(n => n.remove());
+  const n = el('div', { class: 'unlock' }, [el('span', { style: 'font-size:40px;line-height:46px;padding:0 6px;color:#e3ac1e', text: '★' }), el('div', {}, [el('small', { text: 'Nieuwe ster voor je kraam' }), el('b', { text: `Meester ★${me.stats.stars}` })])]);
+  $('hud').append(n); setTimeout(() => n.remove(), 4500);
+  const w = tipJar.getWorldPosition(V3()); for (let k = 0; k < 24; k++) puff(w.clone().add(V3(rnd(-0.5, 0.5), 0.1 + rnd(0.3), rnd(-0.15, 0.15))), { color: 0xffd766, size: 0.045, grow: 0.09, up: 0.5, life: 1.4, alpha: 0.9, add: true });
+}
+/** Snackboek: elke soort met hoeveel je er verkocht hebt en de medaille die daarbij hoort */
+function bookNode() {
+  const book = me.stats.book, goals = cfg.bookGoals || [50, 250, 1000], names = ['', 'brons', 'zilver', 'goud']; if (!book || !me.stats.served) return null;
+  let medals = 0;
+  const items = cfg.snacks.map(s => {
+    const n = book[s.key] || 0, m = goals.filter(g => n >= g).length, shut = s.level > me.stats.level; medals += m;
+    return el('li', { class: `m${m}${shut ? ' dicht' : ''}`, title: shut ? `${s.name}: vanaf niveau ${s.level}` : `${s.name}: ${fmt(n)} verkocht${m ? `, ${names[m]}` : ''}${m < goals.length ? `. ${['Brons', 'Zilver', 'Goud'][m]} bij ${fmt(goals[m])}` : ''}` }, [el('img', { src: thumbs[s.key], alt: s.name }), shut ? '–' : n < 10000 ? String(n) : `${Math.floor(n / 1000)}k`]);
+  });
+  return el('div', { class: 'book' }, [el('div', {}, [el('span', { text: 'Snackboek' }), el('span', { text: `${medals} van ${cfg.snacks.length * goals.length} medailles` })]), el('ul', {}, items)]);
+}
+const rankText = () => (me.stats.stars > 0 ? `Meester ★${me.stats.stars}` : `Niveau ${me.stats.level}`);
 function card(nodes) { $('cardwrap').hidden = !nodes; if (nodes) $('card').replaceChildren(...nodes); }
 function startCard() {
   if (!me.linked) { card([el('h1', { text: 'Snackmaster' }), el('p', {}, ['Wil je de kraam in? Typ ', el('code', { text: '/snackmaster' }), ' in Discord en klik op de link. Dit hoef je maar één keer te doen.'])]); return; }
-  const li = (key, d, bold, rest) => el('li', {}, [el('img', { src: d === 1 ? thumbs[key] : thumbAt(key, d), alt: '' }), el('span', {}, [el('b', { text: bold }), rest])]);
-  card([el('h1', { text: 'Snackmaster' }), el('p', { text: 'Jouw loempiakraam op de markt. Bak wat de klant wil en laat hem betalen.' }),
-    el('ol', {}, [
-      li('loempia_kip', 0, 'Klik op een snack', ' en hij gaat het vet in. Vasthouden = meer.'),
-      li('loempia_kip', 1, 'Vis hem eruit als hij goudbruin is.', ' Elke snack telt zijn eigen tijd: eerst erin, eerst eruit.'),
-      li('loempia_kip', 2.4, 'Te laat is zwart', ' en dat koopt niemand.'),
-      li('friet', 1, 'Rek, bakje, saus erop', ' en klik op de klant.')
-    ]),
-    el('button', { class: 'cta', type: 'button', text: 'Kraam openen', onclick: openStall }),
-    el('p', { class: 'foot', text: me.stats.served ? `Niveau ${me.stats.level} · ${fmt(me.stats.served)} klanten geholpen` : 'Elke anderhalve minuut is het rush hour: dan betaalt iedereen meer.' })]);
+  const book = bookNode();
+  card([el('h1', { text: 'Snackmaster' }), el('p', { text: me.stats.served ? `${rankText()} · ${fmt(me.stats.served)} klanten geholpen` : 'Jouw loempiakraam op de markt. Bakken leer je bij de eerste klant.' }),
+    book ? el('div', { class: 'side' }, book) : null, el('button', { class: 'cta', type: 'button', text: 'Kraam openen', onclick: openStall })].filter(Boolean));
 }
 function clearTable() {
   // Ook wat halverwege een vlucht bleef hangen
@@ -1740,32 +2043,48 @@ function clearTable() {
 let view = 1;     // 1 = buiten voor de kraam, 0 = achter de toonbank
 function flyCamera(to) { const from = view; tween(1.7, k => { view = lerp(from, to, k); }); }
 async function openStall() {
-  if (shift.busy || shift.active) return; shift.busy = true; sound.unlock();
+  if (shift.busy || shift.active) return; shift.busy = true; goFull(); sound.unlock();
   const btn = $('card').querySelector('.cta'); if (btn) btn.disabled = true;
   const r = await post('/api/snackmaster/open'); shift.busy = false;
+  if (!r.ok) leaveFull();
+  if (r.code === 'login') { loginLost(); return; }
   if (!r.ok) { toast(r.message, true); if (btn) btn.disabled = false; return; }
   // Losse animaties van de vorige dienst eerst weg
   tweens.clear(); clearTable();
-  [...customers].forEach(c => { discard(c.g); if (c.tray) dropTray(c.tray); }); customers.length = 0; document.querySelectorAll('.float').forEach(n => n.remove());
-  Object.assign(shift, { active: true, id: r.stall, earned: 0, served: 0, missed: 0, burnt: 0, streak: 0, best: 0 }); burntSince = 0;
-  me.stats = r.stats; phase = { rush: false, until: 0 }; setPhase(r.phase); newTray(); selectBasket(0); applyLevel(); renderHud(); card(null); $('topbar').hidden = false; flyCamera(0); nextAt = clock + 1.3;
+  [...customers].forEach(c => { discard(c.g); if (c.say) c.say.remove(); if (c.tray) dropTray(c.tray); }); customers.length = 0; document.querySelectorAll('.float').forEach(n => n.remove());
+  Object.assign(shift, { active: true, id: r.stall, earned: 0, served: 0, missed: 0, burnt: 0, streak: 0, best: 0, paused: false, held: 0 }); burntSince = 0; fails = 0; tut.c = tut.tip = null; tut.done = 0;
+  me.stats = { ...me.stats, ...r.stats }; phase = { rush: false, until: null }; setPhase(r.phase); newTray(); selectBasket(0); applyLevel(); renderHud(); card(null); $('topbar').hidden = false; flyCamera(0); nextAt = clock + 1.3;
+  if (document.hidden) setPaused(true);
+}
+/** Alles van het spelen weg: klanten naar huis en de camera naar buiten */
+function leaveStall() {
+  if (shift.paused) sound.pause(false);
+  shift.active = shift.paused = false; $('topbar').hidden = $('tip').hidden = $('pausewrap').hidden = true; $('pausewrap').replaceChildren(); holdKey = null; tut.c = tut.tip = null; tut.done = 0;
+  leaveFull(); customers.forEach(c => leave(c, true)); flyCamera(1); phase = { rush: false, until: null };
 }
 async function closeStall(silent) {
   if (!shift.active) return;
-  shift.active = false; $('topbar').hidden = true; $('tip').hidden = true; holdKey = null;
-  const id = shift.id, r = await post('/api/snackmaster/close', { stall: id }); if (r.stats) me.stats = r.stats;
-  customers.forEach(c => leave(c, true)); flyCamera(1); phase.rush = false;
-  if (silent) return;
+  leaveStall();
+  const id = shift.id, r = await post('/api/snackmaster/close', { stall: id }); if (r.stats) me.stats = { ...me.stats, ...r.stats };
+  if (silent || shift.active) return;
+  if (r.code === 'login') { loginLost(true); return; }
   const row = (a, b) => [el('dt', { text: a }), el('dd', { text: b })];
   card([el('h1', { text: shift.earned ? `+${fmt(shift.earned)} punten` : 'Kraam gesloten' }), el('p', { text: shift.served ? 'Je punten staan al op je saldo.' : 'Nog geen klanten geholpen deze keer.' }),
-    el('dl', {}, [...row('Klanten geholpen', fmt(shift.served)), ...row('Weggelopen', fmt(shift.missed)), ...row('Zwart gebakken', fmt(shift.burnt)), ...row('Langste reeks', fmt(shift.best)), ...row('Niveau', fmt(me.stats.level))]),
+    el('div', { class: 'side' }, [el('dl', {}, [...row('Klanten geholpen', fmt(shift.served)), ...row('Weggelopen', fmt(shift.missed)), ...row('Zwart gebakken', fmt(shift.burnt)), ...row('Langste reeks', fmt(shift.best)), ...row(me.stats.stars > 0 ? 'Rang' : 'Niveau', me.stats.stars > 0 ? `Meester ★${me.stats.stars}` : fmt(me.stats.level))]), bookNode()]),
     el('button', { class: 'cta', type: 'button', text: 'Weer open', onclick: openStall })]);
 }
 /** Server herstart of de kraam staat in een ander tabblad open */
 function stallLost() {
   if (!shift.active) return;
-  shift.active = false; $('topbar').hidden = true; $('tip').hidden = true; customers.forEach(c => leave(c, true)); flyCamera(1); phase.rush = false;
+  leaveStall();
   card([el('h1', { text: 'Kraam dicht' }), el('p', { text: 'Je kraam is opnieuw gestart of staat in een ander tabblad open. Wat je verdiende, staat op je saldo.' }), el('button', { class: 'cta', type: 'button', text: 'Weer open', onclick: openStall })]);
+}
+/** Uitgelogd tijdens het spelen (of de sessie is verlopen) */
+function loginLost(always) {
+  if (shift.active) leaveStall(); else if (always !== true && !me.linked) return;
+  me.linked = false; renderUser();
+  card([el('h1', { text: 'Je bent uitgelogd' }), el('p', {}, ['Daarom is je kraam even dicht. Typ ', el('code', { text: '/snackmaster' }), ' in Discord en klik op de link. Wat je verdiende, staat al op je saldo.']),
+    el('button', { class: 'cta', type: 'button', text: 'Ik ben weer ingelogd', onclick: async () => { if (await loadStatus()) startCard(); else toast('Geen verbinding met de server.', true); } })]);
 }
 $('closeBtn').onclick = () => closeStall(false);
 
@@ -1792,7 +2111,8 @@ function stepFry(dt) {
     b.g.position.y = OIL_Y + b.lift * 0.3; b.g.rotation.x = b.lift > 0.9 ? Math.sin(clock * 34) * 0.02 : 0;
     for (const p of b.pieces) {
       if (!p || p.where !== 'basket' || b.lift > 0.3) continue;
-      n++; const was = p.d; p.d = Math.min(D_MAX, p.d + p.rate * dt); paintPiece(p);
+      n++; const was = p.d; p.d = Math.min(D_MAX, p.d + (p.d >= 1 && p.d < D_DARK && tutBusy() ? Math.min(p.rate, 0.04) : p.rate) * dt); // tijdens de uitleg ruim 15 s goud
+      paintPiece(p);
       p.g.position.y = p.y + Math.sin(clock * 5 + p.bob) * 0.003; p.g.rotation.x = Math.sin(clock * 2.1 + p.bob) * 0.09; p.g.rotation.z = Math.sin(clock * 2.7 + p.bob) * 0.05;
       if (was < 1 && p.d >= 1) {
         if (clock > sayReady) { sayReady = clock + 0.12; sound.ready(); }
@@ -1816,17 +2136,17 @@ function tuneQuality(avg, took) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const raw = (now - last) / 1000, dt = clamp(raw, 0, 0.25); last = now;
+  const raw = (now - last) / 1000, dt = clamp(raw, 0, shift.paused ? 0 : 0.25); last = now;
   if (document.hidden) return;
   clock += dt;
   // Trage kaart? Dan minder pixels
   if (raw < 0.4) { frames++; slow += raw; if (frames >= 90) { const avg = slow / frames; tuneQuality(avg, slow); frames = 0; slow = 0; } }
   runTweens(dt);
   if (shift.active) {
+    stepPhase();
     if (clock > nextAt) { nextAt = clock + 5; askCustomer(); }
-    const left = phase.until - now, s = Math.max(0, Math.ceil(left / 1000));
-    if (left < -600 && !asking) askCustomer();
-    $('rush').classList.toggle('on', phase.rush); $('rushT').textContent = phase.rush ? (portrait ? 'Rush' : 'Rush hour') : 'Rustig'; $('rushS').textContent = phase.rush ? `${s}s` : portrait ? `${s}s` : `rush over ${s}s`;
+    const s = phase.until === null ? null : Math.max(0, Math.ceil((phase.until - nowMs()) / 1000)), small = stage.clientWidth < 760;
+    $('rush').classList.toggle('on', phase.rush); $('rushT').textContent = phase.rush ? (small ? 'Rush' : 'Rush hour') : 'Rustig'; $('rushS').textContent = s === null ? '' : phase.rush || small ? `${s}s` : `rush over ${s}s`;
   }
   stepFry(dt); stepPuffs(dt); stepBubbles(dt); stepRings();
   // Licht: rush hour is de avondspits
@@ -1842,14 +2162,14 @@ function frame(now) {
   camera.position.copy(camP); camera.fov = lerp(camPlay.fov, camOut.fov, view); camera.updateProjectionMatrix(); camera.lookAt(camL); camera.updateMatrixWorld();
   backWall.visible = view > 0.6; street.visible = view < 0.45; roof.visible = view > 0.6 || camP.y < 2.95; frontLight.intensity = view * 16;
   stepCustomers(dt, clock);
-  if (cfg) stepPointer(dt);
-  sound.music(shift.active, phase.rush);
+  if (cfg) { stepPointer(dt); stepHints(dt); }
+  sound.music(shift.active && !shift.paused, phase.rush);
   if (++shadowTick % (handheld || quality < 0.7 ? 2 : 1) === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
 new ResizeObserver(layout).observe(stage);
 
-if (await loadStatus()) {
+if (await loadStatusOrRetry()) {
   cfg = me.config; for (const s of cfg.snacks) SN[s.key] = s; for (const t of cfg.toppings) TP[t.key] = t;
   buildBins(); buildBottles(); layout(); skimmer.position.copy(skimRest);
   thumbs = Object.fromEntries(cfg.snacks.map(s => [s.key, thumbAt(s.key, 1)]));

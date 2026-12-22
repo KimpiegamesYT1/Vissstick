@@ -52,7 +52,7 @@ function initDatabase() {
 }
 
 /**
- * Voeg een kolom toe als die nog niet bestaat (voor bestaande databases).
+ * Voeg een kolom toe als die nog niet bestaat (voor bestaande databases). Geeft terug of hij is toegevoegd.
  */
 function ensureColumn(db, table, column, definition) {
   const exists = db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column);
@@ -60,6 +60,7 @@ function ensureColumn(db, table, column, definition) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
     console.log(`🔧 Migratie: kolom ${table}.${column} toegevoegd`);
   }
+  return !exists;
 }
 
 /**
@@ -83,6 +84,13 @@ function runMigrations(db) {
   ensureColumn(db, 'freecell_games', 'redo', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'freecell_games', 'mode', "TEXT NOT NULL DEFAULT 'winnable'");
   ensureColumn(db, 'freecell_games', 'winnable', 'INTEGER');
+  // Snackmaster: de niveaus kosten nu meer klanten. Wie al speelde houdt het niveau van de oude telling
+  // (niveau n bij (n-1)(n+4)/2 klanten, hoogste 14). In één transactie: anders is een onderbroken migratie niet te herhalen.
+  db.transaction(() => {
+    if (!ensureColumn(db, 'snackmaster_stats', 'level_floor', 'INTEGER NOT NULL DEFAULT 1')) return;
+    const keep = db.prepare('UPDATE snackmaster_stats SET level_floor = ? WHERE customers_served >= ?');
+    for (let level = 2; level <= 14; level++) keep.run(level, ((level - 1) * (level + 4)) / 2);
+  })();
 }
 
 /**

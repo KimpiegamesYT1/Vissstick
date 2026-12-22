@@ -559,7 +559,16 @@ CREATE TABLE IF NOT EXISTS snackmaster_stats (
     points_earned INTEGER DEFAULT 0,
     best_order INTEGER DEFAULT 0,
     best_streak INTEGER DEFAULT 0,
-    last_played DATETIME
+    last_played DATETIME,
+    level_floor INTEGER NOT NULL DEFAULT 1 -- niveau dat iemand al had voordat de niveaus zwaarder werden
+);
+
+-- Snackboek: hoeveel iemand van elke snack verkocht heeft
+CREATE TABLE IF NOT EXISTS snackmaster_book (
+    user_id TEXT NOT NULL,
+    snack TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, snack)
 );
 
 -- Fuiken (website): elke 15 minuten ophalen, na 45 minuten is de vangst weggezwommen
