@@ -82,7 +82,7 @@
  *   POST /api/afwas/{plate,clean,reject}  nieuw bord / bord schoon (+1) / bord afgekeurd
  *   GET  /snackmaster               Snackmaster (3D-snackkraam: frituren en verkopen voor punten)
  *   GET  /api/snackmaster/status    instellingen (kaart, sauzen), saldo en eigen stats
- *   POST /api/snackmaster/{open,next,serve,close}  kraam openen / volgende klant / bakje geven (klant betaalt) / sluiten
+ *   POST /api/snackmaster/{open,next,pause,serve,close}  kraam openen / volgende klant / pauze / bakje geven (klant betaalt) / sluiten
  *   GET  /api/fuik/status           instellingen, eigen fuiken, stats en vangstboek
  *   POST /api/fuik/{tap,all}        één fuik aantikken (uitzetten/ophalen) / alles ophalen
  *   GET  /keys                      Keys: kisten openen en aan het rad draaien
@@ -171,6 +171,7 @@ const ONLINE_GAMES = {
   stats: 'Stats',
   weddenschappen: 'Weddenschappen'
 };
+const SNACK_EXPECTED = new Set(['wait', 'full', 'paused', 'fast', 'wrong', 'gone']);
 const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/bakers-game', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/snackmaster', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
 const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
 const THREE_VERSIE = require(path.join(THREE_DIR, 'package.json')).version;   // ?v= voor Disasters (lang bewaren)
@@ -451,6 +452,8 @@ function createCasinoWebHandler() {
   const minesLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
   // Baker's Game: elke zet, undo, redo, hint of automatisch uitgevoerde zet is een verzoek
   const freecellLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 200 });
+  // Snackmaster: klanten opvragen, bakjes geven, pauze; ruim, want een geweigerd bakje kost de speler zijn klant
+  const snackLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 100 });
   // Roulette: elke wijziging op de tafel wordt (gebundeld) naar de server gestuurd
   const rouletteLimiter = createRateLimiter({ windowMs: 10000, maxRequests: 80 });
   // Routegok: een kaart laadt veel tegels tegelijk (per IP, want kijken mag ook zonder inloggen)
@@ -714,19 +717,20 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /bakersgame, /snackmaster, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, code: 'login', message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /bakersgame, /snackmaster, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
     const limiter = action === 'plinko/drop' ? plinkoLimiter
       : action.startsWith('mines/') ? minesLimiter
       : action.startsWith('freecell/') ? freecellLimiter
+      : action.startsWith('snackmaster/') ? snackLimiter
       : action === 'wieisjson/cursor' ? jsonCursorLimiter
       : action === 'wieisjson/click' ? jsonClickLimiter
       : action === 'bowling/aim' ? bowlAimLimiter
       : (action === 'roulette/bet' || action.startsWith('sterrenrad/') || action.startsWith('routegok/') || action.startsWith('wieisjson/') || action.startsWith('bowling/') || action.startsWith('wapentekenen/')) ? rouletteLimiter
       : actionLimiter;
     if (!limiter.check(user.id).allowed) {
-      sendJson(res, 429, { ok: false, message: 'Rustig aan! Probeer het over een paar seconden opnieuw.' });
+      sendJson(res, 429, { ok: false, code: 'limit', message: 'Rustig aan! Probeer het over een paar seconden opnieuw.' });
       return;
     }
 
@@ -798,6 +802,7 @@ function createCasinoWebHandler() {
       case 'afwas/reject': result = afwas.rejectPlate(user, body.plate); break;
       case 'snackmaster/open': result = snackmaster.open(user); break;
       case 'snackmaster/next': result = snackmaster.next(user, body.stall); break;
+      case 'snackmaster/pause': result = snackmaster.pause(user, body.stall, body.paused === true); break;
       case 'snackmaster/serve': result = snackmaster.serve(user, body); break;
       case 'snackmaster/close': result = snackmaster.close(user, body.stall); break;
       case 'fuik/tap': result = fuik.tap(user, body.slot); break;
@@ -862,7 +867,9 @@ function createCasinoWebHandler() {
         return;
     }
 
-    sendJson(res, result.ok ? 200 : 400, { ...result, balance: casino.getUserBalance(user.id) });
+    // Bij Snackmaster hoort "nog geen klant" of "niet de bestelling" gewoon bij het spel: geen fout in de browserconsole
+    const expected = action.startsWith('snackmaster/') && SNACK_EXPECTED.has(result.code);
+    sendJson(res, result.ok || expected ? 200 : 400, { ...result, balance: casino.getUserBalance(user.id) });
   }
 
   // =====================================================
@@ -1476,7 +1483,7 @@ function createCasinoWebHandler() {
       return true;
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo|hint)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|snackmaster\/(?:open|next|serve|close)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo|hint)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|snackmaster\/(?:open|next|pause|serve|close)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {
