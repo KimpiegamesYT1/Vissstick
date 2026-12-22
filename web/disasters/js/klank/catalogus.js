@@ -83,7 +83,7 @@ export const CATALOGUS = maak({
   item_pak: { db: -14, ref: 3, ver: 24 }, item_genees: { db: -13, n: 2 }, item_gooi: { db: -17, ref: 3, ver: 26, n: 4 }, item_raak: { db: -13, ref: 3, ver: 32, n: 4 },
   item_parel: { db: -11, ref: 4, ver: 45 }, item_lanceer: { db: -9, ref: 5, ver: 50, n: 2 },
 
-  disco: { ...bed, bed: false, db: -13, prio: 6 },
+  disco: { ...bed, bed: false, db: -8, prio: 6 },
 
   galm_buiten: { n: 1 }, galm_binnen: { n: 1 },
 });
