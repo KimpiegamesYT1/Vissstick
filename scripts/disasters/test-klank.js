@@ -4,6 +4,7 @@
 //   begint en eindigt zonder tik, lussen sluiten naadloos aan, hoorbaar op gewone speakers (niet alleen subbas);
 // - de regie loopt mee met elke ramp (test/klank.mjs) en vraagt alleen bestaande geluiden met geldige getallen, en elke ramp
 //   die geluid hoort te maken, maakt het ook.
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
@@ -13,7 +14,7 @@ const check = (naam, ok, uitleg = '') => { if (ok) goed++; else { fout.push(naam
 
 (async () => {
   const K = f => import(pathToFileURL(path.join(__dirname, '../../web/disasters/js/klank', f)).href);
-  const [{ bouw }, { CATALOGUS, BREUK, RAMP_GELUIDEN, BASIS }, { RECEPTEN }, { SR, lp }] = await Promise.all(['bouw.js', 'catalogus.js', 'recepten.js', 'dsp.js'].map(K));
+  const [{ bouw }, { CATALOGUS, BREUK, RAMP_GELUIDEN, BASIS, SFEER }, { RECEPTEN }, { SR, lp }] = await Promise.all(['bouw.js', 'catalogus.js', 'recepten.js', 'dsp.js'].map(K));
   // De regie draait ernaast in een eigen proces, terwijl hier de geluiden nagemeten worden.
   const regie = new Promise(ok => {
     const p = spawn(process.execPath, ['--import', './registreer.mjs', 'klank.mjs'], { cwd: path.join(__dirname, 'test') }), r = { stdout: '', stderr: '' };
@@ -21,7 +22,7 @@ const check = (naam, ok, uitleg = '') => { if (ok) goed++; else { fout.push(naam
     p.on('close', () => ok(r)); p.on('error', e => { r.stderr += e; ok(r); });
   });
   check('catalogus = recepten', Object.keys(CATALOGUS).sort().join() === Object.keys(RECEPTEN).sort().join(), 'niet dezelfde namen');
-  for (const n of [...Object.values(BREUK), ...Object.values(RAMP_GELUIDEN).flat(), ...BASIS]) check(`${n} bestaat`, CATALOGUS[n]);
+  for (const n of [...Object.values(BREUK), ...Object.values(RAMP_GELUIDEN).flat(), ...BASIS, ...Object.values(SFEER).flatMap(s => [...s.lus, ...s.los].map(l => l[0]))]) check(`${n} bestaat`, CATALOGUS[n]);
 
   for (const [naam, c] of Object.entries(CATALOGUS)) for (let v = 0; v < c.n; v++) {
     const id = `${naam} ${v}`, k = bouw(naam, v);
@@ -45,6 +46,8 @@ const check = (naam, ok, uitleg = '') => { if (ok) goed++; else { fout.push(naam
   const a = bouw('zombie', 1), b = bouw('zombie', 1);
   check('herhaalbaar', a[0].every((s, i) => s === b[0][i]));
 
+  for (const f of fs.readdirSync(path.join(__dirname, '../../web/disasters/maps')).filter(f => f.endsWith('.vdm'))) check(`map ${f} heeft een sfeer`, SFEER[f.slice(0, -4)]);
+
   // Donder mag niet fluiten: in geen enkel stukje van 0,1 s een smalle toon boven 1 kHz die ver boven de ruis eromheen
   // uitsteekt (met kanaalpunten op vaste afstanden was dat ruim 600x, als ruis blijft het onder de 80).
   for (const v of [0, 1, 2, 3]) {
@@ -58,7 +61,7 @@ const check = (naam, ok, uitleg = '') => { if (ok) goed++; else { fout.push(naam
   }
 
   // Elke ui_-naam die ergens in het spel gevraagd wordt, bestaat.
-  const fs = require('fs'), web = path.join(__dirname, '../../web'), lees = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? lees(path.join(d, f.name)) : f.name.endsWith('.js') ? [path.join(d, f.name)] : []));
+  const web = path.join(__dirname, '../../web'), lees = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? lees(path.join(d, f.name)) : f.name.endsWith('.js') ? [path.join(d, f.name)] : []));
   for (const f of [...lees(path.join(web, 'disasters/js')), path.join(web, 'disasters.html')]) for (const [, n] of fs.readFileSync(f, 'utf8').matchAll(/'((?:ui|item)_[a-z]+)'/g)) check(`${path.basename(f)}: ${n}`, CATALOGUS[n]);
 
   const r = await regie;
@@ -71,6 +74,13 @@ const check = (naam, ok, uitleg = '') => { if (ok) goed++; else { fout.push(naam
       overstroming: 'vloed', vloerlava: 'lava', zonnevlam: 'vlamstoot', tornado: 'tornado', earthquake: 'beving', zinkgat: 'grondschuif', laserveger: 'laser',
       draken: 'draakbrul', withers: 'witherkreun', zombies: 'zombie', vleermuizen: 'vleermuis', stormloop: 'hoeven', blackout: 'stroomuitval', weerwolf: 'weerwolfhuil', gravityshift: 'verplaats', disco: 'disco' };
     for (const [id, naam] of Object.entries(VERWACHT)) check(`${id} → ${naam}`, uit.rampen[id]?.[naam] > 0, JSON.stringify(uit.rampen[id]));
+    const S = uit.situaties, hoort = (sit, ...n) => { for (const k of n) check(`${sit}: ${k}`, S[sit]?.[k], JSON.stringify(S[sit])); };
+    for (const [map, s] of Object.entries(SFEER)) hoort(`map ${map}`, ...[...s.lus, ...s.los].filter(l => l[0] !== 'staalkraak' && !(l[2] > 30)).map(l => l[0]));
+    const gem = l => l?.length ? l.reduce((a, b) => a + b, 0) / l.length : 0;
+    check('andere spelers: stappen', S.lopen.stappen?.length > 8, S.lopen.stappen?.length); check('sluipen bijna stil', S.sluipen.stappen?.length && Math.min(...S.sluipen.stappen) < gem(S.lopen.stappen) / 4, `${gem(S.sluipen.stappen)} ${gem(S.lopen.stappen)}`);
+    hoort('blokken', 'blokdreun'); check('één keer rakelings', S.rakelings.scheer === 1, S.rakelings.scheer); hoort('explosie in water', 'waterzuil', 'explosie_water');
+    hoort('tornado met brand', 'vuurstorm'); hoort('overstroming met brand', 'stoom'); hoort('black-out met zombies', 'zombie'); check('regen op het dak', Object.keys(S['regen op het dak']).some(k => k.startsWith('dak_')), JSON.stringify(S['regen op het dak']));
+    if (process.argv.includes('-v')) for (const id in S) console.log(id.padEnd(24), Object.entries(S[id]).map(([k, n]) => `${k}:${Array.isArray(n) ? n.length : n}`).join(' '));
     if (process.argv.includes('-v')) for (const id in uit.rampen) console.log(id.padEnd(15), Object.entries(uit.rampen[id]).map(([k, n]) => `${k}:${n}`).join(' '));
   }
   console.log(fout.length ? `${fout.length} fout, ${goed} goed` : `alles ok (${goed} controles)`);

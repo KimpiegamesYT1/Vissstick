@@ -1518,7 +1518,7 @@ if (online) {
       if (m.id === laatsteToestand?.jij) return;
       const d = DOOD[m.oorzaak], tekst = (Array.isArray(d) ? d[0] : d) || m.oorzaak;
       hud.message([[m.naam, 'geel'], [' ' + tekst, 'grijs']]);
-      geluid.menu('ui_bericht');
+      geluid.menu('ui_bericht'); geluid.regie.sterft(m.id, andere);
     });
     sch.verbinding(net.status);
     // Aftellen en het scoreboard bijwerken; menu open = muis los.

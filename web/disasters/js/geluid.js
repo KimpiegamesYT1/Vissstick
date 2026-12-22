@@ -33,6 +33,8 @@ export const STAP_GELUID = {
   slijm: 'impactSoft_medium',
 };
 
+// Voetstappen van andere spelers: dichtbij goed te horen, tot 26 blokken.
+const STAP_ANDER = { db: -3, ref: 2.5, ver: 26, n: 1, lus: false, vlak: false, bed: false, tegelijk: 8, tussen: 25, prio: 2.5 };
 const STIL_MENU = new Set(['ui_klik', 'ui_zweef', 'ui_vak', 'ui_kies', 'ui_stem', 'ui_open', 'ui_dicht', 'ui_bericht', 'ui_aftel']);
 
 export class Geluid {
@@ -40,6 +42,7 @@ export class Geluid {
     this.ctx = null;
     this.motor = new Motor({ mobiel, versie: VERSIE });   // de geluidsengine (docs/disasters/audio.md)
     this.regie = new Regie(this.motor);
+    this.regie.stap = (mat, x, y, z, volume, toon) => this.stapOp(mat, x, y, z, volume, toon);   // voetstappen van anderen
     this.volume = volume;
     this.buffers = new Map();   // groep → [AudioBuffer]
     this.geladen = new Set();   // groepen waarvoor al een laadpoging loopt/klaar is
@@ -150,6 +153,16 @@ export class Geluid {
     if (!g) return;
     const [groep, eigen = 1] = Array.isArray(g) ? g : [g];
     this.speel(groep, { volume, toon: toon * eigen });
+  }
+
+  /** Een voetstap van iemand anders, in 3D op zijn plek. */
+  stapOp(mat, x, y, z, volume, toon = 1) {
+    if (mat === 'zand') { this.motor.speel('stap_zand', { x, y, z, volume: volume * 2.2, toon }); return; }
+    const g = STAP_GELUID[mat]; if (!g) return;
+    const [groep, eigen = 1] = Array.isArray(g) ? g : [g], lijst = this.buffers.get(groep);
+    if (!lijst?.length) { this.laadGroep(groep); return; }
+    const buf = lijst[Math.floor(Math.random() * lijst.length)];
+    this.motor.speel('stap', { x, y, z, volume: Math.min(1.6, volume * GROEPEN[groep]), toon: toon * eigen, opname: { buf, c: STAP_ANDER } });
   }
 
   // Gebeurtenissen van de speler (player.takeEvents()) omzetten in geluid.

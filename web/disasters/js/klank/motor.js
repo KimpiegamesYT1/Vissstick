@@ -60,6 +60,7 @@ export class Motor {
     this.vorige = new Map();       // naam → laatst gespeelde variant
     this.oor = { x: 0, y: 0, z: 0 }; this.world = null;
     this.binnen = 0; this.binnenNu = 0; this.meetTijd = 0;
+    this.drukte = 0; this.stil = 1;      // hoe druk het is (0..1); stil < 1: omgeving zachter (Black-out)
     this.onderwater = false; this.doof = 0; this.duik = 0;
   }
 
@@ -237,7 +238,7 @@ export class Motor {
     if (!s.plek) { tijd ? s.sterkte.gain.setTargetAtTime(basis, t, tijd) : (s.sterkte.gain.value = basis); return basis; }
     const d = this.afstand(s);
     if (this.world && t >= s.meet) { s.meet = t + 0.15 + Math.random() * 0.1; s.af = d < 1.5 ? 0 : afdekking(this.world, this.oor.x, this.oor.y, this.oor.z, s.x, s.y, s.z); }
-    const { g, fc, nat } = Motor.verzwakking(s.c, d, s.af);
+    const v = Motor.verzwakking(s.c, d, s.af), { fc, nat } = v, g = v.g * (1 - this.drukte * 0.6 * klem((d - 14) / 26));   // drukte: de verte wijkt
     if (tijd) { s.sterkte.gain.setTargetAtTime(basis * g, t, tijd); s.filter.frequency.setTargetAtTime(fc, t, tijd); }
     else { s.sterkte.gain.value = basis * g; s.filter.frequency.value = fc; }
     if (s.nat) tijd ? s.nat.gain.setTargetAtTime(nat, t, tijd) : (s.nat.gain.value = nat);
@@ -245,21 +246,22 @@ export class Motor {
   }
 
   speel(naam, o = {}) {
-    const c = CATALOGUS[naam];
+    const c = o.opname?.c || CATALOGUS[naam];         // opname: { buf, c } = een kant-en-klare opname in 3D (voetstappen van anderen)
     if (!c || !this.actief) return null;
     const nu = performance.now();
     if (nu - (this.laatste.get(naam) ?? -1e9) < c.tussen) return null;
     const plek = !c.vlak && Number.isFinite(o.x), d = plek ? Math.hypot(o.x - this.oor.x, o.y - this.oor.y, o.z - this.oor.z) : 0;
     const hard = db(c.db) * (o.volume ?? 1) * (plek ? Motor.verzwakking(c, d).g : 1);
     if (hard < 0.0012) return null;
-    const buf = this.kies(naam);
+    const buf = o.opname?.buf || this.kies(naam);
     if (!buf) {   // nog niet uitgerekend: meteen aanvragen, en spelen als het nog op tijd klaar is
       const v = this.wachtrij.find(q => q.naam === naam) || [...this.onderweg.values()].find(q => q.naam === naam);
       if (v && !v.straks) v.straks = { t: nu, o };
       return null;
     }
     // Te veel stemmen (van dit geluid of samen): de zwakste maakt plaats, of dit geluid valt af.
-    const rang = c.prio * hard, t = this.ctx.currentTime;
+    // Wat vlak bij je gebeurt gaat voor.
+    const rang = c.prio * hard * (plek ? 1 + 2 * klem(1 - d / 14) : 1), t = this.ctx.currentTime;
     // Wat al bijna uitgeklonken is, gaat het eerst weg.
     const nog = s => s.rang * Math.exp(-3 * klem((t - s.begin) / s.bron.buffer.duration));
     const zwakste = l => l.reduce((a, b) => (a && nog(a) <= nog(b) ? a : b), null);
@@ -312,6 +314,7 @@ export class Motor {
   schok(kracht) {
     this.duik = Math.max(this.duik, klem(kracht));
     if (kracht > 0.6) this.doof = Math.max(this.doof, (kracht - 0.6) / 0.4);
+    if (kracht > 0.88) this.speel('oorpiep', { wacht: 0.25 });
   }
 
   // ---------- Per frame ----------
@@ -331,7 +334,9 @@ export class Motor {
     this.duik = Math.max(0, this.duik - dt / 1.6); this.doof = Math.max(0, this.doof - dt / 2.8);
     this.binnenNu += (this.binnen - this.binnenNu) * (1 - Math.exp(-dt * 4));
     const b = this.binnenNu;
-    this.bed.gain.setTargetAtTime((1 - 0.72 * this.duik) * (1 - 0.6 * b), t, 0.03);
+    const n = this.stemmen.length + this.lussen.size, druk = klem((n - 6) / 12);
+    this.drukte += (druk - this.drukte) * (1 - Math.exp(-dt * (druk > this.drukte ? 5 : 1.2)));
+    this.bed.gain.setTargetAtTime((1 - 0.72 * this.duik) * (1 - 0.6 * b) * (1 - 0.3 * this.drukte) * this.stil, t, 0.03);
     this.bedFilter.frequency.setTargetAtTime(this.onderwater ? 20000 : 18000 * (1 - b) ** 2.2 + 520, t, 0.08);
     this.gehoor.frequency.setTargetAtTime(this.onderwater ? 620 : 20000 * Math.exp(-3.2 * this.doof), t, this.onderwater ? 0.03 : 0.05);
 

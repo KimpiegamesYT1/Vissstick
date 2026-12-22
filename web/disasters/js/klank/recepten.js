@@ -4,6 +4,7 @@
 import { SR, leeg, wit, roze, bruin, dwaal, lp, hp, bp, vorm, slag, boog, punten, meng, schaal, verzadig, opPiek, uitloop,
   lus, tril, tik, strooi, bel, friedlander, donderkanaal, stem, echo, smeer, impuls } from './dsp.js';
 import { MENU } from './menu.js';
+import { OMGEVING } from './omgeving.js';
 
 const TAU = Math.PI * 2;
 const stereo = maak => [maak(0), maak(1)];
@@ -492,20 +493,6 @@ function sirene(r) {
   bp(x, 900, 0.35);                                                                    // de hoorn
   return [lus(verzadig(opPiek(x), 1.7), 0.9)];
 }
-/** Laserbalk: hoogspanning. Netbrom met boventonen en een sissende lichtboog die op 100 Hz meeklopt. */
-function laser(r) {
-  const S = 4, x = leeg(S), d = dwaal(S, 14, r);
-  for (let i = 0; i < x.length; i++) {
-    const t = i / SR; let s = 0;
-    for (let h = 1; h <= 14; h++) s += Math.sin(TAU * 100 * h * t + h * h * 0.7) * (h & 1 ? 0.6 : 1) / h ** 0.8;
-    x[i] = s * 0.17 * (0.75 + 0.4 * d(t));
-  }
-  const klop = t => 0.12 + Math.abs(Math.sin(TAU * 50 * t)) ** 6;
-  const boogje = lp(hp(wit(S, r), 1900), 6500); for (let i = 0; i < boogje.length; i++) boogje[i] *= klop(i / SR) * (0.4 + 0.8 * d(i / SR));
-  meng(x, boogje, 0.6);
-  strooi(0, S, 40, t => tik(x, t, r.log(1500, 9000), 0.8, 0.001, r() ** 3 * 2.4, r), r);
-  return [lus(verzadig(opPiek(x), 1.6), 0.3)];
-}
 function stroomuitval(r) {
   const S = 2.6, x = leeg(S);
   tik(x, 0.001, 1500, 0.5, 0.006, 2, r); tril(x, 0.001, [[88, 1, 0.3], [176, 0.7, 0.2], [410, 0.5, 0.12], [930, 0.3, 0.08]], 1, 0.0006);
@@ -693,7 +680,7 @@ function hoeven(r) {
 // ---------- Overzicht ----------
 
 export const RECEPTEN = {
-  ...MENU,
+  ...MENU, ...OMGEVING,
   breuk_steen: breukSteen, breuk_hout: breukHout, breuk_glas: breukGlas, breuk_metaal: breukMetaal, breuk_aarde: breukAarde,
   breuk_zand: breukZand, breuk_blad: breukBlad, breuk_zacht: breukZacht,
   explosie, explosie_ver: explosieVer, meteoorinslag, atoombom,
@@ -702,7 +689,7 @@ export const RECEPTEN = {
   plons, water, vloed, onderwater, bubbels, zwemslag,
   vuur, vlamstoot, sis, lava, lavaplof,
   meteoorvlucht, suis, valwind, lont, aambeeld,
-  sirene, laser, stroomuitval, rinkel, kettingbreuk, schok, zoef, verplaats, hartslag, klap, stap_zand: stapZand,
+  sirene, stroomuitval, rinkel, kettingbreuk, schok, zoef, verplaats, hartslag, klap, stap_zand: stapZand,
   pijl, vuurwerkknal, vuurwerkknetter,
   draakbrul, draakvleugel, witherkreun, witherschot, zombie, weerwolfhuil, grom, vleermuis, koe, varken, schaap, hoeven,
   galm_buiten: r => stereo(() => impuls(2.4, 1.9, r, { voor: 0.018, dof: 2300, dofEind: 420, los: 40, losTot: 0.4, sterk: 0.5, staart: 0.7, opbouw: 0.12 })),

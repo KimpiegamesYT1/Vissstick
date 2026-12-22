@@ -314,7 +314,7 @@ export class AndereSpelers {
     for (const sp of this.spelers.values()) {
       if ((this.jijLevend && !sp.levend) || !this.stand(sp, t, servertijd)) { sp.kop.visible = sp.kaartje.visible = false; sp.zicht = null; continue; }
       const geest = !!(o.vlag & VLAG.toeschouwer), sluip = !!(o.vlag & VLAG.sluip);
-      sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest, sluip };
+      sp.zicht = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, geest, sluip, grond: !!(o.vlag & VLAG.grond), sprint: !!(o.vlag & VLAG.sprint) };
       // Een toeschouwer kijkt door de ogen van deze speler: dan zie je zijn eigen model niet.
       if (this.binnen !== null && this.binnen !== undefined && sp.id === this.binnen) { sp.kop.visible = sp.kaartje.visible = false; continue; }
       if (this.jijLevend && this.onzichtbaar?.(sp.id)) { sp.kop.visible = sp.kaartje.visible = false; continue; }

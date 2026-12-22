@@ -15,6 +15,7 @@ Voordeur voor de pagina: `js/geluid.js`. Volume in Instellingen (Uit / 25 / 50 /
 | `klank/dsp.js` | bouwstenen: ruis, filters, modale trillingen, bellen (Minnaert), N-golven (donder), stembron met formanten, galm |
 | `klank/recepten.js` | per geluid hoe het is opgebouwd: `recept(r, variant) → [mono]` of `[links, rechts]` |
 | `klank/menu.js` | hetzelfde voor menu's, meldingen (`ui_…`), items (`item_…`) en de discotrack |
+| `klank/omgeving.js` | hetzelfde voor plekken en situaties: sfeer per map, regen op het dak, onder water, rakelings, stoom, de laser |
 | `klank/catalogus.js` | per geluid sterkte (dB), afstand, varianten, lus of los, maximum tegelijk; materiaal → breukgeluid; wat elke ramp klaarzet |
 | `klank/bouw.js`, `werker.js` | rekent één geluid uit (vast zaad: altijd hetzelfde), in een Web Worker zodat het spel niet hapert |
 | `klank/motor.js` | mixer: `speel()` voor losse geluiden, `lus()` voor doorlopende |
@@ -24,6 +25,15 @@ De mixer: HRTF-richting, afstand (sterkte en hoge tonen), 343 m/s vertraging, Do
 blokken tussen jou en de bron, galm en gedempte omgeving naar de ruimte waarin je staat (stralen rond de camera), dof onder
 water en even na een klap vlakbij, limiter. Hooguit 44 losse stemmen (mobiel 20, zonder HRTF, met minder varianten) en
 110 MB geluid in het geheugen (mobiel 48 MB); wat het langst stil was gaat eerst weg.
+
+**Sfeer per map:** `SFEER` in `catalogus.js` (op `header.id`): sterkte van de wind, doorlopende geluiden (buiten/binnen) en losse
+geluiden. Een nieuwe map krijgt daar een regel; de test controleert dat. Dieren zwijgen tijdens een ramp, en de
+rest van de sfeer is dan zachter en zeldzamer (`sfeer` in `regie.js`).
+
+**Situaties** (allemaal in `regie.js`): voetstappen en landingen van anderen (`spelers`, sluipen is bijna stil), landende blokken
+(`landt`), iets dat rakelings langsgaat (`langs`), regen op het dak boven je (`opDak`), explosies in of onder water, puin en
+aangewakkerde brand bij de tornado, stoom waar water vuur of lava raakt. In de Black-out wijkt de omgeving en zijn monsters en
+voetstappen harder. Is het druk (`motor.drukte`), dan worden geluiden verder dan 14 blokken zachter en gaat dichtbij voor.
 
 **Bliksem** bestaat uit drie lagen: `donder_dichtbij` (scheur, klap en stoot op de plek zelf), `donder_rol` (14 s laag gerommel,
 stereo rondom, 35-400 Hz) en ver weg `donder_ver`. Daarnaast storm, regen en de knetterende lading vóór de inslag.

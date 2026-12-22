@@ -108,6 +108,7 @@ export class Pvp {
     // Meteen feedback voor de aanvaller: een kleine gele hit-flits op de plek van de treffer. (De rode vonken van de
     // schade zelf ziet alleen het doelwit, want die tekent zijn eigen browser.)
     ctx.effecten?.vonken?.(hx, hy, hz, 3, 0xffd84a);
+    ctx.effecten?.klank?.los('klap', hx, hy, hz);
 
     // Alle rampen die op dit moment PvP aan hebben horen dezelfde treffer (bijv. Hete aardappel en Zuivering samen).
     for (const fn of this.callbacks.values()) {

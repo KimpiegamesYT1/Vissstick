@@ -70,6 +70,16 @@ export const CATALOGUS = maak({
   ui_aftel: { ...ui, db: -15, tussen: 300 }, ui_start: { ...ui, db: -9 }, ui_golf: { ...ui, db: -10, tussen: 1500 }, ui_ramp: { ...ui, db: -8, tussen: 1200 }, ui_alarm: { ...ui, db: -11, tussen: 1200 },
   ui_rood: { ...ui, db: -10 }, ui_groen: { ...ui, db: -11 }, ui_dood: { ...ui, db: -9 }, ui_winst: { ...ui, db: -9 }, ui_verlies: { ...ui, db: -11 },
 
+  blokdreun: { db: -9, ref: 4, ver: 60, n: 4, tegelijk: 6, tussen: 35, prio: 1.5 }, scheer: { db: -5, ref: 4, ver: 40, n: 4, tegelijk: 3, tussen: 180, prio: 5 },
+  oorpiep: { ...ui, db: -35, tussen: 14000, tegelijk: 1, prio: 3 },
+  explosie_water: { db: -1, ref: 10, ver: 150, tussen: 90, prio: 4 }, waterzuil: { db: -3, ref: 10, ver: 160, tussen: 120, prio: 4 },
+  stoom: { db: -11, ref: 4, ver: 50, tussen: 140, prio: 2 }, vuurstorm: { ...lusje, db: -3, ref: 13, ver: 150, tegelijk: 1, prio: 4 },
+  dak_hout: { ...lusje, db: -14, ref: 3, ver: 26, tegelijk: 1, prio: 2 }, dak_metaal: { ...lusje, db: -14, ref: 3, ver: 26, tegelijk: 1, prio: 2 }, dak_steen: { ...lusje, db: -18, ref: 3, ver: 22, tegelijk: 1, prio: 2 },
+
+  zee: { ...bed, db: -20 }, machine: { ...bed, db: -22 }, ventilatie: { ...bed, db: -24 }, gangwind: { ...bed, db: -20 }, kabel: { ...bed, db: -23 }, krekel: { ...bed, db: -33 },
+  houtkraak: { db: -17, ref: 5, ver: 50, n: 5, tussen: 900, prio: 0.8 }, staalkraak: { db: -14, ref: 9, ver: 90, n: 4, tussen: 2500, prio: 0.8 },
+  vogel: { db: -23, ref: 9, ver: 90, n: 7, tussen: 700, prio: 0.5 }, meeuw: { db: -19, ref: 14, ver: 130, n: 4, tussen: 1500, prio: 0.5 },
+
   item_pak: { db: -14, ref: 3, ver: 24 }, item_genees: { db: -13, n: 2 }, item_gooi: { db: -17, ref: 3, ver: 26, n: 4 }, item_raak: { db: -13, ref: 3, ver: 32, n: 4 },
   item_parel: { db: -11, ref: 4, ver: 45 }, item_lanceer: { db: -9, ref: 5, ver: 50, n: 2 },
 
@@ -88,16 +98,30 @@ export const BREUK = {
 
 /** Wat er vóór een ramp al klaargezet wordt (de rest komt vanzelf als het nodig is). */
 export const RAMP_GELUIDEN = {
-  bliksem: ['donder_dichtbij', 'donder_rol', 'storm', 'regen', 'spanning', 'donder_ver'], meteoren: ['meteoorinslag', 'meteoorvlucht', 'explosie_ver', 'vuur'],
-  tntregen: ['explosie', 'lont', 'explosie_ver'], atoombom: ['sirene', 'atoombom', 'explosie_ver'], aambeeldregen: ['aambeeld', 'suis'],
-  zuurregen: ['regen', 'sis'], overstroming: ['vloed', 'onderwater', 'plons', 'zwemslag', 'bubbels'], vloerlava: ['lava', 'lavaplof', 'sis'],
-  zonnevlam: ['vlamstoot', 'vuur'], tornado: ['tornado', 'storm', 'valwind'], earthquake: ['beving', 'aardkraak', 'grondschuif', 'instorting'],
-  zinkgat: ['grondschuif', 'aardkraak', 'breuk_aarde'], brekendegrond: ['breuk_steen', 'breuk_aarde', 'breuk_hout'], laserveger: ['laser', 'schok'],
+  bliksem: ['donder_dichtbij', 'donder_rol', 'storm', 'regen', 'spanning', 'donder_ver'], meteoren: ['meteoorinslag', 'meteoorvlucht', 'explosie_ver', 'vuur', 'scheer'],
+  tntregen: ['explosie', 'lont', 'explosie_ver'], atoombom: ['sirene', 'atoombom', 'explosie_ver'], aambeeldregen: ['aambeeld', 'suis', 'scheer'],
+  zuurregen: ['regen', 'sis'], overstroming: ['vloed', 'onderwater', 'plons', 'zwemslag', 'bubbels', 'explosie_water'], vloerlava: ['lava', 'lavaplof', 'sis'],
+  zonnevlam: ['vlamstoot', 'vuur'], tornado: ['tornado', 'storm', 'valwind', 'scheer'], earthquake: ['beving', 'aardkraak', 'grondschuif', 'instorting', 'blokdreun'],
+  zinkgat: ['blokdreun', 'grondschuif', 'aardkraak', 'breuk_aarde'], brekendegrond: ['breuk_steen', 'breuk_aarde', 'breuk_hout'], laserveger: ['laser', 'schok'],
   ketting: ['rinkel', 'kettingbreuk', 'schok'], draken: ['draakbrul', 'draakvleugel'], withers: ['witherkreun', 'witherschot', 'explosie'],
   zombies: ['zombie', 'klap', 'explosie'], vleermuizen: ['vleermuis'], stormloop: ['hoeven', 'koe', 'varken', 'schaap', 'explosie'],
   weerwolf: ['weerwolfhuil', 'grom', 'klap'], wisselen: ['verplaats'], heteaardappel: ['lont', 'explosie'], blackout: ['stroomuitval'],
   halfleven: ['hartslag'], disco: ['disco'], roodlicht: ['ui_rood', 'ui_groen'], zuivering: ['klap'], gravityshift: ['verplaats'],
 };
+/**
+ * Sfeer per map (header.id). wind: sterkte van de wind; lus: [naam, buiten, binnen] sterkte op die plek;
+ * los: [naam, min, max seconden ertussen, 'dier' = zwijgt tijdens een ramp].
+ */
+export const SFEER = {
+  'oil-rig': { wind: 1.1, lus: [['zee', 1, 0.7], ['machine', 0.7, 1]], los: [['staalkraak', 9, 26], ['meeuw', 10, 28, 'dier']] },
+  'crouse-ship': { wind: 0.8, lus: [['zee', 1, 0.7]], los: [['houtkraak', 3, 10], ['meeuw', 9, 26, 'dier']] },
+  paradise: { wind: 0.5, lus: [['zee', 0.8, 0.35], ['krekel', 1, 0.4]], los: [['vogel', 2.5, 8, 'dier']] },
+  castle: { wind: 0.9, lus: [['gangwind', 0.35, 1.2]], los: [['vogel', 9, 24, 'dier'], ['houtkraak', 16, 40]] },
+  'area-51': { wind: 0.7, lus: [['ventilatie', 0.25, 1.2]], los: [['staalkraak', 30, 70]] },
+  gondola: { wind: 1.4, lus: [['kabel', 1, 0.4]], los: [['staalkraak', 14, 36], ['vogel', 12, 32, 'dier']] },
+  monoroal: { wind: 1.35, lus: [['kabel', 0.8, 0.35]], los: [['staalkraak', 16, 40], ['vogel', 14, 34, 'dier']] },
+  complex: { wind: 0.7, lus: [['ventilatie', 0, 0.55]], los: [['vogel', 5, 15, 'dier']] },
+};
 /** Altijd meteen klaarzetten na de eerste klik. */
 export const BASIS = ['ui_klik', 'ui_zweef', 'ui_kies', 'ui_vak', 'galm_buiten', 'galm_binnen', 'wind', 'explosie', 'breuk_steen', 'valwind', 'stap_zand', 'plons',
-  'ui_open', 'ui_dicht', 'ui_stem', 'ui_aftel', 'ui_start', 'ui_ramp', 'ui_golf', 'ui_melding', 'ui_bericht', 'ui_fout', 'ui_goed', 'ui_dood', 'item_pak', 'item_gooi', 'item_raak'];
+  'ui_open', 'ui_dicht', 'ui_stem', 'ui_aftel', 'ui_start', 'ui_ramp', 'ui_golf', 'ui_melding', 'ui_bericht', 'ui_fout', 'ui_goed', 'ui_dood', 'item_pak', 'item_gooi', 'item_raak', 'klap', 'blokdreun'];
