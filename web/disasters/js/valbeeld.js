@@ -76,7 +76,7 @@ export class ValBeeld {
     if (Array.isArray(n)) {
       for (let i = 0; i + 7 < n.length; i += 8) {
         if (this.lijst.length >= this.max) break;
-        const t = { nr: n[i], x: n[i + 1], y: n[i + 2], z: n[i + 3], vx: n[i + 4], vy: n[i + 5], vz: n[i + 6], blok: n[i + 7],
+        const t = { nr: n[i], x: n[i + 1], y: n[i + 2], z: n[i + 3], vx: n[i + 4], vy: n[i + 5], vz: n[i + 6], blok: n[i + 7], y0: n[i + 2],
           px: 0, py: 0, pz: 0, land: 0, lx: 0, ly: 0, lz: 0, hang: 0, rx: (Math.random() - 0.5) * 0.3, rz: (Math.random() - 0.5) * 0.3 };
         if (!this.world.info[t.blok]) continue;
         // De server deed in dezelfde tick al één stap: wij ook, dan lopen we gelijk.
@@ -89,13 +89,16 @@ export class ValBeeld {
       const weg = new Set(b.l);
       let j = 0;
       for (const t of this.lijst) {
-        if (weg.has(t.nr)) { this.effecten?.kruimels?.(Math.floor(t.x), Math.floor(t.y) - 1, Math.floor(t.z), 3); continue; }
+        if (weg.has(t.nr)) { this.klink(t); this.effecten?.kruimels?.(Math.floor(t.x), Math.floor(t.y) - 1, Math.floor(t.z), 3); continue; }
         this.lijst[j++] = t;
       }
       this.lijst.length = j;
     }
     this.vulKenmerken();
   }
+
+  /** De dreun bij het landen, één keer per blok (hier geland of door de server gemeld, wat het eerst komt). */
+  klink(t) { if (!t.geklonken) { t.geklonken = true; this.effecten?.klank?.landt?.(this.world, t.blok, t.x, t.y, t.z, t.y0 - t.y); } }
 
   // Textuur en kleur per instantie (alleen als de lijst verandert).
   vulKenmerken() {
@@ -126,6 +129,7 @@ export class ValBeeld {
       for (const t of l) {
         if (t.land) { t.px = t.x; t.py = t.y; t.pz = t.z; if (++t.hang > this.tps * 2) weg = t.weg = true; continue; }
         stap(t, w, solid);
+        if (t.land) this.klink(t);
         if (t.y < -20) weg = t.weg = true;
       }
     }

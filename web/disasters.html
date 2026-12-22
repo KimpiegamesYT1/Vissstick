@@ -95,6 +95,7 @@
     <div class="row"><span>Max fps</span><div class="seg" id="segFps"></div></div>
     <div class="row"><span>Kwaliteit</span><div class="seg" id="segKwaliteit"></div></div>
     <div class="row"><span>Geluid</span><div class="seg" id="segVolume"></div></div>
+    <div class="row"><span>Muziek</span><div class="seg" id="segMuziek"></div></div>
     <div class="foot"><button id="settingsClose">Sluiten</button></div>
   </div>
 </div>
@@ -165,6 +166,7 @@ import { ValBeeld } from '/disasters/js/valbeeld.js';
 import { isMobiel, MobielBesturing } from '/disasters/js/mobiel.js';
 import { FPS_OPTIES, KWALITEITEN, NIVEAUS, VOLUMES, loadSettings, saveSettings, AutoKwaliteit } from '/disasters/js/settings.js';
 import { Geluid } from '/disasters/js/geluid.js';
+import { Muziek, kiesTrack } from '/disasters/js/muziek.js';
 
 const $ = id => document.getElementById(id);
 $('loadLogo').src = LOGO_URL;
@@ -490,7 +492,7 @@ function handlePlayerEvents() {
     geluid.speler(e);
     if (e.type === 'schade' || e.type === 'herstel') hud.health(e.health, player.maxHealth);
     if (e.type === 'schade') hurtKick = Math.min(1, 0.45 + e.amount * 0.12);
-    if (e.type === 'schade' && e.cause === 'val' && e.health > 0) (rampen ? rampen.ctx.melding : hud.actionBar.bind(hud))([['−' + e.amount, 'rood'], [' valschade', 'grijs']], 1.5);
+    if (e.type === 'schade' && e.cause === 'val' && e.health > 0) (rampen ? rampen.ctx.melding : hud.actionBar.bind(hud))([['−' + e.amount, 'rood'], [' valschade', 'grijs']], 1.5, null);
     if (e.type === 'dood') {
       // Doodgevallen in een ramp (bijv. in het Zinkgat): dan telt die ramp als oorzaak.
       let oorzaak = e.cause;
@@ -498,7 +500,7 @@ function handlePlayerEvents() {
         for (const { def, state } of rampen.active.values()) oorzaak = def.oorzaak?.(rampen.ctx, state, e.cause, player.pos) || oorzaak;
       // Een oorzaak kan meerdere berichten hebben (zoals bij Hypixel): dan een willekeurige.
       const d = DOOD[oorzaak], tekst = (Array.isArray(d) ? d[Math.floor(Math.random() * d.length)] : d) || 'bent omgekomen';
-      hud.title('Je bent dood', `Je ${tekst}`, { stay: 2.2, accent: 'rood' });
+      hud.title('Je bent dood', `Je ${tekst}`, { stay: 2.2, accent: 'rood', geluid: 'ui_dood' });
       hud.message([['Jij', 'geel'], [' ' + tekst, 'grijs']]);
       if (online) onlineDood(oorzaak);
       else respawnTimer = setTimeout(respawn, 3000);
@@ -603,8 +605,17 @@ const settings = loadSettings();
 const qParam = DEBUG ? params.get('q') : null;   // ?q=laag|middel|hoog|auto: alleen lokaal, voor testen
 if (KWALITEITEN.includes(qParam)) settings.kwaliteit = qParam;
 // Geluid (js/geluid.js): de browser staat het pas toe na een klik, toets of aanraking.
-const geluid = new Geluid(settings.volume);
-for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, () => geluid.start(), { capture: true, passive: true });
+const geluid = new Geluid(settings.volume, { mobiel: matchMedia('(pointer: coarse)').matches });
+// Muziek (js/muziek.js): lobby, rustig tijdens het potje, eng bij enge rampen, en een deuntje als je wint.
+const muziek = new Muziek(geluid.motor, settings.muziek, { versie: document.querySelector('meta[name="disasters-versie"]')?.content || '' });
+for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, () => { geluid.start(); muziek.start(); }, { capture: true, passive: true });
+hud.klank = (naam, opts) => geluid.menu(naam, opts);   // titels, meldingen en aftellen
+// Alle knoppen: een klik, en heel zacht een tikje als de muis erover gaat. Mapkaarten en de spelersbalk doen het zelf
+// (js/schermen.js: ze werken ook met de cijfertoetsen), Instellingen openen en sluiten ook.
+const knopBij = e => { const b = e.target.closest?.('button'); return b && !b.disabled ? b : null; };
+document.addEventListener('click', e => { const b = knopBij(e); if (b && !b.matches('.ds-tegel, .ds-slot, #settingsBtn, #settingsClose')) geluid.menu('ui_klik'); }, true);
+let knopOver = null;
+document.addEventListener('pointerover', e => { const b = e.pointerType === 'mouse' ? knopBij(e) : null; if (b !== knopOver) { knopOver = b; if (b) geluid.menu('ui_zweef'); } });
 const auto = new AutoKwaliteit(l => {
   if (settings.kwaliteit !== 'auto') return;
   settings.autoTrap = auto.trap;   // volgende keer meteen op deze stand beginnen (autoVersie zit al in settings)
@@ -640,6 +651,7 @@ function setSetting(key, value) {
     if (value === 'auto') auto.begin(settings.autoTrap);
   }
   if (key === 'volume') { geluid.zetVolume(value); geluid.start(); geluid.stap('steen', 0.6); }   // meteen horen hoe hard
+  if (key === 'muziek') { geluid.start(); muziek.start(); muziek.zetVolume(value); }
   applyLevel(currentLevel());
   buildSettings();
 }
@@ -656,8 +668,10 @@ function buildSettings() {
   seg($('segFps'), FPS_OPTIES, 'maxFps', v => v ? String(v) : 'Onbeperkt');
   seg($('segKwaliteit'), KWALITEITEN, 'kwaliteit', v => v === 'auto' ? 'Auto' : NIVEAUS[v].naam);
   seg($('segVolume'), VOLUMES, 'volume', v => v ? Math.round(v * 100) + '%' : 'Uit');
+  seg($('segMuziek'), VOLUMES, 'muziek', v => v ? Math.round(v * 100) + '%' : 'Uit');
 }
 function showSettings(on) {
+  if ($('settings').hidden === on) geluid.menu(on ? 'ui_open' : 'ui_dicht');
   $('settings').hidden = !on;
   if (on) buildSettings();
 }
@@ -858,6 +872,7 @@ function maakRegen() {
 function maakSysteem() {
   effecten = new Effecten(camera, world);
   effecten.kwaliteit = level?.deeltjes ?? 1;
+  effecten.klank = geluid.regie;   // explosies, bliksem, brokken … laten zich horen (js/klank/regie.js)
   scene.add(effecten.group);
   vuurwerk = new Vuurwerk(geluid);
   scene.add(vuurwerk.group);
@@ -1006,7 +1021,7 @@ async function bouwWereld(id, voortgang = loadProgress) {
   const s = world.stats();
   if (DEBUG) {
     window.__bouwWereld = bouwWereld;   // tests: wereld wisselen
-    window.__disasters = { world, player, hud, geluid, rampen, items, effecten, vuurwerk, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
+    window.__disasters = { world, player, hud, geluid, muziek, rampen, items, effecten, vuurwerk, wezens, vuur: rampen.ctx.vuur, explodeer: (x, y, z, o) => explodeer(rampen.ctx, x, y, z, o), camera, scene, renderer, composer, gtao, sun, auto, niveau: currentLevel, settings, timings: { load: t1 - t0, mesh: t2 - t1 }, stats: s };
     if (params.has('vuurwerk')) vuurwerk.start(world, camera);   // ?vuurwerk: meteen een show (testen)
   }
   hudStatic = `<b>${map.header.naam}</b> <span class="dim">(${sx}×${sy}×${sz})</span><br>` +
@@ -1091,6 +1106,9 @@ if (!online) try {
 // (bouwWereld), meldt 'geladen', zet je bij het verspreiden op het midden van de kaart, en maakt je toeschouwer als je
 // doodgaat of tijdens het spel binnenkomt. Menu's en schermen: js/schermen.js. Andere spelers zien: stap 3.
 let net = null, sch = null, laatsteToestand = null;
+// Welke muziek nu hoort te klinken (tot hier, tijdens het opstarten: de lobbytrack).
+muziek.kies = () => kiesTrack({ fase: online ? laatsteToestand?.fase || 'wachten' : null, begonnen: online || !loading, actief: rampen?.active,
+  gewonnen: !!sch?.m?.overlevers?.some(o => o.id === laatsteToestand?.jij) });
 let geladenRonde = -1, ladenBezig = false, gespawndRonde = -1, toeschouwer = false, orbit = false, scoreTekst = '';
 // Betrouwbare 'geladen'-handshake: welke ronde we het laatst gemeld hebben en wanneer (herhalen mag, server is idempotent).
 let geladenGemeldRonde = -1, geladenGemeldTijd = 0;
@@ -1475,6 +1493,7 @@ if (online) {
     const [netMod, { Schermen }] = await Promise.all([import('/disasters/js/net.js'), import('/disasters/js/schermen.js')]);
     net = new netMod.Verbinding(undefined, { versie: VERSIE });
     sch = new Schermen({
+      geluid: (naam, opts) => geluid.menu(naam, opts),
       mobiel: !!mobiel,
       opStart() { if (mobiel) mobiel.starten(); else renderer.domElement.requestPointerLock()?.catch?.(() => {}); },
       opStem(map) { net.stuur({ t: 'stem', map }); },   // lukt dit niet (verbinding weg), dan herhaalt herstelBerichten het
@@ -1500,7 +1519,7 @@ if (online) {
     net.on('rampen', m => { if (rondeKlaar()) rampen.synchroniseer(m.actief || [], Array.isArray(m.gehad) ? m.gehad : null); });
     net.on('golf', m => { if (rondeKlaar()) rampen.golfTitel(m.nr, m.van, Array.isArray(m.rampen) ? m.rampen : []); });
     // Laatste 20 s: alles wordt heftiger (de rampen zelf regelt de server). De rode rand volgt toestand.eind.
-    net.on('eindfase', m => { if (rondeKlaar()) hud.title([['LAATSTE ' + (m.s | 0) + ' SECONDEN!', 'rood']], [['Alles wordt heftiger!', 'geel']], { stay: 2.5, accent: 'rood' }); });
+    net.on('eindfase', m => { if (rondeKlaar()) hud.title([['LAATSTE ' + (m.s | 0) + ' SECONDEN!', 'rood']], [['Alles wordt heftiger!', 'geel']], { stay: 2.5, accent: 'rood', geluid: 'ui_alarm' }); });
     net.on('ramp', m => { if (rondeKlaar()) rampen.ontvang(m.id, m.b || {}); });
     net.on('blokken', ontvangBlokken);
     net.on('terug', onlineTerug);
@@ -1508,6 +1527,7 @@ if (online) {
       if (m.id === laatsteToestand?.jij) return;
       const d = DOOD[m.oorzaak], tekst = (Array.isArray(d) ? d[0] : d) || m.oorzaak;
       hud.message([[m.naam, 'geel'], [' ' + tekst, 'grijs']]);
+      geluid.menu('ui_bericht'); geluid.regie.sterft(m.id, andere);
     });
     sch.verbinding(net.status);
     // Aftellen en het scoreboard bijwerken; menu open = muis los.
@@ -1628,6 +1648,11 @@ renderer.setAnimationLoop(now => {
     world.waterUniforms.uTime.value = now / 1000;
     setUnderwater(world.info[world.getBlock(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z))].water);
   }
+  // Tijdens het laden is er nog niets te horen; als toeschouwer of in het menu alleen de wereld, niet je eigen lijf.
+  camera.updateMatrixWorld();
+  // In het keuzemenu (de map draait dan alleen als achtergrond) zwijgt de wereld: daar is de muziek.
+  const stilleWereld = loading || (online && ['wachten', 'stemmen', 'laden'].includes(laatsteToestand?.fase || 'wachten'));
+  geluid.update(dt, { camera, world: stilleWereld ? null : world, player: player && !flying && !orbit && !toeschouwer ? player : null, rampen, effecten, spelers: andere });
   followShadow();
   composer.render(dt);
   rekenMs = performance.now() - tBegin;

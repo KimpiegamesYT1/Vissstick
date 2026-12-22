@@ -208,13 +208,16 @@ export class Hud {
     this.resultsEl = el('div', 'dh-results', this.root);
     this.resultsEl.hidden = true;
     this.timers = {};
+    this.klank = null;   // (naam, opts) => geluid bij titels en meldingen (disasters.html: geluid.menu)
   }
 
   // Grote titel in het midden. Tijden in seconden. accent = kleur van de titel; kicker wordt (nu) niet getoond.
+  // geluid: naam uit js/klank/catalogus.js, null = stil.
   // Laatste 20 s van het spel: kloppende rode rand aan/uit.
   eindfase(aan) { this.eindEl.classList.toggle('on', !!aan); }
 
-  title(title, subtitle = '', { fadeIn = 0.35, stay = 2.5, fadeOut = 0.6, accent = 'geel', kicker = '' } = {}) {
+  title(title, subtitle = '', { fadeIn = 0.35, stay = 2.5, fadeOut = 0.6, accent = 'geel', kicker = '', geluid = 'ui_melding' } = {}) {
+    if (geluid) this.klank?.(geluid);
     clearTimeout(this.timers.title);
     this.titleBox.style.setProperty('--acc', COLORS[accent] || accent);
     write(this.titleK, kicker);
@@ -240,6 +243,7 @@ export class Hud {
 
   // Getal dat in het midden oppopt (aftellen). kleur optioneel.
   count(n, color) {
+    this.klank?.('ui_aftel', { toon: n <= 3 ? 1.26 : 1 });
     this.countEl.classList.remove('pop');
     void this.countEl.offsetWidth;   // animatie opnieuw starten
     write(this.countEl, color ? [[String(n), color]] : String(n));

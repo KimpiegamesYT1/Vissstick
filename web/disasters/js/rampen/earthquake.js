@@ -189,7 +189,7 @@ function golven(ctx, s, p, leeft) {
         if (over < s.over) s.over = over;
         if (over <= 10 && s.geroepen !== g.nr && !p.gravityShift) {
           s.geroepen = g.nr;
-          ctx.melding?.([[p.springenUit ? 'SLUIP NU!' : 'SPRING NU!', 'groen']], 0.7);   // gaat voor op andere teksten in de balk
+          ctx.melding?.([[p.springenUit ? 'SLUIP NU!' : 'SPRING NU!', 'groen']], 0.7, 'ui_opdracht');   // gaat voor op andere teksten in de balk
         }
         continue;
       }
@@ -256,6 +256,7 @@ function stortNeer(ctx, s, nr, y) {
   if (p && !p.dead && b.cellen.some(c => naast(p, c, 1.5)) && Math.abs(p.pos.y - y) < 16) s.laatsteGevaar = s.t;
   fx?.stofring?.(x + 0.5, y, z + 0.5, 2.2, 8);
   fx?.trilling?.(x + 0.5, y, z + 0.5, 22, 0.55);
+  fx?.klank?.los('instorting', x + 0.5, y, z + 0.5);
 }
 
 // Het puin valt met dezelfde formule als valblokken.js; raakt het je hoofd, dan schade (één keer per instorting).

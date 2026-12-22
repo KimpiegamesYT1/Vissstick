@@ -112,8 +112,8 @@ function aftel(label, kleur) {
 }
 
 export class Schermen {
-  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, wortel = document.body } = {}) {
-    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus } });
+  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, geluid, wortel = document.body } = {}) {
+    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus, geluid } });
     ds.init('b');
     if (!document.getElementById('sch-stijl')) { const s = el('style'); s.id = 'sch-stijl'; s.textContent = CSS; document.head.appendChild(s); }
     this.gestart = false;
@@ -221,6 +221,7 @@ export class Schermen {
       const sig = status;
       if (sig !== this.meldSig) {
         this.meldSig = sig;
+        this.cb.geluid?.('ui_fout');
         const m = {
           weg: ['Verbinding weg', 'Opnieuw verbinden...', 'Je plek blijft even bewaard. Het spel gaat vanzelf verder.', '#ffa53a'],
           elders: ['Al geopend', 'Disasters is al open in een ander tabblad of venster.', 'Sluit dat tabblad en laad deze pagina opnieuw.', '#ff5a4e'],
@@ -235,7 +236,7 @@ export class Schermen {
         this.meldTekst.textContent = m[1]; this.meldHint.textContent = m[2];
         this.meldSpin.hidden = status !== 'weg';
       }
-    } else this.meldSig = '';
+    } else { if (this.meldSig === 'weg' && status === 'open') this.cb.geluid?.('ui_goed'); this.meldSig = ''; }
     this.sMeld.hidden = !toon;
   }
 
@@ -261,7 +262,9 @@ export class Schermen {
     if (this.t) this.toestand(this.t, this.rest);
   }
 
-  uitslag(m) { this.m = m; this.uitSig = ''; if (this.t) this.toestand(this.t, this.rest); }
+  uitslag(m) {
+    if (this.gestart && !this.terminaal && m) this.cb.geluid?.((m.overlevers || []).some(o => o.id === this.t?.jij) ? 'ui_winst' : 'ui_verlies');
+    this.m = m; this.uitSig = ''; if (this.t) this.toestand(this.t, this.rest); }
 
   // ===== toestand =====
   toestand(t, resterend = 0) {
@@ -273,6 +276,8 @@ export class Schermen {
       this.faseSleutel = sleutel;
       this.totaal = Math.max(resterend, t.instellingen?.[fase] || 0);
       // Alleen bij een echt nieuwe stemronde, niet als de eindtijd verschuift (iedereen gestemd: de klok gaat sneller).
+      if (fase === 'spel' && this.vorigeFase === 'verspreiden' && this.gestart) this.cb.geluid?.('ui_start');
+      this.vorigeFase = fase;
       const faseRonde = `${t.ronde ?? ''}|${fase}`;
       if (fase === 'stemmen' && faseRonde !== this.faseRonde) { this.lokaleStem = null; this.m = null; this.laadV = -1; }
       this.faseRonde = faseRonde;
@@ -304,6 +309,13 @@ export class Schermen {
     }
     if (uit) this.werkUitslag(t, resterend);
     this.werkHotbar(klaar && fase === 'spel' && !laadScherm ? t : null, me);
+  }
+
+  // De laatste seconden van een fase tikken hoorbaar weg; de laatste drie hoger.
+  tel(s, vanaf, volume = 1) {
+    if (s === this.getikt) return;
+    this.getikt = s;
+    if (s > 0 && s <= vanaf) this.cb.geluid?.('ui_aftel', { volume, toon: s <= 3 ? 1.26 : 1 });
   }
 
   zet(e, aan) { if (e.hidden === aan) e.hidden = !aan; }
@@ -344,6 +356,7 @@ export class Schermen {
   stem(id) {
     if (!this.stemVis) return;
     this.lokaleStem = id;
+    this.cb.geluid?.('ui_kies');
     this.tegels.forEach(tg => tg.kies(tg._id === id));
     this.cb.opStem?.(id);
   }
@@ -353,10 +366,11 @@ export class Schermen {
     const eigen = me ? me.stem : this.lokaleStem;
     this.tegels.forEach((tg, i) => {
       const n = t.maps[i].stemmen | 0, gekozen = eigen === tg._id;
-      if (tg._n !== n) { tg._n = n; tg.zetBadge(n > 0 ? `${n} ${n === 1 ? 'stem' : 'stemmen'}` : ''); }
+      if (tg._n !== n) { if (n > tg._n && tg._n >= 0 && !gekozen) this.cb.geluid?.('ui_stem'); tg._n = n; tg.zetBadge(n > 0 ? `${n} ${n === 1 ? 'stem' : 'stemmen'}` : ''); }
       if (tg._gek !== gekozen) { tg._gek = gekozen; tg.kies(gekozen); }
     });
     this.stemAftel.zet(rest, this.totaal);
+    this.tel(Math.ceil(rest), 5, 0.6);
   }
 
   // ----- verspreiden / spel -----
@@ -369,6 +383,7 @@ export class Schermen {
   werkVersp(t, rest) {
     this.zet(this.titelEl, true); this.zet(this.toekijk, false);
     const s = Math.max(0, Math.ceil(rest));
+    this.tel(s, 5);
     const o = s > 0 ? `Het spel begint over ${s} s` : 'Daar gaan we!';
     if (this.titelOnder.textContent !== o) this.titelOnder.textContent = o;
     this.zetBoss(`Verspreiden: ${s} s`, this.totaal > 0 ? rest / this.totaal : 0, 'geel');
@@ -378,6 +393,7 @@ export class Schermen {
     let levend = 0; for (const s of t.spelers) if (s.levend && s.rol === 'speler') levend++;
     const kleur = rest < 10 ? 'rood' : rest < 30 ? 'oranje' : 'groen';
     this.zetBoss(`Speltijd ${tijd(rest)}  ·  ${levend} ${levend === 1 ? 'speler' : 'spelers'} over`, this.totaal > 0 ? rest / this.totaal : 0, kleur);
+    this.tel(Math.ceil(rest), 10, 0.8);
     this.isToekijk = !!me && me.rol === 'toeschouwer';
     this.zet(this.toekijk, this.isToekijk);
     this.zet(this.modus, this.isToekijk);
@@ -494,6 +510,7 @@ export class Schermen {
   kiesSpeler(i) {
     const s = this.hbLijst[i]; if (!s) return;
     this.hbKeuze = s.id;
+    this.cb.geluid?.('ui_vak');
     this.toonNaam(i);
     this.cb.opTeleport?.(s.id);
   }
@@ -517,7 +534,7 @@ export class Schermen {
       return;
     }
     // Toeschouwer: 0 = speler volgen aan/uit (de hotbar gebruikt alleen 1-9).
-    if (this.isToekijk && cijfer && cijfer[1] === '0') { e.preventDefault(); e.stopPropagation(); this.cb.opModus?.(); return; }
+    if (this.isToekijk && cijfer && cijfer[1] === '0') { e.preventDefault(); e.stopPropagation(); this.cb.geluid?.('ui_vak'); this.cb.opModus?.(); return; }
     if (this.hb && !this.sHb.hidden && cijfer && cijfer[1] !== '0') {
       const i = +cijfer[1] - 1;
       if (i < this.hbLijst.length) { e.preventDefault(); e.stopPropagation(); this.hb.kies(i); }

@@ -120,7 +120,10 @@ export function zombies() {
     ontvang(ctx, s, m) {
       if (!s.k) return;
       if (typeof m.p === 'string' && Number.isFinite(m.t)) ontvangPosities(s, m.p, m.t);
-      if (Number.isInteger(m.klap) && m.klap >= 0 && m.klap < 256) s.flits[m.klap] = S.flits;
+      if (Number.isInteger(m.klap) && m.klap >= 0 && m.klap < 256) {
+        s.flits[m.klap] = S.flits;
+        ctx.effecten?.klank?.los('klap', s.lx[m.klap], s.ly[m.klap] + 1, s.lz[m.klap]);
+      }
       if (Number.isFinite(m.golf)) {
         const p = ctx.player();
         if (p && !p.dead) ctx.melding([['ZOMBIES! ', 'rood'], ['Een nieuwe golf komt eraan', 'wit']], 2);

@@ -1,9 +1,26 @@
-// Items in de wereld: zwevende items en alles wat gegooid is (één InstancedMesh), de lichtstralen erboven, lanceerplatforms
-// en boten (elk één).
+// Items in de wereld: zwevende items en alles wat gegooid is (één InstancedMesh), de lichtstralen en naamkaartjes erboven,
+// lanceerplatforms en boten (elk één).
 // Een mesh zonder exemplaren is onzichtbaar: zonder items kost dit 0 draw calls. Draaien en zweven gebeurt in de shader.
 import * as THREE from '/vendor/three/three.module.js';
 import { REGELS, ITEMS, SOORTEN, KLEUR, VLUCHT, vliegStap } from './gegevens.js';
 import { icoonBlad } from './icoon.js';
+
+// Naamkaartje boven elk item dat ergens ligt: altijd te zien, ook door muren en in de mist. Tot `vast` blokken echte grootte,
+// daarna groeit het grotendeels mee met de afstand: van ver iets kleiner, grijzer en doorzichtiger, maar nog leesbaar.
+const NAAM = { hoog: 0.3, vast: 5, macht: 0.84, boven: 1.12, breed: 512, regel: 64 };
+function naamBlad() {   // alle namen onder elkaar in één plaatje; geeft per soort ook welk deel van de breedte gebruikt wordt
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'), { breed, regel } = NAAM;
+  cv.width = breed; cv.height = regel * SOORTEN.length;
+  g.font = '700 42px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const deel = SOORTEN.map((s, i) => {
+    const { naam, kleur } = ITEMS[s], w = Math.min(breed - 4, Math.ceil((g.measureText(naam)?.width || 200)) + 32), y = i * regel;
+    g.fillStyle = 'rgba(58,62,70,.5)'; g.fillRect((breed - w) / 2, y + 2, w, regel - 4);
+    g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.9)'; g.strokeText(naam, breed / 2, y + regel / 2 + 2, breed - 30);
+    g.fillStyle = KLEUR[kleur]; g.fillText(naam, breed / 2, y + regel / 2 + 2, breed - 30);
+    return w / breed;
+  });
+  return { cv, deel };
+}
 
 const STRAAL = { hoog: 4, breed: 0.9 };
 const MAX = REGELS.maxGrond + REGELS.maxVlucht, LAGEN = 6, DIK = 1 / 14, MAX_BOOT = 24, TICK = 50;
@@ -88,6 +105,30 @@ export class ItemBeeld {
     this.kleur = SOORTEN.map(k => new THREE.Color(KLEUR[ITEMS[k].kleur]));
     this.stralen.setColorAt(0, this.kleur[0]);   // maakt instanceColor aan vóór het compileren
 
+    const { cv, deel } = naamBlad();
+    this.naamDeel = deel;
+    const nt = this.naamTex = new THREE.CanvasTexture(cv); nt.colorSpace = THREE.SRGBColorSpace; nt.anisotropy = 4;
+    const nm = this.naamMat = new THREE.MeshBasicMaterial({ map: nt, transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    nm.onBeforeCompile = s => {
+      // aNaam: regel in het plaatje, deel van de breedte. Het vlak draait in de shader naar de camera.
+      s.vertexShader = `attribute vec2 aNaam; varying float vVer;\n${s.vertexShader}`
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          vMapUv = vec2(0.5 + (uv.x - 0.5) * aNaam.y, 1.0 - (aNaam.x + 1.0 - uv.y) / ${SOORTEN.length}.0);`)
+        .replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, ${NAAM.boven.toFixed(2)}, 0.0, 1.0);
+          vVer = smoothstep(6.0, 40.0, -mvPosition.z);
+          float groot = ${NAAM.hoog.toFixed(2)} * pow(max(1.0, -mvPosition.z / ${NAAM.vast.toFixed(1)}), ${NAAM.macht.toFixed(2)});
+          mvPosition.xy += vec2(position.x * aNaam.y * ${(NAAM.breed / NAAM.regel).toFixed(1)}, position.y) * groot;
+          gl_Position = projectionMatrix * mvPosition;`);
+      s.fragmentShader = `varying float vVer;\n${s.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.55 * vVer);
+          diffuseColor.a *= mix(0.9, 0.55, vVer);`);
+    };
+    const kaart = new THREE.PlaneGeometry(1, 1); kaart.translate(0, 0.5, 0);
+    this.namen = this.maak(kaart, nm, REGELS.maxGrond);
+    this.namen.renderOrder = 19;   // net onder de naamkaartjes van spelers
+    this.naamData = new THREE.InstancedBufferAttribute(new Float32Array(REGELS.maxGrond * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    kaart.setAttribute('aNaam', this.naamData);
+
     this.kleurMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const poot = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => [x * 0.36, 0.05, z * 0.36, 0.14, 0.1, 0.14, 0x5c606a]);
     this.pads = this.maak(blokjes([[0, 0.15, 0, 0.92, 0.12, 0.92, 0x2f8f2a], [0, 0.22, 0, 0.8, 0.06, 0.8, 0x7bea5f],
@@ -160,20 +201,23 @@ export class ItemBeeld {
       let k = 0;
       for (const g of this.grond.values()) {
         if (k >= REGELS.maxGrond) break;
-        this.stralen.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, g.x, g.y, g.z, 1], k * 16);
+        const plek = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, g.x, g.y, g.z, 1];
+        this.stralen.instanceMatrix.array.set(plek, k * 16); this.namen.instanceMatrix.array.set(plek, k * 16);
+        this.naamData.setXY(k, g.s, this.naamDeel[g.s]);
         this.stralen.setColorAt(k++, this.kleur[g.s]);
       }
       this.aantal(this.stralen, k); this.stralen.instanceColor.needsUpdate = true;
+      this.aantal(this.namen, k); this.naamData.needsUpdate = true;
     }
     this.vuil = false; this.vloog = this.vlucht.length;
     this.aantal(this.items, i);
     this.data.needsUpdate = true;
   }
 
-  leeg() { this.grond.clear(); this.vlucht.length = 0; this.vuil = false; this.vloog = 0; for (const m of [this.items, this.stralen, this.pads, this.boten]) this.aantal(m, 0); }
+  leeg() { this.grond.clear(); this.vlucht.length = 0; this.vuil = false; this.vloog = 0; for (const m of [this.items, this.stralen, this.namen, this.pads, this.boten]) this.aantal(m, 0); }
   weg() {
     this.leeg(); this.groep.removeFromParent();
-    for (const m of [this.items, this.stralen, this.pads, this.boten]) { m.geometry.dispose(); m.dispose(); }
-    this.mat.dispose(); this.lichtMat.dispose(); this.kleurMat.dispose(); this.tex.dispose();
+    for (const m of [this.items, this.stralen, this.namen, this.pads, this.boten]) { m.geometry.dispose(); m.dispose(); }
+    this.mat.dispose(); this.lichtMat.dispose(); this.naamMat.dispose(); this.naamTex.dispose(); this.kleurMat.dispose(); this.tex.dispose();
   }
 }

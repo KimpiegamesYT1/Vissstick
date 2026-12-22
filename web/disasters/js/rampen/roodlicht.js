@@ -25,7 +25,7 @@ export function roodlicht() {
     s.fase = 0;
     if (!titel) return;
     const kleur = rood ? 'rood' : 'groen';
-    ctx.hud?.title([[rood ? 'ROOD LICHT' : 'GROEN LICHT', kleur]], rood ? 'Sta stil!' : 'Je mag lopen', { fadeIn: 0.1, stay: 0.8, fadeOut: 0.4, accent: kleur });
+    ctx.hud?.title([[rood ? 'ROOD LICHT' : 'GROEN LICHT', kleur]], rood ? 'Sta stil!' : 'Je mag lopen', { fadeIn: 0.1, stay: 0.8, fadeOut: 0.4, accent: kleur, geluid: rood ? 'ui_rood' : 'ui_groen' });
   };
 
   return {

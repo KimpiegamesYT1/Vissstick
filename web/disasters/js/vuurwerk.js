@@ -7,7 +7,7 @@
 // Show (duur s): raketten schieten met een spoor van vonken omhoog vanaf plekken rond en op de map en vóór de camera, en
 // ontploffen in verschillende vormen (grote en kleine bol, dubbele bol, ster, ring, creeper-gezicht, knetter, treurwilg) met
 // een fade naar een tweede kleur. De show bouwt op en eindigt in een salvo van veel tegelijk.
-// Geluid (als geluid meegegeven is): gesynthetiseerd met WebAudio op het volume van de volumeknop, zacht.
+// Geluid (als geluid meegegeven is): uit de geluidsengine (js/klank).
 
 import * as THREE from '/vendor/three/three.module.js';
 
@@ -17,7 +17,6 @@ export const VUURWERK = {
   maxRaketten: 40,
   hoogteBoven: [24, 58],   // blokken boven het dak waarop raketten ontploffen
   vlucht: [0.9, 1.35],     // s: opstijgtijd van een raket
-  geluidPerSec: 14,        // hooguit zoveel geluiden per seconde
 };
 
 const VERTEX = `
@@ -101,8 +100,6 @@ export class Vuurwerk {
     this.finale = false;
     this.world = null; this.camera = null;
     this.ms = 0; this.frames = 0; this.msMax = 0;   // meting
-    this.geluidTeller = 0; this.geluidVenster = 0;
-    this.ruis = null;
   }
 
   // Start een show boven de map. Meteen opnieuw starten zet de show terug op nul.
@@ -336,77 +333,13 @@ export class Vuurwerk {
 
   // ---------- geluid ----------
 
-  // Zachte, gesynthetiseerde knallen. Gebruikt de AudioContext en de volumeknop van Geluid (geluid.uit).
-  geluidMag() {
-    const g = this.geluid, ctx = g?.ctx;
-    if (!ctx || ctx.state !== 'running' || !g.volume || !g.uit) return null;
-    const nu = performance.now();
-    if (nu - this.geluidVenster > 1000) { this.geluidVenster = nu; this.geluidTeller = 0; }
-    if (this.geluidTeller >= VUURWERK.geluidPerSec) return null;
-    this.geluidTeller++;
-    return ctx;
-  }
-
-  ruisBuffer(ctx) {
-    if (!this.ruis) {
-      const n = ctx.sampleRate | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), a = b.getChannelData(0);
-      for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1;
-      this.ruis = b;
-    }
-    return this.ruis;
-  }
-
-  // Volume hangt af van de afstand tot de camera.
-  afstandsVolume(x, y, z) {
-    const c = this.camera?.position;
-    if (!c) return 0.5;
-    const d = Math.hypot(c.x - x, c.y - y, c.z - z);
-    return Math.max(0.15, Math.min(1, 60 / (d + 20)));
-  }
-
-  geluidFluit(x, y, z) {
-    const ctx = this.geluidMag();
-    if (!ctx) return;
-    const nu = ctx.currentTime, v = 0.07 * this.afstandsVolume(x, y, z);
-    const bron = ctx.createBufferSource(); bron.buffer = this.ruisBuffer(ctx);
-    const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = 2.5;
-    filter.frequency.setValueAtTime(500, nu); filter.frequency.exponentialRampToValueAtTime(2600, nu + 0.9);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, nu); gain.gain.linearRampToValueAtTime(v, nu + 0.15); gain.gain.exponentialRampToValueAtTime(0.0001, nu + 1);
-    bron.connect(filter).connect(gain).connect(this.geluid.uit);
-    bron.start(nu, Math.random() * 0.5, 1.1);
-  }
+  // Pijlen, knallen en geknetter uit de geluidsengine (js/klank): op hun plek in de lucht, met de vertraging van de afstand.
+  geluidFluit(x, y, z) { this.geluid?.motor?.speel('pijl', { x, y: y + 6, z }); }
 
   geluidKnal(x, y, z, kracht, knetter) {
-    const ctx = this.geluidMag();
-    if (!ctx) return;
-    const nu = ctx.currentTime + 0.05 + Math.random() * 0.04, v = 0.32 * kracht * this.afstandsVolume(x, y, z);
-    // Knal: ruis door een zakkend laagdoorlaatfilter + een lage plof.
-    const bron = ctx.createBufferSource(); bron.buffer = this.ruisBuffer(ctx);
-    const filter = ctx.createBiquadFilter(); filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(3200, nu); filter.frequency.exponentialRampToValueAtTime(180, nu + 0.45);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(v, nu); gain.gain.exponentialRampToValueAtTime(0.0001, nu + 0.55);
-    bron.connect(filter).connect(gain).connect(this.geluid.uit);
-    bron.start(nu, Math.random() * 0.4, 0.6);
-    const osc = ctx.createOscillator(); osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, nu); osc.frequency.exponentialRampToValueAtTime(38, nu + 0.4);
-    const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(v * 0.9, nu); g2.gain.exponentialRampToValueAtTime(0.0001, nu + 0.45);
-    osc.connect(g2).connect(this.geluid.uit);
-    osc.start(nu); osc.stop(nu + 0.5);
-    if (knetter) {
-      // Knetter: een paar kleine tikjes achter elkaar.
-      for (let i = 0; i < 6; i++) {
-        const t0 = nu + 0.35 + i * 0.11 + Math.random() * 0.08;
-        const b = ctx.createBufferSource(); b.buffer = this.ruisBuffer(ctx);
-        const fl = ctx.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.value = 3000;
-        const gg = ctx.createGain();
-        gg.gain.setValueAtTime(v * 0.25, t0); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04);
-        b.connect(fl).connect(gg).connect(this.geluid.uit);
-        b.start(t0, Math.random() * 0.5, 0.05);
-      }
-    }
+    const m = this.geluid?.motor;
+    m?.speel('vuurwerkknal', { x, y, z, volume: 0.5 + kracht * 0.5, toon: 1.3 - kracht * 0.3 });
+    if (knetter) m?.speel('vuurwerkknetter', { x, y, z, wacht: 0.3 });
   }
 
   // ---------- frame ----------

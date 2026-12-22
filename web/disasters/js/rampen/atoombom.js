@@ -60,7 +60,7 @@ export function atoombom() {
       const eerste = s.fase < 0;
       s.fase = f; s.tf = tf;
       mk?.uMarkKleur.value.setHex(ATOOMBOM.fasen[Math.min(f, ATOOMBOM.fasen.length - 1)][0]);
-      if (!eerste && f > 0 && f < ATOOMBOM.fasen.length) ctx.hud?.actionBar([['De atoombom komt dichterbij!', ['geel', 'oranje', 'rood'][f]]], 2.5);
+      if (!eerste && f > 0 && f < ATOOMBOM.fasen.length) { ctx.hud?.actionBar([['De atoombom komt dichterbij!', ['geel', 'oranje', 'rood'][f]]], 2.5); ctx.hud?.klank?.('ui_melding'); }
     },
 
     tick(ctx, s) {

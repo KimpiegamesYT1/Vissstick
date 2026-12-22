@@ -62,7 +62,7 @@ export function withers() {
     ontvang(ctx, s, m) {
       if (!s.k) return;
       if (m.w) zetStand(s, m.w);
-      if (m.sch) schedel(s, m.sch);
+      if (m.sch) schedel(ctx, s, m.sch);
       if (m.knal) knal(ctx, s, m.knal);
     },
 
@@ -149,8 +149,9 @@ function zetStand(s, a) {
 }
 
 // { sch: [id, x, y, z, vx, vy, vz, blauw] } (of bij een laatkomer een lijst daarvan in toestand().sch)
-function schedel(s, a) {
+function schedel(ctx, s, a) {
   if (!s.pr) return;
+  if (!Array.isArray(a[0])) ctx.effecten?.klank?.los('witherschot', a[1], a[2], a[3], { toon: a[7] === 1 ? 0.8 : 1 });
   if (Array.isArray(a[0])) { for (const e of a) s.pr.schiet(e[1], e[2], e[3], e[4], e[5], e[6], e[7] === 1, e[0]); return; }
   s.pr.schiet(a[1], a[2], a[3], a[4], a[5], a[6], a[7] === 1, a[0]);
 }

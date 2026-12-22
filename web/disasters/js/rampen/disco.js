@@ -11,6 +11,7 @@
 // - Tijdelijk: duurt tot het einde van de golf (er zijn nog geen golven: tot hij uitgezet wordt).
 // - Sfeer zonder flits: de actiebalk onderin wisselt van kleur op de maat (alleen tekst, geen schermflits).
 //   Schade geeft kort de waarschuwing (ctx.melding) in plaats van de disco-tekst. Verder niets in de wereld.
+// - Muziek: js/klank/regie.js speelt de discotrack zolang de ramp duurt, op dezelfde maat als de kleuren.
 // - Zuinig: 1 afstandsvergelijking per tick; de actiebalk (balk(), gedeeld met andere rampen) verandert per `maat` ticks.
 
 
@@ -63,7 +64,7 @@ export function disco() {
       else if (s.stil >= DISCO.marge) {
         if (p.damage(DISCO.schade, 'disco') > 0) {
           s.wacht = DISCO.wacht;
-          ctx.melding([['DISCO! ', 'rood'], ['Je kreeg schade omdat je stilstond!', 'geel']], DISCO.waarschuwing);
+          ctx.melding([['DISCO! ', 'rood'], ['Je kreeg schade omdat je stilstond!', 'geel']], DISCO.waarschuwing, 'ui_fout');
         }
       }
     },

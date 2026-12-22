@@ -38,7 +38,7 @@ export function overstroming({ hoogte } = {}) {
       if (m.stijgt) schuim(ctx, s, p, 30);
       if (m.eind) ctx.melding?.([['OVERSTROMING! ', 'blauw'], ['Het water stijgt nog verder!', 'wit']], 3);
       if (m.stijgt && p && !p.dead && Math.abs(p.pos.y - s.level) <= OVERSTROMING.waarschuw)
-        ctx.hud?.actionBar([['Het water stijgt!', 'blauw']], 1.5);
+        ctx.hud?.actionBar([['Het water stijgt!', 'blauw']], 1.5); ctx.hud?.klank?.('ui_melding');
     },
 
     tick(ctx, s) {

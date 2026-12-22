@@ -14,7 +14,7 @@ export const DISCO = {
   speling: 60,          // ticks (3 s) speling na de start en na een respawn
   wacht: 30,            // ticks tussen twee klappen (1,5 s; was 1 s) bij blijven stilstaan
   schade: 1,            // hp = ½ hart
-  maat: 4,              // ticks per kleurwissel in de actiebalk (0,2 s)
+  maat: 5,              // ticks per kleurwissel in de actiebalk (0,25 s = een halve tel van de muziek, 120 bpm: js/klank/menu.js)
   waarschuwing: 1.5,    // s dat de waarschuwing in de actiebalk blijft
   kleuren: ['rood', 'oranje', 'geel', 'groen', 'cyaan', 'blauw', 'paars'],
 };

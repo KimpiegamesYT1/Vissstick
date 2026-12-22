@@ -52,6 +52,7 @@ export function zuurregen() {
           s.aan.delete(i);
           w.markeerBlok(x, y, z, -1, MARK.barst);
           if (kode === 4) ctx.effecten?.kruimels(x, y, z);   // het blok staat er nog (de wijziging komt erna)
+          if (kode === 4) ctx.effecten?.klank?.los('sis', x + 0.5, y + 1, z + 0.5);
           if (kode === 4) ctx.effecten?.vonken?.(x + 0.5, y + 0.9, z + 0.5, 6, 0x8cff3a);   // sissend zuur
         } else {
           s.aan.add(i);

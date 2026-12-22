@@ -4,7 +4,7 @@
 // const items = new ItemsBrowser({ scene, rampen, geluid });   items.koppelSpeler(player) bij elke nieuwe speler
 // Per frame: items.update({ actief, spelers }). Invoer: toets(code), wiel(deltaY), gebruik(yaw, pitch), laatVallen().
 // Nieuwe wereld of einde ronde: leeg(). Weggooien: weg().
-import { ITEMS, REGELS, TNT, LANCEER, DOET } from './gegevens.js';
+import { ITEMS, REGELS, TNT, DOET } from './gegevens.js';
 import { SpelerItems } from './speler.js';
 import { Hotbar } from './hotbar.js';
 import { ItemBeeld } from './beeld.js';
@@ -49,29 +49,29 @@ export class ItemsBrowser {
       for (const i of m.erbij) this.beeld.zetItem(...i);
       if (this.actief && this.eersteKeer('gezien')) this.ctx.hud?.message([['Er liggen items! ', 'geel'], ['Loop naar een lichtstraal om er een te pakken.']], 7);
     }
-    if (m.weg) for (const id of m.weg) { const i = this.beeld.wegItem(id); if (i && m.door !== undefined) this.ctx.effecten?.vonken?.(i.x, i.y + 0.4, i.z, 4, 0xfff2a8); }
+    if (m.weg) for (const id of m.weg) { const i = this.beeld.wegItem(id); if (i && m.door !== undefined) this.ctx.effecten?.vonken?.(i.x, i.y + 0.4, i.z, 4, 0xfff2a8); if (i && m.door !== undefined && String(m.door) !== String(this.ctx.ikId?.() ?? 'jij')) this.klank('item_pak', i.x, i.y + 0.4, i.z); }
     if (m.pad) this.zetPads([...this.speler.pads, ...m.pad]);
     if (m.padweg !== undefined) this.zetPads(this.speler.pads.filter(p => p[0] !== m.padweg));
-    if (m.vlucht) { this.beeld.gooi(m.vlucht); this.plof(m.vlucht[2], m.vlucht[3], m.vlucht[4], 0.35, 1.7); }
+    if (m.vlucht) { this.beeld.gooi(m.vlucht); this.klank('item_gooi', m.vlucht[2], m.vlucht[3], m.vlucht[4]); }
     if (m.vluchtweg !== undefined) {
       const o = this.beeld.wegVlucht(m.vluchtweg);
-      if (o && o.soort !== 'gooitnt') { this.ctx.effecten?.vonken?.(o.x, o.y, o.z, 7, o.soort === 'parel' ? 0x35d6c2 : 0xffffff); this.plof(o.x, o.y, o.z, 0.4, 1.4); }
+      if (o && o.soort !== 'gooitnt') { this.ctx.effecten?.vonken?.(o.x, o.y, o.z, 7, o.soort === 'parel' ? 0x35d6c2 : 0xffffff); this.klank(o.soort === 'parel' ? 'item_parel' : 'item_raak', o.x, o.y, o.z); }
     }
     if (m.knal) this.knal(m);
     if (m.zicht) this.zetZicht(m.zicht);
-    if (m.heel) { this.ctx.player()?.heal(m.heel); this.toon(1.5); }
+    if (m.heel) { this.ctx.player()?.heal(m.heel); this.klank('item_genees'); }
     if (m.duw) { const p = this.ctx.player(); if (p && !p.dead && !p.gravityShift) p.knockback(...m.duw); }
     if (m.boot !== undefined) this.speler.zetBoot(m.boot);
     if (m.gepakt && Object.hasOwn(ITEMS, m.gepakt)) this.gepakt(m.gepakt);
-    if (m.kanniet) this.ctx.melding(m.kanniet, 1.5);
+    if (m.kanniet) this.ctx.melding(m.kanniet, 1.5, 'ui_fout');
   }
   gepakt(soort) {
     const d = ITEMS[soort];
     this.ctx.hud?.message([['+ ', 'groen'], [d.naam, d.kleur], [` · ${DOET[soort]}`, 'grijs']], 4);
-    this.toon(1.8);
-    if (d.soort === 'draag') { if (this.eersteKeer('draag')) this.ctx.melding([[d.naam, d.kleur], [' trek je vanzelf aan']], 3.5); return; }
+    this.klank('item_pak');
+    if (d.soort === 'draag') { if (this.eersteKeer('draag')) this.ctx.melding([[d.naam, d.kleur], [' trek je vanzelf aan']], 3.5, null); return; }
     if (d.soort === 'zwaard' || !this.eersteKeer('gebruik')) return;
-    this.ctx.melding(this.mobiel ? [['Tik op het vakje', 'geel'], [' en dan op de knop bij springen']] : [['1-9 of scrollen', 'geel'], [' = kiezen   '], ['rechtermuisknop', 'geel'], [' = gebruiken']], 5);
+    this.ctx.melding(this.mobiel ? [['Tik op het vakje', 'geel'], [' en dan op de knop bij springen']] : [['1-9 of scrollen', 'geel'], [' = kiezen   '], ['rechtermuisknop', 'geel'], [' = gebruiken']], 5, null);
   }
   /** Uitleg toont het spel één keer per browser (zonder opslag: één keer per bezoek). */
   eersteKeer(wat) {
@@ -98,23 +98,18 @@ export class ItemsBrowser {
     const zelf = String(door) === String(this.ctx.ikId?.() ?? 'jij'), p = this.ctx.player();
     // Jezelf wegblazen mag (en doet pijn); anderen krijgen alleen een duw, tenzij er een PvP-ramp aan staat.
     if (p && !p.gravityShift) explosieSpeler(this.ctx, x, y, z, { straal: TNT.straal, schade: zelf || pvp ? TNT.schade : 0, kracht: zelf ? TNT.kracht : TNT.krachtAnder });
-    explosieBeeld(this.ctx, x, y, z, TNT.straal, false);
-    this.plof(x, y, z, 1.2, 0.6);
+    explosieBeeld(this.ctx, x, y, z, TNT.straal, false);   // de knal zelf komt uit js/klank/regie.js
   }
 
   // ---------- Geluid ----------
-  plof(x, y, z, volume, toon) {
-    const p = this.ctx.player(); if (!p || !this.geluid) return;
-    const v = volume * Math.max(0, 1 - Math.hypot(p.pos.x - x, p.pos.y - y, p.pos.z - z) / 24);
-    if (v > 0.02) this.geluid.speel('impactSoft_medium', { volume: v, toon });
-  }
-  toon(toon) { this.geluid?.speel('impactGeneric_light', { volume: 0.5, toon }); }
-  opLanceer([, x, y, z]) { this.ctx.effecten?.vonken?.(x, y + 0.3, z, 10, 0x8dff70); this.plof(x, y, z, 1, LANCEER.omhoog); }
+  /** Geluid uit de engine (js/klank/catalogus.js) op een plek, of zonder plek: bij jezelf. */
+  klank(naam, x, y, z) { this.geluid?.motor?.speel(naam, { x, y, z }); }
+  opLanceer([, x, y, z]) { this.ctx.effecten?.vonken?.(x, y + 0.3, z, 10, 0x8dff70); this.klank('item_lanceer', x, y + 0.3, z); }
 
   // ---------- Invoer ----------
   kies(s) {
     if (!this.actief || s < 0 || s >= REGELS.slots) return;
-    if (s !== this.kiest) { this.kiest = s; this.vraag({ a: 'kies', s }); }
+    if (s !== this.kiest) { this.kiest = s; this.klank('ui_vak'); this.vraag({ a: 'kies', s }); }
     this.hotbar.kies(s);
   }
   /** true = deze toets was voor de items. Cijfers 1-9, Q = laten vallen (0 blijft van de toeschouwers). */
@@ -140,7 +135,7 @@ export class ItemsBrowser {
   gebruik(yaw, pitch) {
     const i = this.slots[this.kiest], p = this.ctx.player(), nu = performance.now();
     if (!this.actief || !i || !p || p.dead || i[0] === 'zwaard' || nu < (this.cd[i[0]] || 0) || nu - this.laatst < REGELS.tussenGebruik * 1000) return false;
-    if (i[0] === 'genezing' && p.health >= p.maxHealth) { this.ctx.melding('Je hebt al je hartjes al', 1.5); return false; }
+    if (i[0] === 'genezing' && p.health >= p.maxHealth) { this.ctx.melding('Je hebt al je hartjes al', 1.5, 'ui_fout'); return false; }
     this.laatst = nu;
     this.vraag({ a: 'gebruik', s: this.kiest, d: [Math.round(yaw * 1000) / 1000, Math.round(pitch * 1000) / 1000] });
     return true;

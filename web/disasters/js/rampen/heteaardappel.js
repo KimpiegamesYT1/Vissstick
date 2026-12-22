@@ -111,10 +111,10 @@ export function heteaardappel() {
         }
         if (nu && was !== m.drager) {
           // Titel bij het krijgen (ook voor een laatkomer die de drager blijkt te zijn).
-          ctx.hud?.title('Hete aardappel!', 'Sla iemand om hem door te geven!', { stay: 2.2, accent: 'rood', kicker: 'Ramp' });
-          ctx.melding([['HETE AARDAPPEL! ', 'rood'], ['Sla iemand om hem door te geven!', 'geel']], 2.2);
+          ctx.hud?.title('Hete aardappel!', 'Sla iemand om hem door te geven!', { stay: 2.2, accent: 'rood', kicker: 'Ramp', geluid: 'ui_alarm' });
+          ctx.melding([['HETE AARDAPPEL! ', 'rood'], ['Sla iemand om hem door te geven!', 'geel']], 2.2, null);
         } else if (!nu && was === ik) {
-          ctx.melding([['Je gaf de hete aardappel door!', 'groen']], 1.5);
+          ctx.melding([['Je gaf de hete aardappel door!', 'groen']], 1.5, 'ui_goed');
         }
         return;
       }
