@@ -366,7 +366,9 @@ const hemi = new THREE.HemisphereLight(0xffeedd, 0x9a6a48, 1.15);
 const sun = new THREE.DirectionalLight(0xffdcae, 2.6);
 sun.position.set(-4.5, 7.5, 3.5); sun.target.position.set(0, 0.8, -0.8);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+// Telefoon of tablet: kleinere schaduwkaart, om het andere beeld ververst
+const handheld = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+sun.shadow.mapSize.setScalar(handheld ? 1024 : 2048); renderer.shadowMap.autoUpdate = false;
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3;
 const lampL = new THREE.PointLight(0xffb061, 2, 6, 1.6), lampR = lampL.clone();
@@ -966,7 +968,7 @@ const rimIdle = std(0xdfe3e6, { metalness: 0.9, roughness: 0.25 }), rimOn = std(
     const grip = mesh(new THREE.CapsuleGeometry(0.021, 0.12, 6, 14), M.red, 0, 0.128, d / 2 + 0.19); grip.rotation.x = Math.PI / 2 - 0.35; g.add(grip); bake(g); g.add(ring);
     const b = { i, g, rims, pieces: Array(SLOTS).fill(null), lift: 0, busy: false };
     b.area = hit(g, new THREE.BoxGeometry(B_W, 0.05, B_D + 0.02), { type: 'basket', b }, 0, -0.02, 0);
-    b.handle = hit(g, new THREE.BoxGeometry(0.16, 0.13, 0.27), { type: 'handle', b }, 0, 0.11, d / 2 + 0.16);
+    b.handle = hit(g, new THREE.BoxGeometry(0.15, 0.08, 0.2), { type: 'handle', b }, 0, 0.12, d / 2 + 0.2); b.handle.rotation.x = 0.35;
     baskets.push(b);
   }
   bake(gFry, { keep: baskets.map(b => b.g) });
@@ -1045,12 +1047,12 @@ function buildBottles() {
     bottles[t.key] = b;
   });
 }
-const gTrash = new THREE.Group();
+const gTrash = new THREE.Group(); let trashHit;
 {
   gTrash.add(mesh(new THREE.CylinderGeometry(0.082, 0.07, 0.19, 24, 1, true), std(0x59636b, { metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }), 0, 0.095, 0), mesh(new THREE.CylinderGeometry(0.074, 0.07, 0.03, 20), M.black, 0, 0.03, 0, false), mesh(new THREE.TorusGeometry(0.083, 0.006, 8, 28).rotateX(Math.PI / 2), M.steel, 0, 0.19, 0));
   const l = cardMesh(0.11, 0.05, (c, w, h) => { c.fillStyle = '#fff6e2'; c.fillRect(0, 0, w, h); c.fillStyle = '#3a2318'; c.font = `900 76px ${FONT}`; c.textAlign = 'center'; c.fillText('AFVAL', w / 2, 86); }); l.position.set(0, 0.1, 0.086); gTrash.add(l); bake(gTrash);
   gTrash.position.set(0.585, 0, 0.3); gPrep.add(gTrash);
-  hit(gTrash, new THREE.CylinderGeometry(0.095, 0.085, 0.2, 12), { type: 'trash' }, 0, 0.1, 0);
+  trashHit = hit(gTrash, new THREE.CylinderGeometry(0.095, 0.085, 0.2, 12), { type: 'trash' }, 0, 0.1, 0);
 }
 
 // Alles van de kraam wat nooit beweegt in één keer samenvoegen
@@ -1083,36 +1085,53 @@ function toppingModel(key) {
 // =====================================================
 let slotX = [-1.5, -0.5, 0.5, 1.5], portrait = false;
 const camPlay = { pos: V3(), look: V3(), fov: 50 }, camOut = { pos: V3(), look: V3(), fov: 42 };
+/** Aantal pixels: nooit meer dan zo'n 3,7 miljoen, ook niet op een groot of heel scherp scherm. Camera en indeling veranderen hier niet door */
+function sharpness() {
+  const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, handheld ? 1.75 : 2, Math.sqrt(3.7e6 / (w * h))) * quality);
+  renderer.setSize(w, h, false); puffU.high.value = renderer.domElement.height;
+}
 function layout() {
   const w = stage.clientWidth, h = stage.clientHeight, aspect = w / h;
   portrait = aspect < 0.95;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, w < 760 ? 1.75 : 2) * quality);
-  renderer.setSize(w, h, false);
+  sharpness();
   camera.aspect = aspect;
   const scaleTable = (hw, z0, z1) => { table.scale.set(hw * 2, 1, z1 - z0); table.position.z = (z0 + z1) / 2; tableFront.scale.x = hw * 2; tableFront.position.z = z1 - 0.03; };
-  // Zo hoog en zo ver weg dat de voorrand van het werkblad onderaan staat en over de halve breedte hw past
-  const fit = (hw, tilt, front, min) => {
-    const f = camPlay.fov * Math.PI / 360, depth = hw / (Math.tan(f) * aspect);
-    const up = Math.max(min, depth / (Math.sin(tilt) + Math.cos(tilt) / Math.tan(tilt + f)));
-    camPlay.pos.set(0, TOP + up, front + up / Math.tan(tilt + f)); camPlay.look.copy(camPlay.pos).add(V3(0, -Math.sin(tilt), -Math.cos(tilt)));
+  // De voorrand van het werkblad staat onderaan en past over de halve breedte hw. De camera kijkt zo ver omlaag
+  // dat het hoofd van de klant op headAt pixels van boven komt: daarboven is precies plek voor de bon
+  const f = camPlay.fov = portrait ? 56 : 42, half = f * Math.PI / 360;
+  const fit = (hw, front, headAt, min) => {
+    const depth = hw / (Math.tan(half) * aspect), want = 1 - 2 * headAt / h; let lo = 0.3, hi = 1.05;
+    for (let i = 0; i < 24; i++) {
+      const t = (lo + hi) / 2, up = Math.max(min, depth / (Math.sin(t) + Math.cos(t) / Math.tan(t + half)));
+      camPlay.pos.set(0, TOP + up, front + up / Math.tan(t + half)); camPlay.look.copy(camPlay.pos).add(V3(0, -Math.sin(t), -Math.cos(t)));
+      if (Math.tan(t - Math.atan2(camPlay.pos.y - 1.85, camPlay.pos.z - CUSTOMER_Z)) / Math.tan(half) < want) lo = t; else hi = t;
+    }
+    // Klanten zo ver uit elkaar als het beeld toelaat
+    const d = V3(0, 1.6, CUSTOMER_Z).sub(camPlay.pos).dot(V3().subVectors(camPlay.look, camPlay.pos)), step = Math.min(1, d * Math.tan(half) * aspect * 2 * 0.98 / 4);
+    slotX = [-1.5, -0.5, 0.5, 1.5].map(x => x * step);
   };
-  if (portrait) {
-    gPrep.position.set(-0.01, TOP, 0.28); gFry.position.set(0, TOP, 1.44); gBins.position.set(0, TOP, 2.52); gPrep.scale.setScalar(1.45); gFry.scale.setScalar(1.18);
-    scaleTable(2.28, -0.45, 3.13); slotX = [-1.08, -0.36, 0.36, 1.08];
-    camPlay.fov = 60;
-    fit(0.67, 0.68, 3.13, 2.35);
-    skimRest.set(0.8, TOP + 0.02, 1.25);
-    camOut.fov = 60; camOut.pos.set(0.9, 1.7, -1.2 - 2.75 / (0.577 * aspect)); camOut.look.set(0, -0.75, 0);
+  const place = (g, x, z, k) => { g.position.set(x, TOP, z); g.scale.setScalar(k); };
+  if (portrait && aspect > 0.66) {
+    // Tablet staand: twee rijen, achter het rek en het bakje, voor de bakken naast de frituur
+    place(gPrep, -0.02, 0.4, 1.8); place(gBins, -0.69, 1.94, 1.05); place(gFry, 0.68, 1.96, 1.05);
+    scaleTable(2.28, -0.45, 2.64); fit(1.42, 2.64, clamp(h * 0.24, 200, 270), 1.2);
+    skimRest.set(1.05, TOP + 0.02, 1.3);
+  } else if (portrait) {
+    place(gPrep, -0.01, 0.28, 1.45); place(gFry, 0, 1.5, 1.4); place(gBins, 0, 2.72, 1.05);
+    scaleTable(2.28, -0.45, 3.36); fit(0.72, 3.36, clamp(h * 0.19, 120, 170), 2.35);
+    skimRest.set(0.8, TOP + 0.02, 0.98);
   } else {
-    gBins.position.set(-1.4, TOP, 0.33); gFry.position.set(-0.03, TOP, 0.36); gPrep.position.set(1.36, TOP, 0.32); gPrep.scale.setScalar(1); gFry.scale.setScalar(1);
-    scaleTable(2.28, -0.45, 0.98); slotX = [-1.5, -0.5, 0.5, 1.5];
-    camPlay.fov = 47;
-    fit(2.08, 0.44, 0.98, 1.75);
+    place(gPrep, 1.36, 0.32, 1);
+    // Liggende telefoon: de frituur krijgt wat extra ruimte, daar moet je het preciest tikken
+    if (h < 480) { place(gBins, -1.47, 0.38, 0.9); place(gFry, -0.1, 0.29, 1.17); } else { place(gBins, -1.4, 0.33, 1); place(gFry, -0.03, 0.36, 1); }
+    scaleTable(2.28, -0.45, 0.98); fit(2.08, 0.98, h < 480 ? 100 : clamp(h * 0.27, 160, 210), 1.2);
     skimRest.set(0.69, TOP + 0.02, 0.05);
-    camOut.fov = 46; camOut.pos.set(2.3, 1.75, -6 - Math.max(0, 1.7 - aspect) * 2.5); camOut.look.set(1.15, 1.95, 0);
   }
-  // Staand: de flessen in twee rijen, dan tik je niet snel mis
-  Object.values(bottles).forEach((b, i) => { b.home.z = portrait ? -0.3 - (i % 2) * 0.13 : -0.35 - (i % 2) * 0.045; if (!b.busy) b.g.position.copy(b.home); });
+  if (portrait) { camOut.fov = 60; camOut.pos.set(0.9, 1.7, -1.2 - 2.75 / (0.577 * aspect)); camOut.look.set(0, -0.75, 0); }
+  else { camOut.fov = 46; camOut.pos.set(2.3, 1.75, -6 - Math.max(0, 1.7 - aspect) * 2.5); camOut.look.set(1.15, 1.95, 0); }
+  // Staand: de flessen in twee rijen, dan tik je niet snel mis. Liggend netjes op een rij, zodat ze niet voor elkaar staan
+  Object.values(bottles).forEach((b, i) => { b.home.z = portrait ? -0.3 - (i % 2) * 0.13 : -0.365; if (!b.busy) b.g.position.copy(b.home); });
   customers.forEach(c => { if (c.state !== 'leave') c.goal.x = slotX[c.slot]; });
 }
 let quality = 1;
@@ -1127,7 +1146,7 @@ const flat = (c, r = 0.8) => (matCache[`${c}|${r}`] ||= std(c, { roughness: r })
 const G = {
   head: sculpt(new THREE.SphereGeometry(0.15, 28, 22), v => { v.y *= 1.12; if (v.y < 0) { v.x *= 1 + v.y * 1.1; v.z *= 1 + v.y * 0.5; } }),
   eye: new THREE.SphereGeometry(0.017, 12, 10), white: new THREE.SphereGeometry(0.026, 14, 10), nose: new THREE.SphereGeometry(0.022, 12, 10), ear: new THREE.SphereGeometry(0.032, 12, 10),
-  torso: new THREE.LatheGeometry([[0.01, 0], [0.19, 0], [0.205, 0.08], [0.19, 0.28], [0.2, 0.44], [0.165, 0.54], [0.07, 0.59], [0.055, 0.66]].map(p => new THREE.Vector2(...p)), 26),
+  torso: new THREE.LatheGeometry([[0.01, 0], [0.19, 0], [0.205, 0.08], [0.19, 0.28], [0.2, 0.44], [0.165, 0.54], [0.075, 0.585], [0.048, 0.6]].map(p => new THREE.Vector2(...p)), 26),
   arm: new THREE.CapsuleGeometry(0.045, 0.3, 6, 12).translate(0, -0.17, 0), hand: new THREE.SphereGeometry(0.047, 14, 10), leg: new THREE.CapsuleGeometry(0.068, 0.5, 6, 12).translate(0, -0.3, 0), shoe: rbox(0.12, 0.08, 0.22, 0.035),
   hair: new THREE.SphereGeometry(0.163, 26, 16, 0, TAU, 0, Math.PI * 0.52), brow: new THREE.BoxGeometry(0.05, 0.01, 0.012)
 };
@@ -1151,7 +1170,7 @@ function person(seed) {
   const skin = flat(of(SKINS), 0.65), hairC = of(HAIRS), hair = flat(hairC, 0.9), top = flat(of(CLOTHES)), pants = flat(of([0x2b3a55, 0x3a3330, 0x5b5148, 0x1f2430])), kind = of(['gewoon', 'gewoon', 'gewoon', 'bouw', 'oma', 'toerist', 'zaken', 'pet', 'muts', 'gewoon']);
   const body = new THREE.Group(); body.position.y = 0.78; g.add(body);
   const torso = mesh(G.torso, kind === 'zaken' ? flat(0x2a2f3d) : top); torso.scale.set(1 + r() * 0.22, 1, 0.78 + r() * 0.2); body.add(torso);
-  body.add(mesh(new THREE.CylinderGeometry(0.052, 0.06, 0.1, 14), skin, 0, 0.64, 0));
+  body.add(mesh(new THREE.CylinderGeometry(0.05, 0.053, 0.14, 14), skin, 0, 0.64, 0));
   const head = new THREE.Group(); head.position.y = 0.82; body.add(head);
   head.add(mesh(G.head, skin), mesh(G.ear, skin, -0.148, -0.005, 0), mesh(G.ear, skin, 0.148, -0.005, 0), mesh(G.nose, skin, 0, -0.018, 0.153));
   const eyes = mesh(EYES, paint(), 0, 0, 0, false), face = mesh(faceGeo(hairC, 'oke'), paint(), 0, 0, 0, false); head.add(eyes, face);
@@ -1226,6 +1245,20 @@ function stepPuffs(dt) {
 }
 const BUB = 170, bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd98a, roughness: 0.12, transparent: true, opacity: 0.8 }), BUB), bub = Array.from({ length: BUB }, () => ({ t: 1, d: 1, x: 0, z: 0, s: 0 }));
 bubbles.frustumCulled = false; bubbles.renderOrder = 3; gFry.add(bubbles);
+// Gaarheid in het vet: een dun ringetje van goud als hij klaar is, rood en pulserend als het bijna te laat is
+const rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.88, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), 30);
+rings.frustumCulled = false; rings.renderOrder = 4; rings.count = 0; gFry.add(rings);
+const ringGold = new THREE.Color(0xffe27a), ringRed = new THREE.Color(0xff3b1f), ringC = new THREE.Color();
+function stepRings() {
+  let n = 0;
+  for (const b of baskets) for (const p of b.pieces) {
+    if (!p || p.where !== 'basket' || p.d < D_PALE || p.d >= D_BURNT || b.lift > 0.3) continue;
+    const late = clamp((p.d - 1.4) / 0.2, 0, 1), beat = 1 + late * 0.07 * Math.sin(clock * 7 + p.bob), s = 0.074 * clamp((p.d - D_PALE) / 0.08, 0.01, 1) * beat;
+    bm.compose(V3(b.g.position.x + p.g.position.x, OIL_Y + 0.004, p.g.position.z), bq, V3(s * 1.08, 1, s * 0.62)); rings.setMatrixAt(n, bm);
+    rings.setColorAt(n, ringC.lerpColors(ringGold, ringRed, late)); n++;
+  }
+  rings.count = n; if (n) { rings.instanceMatrix.needsUpdate = true; rings.instanceColor.needsUpdate = true; }
+}
 const bm = new THREE.Matrix4(), bq = new THREE.Quaternion();
 function stepBubbles(dt) {
   const active = [];
@@ -1305,7 +1338,7 @@ function scoop(p, delay = 0) {
   const b = p.basket;
   if (stateOf(p.d) === 'zwart') { b.pieces[b.pieces.indexOf(p)] = null; shift.burnt++; burntSince++; toTrash(p, delay); return true; }
   const i = rack.indexOf(null);
-  if (i < 0) { toast('Je uitlekrek ligt vol. Verkoop eerst wat, of gooi iets weg.'); return false; }
+  if (i < 0) { toast('Je uitlekrek ligt vol. Verkoop eerst wat, of sleep iets naar de afvalbak.'); return false; }
   b.pieces[b.pieces.indexOf(p)] = null; rack[i] = p; p.basket = null;
   const to = rackPos(i); to.y += LOOK[p.key].y;
   fly(p, gRack, to, { where: 'rack', height: 0.3, delay, done: () => sound.place() });
@@ -1363,7 +1396,8 @@ function addTopping(key) {
 }
 function trashTray() {
   const old = tray, list = old.pieces.filter(Boolean);
-  if (!list.length || old.away || list.some(p => p.where === 'fly')) return;
+  if (old.away || list.some(p => p.where === 'fly')) return;
+  if (!list.length && !old.toppings.size) { toast('Je bakje is al leeg. Een snack van het rek kun je hierheen slepen.'); return; }
   old.away = true; list.forEach(p => unhit(p.hit)); unhit(old.hit); newTray(0.25);
   const from = old.g.position.clone(), to = gTrash.position.clone().add(V3(0, 0.12, 0));
   tween(0.45, (k, raw) => { old.g.position.lerpVectors(from, to, k); old.g.position.y += Math.sin(Math.PI * raw) * 0.35; old.g.rotation.z = -k * 2.4; old.g.scale.setScalar(1 - k * 0.65); }, { done: () => { dropTray(old); sound.bin(); } });
@@ -1380,7 +1414,8 @@ function addCustomer(order) {
   const p = person(order.look), side = slot < 2 ? -1 : 1;
   p.g.position.set(side * (portrait ? 3.4 : 5.2), 0, CUSTOMER_Z - 0.55); p.g.rotation.y = -side * Math.PI / 2; scene.add(p.g);
   const c = { ...p, order, slot, state: 'in', goal: V3(slotX[slot], 0, CUSTOMER_Z), born: performance.now(), t: 0, hop: 0, ticket: null, sending: false };
-  c.hit = hit(p.g, new THREE.CapsuleGeometry(0.27, 1, 4, 10), { type: 'customer', c }, 0, 0.95, 0);
+  // Alleen wat boven de toonbank uitkomt
+  c.hit = hit(p.g, new THREE.BoxGeometry(0.56, 0.96, 0.3), { type: 'customer', c }, 0, 1.52 / p.scale, 0);
   setMood(c, 'oke'); customers.push(c);
 }
 function showTicket(c) {
@@ -1506,14 +1541,21 @@ function floatText(world, text, sub) {
 // BESTURING
 // =====================================================
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(9, 9); let ptrPx = [0, 0], down = false, holdKey = null, holdAt = 0, hover = null, touch = false;
+const near = V3();
+/** Afstand in pixels tussen de aanwijzer en een voorwerp */
+const pxTo = o => { o.getWorldPosition(near); const [x, y] = toScreen(near); return Math.hypot(x - ptrPx[0], y - ptrPx[1]); };
 function pick() {
   ray.setFromCamera(ptr, camera);
-  const found = ray.intersectObjects(targets, false);
-  if (!found.length) return null;
-  // Snack in het vet gaat voor het mandje eromheen
-  const first = found[0], act = first.object.userData.act;
-  if (act.type === 'basket' || act.type === 'tray') { const p = found.find(f => f.object.userData.act.type === 'piece' && f.distance < first.distance + 0.16); if (p) return p.object.userData.act; }
-  return act;
+  const found = ray.intersectObjects(targets, false), first = found[0] ? found[0].object.userData.act : null;
+  // Een snack gaat altijd voor op wat eromheen zit; liggen er twee onder je aanwijzer, dan de dichtstbijzijnde
+  let best = null, far = 1e9;
+  for (const { object: o } of found) { const a = o.userData.act; if (a.type !== 'piece' || a.p.where === 'fly') continue; const d = pxTo(o); if (d < far) { far = d; best = a; } }
+  // Een vinger is dik: in het vet telt de gaarste snack vlak bij je tik
+  if (touch && (best ? best.p.where === 'basket' : first && first.type === 'basket')) {
+    let done = D_PALE;
+    for (const b of baskets) for (const p of b.pieces) if (p && p.where === 'basket' && p.d >= done && pxTo(p.g) < 22) { done = p.d; best = p.hit.userData.act; }
+  }
+  return best || first;
 }
 function setPtr(e) { const r = canvas.getBoundingClientRect(); ptrPx = [e.clientX - r.left, e.clientY - r.top]; ptr.set((ptrPx[0] / r.width) * 2 - 1, -(ptrPx[1] / r.height) * 2 + 1); touch = e.pointerType === 'touch'; }
 function act(a) {
@@ -1533,18 +1575,47 @@ function pieceClick(p) {
   else if (p.where === 'rack') rackClick(p);
   else if (p.where === 'tray' && !tray.away) trayBack(p);
 }
+// Snack van het rek of uit het bakje oppakken: loslaten boven de afvalbak = weg, elders = terug. Zonder slepen blijft het een gewone klik
+let grab = null;
+const dragPlane = new THREE.Plane(V3(0, 1, 0), 0), dragTo = V3();
+const overTrash = () => ray.intersectObject(trashHit, false).length > 0 || pxTo(trashHit) < 34;
+function dragMove() {
+  const { p } = grab;
+  if (!grab.on) {
+    if (Math.hypot(ptrPx[0] - grab.x, ptrPx[1] - grab.y) < 9) return;
+    if (p.where !== grab.from || (p.where === 'tray' && tray.away)) { grab = null; return; }
+    grab.on = true; grab.home = { parent: p.g.parent, at: p.g.position.clone(), ry: p.g.rotation.y, scale: p.g.scale.x }; p.where = 'fly'; scene.attach(p.g); sound.pick();
+  }
+  ray.setFromCamera(ptr, camera); dragPlane.constant = -(TOP + 0.3 * gPrep.scale.x);
+  if (ray.ray.intersectPlane(dragPlane, dragTo)) p.g.position.copy(dragTo);
+  grab.bin = overTrash();
+}
+function drop(cancel) {
+  const g = grab; grab = null; if (!g) return;
+  const { p } = g;
+  if (!g.on) { if (!cancel && p.where === g.from) pieceClick(p); return; }
+  if (!pieces.has(p)) return;
+  if (g.bin && !cancel) {
+    const row = g.from === 'rack' ? rack : tray.pieces; row[row.indexOf(p)] = null;
+    // Saus blijft niet zweven boven een leeg bakje
+    if (g.from === 'tray' && !tray.pieces.some(Boolean)) { tray.toppings.forEach(discard); tray.toppings.clear(); }
+    toTrash(p); updateTickets();
+  } else fly(p, g.home.parent, g.home.at, { where: g.from, ry: g.home.ry, scale: g.home.scale, dur: 0.25, height: 0.05 });
+}
 canvas.addEventListener('pointerdown', e => {
   sound.unlock(); if (!shift.active || e.button > 0) return;
   setPtr(e); down = true; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* al los */ }
-  hover = pick(); act(hover);
+  hover = pick();
+  if (hover && hover.type === 'piece' && hover.p.where !== 'basket') grab = { p: hover.p, from: hover.p.where, x: ptrPx[0], y: ptrPx[1], on: false, bin: false }; else act(hover);
 });
 canvas.addEventListener('pointermove', e => {
   setPtr(e);
   if (!shift.active) return;
+  if (grab) { dragMove(); return; }
   // Slepen door het vet vist alles op wat klaar is
   if (down) { const a = pick(); if (a && a.type === 'piece' && a.p.where === 'basket' && stateOf(a.p.d) !== 'bleek' && !holdKey) pieceClick(a.p); if (holdKey && (!a || a.key !== holdKey)) holdKey = null; }
 });
-const release = () => { down = false; holdKey = null; if (touch) { ptr.set(9, 9); hover = null; } };
+const release = e => { drop(e.type === 'pointercancel' || !shift.active); down = false; holdKey = null; if (touch) { ptr.set(9, 9); hover = null; } };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', () => { if (!down) ptr.set(9, 9); });
 addEventListener('keydown', e => {
@@ -1558,7 +1629,7 @@ function tipFor(a) {
   if (a.type === 'basket') { const n = a.b.pieces.filter(Boolean).length; return [`Mandje ${a.b.i + 1}`, `${n} van ${SLOTS}`]; }
   if (a.type === 'handle') return ['Mandje leegkieperen', 'alles gaat eruit'];
   if (a.type === 'topping') { const t = TP[a.key]; return t.level > me.stats.level ? [t.name, `vanaf niveau ${t.level}`] : [t.name, tray.toppings.has(a.key) ? 'eraf halen' : '']; }
-  if (a.type === 'trash') return ['Bakje weggooien', ''];
+  if (a.type === 'trash') return ['Afvalbak', 'bakje leegmaken, of sleep er een snack heen'];
   if (a.type === 'customer') return a.c.state === 'wait' ? ['Geef het bakje', ''] : null;
   return null;
 }
@@ -1568,9 +1639,10 @@ function stepPointer(dt) {
   const info = shift.active && !touch ? tipFor(hover) : null, tip = $('tip');
   tip.hidden = !info;
   if (info) { const txt = info.join('|'); if (tip.dataset.t !== txt) { tip.dataset.t = txt; tip.replaceChildren(info[0], info[1] ? el('small', { text: info[1] }) : ''); } tip.style.transform = `translate(${clamp(ptrPx[0] + 14, 4, stage.clientWidth - tip.offsetWidth - 6)}px, ${clamp(ptrPx[1] - 38, 4, stage.clientHeight - 34)}px)`; }
-  canvas.style.cursor = shift.active && hover && hover.type !== 'tray' ? 'pointer' : 'default';
+  canvas.style.cursor = grab && grab.on ? 'grabbing' : shift.active && hover && hover.type !== 'tray' ? 'pointer' : 'default';
   for (const b of bins) { const k = hover && hover.type === 'bin' && hover.key === b.key && !b.lid.visible ? 1 : 0; b.up = lerp(b.up || 0, k, Math.min(1, dt * 14)); b.food.position.y = b.up * 0.028; }
   for (const k in bottles) { const b = bottles[k]; if (b.busy) continue; const on = hover && hover.type === 'topping' && hover.key === k && b.level <= me.stats.level ? 1 : 0; b.up = lerp(b.up || 0, on, Math.min(1, dt * 14)); b.g.position.set(b.home.x, b.up * 0.03, b.home.z); }
+  gTrash.scale.setScalar(lerp(gTrash.scale.x, grab && grab.bin ? 1.18 : 1, Math.min(1, dt * 14)));
   // Schuimspaan naar de aanwijzer
   const overOil = hover && ((hover.type === 'piece' && hover.p.where === 'basket') || hover.type === 'basket');
   if (overOil) { ray.setFromCamera(ptr, camera); const t = ray.ray.intersectPlane(oilPlane, tmp2); if (t) skimTo.copy(t).add(V3(0, 0.055, 0.03)); } else skimTo.copy(skimRest);
@@ -1733,13 +1805,22 @@ function stepFry(dt) {
   }
   sound.frying(shift.active ? n : 0);
 }
+/** Trage kaart: een stap minder pixels. Na een tijd vlot weer een stap erbij; ging dat mis, dan wachten we steeds langer */
+let smooth = 0, upWait = 10, sinceUp = 1e9, shadowTick = 0;
+const qualityTop = quality;
+function tuneQuality(avg, took) {
+  sinceUp += took;
+  if (avg > 0.034 && quality > 0.55) { if (sinceUp < 25) upWait = Math.min(600, upWait * 4); quality = Math.max(0.5, quality - 0.2); smooth = 0; sharpness(); return; }
+  smooth = avg < 0.021 ? smooth + took : 0;
+  if (smooth > upWait && quality < qualityTop) { quality = Math.min(qualityTop, quality + 0.2); smooth = 0; sinceUp = 0; sharpness(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = clamp(raw, 0, 0.25); last = now;
   if (document.hidden) return;
   clock += dt;
   // Trage kaart? Dan minder pixels
-  if (raw < 0.4) { frames++; slow += raw; if (frames >= 90) { const avg = slow / frames; if (avg > 0.034 && quality > 0.55) { quality = Math.max(0.5, quality - 0.2); layout(); } frames = 0; slow = 0; } }
+  if (raw < 0.4) { frames++; slow += raw; if (frames >= 90) { const avg = slow / frames; tuneQuality(avg, slow); frames = 0; slow = 0; } }
   runTweens(dt);
   if (shift.active) {
     if (clock > nextAt) { nextAt = clock + 5; askCustomer(); }
@@ -1747,7 +1828,7 @@ function frame(now) {
     if (left < -600 && !asking) askCustomer();
     $('rush').classList.toggle('on', phase.rush); $('rushT').textContent = phase.rush ? (portrait ? 'Rush' : 'Rush hour') : 'Rustig'; $('rushS').textContent = phase.rush ? `${s}s` : portrait ? `${s}s` : `rush over ${s}s`;
   }
-  stepFry(dt); stepPuffs(dt); stepBubbles(dt);
+  stepFry(dt); stepPuffs(dt); stepBubbles(dt); stepRings();
   // Licht: rush hour is de avondspits
   dusk = lerp(dusk, phase.rush ? 1 : 0, 1 - Math.exp(-dt * 0.9));
   skyU.dusk.value = dusk; sun.intensity = lerp(2.6, 0.7, dusk); sun.color.lerpColors(sunDay, sunEve, dusk); hemi.intensity = lerp(1.15, 0.62, dusk); lampL.intensity = lampR.intensity = lerp(1.6, 6.5, dusk) * (1 + Math.sin(clock * 9) * 0.015); scene.fog.color.lerpColors(fogDay, fogEve, dusk);
@@ -1763,6 +1844,7 @@ function frame(now) {
   stepCustomers(dt, clock);
   if (cfg) stepPointer(dt);
   sound.music(shift.active, phase.rush);
+  if (++shadowTick % (handheld || quality < 0.7 ? 2 : 1) === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
 new ResizeObserver(layout).observe(stage);
