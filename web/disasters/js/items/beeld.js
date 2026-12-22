@@ -6,15 +6,15 @@ import { REGELS, ITEMS, SOORTEN, KLEUR, VLUCHT, vliegStap } from './gegevens.js'
 import { icoonBlad } from './icoon.js';
 
 // Naamkaartje boven elk item dat ergens ligt: altijd te zien, ook door muren en in de mist. Tot `vast` blokken echte grootte,
-// daarna groeit het mee met de afstand, zodat de naam ook van ver leesbaar blijft.
-const NAAM = { hoog: 0.3, vast: 5, macht: 0.97, boven: 1.12, breed: 512, regel: 64 };
+// daarna groeit het grotendeels mee met de afstand: van ver iets kleiner, grijzer en doorzichtiger, maar nog leesbaar.
+const NAAM = { hoog: 0.3, vast: 5, macht: 0.84, boven: 1.12, breed: 512, regel: 64 };
 function naamBlad() {   // alle namen onder elkaar in één plaatje; geeft per soort ook welk deel van de breedte gebruikt wordt
   const cv = document.createElement('canvas'), g = cv.getContext('2d'), { breed, regel } = NAAM;
   cv.width = breed; cv.height = regel * SOORTEN.length;
   g.font = '700 42px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   const deel = SOORTEN.map((s, i) => {
     const { naam, kleur } = ITEMS[s], w = Math.min(breed - 4, Math.ceil((g.measureText(naam)?.width || 200)) + 32), y = i * regel;
-    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect((breed - w) / 2, y + 2, w, regel - 4);
+    g.fillStyle = 'rgba(58,62,70,.5)'; g.fillRect((breed - w) / 2, y + 2, w, regel - 4);
     g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.9)'; g.strokeText(naam, breed / 2, y + regel / 2 + 2, breed - 30);
     g.fillStyle = KLEUR[kleur]; g.fillText(naam, breed / 2, y + regel / 2 + 2, breed - 30);
     return w / breed;
@@ -111,13 +111,17 @@ export class ItemBeeld {
     const nm = this.naamMat = new THREE.MeshBasicMaterial({ map: nt, transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
     nm.onBeforeCompile = s => {
       // aNaam: regel in het plaatje, deel van de breedte. Het vlak draait in de shader naar de camera.
-      s.vertexShader = `attribute vec2 aNaam;\n${s.vertexShader}`
+      s.vertexShader = `attribute vec2 aNaam; varying float vVer;\n${s.vertexShader}`
         .replace('#include <uv_vertex>', `#include <uv_vertex>
           vMapUv = vec2(0.5 + (uv.x - 0.5) * aNaam.y, 1.0 - (aNaam.x + 1.0 - uv.y) / ${SOORTEN.length}.0);`)
         .replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, ${NAAM.boven.toFixed(2)}, 0.0, 1.0);
+          vVer = smoothstep(6.0, 40.0, -mvPosition.z);
           float groot = ${NAAM.hoog.toFixed(2)} * pow(max(1.0, -mvPosition.z / ${NAAM.vast.toFixed(1)}), ${NAAM.macht.toFixed(2)});
           mvPosition.xy += vec2(position.x * aNaam.y * ${(NAAM.breed / NAAM.regel).toFixed(1)}, position.y) * groot;
           gl_Position = projectionMatrix * mvPosition;`);
+      s.fragmentShader = `varying float vVer;\n${s.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.55 * vVer);
+          diffuseColor.a *= mix(0.9, 0.55, vVer);`);
     };
     const kaart = new THREE.PlaneGeometry(1, 1); kaart.translate(0, 0.5, 0);
     this.namen = this.maak(kaart, nm, REGELS.maxGrond);
