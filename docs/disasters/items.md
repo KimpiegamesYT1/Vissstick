@@ -61,7 +61,7 @@ Drankjes drink je zelf; bij Hypixel gooi je ze.
 - **Inventaris:** 9 vakjes. Beschermende kleding gaat meteen aan; is die plek bezet, dan blijft goud liggen.
 - **Bediening:** 1-9 of scrollwiel kiezen, rechtermuisknop gebruiken, Q laten vallen. 0 blijft van de toeschouwers. Telefoon: tik op een
   vakje, tik nog eens of op de knop links van springen.
-- **Uitleg:** elk item heeft een lichtstraal in zijn kleur. Bij het oppakken lees je wat het doet; de bediening zie je één keer per browser.
+- **Uitleg:** elk item heeft een lichtstraal in zijn kleur en een naamkaartje erboven. Dat kaartje zie je altijd: door muren, van ver en in de Black-out. Bij het oppakken lees je wat het doet; de bediening zie je één keer per browser.
 - **Dood:** hooguit 5 stapels vallen en blijven 25 s; kleding niet, in de leegte en bij de Weerwolf niets.
 - **Herverbinden:** je houdt alles zolang je nog levend in het spel staat (10 s). Een nieuwe ronde begint leeg.
 

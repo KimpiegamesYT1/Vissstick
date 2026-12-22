@@ -1142,6 +1142,7 @@ export class Effecten {
     geo.dispose();
     this.world = world;
     this.schud = 0;   // 0..1, de pagina laat de camera ermee schudden en dooft het zelf uit
+    this.klank = null;    // Regie van de geluidsengine (js/klank/regie.js); de pagina koppelt hem, in Node blijft hij leeg
     this.klaar = false;   // de pagina zet dit op true als de shaders gecompileerd zijn; tot dan niets verbergen
   }
 
@@ -1149,6 +1150,7 @@ export class Effecten {
   // Daarbij een lichtflits op de plek zelf, een schokgolfring, wegspattende sintels en inslagstof. Vlakbij schudt het
   // beeld flink, verder weg alleen bij grotere knallen en zachtjes.
   explosie(x, y, z, straal = 4) {
+    this.klank?.explosie(x, y, z, straal);
     const r = straal, kw = this.kwaliteit;
     const wolken = Math.round(EFFECT.knalPerKnal * (0.4 + 0.6 * kw));
     for (let k = 0; k < wolken; k++) {
@@ -1188,6 +1190,7 @@ export class Effecten {
 
   // Zware inslag (meteoor): knal plus een tweede ring, een grote gloed die even nagloeit en donkere rook die blijft staan.
   inslag(x, y, z, straal = 4) {
+    this.klank?.inslag(x, y, z);
     const r = straal, kw = this.kwaliteit;
     this.ring(x, y + 0.6, z, r * 4, 0.8, 0xffb860, 0.5);
     this.gloed.add(x, y + 1, z, r * 4.5, r * 3, 0.7, 0xffa414, 0.75);
@@ -1236,6 +1239,7 @@ export class Effecten {
 
   // Vlammenzuil (Zonnevlam): vuurrook die omhoog schiet.
   vuurzuil(x, y, z, hoogte = 8) {
+    this.klank?.vuurzuil(x, y, z);
     for (let k = 0; k < 6 && this.rook.n < this.rook.max * EFFECT.decoRook; k++) {
       this.rook.add(x + (Math.random() - 0.5), y + 0.3, z + (Math.random() - 0.5),
         (Math.random() - 0.5) * 2, hoogte * (0.5 + k * 0.55), (Math.random() - 0.5) * 2,
@@ -1267,6 +1271,7 @@ export class Effecten {
 
   // Paddenstoelwolk (Atoombom) met gloed op de plek zelf. (x, y, z) = grondvlak onder de steel.
   paddenstoel(x, y, z, straal, hoogte) {
+    this.klank?.paddenstoel(x, y, z);
     const [sx, , sz] = this.world.size;
     this.paddo.start(x, y, z, straal, hoogte, this.kwaliteit, sx, sz);
     this.gloed.add(x, y + 8, z, straal * 3.5, straal * 2, 1.4, 0xffd040, 0.9);
@@ -1276,6 +1281,7 @@ export class Effecten {
 
   // Brokstukken uit de blokken die weg gaan: lijst[van..] = [[x, y, z, ...], ...] (nog vóór het weghalen).
   brokken(x, y, z, straal, lijst, van = 0) {
+    if (lijst.length > van) this.klank?.brokken(this.world, x, y, z, lijst, van);
     const w = this.world, [sx, , sz] = w.size;
     const n = lijst.length - van, neem = Math.min(n, EFFECT.brokkenPerKnal);
     for (let k = 0; k < neem; k++) {
@@ -1296,6 +1302,7 @@ export class Effecten {
   // Een blok dat afbrokkelt (Brekende grond): een paar kleine stukjes in de kleur van het blok die er rustig
   // uit vallen, geen knal. Aanroepen terwijl het blok er nog staat (de kleur komt van het blok).
   kruimels(bx, by, bz, n = 7) {
+    this.klank?.kruimels(this.world, bx, by, bz, n);
     const w = this.world, [sx, , sz] = w.size;
     const info = w.info[w.blocks[(by * sz + bz) * sx + bx]];
     if (!info || info.air) return;
@@ -1332,6 +1339,7 @@ export class Effecten {
   // Spetters (water of lava dat opspat): n druppeltjes vanaf (x, y, z) die omhoog en opzij vliegen en neervallen.
   // kleur: hex (water 0x3f76e4, lava 0xff7a1a). Verdwijnen bij het raken van een blok of vloeistof.
   spetters(x, y, z, n = 8, kleur = 0x3f76e4) {
+    this.klank?.spetters(x, y, z, n, kleur);
     for (let k = 0; k < n; k++) {
       const a = Math.random() * 6.2832, v = 0.6 + Math.random() * 2.2;
       this.spetter.add(x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5,
@@ -1349,6 +1357,7 @@ export class Effecten {
 
   // Bliksem: een kartelige straal van hoog in de lucht naar (x, y, z), 0,5 s zichtbaar en flikkert 2×.
   bliksem(x, y, z) {
+    this.klank?.bliksem(x, y, z);
     this.straal.add(x, y, z);
     // Lokale gloed: op de inslag en langs de straal (zo zie je hem ook vanuit je ooghoek), een ring en vonken.
     this.gloed.add(x, y + 1, z, 14, 9, 0.45, 0x6a92ff, 0.85);

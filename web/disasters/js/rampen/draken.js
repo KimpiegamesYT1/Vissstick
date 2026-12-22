@@ -53,7 +53,7 @@ export function draken() {
     },
 
     ontvang(ctx, s, m) {
-      if (m.duik !== undefined && m.duik === ctx.ikId?.()) ctx.melding?.([['DUIK! ', 'rood'], ['Een draak komt op je af, ga opzij!', 'geel']], 2);
+      if (m.duik !== undefined && m.duik === ctx.ikId?.()) ctx.melding?.([['DUIK! ', 'rood'], ['Een draak komt op je af, ga opzij!', 'geel']], 2, 'ui_opdracht');
       if (Array.isArray(m.p) && m.p.length >= S.aantal * 5) {
         const snaps = s.snaps;
         snaps.push({ t: nu(), p: m.p });

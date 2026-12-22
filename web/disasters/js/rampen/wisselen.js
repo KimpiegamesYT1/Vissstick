@@ -36,6 +36,7 @@ function vonken(ctx, x, y, z) {
   const fx = ctx.effecten;
   if (!fx || typeof fx.vonken !== 'function') return;
   fx.vonken(x, y + 0.8, z, WISSELEN.vonken, WISSELEN.vonkKleur);
+  fx.klank?.los('verplaats', x, y + 0.8, z);
 }
 
 export function wisselen() {

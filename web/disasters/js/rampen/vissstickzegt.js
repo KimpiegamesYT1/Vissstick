@@ -56,8 +56,8 @@ export function vissstickzegt() {
   const klaar = (ctx, s, goed, tekst) => {
     s.opdracht = null;
     ctx.hud?.clearTitle();
-    ctx.melding?.([[goed ? 'Goed! ' : 'Fout! ', goed ? 'groen' : 'rood'], [tekst, 'wit']], VISSSTICKZEGT.uitslag);
-    ctx.hud?.title([[goed ? 'GOED' : 'FOUT', goed ? 'groen' : 'rood']], '', { fadeIn: 0.05, stay: 0.5, fadeOut: 0.3, accent: goed ? 'groen' : 'rood' });
+    ctx.melding?.([[goed ? 'Goed! ' : 'Fout! ', goed ? 'groen' : 'rood'], [tekst, 'wit']], VISSSTICKZEGT.uitslag, null);
+    ctx.hud?.title([[goed ? 'GOED' : 'FOUT', goed ? 'groen' : 'rood']], '', { fadeIn: 0.05, stay: 0.5, fadeOut: 0.3, accent: goed ? 'groen' : 'rood', geluid: goed ? 'ui_goed' : 'ui_fout' });
   };
 
   // Heeft de speler deze tick de opdracht gedaan? (kliks, grond, sluip en yaw worden in tick() bijgehouden)

@@ -160,6 +160,7 @@ function gebroken(ctx, s, [nr, reden]) {
   s.paren.delete(nr);
   const van = q.b ? punt(ctx, q.a) : q.anker;
   if (van) ctx.effecten?.vonken?.(van.x, van.y + 1, van.z, 8, 0x7fe8ff);
+  if (van) ctx.effecten?.klank?.los('kettingbreuk', van.x, van.y + 1, van.z);
   if (s.eigen !== q) return;
   const naam = maatNaam(ctx, q);
   s.eigen = null; s.doel = null; s.hang = null;
@@ -172,7 +173,7 @@ function schok(ctx, s, [nr, ...wie]) {
   const q = s.paren.get(nr), p = ctx.player(), fx = ctx.effecten;
   if (!q) return;
   q.schok = s.t;
-  for (const k of wie) { const m = punt(ctx, k); if (m) fx?.vonken?.(m.x, m.y + 1, m.z, 8, 0xffe14a); }
+  for (const k of wie) { const m = punt(ctx, k); if (m) { fx?.vonken?.(m.x, m.y + 1, m.z, 8, 0xffe14a); fx?.klank?.los('schok', m.x, m.y + 1, m.z); } }
   if (q !== s.eigen || !p || p.dead || !wie.includes(ctx.ikId?.()) || p.health <= KETTING.schokVanaf) return;
   p.damage(KETTING.schade, 'ketting');
 }
@@ -180,7 +181,7 @@ function schok(ctx, s, [nr, ...wie]) {
 function hangt(ctx, s, q, wie) {
   if (!q) return;
   q.hangt = wie;
-  if (wie && q === s.eigen && wie !== ctx.ikId?.()) ctx.melding?.([[`${maatNaam(ctx, q)} HANGT! `, 'rood'], ['Houd SLUIPEN ingedrukt!', 'geel']], 1.2);
+  if (wie && q === s.eigen && wie !== ctx.ikId?.()) ctx.melding?.([[`${maatNaam(ctx, q)} HANGT! `, 'rood'], ['Houd SLUIPEN ingedrukt!', 'geel']], 1.2, 'ui_opdracht');
 }
 
 function gered(ctx, s, [nr, wie]) {
@@ -189,7 +190,7 @@ function gered(ctx, s, [nr, wie]) {
   const wieNaam = wie === q.a ? q.naamA : q.naamB, held = wie === q.a ? q.naamB : q.naamA, m = punt(ctx, wie);
   if (m) { ctx.effecten?.vonken?.(m.x, m.y + 1, m.z, 14, 0x8dff8a); ctx.effecten?.ring?.(m.x, m.y + 0.2, m.z, 4, 0.6, 0x8dff8a, 0.7); }
   ctx.hud?.message?.([[held, 'geel'], [' hield ', 'wit'], [wieNaam, 'geel'], [' vast boven de afgrond!', 'wit']]);
-  if (q === s.eigen) ctx.melding?.([['GERED! ', 'groen'], [wie === ctx.ikId?.() ? `Bedank ${held}` : `${wieNaam} staat weer`, 'wit']], 2);
+  if (q === s.eigen) ctx.melding?.([['GERED! ', 'groen'], [wie === ctx.ikId?.() ? `Bedank ${held}` : `${wieNaam} staat weer`, 'wit']], 2, 'ui_goed');
 }
 
 // ---------- Trekken ----------

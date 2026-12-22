@@ -40,7 +40,7 @@
 // synchroniseer() en ontvang(). Online verandert de browser zelf NOOIT blokken (ctx.change doet dan niets), en rampen
 // zonder server-deel kunnen online niet aan.
 // De actiebalk is gedeeld: de manager zet de balk()-teksten van alle actieve rampen naast elkaar. Een korte melding
-// (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden) en gaat dan even voor.
+// (bijv. "DISCO! Je kreeg schade...") gaat via ctx.melding(tekst, seconden, geluid) en gaat dan even voor.
 // ctx = { world, player(), hud, lucht, change(lijst, { settle }), tps, vuur, pvp, andere }. vuur: het beeld van brand die zich verspreidt
 // (js/vuur.js, alleen in de browser; tikt alleen de eigen speler en het beeld). De logica: js/vuurlogica.js, als server-deel.
 // pvp: klikken op andere spelers (js/pvp.js, alleen in de browser); andere: AndereSpelers als die er is (online).
@@ -83,7 +83,7 @@ export class DisasterManager {
       ikId,
       online: modus === 'online',   // draait het server-deel op de server? (anders: oefenmodus, alles hier)
       luister: (naam, fn) => { this.luisteraars.set(naam, fn); },
-      melding: (tekst, stay = 2) => { this.meldingTicks = Math.round(stay * TPS); this.balkSleutel = null; hud?.actionBar(tekst, stay); },
+      melding: (tekst, stay = 2, geluid = 'ui_melding') => { if (geluid) hud?.klank?.(geluid); this.meldingTicks = Math.round(stay * TPS); this.balkSleutel = null; hud?.actionBar(tekst, stay); },
     };
     this.luisteraars = new Map();   // naam -> fn(bericht) voor zendAls (ctx.luister)
     this.gehad = [];           // online: rampen die dit spel al aan stonden (van de server, voor het scoreboard)
@@ -164,7 +164,7 @@ export class DisasterManager {
     const bericht = [['Ramp: ', 'grijs'], [def.naam, def.kleur || 'wit'], ...(def.tekst ? [[' — ' + def.tekst]] : [])];
     if (hud && performance.now() < this.stilTot) hud.message(bericht);
     else if (hud) {
-      hud.title(def.naam, def.tekst || '', { stay: 2.5, accent: def.kleur || 'geel', kicker: 'Ramp' });
+      hud.title(def.naam, def.tekst || '', { stay: 2.5, accent: def.kleur || 'geel', kicker: 'Ramp', geluid: 'ui_ramp' });
       hud.message(bericht);
     }
     def.start?.(this.ctx, entry.state);
@@ -281,11 +281,11 @@ export class DisasterManager {
     const hud = this.ctx.hud;
     if (!hud) return;
     const golf = [`Golf ${nr} van ${van}`, 'geel'];
-    if (!defs.length) { hud.title(`Golf ${nr}`, [golf, ['  ·  Even geen nieuwe ramp']], { stay: 2.5, accent: 'geel' }); return; }
+    if (!defs.length) { hud.title(`Golf ${nr}`, [golf, ['  ·  Even geen nieuwe ramp']], { stay: 2.5, accent: 'geel', geluid: 'ui_golf' }); return; }
     const naam = [];
     defs.forEach((d, i) => { if (i) naam.push([' + ', 'wit']); naam.push([d.naam, d.kleur || 'geel']); });
     const uitleg = defs.map(d => d.tekst).filter(Boolean).join('  ·  ');
-    hud.title(naam, [golf, ...(uitleg ? [['  ·  ' + uitleg]] : [])], { stay: 3.5, accent: defs[0].kleur || 'geel' });
+    hud.title(naam, [golf, ...(uitleg ? [['  ·  ' + uitleg]] : [])], { stay: 3.5, accent: defs[0].kleur || 'geel', geluid: 'ui_ramp' });
   }
 
   // Rampen op het scoreboard: wat aan staat met een bolletje, wat dit spel al voorbij is doorgestreept (zoals Hypixel).

@@ -60,6 +60,7 @@ export function aambeeldregen() {
         if (soort === 1) ctx.effecten?.kruimels(bx, by, bz, 3);
         else if (soort === 0) ctx.effecten?.kruimels(bx, by, bz, AAMBEELDREGEN.kruimels);
         if (soort !== 1) {   // zware klap: stofring en een korte dreun
+          ctx.effecten?.klank?.los('aambeeld', bx + 0.5, by + 1, bz + 0.5);
           ctx.effecten?.stofring?.(bx + 0.5, by + 1, bz + 0.5, 2.6, 10);
           ctx.effecten?.ring?.(bx + 0.5, by + 1.1, bz + 0.5, 4.5, 0.45, 0xe8e2d8, 0.85);
           ctx.effecten?.sintelregen?.(bx + 0.5, by + 1.2, bz + 0.5, 10, 7, 0xffb020);

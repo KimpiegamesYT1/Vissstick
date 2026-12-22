@@ -100,8 +100,8 @@ function zetRol(ctx, s, wolfId, naam) {
   }
   const wie = s.naam || 'Iemand';
   const regel = eigen ? 'Jij bent de weerwolf — jaag iedereen op!' : `${wie} is de weerwolf!`;
-  ctx.hud?.title([['WEERWOLF!', 'rood']], regel, { stay: 4, accent: 'rood' });
-  ctx.melding?.([['WEERWOLF! ', 'rood'], [regel, 'wit']], 4);
+  ctx.hud?.title([['WEERWOLF!', 'rood']], regel, { stay: 4, accent: 'rood', geluid: 'ui_alarm' });
+  ctx.melding?.([['WEERWOLF! ', 'rood'], [regel, 'wit']], 4, null);
 }
 
 export function weerwolf() {

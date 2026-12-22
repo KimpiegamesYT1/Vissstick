@@ -1,7 +1,12 @@
-// Geluid van Disasters: Web Audio met korte .ogg's (Kenney Impact Sounds, CC0) uit /disasters/audio/.
-// Fase 1: alleen de wereld rond de speler (voetstappen, landen, stuiteren, hoofd stoten, schade).
-// De groepen worden pas geladen als ze voor het eerst nodig zijn (niet alle 50 geluiden bij de eerste klik).
-// Wat nog komt (water, menu, rampen, ruimtelijk geluid): zie docs/disasters/audio.md.
+// Geluid van Disasters: de voordeur voor de pagina. Twee bronnen:
+// - js/klank/ (de geluidsengine): alles van de wereld en de rampen, uitgerekend in plaats van opgenomen, in 3D.
+// - korte .ogg's (Kenney Impact Sounds, CC0) uit /disasters/audio/ voor voetstappen, landen, hoofd stoten en schade; die
+//   gaan door dezelfde mixer. Een groep wordt pas geladen als hij voor het eerst nodig is.
+// Uitleg en hoe je een geluid toevoegt: docs/disasters/audio.md.
+
+import { Motor } from './klank/motor.js';
+import { Regie } from './klank/regie.js';
+import { BASIS } from './klank/catalogus.js';
 
 const MAP = '/disasters/audio/';
 const VERSIE = typeof document !== 'undefined' ? (document.querySelector('meta[name="disasters-versie"]')?.content || '') : '';
@@ -15,22 +20,26 @@ const GROEPEN = {
 };
 const VARIANTEN = 5;
 
-// Materiaal (materials.js, key) → voetstapgeluid. Zand knerpt: voorlopig sneeuw (er zit geen zand in het pack).
+// Materiaal (materials.js, key) → voetstapgeluid. 
 export const STAP_GELUID = {
   steen: 'footstep_concrete', baksteen: 'footstep_concrete', klei: 'footstep_concrete', kwarts: 'footstep_concrete',
   zandsteen: 'footstep_concrete', onbreekbaar: 'footstep_concrete', licht: 'footstep_concrete',
   hout: 'footstep_wood', ladder: 'footstep_wood',
   gras: 'footstep_grass', aarde: 'footstep_grass', bladeren: 'footstep_grass', plant: 'footstep_grass', zacht: 'footstep_grass',
   wol: 'footstep_carpet',
-  zand: 'footstep_snow', ijs: 'footstep_snow',
+  ijs: 'footstep_snow',   // zand: eigen geluid uit de engine (stap())
   // Metaal en glas klinken in Minecraft ook als steen; metaal iets helderder. (De metaalklap klonk als stappen raar.)
   metaal: ['footstep_concrete', 1.15], glas: 'footstep_concrete',
   slijm: 'impactSoft_medium',
 };
 
+const STIL_MENU = new Set(['ui_klik', 'ui_zweef', 'ui_vak', 'ui_kies', 'ui_stem', 'ui_open', 'ui_dicht', 'ui_bericht', 'ui_aftel']);
+
 export class Geluid {
-  constructor(volume = 0.25) {
+  constructor(volume = 0.25, { mobiel = false } = {}) {
     this.ctx = null;
+    this.motor = new Motor({ mobiel, versie: VERSIE });   // de geluidsengine (docs/disasters/audio.md)
+    this.regie = new Regie(this.motor);
     this.volume = volume;
     this.buffers = new Map();   // groep → [AudioBuffer]
     this.geladen = new Set();   // groepen waarvoor al een laadpoging loopt/klaar is
@@ -41,14 +50,37 @@ export class Geluid {
   // Browsers laten geluid pas toe na een klik of toets: aanroepen vanuit zo'n gebeurtenis.
   start() {
     if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
-      this.uit = this.ctx.createGain();
-      this.uit.gain.value = this.volume;
-      this.uit.connect(this.ctx.destination);
+      this.motor.start(this.volume);
+      this.ctx = this.motor.ctx;
+      if (!this.ctx) return;
+      this.motor.klaarzetten(BASIS);
+      // Tabblad weg: het spel tekent dan niet meer, dus doorlopende geluiden zouden blijven hangen.
+      document.addEventListener('visibilitychange', () => this.waak());
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.waak();
+  }
+
+  // Alleen draaien als er iets te horen valt (scheelt ook rekenwerk als het geluid uit staat).
+  waak() {
+    if (!this.ctx) return;
+    const aan = this.volume > 0 && !document.hidden;
+    if (aan && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    else if (!aan && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+  }
+
+  // Elke frame (disasters.html): wat er in de wereld te horen is, zie js/klank/regie.js.
+  update(dt, spel) { this.regie.update(dt, spel); }
+
+  /**
+   * Menu of melding (ui_… uit de catalogus). Het geluidje bij een gewone melding vervalt als er net een echte aankondiging
+   * was (een ramp begint met een titel én een melding). De eerste klik zet het geluid pas aan: dan klinkt hij zodra dat kan.
+   */
+  menu(naam, opts = {}) {
+    if (!naam || !this.ctx || !this.volume || document.hidden) return;
+    const nu = performance.now();
+    if (naam === 'ui_melding') { if (nu < (this.meldStil || 0)) return; } else if (!STIL_MENU.has(naam)) this.meldStil = nu + 700;
+    if (this.motor.actief) this.motor.speel(naam, opts);
+    else if (naam === 'ui_klik') this.ctx.resume().then(() => this.motor.speel(naam, opts)).catch(() => {});
   }
 
   // Laadt één groep (5 varianten) on demand. ?v=versie: mag lang in de browsercache blijven; een update geeft een
@@ -76,7 +108,8 @@ export class Geluid {
 
   zetVolume(v) {
     this.volume = v;
-    if (this.uit) this.uit.gain.value = v;
+    if (this.motor.uit) this.motor.uit.gain.value = v;
+    this.waak();
   }
 
   // Een willekeurige variant (niet twee keer dezelfde achter elkaar) met een klein beetje toonverschil.
@@ -102,12 +135,17 @@ export class Geluid {
     bron.buffer = lijst[i];
     bron.playbackRate.value = toon * (0.92 + Math.random() * 0.16);
     const gain = ctx.createGain();
-    gain.gain.value = Math.min(1.5, volume * GROEPEN[groep]);
-    bron.connect(gain).connect(this.uit);
+    gain.gain.value = Math.min(1.5, volume * GROEPEN[groep]) * 0.6;
+    bron.connect(gain).connect(this.motor.effect);
+    // Een beetje galm van de ruimte waarin je staat, zodat stappen binnen anders klinken dan buiten.
+    const nat = ctx.createGain(); nat.gain.value = 0.22;
+    gain.connect(nat); nat.connect(this.motor.galm.buiten.in); nat.connect(this.motor.galm.binnen.in);
+    bron.onended = () => { gain.disconnect(); nat.disconnect(); };
     bron.start();
   }
 
   stap(mat, volume, toon = 1) {
+    if (mat === 'zand') { this.motor.speel('stap_zand', { volume: volume * 2, toon }); return; }
     const g = STAP_GELUID[mat];
     if (!g) return;
     const [groep, eigen = 1] = Array.isArray(g) ? g : [g];

@@ -182,8 +182,9 @@ function balken(ctx, s, p, leeft) {
       p.damage(L.schade, 'laserveger');
       p.knockback(b.as ? 0 : b.kant * L.duwUit, L.duwOp, b.as ? b.kant * L.duwUit : 0);
       s.raak = s.t;
+      ctx.effecten?.klank?.los('schok', p.pos.x, p.pos.y + 1, p.pos.z);
       vonken(ctx, p, b, s, 16);
-      ctx.melding?.([[b.soort === BALK.laag ? 'Geraakt! Laag = springen' : 'Geraakt! Hoog = bukken', 'rood']], 1.2);
+      ctx.melding?.([[b.soort === BALK.laag ? 'Geraakt! Laag = springen' : 'Geraakt! Hoog = bukken', 'rood']], 1.2, null);
     } else if (!s.volgende) { s.over = 0; s.volgende = b; }   // hij is nu bij je: de tekst blijft staan
   }
   s.balken.length = j;
@@ -191,7 +192,7 @@ function balken(ctx, s, p, leeft) {
   if (n && s.over <= L.roep && s.geroepen !== `${n.nr}.${n.i}` && !vrij(p)) {
     s.geroepen = `${n.nr}.${n.i}`;
     const [teken, doe] = wat(n.soort, p);
-    ctx.melding?.([[`${teken} ${doe} NU!`, 'groen']], 0.7);   // gaat voor op andere teksten in de balk
+    ctx.melding?.([[`${teken} ${doe} NU!`, 'groen']], 0.7, 'ui_opdracht');   // gaat voor op andere teksten in de balk
   }
 }
 
