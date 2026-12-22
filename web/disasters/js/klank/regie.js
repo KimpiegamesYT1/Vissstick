@@ -41,7 +41,7 @@ export class Regie {
     if (this.slagen.some(s => Math.hypot(s.x - x, s.y - y, s.z - z) < 3)) return;
     // Een heel salvo (Stormloop, TNT-regen): elke volgende knal zachter, anders wordt het één muur van lawaai.
     this.salvo = (this.salvo || 0) * Math.exp(-(nu - (this.salvoT || 0)) / 700) + 1; this.salvoT = nu;
-    const v = klem(0.45 + r * 0.14, 0.4, 1.15) / Math.sqrt(1 + Math.max(0, this.salvo - 2) * 0.35), toon = klem(1.22 - r * 0.055, 0.78, 1.25);
+    const v = klem(0.45 + r * 0.14, 0.4, 1.15) / Math.sqrt(1 + Math.max(0, this.salvo - 2) * 0.35), toon = klem(1.15 - r * 0.0525, 0.76, 1.17);
     if (d < 130) this.los('explosie', x, y, z, { volume: v, toon });
     if (d > 45) this.los('explosie_ver', x, y, z, { volume: v * klem((d - 45) / 60), toon });
     this.m.schok(klem(1.15 - d / (r * 5.5)));
@@ -73,7 +73,7 @@ export class Regie {
   }
   brokken(w, x, y, z, lijst, van) {
     const n = lijst.length - van, k = this.materiaal(w, lijst, van);
-    if (k) this.los(BREUK[k], x, y, z, { volume: klem(0.7 + n / 40, 0, 1.5), toon: n > 12 ? 0.82 : 0.95, wacht: 0.05 });
+    if (k) this.los(BREUK[k], x, y, z, { volume: klem(0.6 + n / 60, 0, 1.1), toon: n > 12 ? 0.77 : 0.93, wacht: 0.05 });
   }
   kruimels(w, x, y, z, n) {
     if (this.afstand(x, y, z) > 34) return;

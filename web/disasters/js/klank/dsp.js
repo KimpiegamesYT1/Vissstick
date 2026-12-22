@@ -367,13 +367,23 @@ export function echo(x, r, { aantal = 6, tot = 0.35, sterk = 0.35, dof = 2500 } 
   return x;
 }
 
+/**
+ * Uitgesmeerde weerkaatsing: honderden zwakke echo's op willekeurige tijden, steeds dichter en doffer. Losse, sterke echo's
+ * vlak na een knal (echo()) versterken vaste tonen en klinken als een blik; dit niet.
+ */
+export function smeer(x, r, { van = 0.02, tot = 0.5, sterk = 0.5, dof = 900, aantal = 220 } = {}) {
+  const bron = lp(x.slice(0, Math.min(x.length, Math.round(0.25 * SR))), dof), g = sterk / Math.sqrt(aantal) * 2.4;
+  for (let i = 0; i < aantal; i++) { const u = r() ** 0.8; meng(x, bron, g * (1 - u) ** 1.5 * r.tussen(0.4, 1) * r.teken(), van + u * (tot - van)); }
+  return x;
+}
+
 /** Impulsresponsie voor de galm: losse weerkaatsingen en een staart die in het hoog sneller uitdooft. */
-export function impuls(sec, t60, r, { voor = 0.01, dof = 5000, dofEind = 900, los = 20, losTot = 0.12, staart = 1, opbouw = 0.02 } = {}) {
+export function impuls(sec, t60, r, { voor = 0.01, dof = 5000, dofEind = 900, los = 20, losTot = 0.12, staart = 1, opbouw = 0.02, sterk = 1 } = {}) {
   const x = wit(sec, r);
   vorm(x, t => (t < voor ? 0 : Math.min(1, (t - voor) / opbouw) * Math.exp(-6.9 * (t - voor) / t60) * staart * 0.25));
   for (let i = 0; i < los; i++) {
     const t = voor + r() ** 1.5 * losTot, k = Math.min(x.length - 1, Math.round(t * SR));
-    x[k] += r.teken() * r.tussen(0.3, 1) * Math.exp(-3 * t / t60);
+    x[k] += sterk * r.teken() * r.tussen(0.3, 1) * Math.exp(-3 * t / t60);
   }
   lp(x, t => dofEind + (dof - dofEind) * Math.exp(-t / (t60 * 0.25)));
   hp(x, 90);

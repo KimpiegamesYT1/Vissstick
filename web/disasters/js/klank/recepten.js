@@ -2,7 +2,7 @@
 // Draait in werker.js. Welke geluiden er zijn, hoe hard en hoe ver ze klinken staat in catalogus.js (zelfde namen).
 
 import { SR, leeg, wit, roze, bruin, dwaal, lp, hp, bp, vorm, slag, boog, punten, meng, schaal, verzadig, opPiek, uitloop,
-  lus, tril, tik, strooi, bel, friedlander, donderkanaal, stem, echo, impuls } from './dsp.js';
+  lus, tril, tik, strooi, bel, friedlander, donderkanaal, stem, echo, smeer, impuls } from './dsp.js';
 import { MENU } from './menu.js';
 
 const TAU = Math.PI * 2;
@@ -11,20 +11,20 @@ const stereo = maak => [maak(0), maak(1)];
 // ---------- Materialen: brokken en breuk ----------
 
 /** Eén steentje of brok dat ergens tegenaan tikt. maat 0 (gruis) .. 1 (kei). */
-function steentje(x, t, maat, gain, r) {
+function steentje(x, t, maat, gain, r, toon = 0.5) {
   const f = 5200 * (0.16 ** maat) * r.tussen(0.75, 1.35);
   tik(x, t, f, 1.3, 0.0012 + maat * 0.004, gain * 1.6, r);
-  tril(x, t, [[f * 0.72, 0.5, 0.018 + maat * 0.03], [f * 1.31, 0.35, 0.014 + maat * 0.02], [f * 2.07, 0.2, 0.01]], gain * 0.5);
+  tril(x, t, [[f * 0.72, 0.5, 0.018 + maat * 0.03], [f * 1.31, 0.35, 0.014 + maat * 0.02], [f * 2.07, 0.2, 0.01]], gain * toon);
   if (maat > 0.5) tril(x, t, [[r.tussen(90, 170), 1, 0.09], [r.tussen(190, 320), 0.6, 0.06]], gain * maat, 0.002);
 }
 
 /** Vallend puin: veel stukken die een paar keer stuiteren en steeds minder worden. */
-function puin(sec, r, { stukken = 90, zwaar = 0.35, begin = 0, spreid = 0.4 } = {}) {
+function puin(sec, r, { stukken = 90, zwaar = 0.35, begin = 0, spreid = 0.4, toon = 0.3 } = {}) {   // toon: hoe hard elk steentje zelf klinkt
   const x = leeg(sec);
   for (let i = 0; i < stukken; i++) {
     const maat = r() ** (1 / Math.max(0.05, zwaar) * 0.6);
     let t = begin + r.exp(spreid), g = (0.15 + maat * 0.85) * r.tussen(0.3, 1), dt = r.tussen(0.07, 0.24);
-    for (let k = 0; k < 6 && t < sec - 0.1; k++) { steentje(x, t, maat, g, r); t += dt; dt *= r.tussen(0.5, 0.75); g *= r.tussen(0.35, 0.6); }
+    for (let k = 0; k < 6 && t < sec - 0.1; k++) { steentje(x, t, maat, g, r, toon); t += dt; dt *= r.tussen(0.5, 0.75); g *= r.tussen(0.35, 0.6); }
   }
   // Het schuiven van fijn gruis eronder.
   const s = hp(lp(roze(sec, r), 5200), 700), w = dwaal(sec, 24, r);
@@ -39,7 +39,7 @@ function breukSteen(r) {
   for (let i = 0; i < n; i++) {                            // de scheur: een paar knappen vlak na elkaar
     const g = i === 0 ? 1 : r.tussen(0.3, 0.8);
     tik(x, t, r.tussen(1400, 3600), 0.8, r.tussen(0.002, 0.006), g * 1.8, r);
-    tril(x, t, [[r.tussen(110, 180), 0.9, 0.11], [r.tussen(260, 420), 0.7, 0.07], [r.tussen(700, 1200), 0.4, 0.04], [r.tussen(1800, 2900), 0.25, 0.025]], g, 0.0006);
+    tril(x, t, [[r.tussen(110, 180), 0.9, 0.11], [r.tussen(260, 420), 0.7, 0.07], [r.tussen(700, 1200), 0.24, 0.03], [r.tussen(1800, 2900), 0.1, 0.018]], g, 0.0006);
     t += r.exp(0.016);
   }
   return [meng(x, puin(1.1, r, { stukken: 22, zwaar: 0.3, begin: 0.05, spreid: 0.13 }), 0.42)];
@@ -122,22 +122,24 @@ function knal(sec, r, { kracht = 1, T = 0.016, uit = 0.5, drive = 1.8 } = {}) {
   const x = leeg(sec);
   const f = friedlander(sec, T * kracht, 0.9);
   meng(x, f, 5);
-  meng(x, hp(f.slice(), 1100), 4);                                                  // de scherpe rand
-  meng(x, vuurbal(sec, r, { uit, zak: 0.13 * kracht, hoog: 8500 }), 2.6);
+  meng(x, hp(f.slice(), 550), 1.9);                                                  // de scherpe rand
+  meng(x, vuurbal(sec, r, { uit, zak: 0.15 * kracht, hoog: 3700, laag: 190 }), 3.1);
+  tril(x, 0.002, [[68, 1, 0.34], [97, 0.9, 0.26], [151, 0.7, 0.17], [233, 0.45, 0.11]].map(([q, a, d]) => [q * r.tussen(0.93, 1.07), a, d]), 1.1, 0.002);   // het lijf van de klap
   // Grondstoot: de bodem veert na op een zakkende lage toon.
   let fase = 0; const g = leeg(sec);
   for (let i = 0; i < g.length; i++) { const t = i / SR; fase += TAU * (44 + 70 * Math.exp(-t / 0.07)) / SR / Math.sqrt(kracht); g[i] = Math.sin(fase) * Math.min(1, t / 0.006) * Math.exp(-t / (0.26 * kracht)); }
   meng(x, g, 0.6);
   // De vuurbal scheurt: losse korte knallen in de eerste kwart seconde.
-  strooi(0.008, 0.3, t => 170 * Math.exp(-t / 0.1), t => tik(x, t, r.log(350, 3200), 0.6, r.tussen(0.002, 0.012), r() ** 2 * 2.6, r), r);
-  echo(x, r, { aantal: 7, tot: 0.42, sterk: 0.34, dof: 1900 });
+  strooi(0.008, 0.3, t => 170 * Math.exp(-t / 0.1), t => tik(x, t, r.log(150, 1000), 0.5, r.tussen(0.003, 0.014), r() ** 2 * 2.4, r), r);
+  smeer(x, r, { van: 0.018, tot: 0.55, sterk: 0.55, dof: 1000 });
   meng(x, vorm(lp(bruin(sec, r), 340), t => Math.min(1, t / 0.12) * Math.exp(-t / (uit * 1.5))), 2.4);   // nadreunen
-  return verzadig(opPiek(x), drive);
+  // Alleen de eerste paar honderdsten zijn helder; daarna is een knal dof. Na de verzadiging, want die maakt weer hoog bij.
+  return lp(verzadig(opPiek(x), drive), t => 1500 + 5500 * Math.exp(-t / 0.1), 0.6);
 }
 
 function explosie(r) {
   const x = knal(2.6, r, { kracht: r.tussen(0.9, 1.15), uit: r.tussen(0.38, 0.5) });
-  return [uitloop(meng(x, puin(2.6, r, { stukken: 70, zwaar: 0.3, begin: 0.35, spreid: 0.45 }), 0.16), 0.4)];
+  return [uitloop(meng(x, lp(puin(2.6, r, { stukken: 80, zwaar: 0.5, begin: 0.35, spreid: 0.45, toon: 0.1 }), 1800), 0.125), 0.4)];
 }
 
 function explosieVer(r) {
@@ -150,7 +152,7 @@ function explosieVer(r) {
 
 function meteoorinslag(r) {
   const x = knal(4.2, r, { kracht: 1.55, T: 0.022, uit: 0.75, drive: 2.1 });
-  meng(x, puin(4.2, r, { stukken: 150, zwaar: 0.55, begin: 0.3, spreid: 0.8 }), 0.26);
+  meng(x, lp(puin(4.2, r, { stukken: 160, zwaar: 0.6, begin: 0.3, spreid: 0.8, toon: 0.14 }), 3000), 0.24);
   const sis = vorm(hp(roze(4.2, r), 2600), t => Math.min(1, t / 0.5) * Math.exp(-t / 1.3));   // gloeiend gesteente
   return [uitloop(meng(x, sis, 0.12), 0.8)];
 }
@@ -459,9 +461,9 @@ function valwind(r) {
   });
 }
 function lont(r) {
-  const S = 3.5, d = dwaal(S, 35, r), x = vorm(bp(wit(S, r), t => 4600 + 1800 * d(t), 0.8), t => 0.35 + 0.65 * d(t) ** 1.5);
-  strooi(0, S, 130, t => tik(x, t, r.log(2500, 10000), 1.2, 0.0007, r() ** 3 * 1.8, r), r);
-  return [lus(x, 0.4)];
+  const S = 3.5, d = dwaal(S, 35, r), x = vorm(bp(wit(S, r), t => 1850 + 750 * d(t), 0.45), t => 0.35 + 0.65 * d(t) ** 1.5);
+  strooi(0, S, 130, t => tik(x, t, r.log(700, 4200), 0.7, 0.0014, r() ** 3 * 2.2, r), r);
+  return [lus(lp(x, 4000), 0.4)];
 }
 /** Aambeeld: massief staal, dus een heldere, lang doorklinkende klap met zwevende boventonen, plus de dreun in de grond. */
 function aambeeld(r) {
@@ -575,7 +577,7 @@ function pijl(r) {
 }
 function vuurwerkknal(r) {
   const x = knal(2.2, r, { kracht: 0.6, T: 0.007, uit: 0.17, drive: 1.6 });
-  return [uitloop(echo(x, r, { aantal: 10, tot: 0.9, sterk: 0.24, dof: 900 }), 0.5)];
+  return [uitloop(smeer(x, r, { van: 0.05, tot: 1, sterk: 0.45, dof: 800 }), 0.5)];
 }
 function vuurwerkknetter(r) {
   const x = leeg(1.8);
@@ -703,6 +705,6 @@ export const RECEPTEN = {
   sirene, laser, stroomuitval, rinkel, kettingbreuk, schok, zoef, verplaats, hartslag, klap, stap_zand: stapZand,
   pijl, vuurwerkknal, vuurwerkknetter,
   draakbrul, draakvleugel, witherkreun, witherschot, zombie, weerwolfhuil, grom, vleermuis, koe, varken, schaap, hoeven,
-  galm_buiten: r => stereo(() => impuls(2.4, 1.9, r, { voor: 0.018, dof: 3800, dofEind: 500, los: 16, losTot: 0.4, staart: 0.7, opbouw: 0.12 })),
-  galm_binnen: r => stereo(() => impuls(1.1, 0.75, r, { voor: 0.004, dof: 6500, dofEind: 1400, los: 26, losTot: 0.06 })),
+  galm_buiten: r => stereo(() => impuls(2.4, 1.9, r, { voor: 0.018, dof: 2300, dofEind: 420, los: 40, losTot: 0.4, sterk: 0.5, staart: 0.7, opbouw: 0.12 })),
+  galm_binnen: r => stereo(() => impuls(1.1, 0.75, r, { voor: 0.006, dof: 2400, dofEind: 700, los: 70, losTot: 0.11, sterk: 0.35 })),
 };
