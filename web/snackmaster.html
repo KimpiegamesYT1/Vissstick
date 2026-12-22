@@ -1812,6 +1812,8 @@ function drop(cancel) {
 }
 canvas.addEventListener('pointerdown', e => {
   sound.unlock(); if (!shift.active || e.button > 0) return;
+  // Tweede vinger erbij: eerst afmaken wat de eerste vast had, anders blijft die snack zweven
+  if (grab) drop(grab.on);
   setPtr(e); down = true; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* al los */ }
   hover = pick();
   if (hover && hover.type === 'piece' && hover.p.where !== 'basket') grab = { p: hover.p, from: hover.p.where, x: ptrPx[0], y: ptrPx[1], on: false, bin: false }; else act(hover);
@@ -1832,7 +1834,7 @@ addEventListener('keydown', e => {
 });
 function tipFor(a) {
   if (!a) return null;
-  if (a.type === 'bin') { const s = SN[a.key]; return s.level > me.stats.level ? [s.name, `vanaf niveau ${s.level}`] : [s.name, `${s.price} punten per stuk`]; }
+  if (a.type === 'bin') { const s = SN[a.key]; return s.level > me.stats.level ? [s.name, `vanaf niveau ${s.level}`] : [s.name, `${s.price} ${s.price === 1 ? 'punt' : 'punten'} per stuk`]; }
   if (a.type === 'piece') return a.p.where === 'fly' ? null : [SN[a.p.key].name, a.p.where === 'tray' ? 'terug op het rek' : STATE_TEXT[stateOf(a.p.d)]];
   if (a.type === 'basket') { const n = a.b.pieces.filter(Boolean).length; return [`Mandje ${a.b.i + 1}`, `${n} van ${SLOTS}`]; }
   if (a.type === 'handle') return ['Mandje leegkieperen', 'alles gaat eruit'];
