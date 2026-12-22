@@ -236,6 +236,16 @@ const zaad = z => { let n = Math.imul(z ^ (z >>> 15), 2654435761) >>> 0; n = Mat
     check('melk heft de Black-out op, en daarna is hij terug', eerst && tijdens && blind > 0 && p.sprintenUit);
   }
 
+  {
+    const t = maak(1), p = t.spelers[0].pos, x = Math.floor(p.x), y = Math.floor(p.y), z = Math.floor(p.z), steen = t.it.w.isSolidFull.findIndex((v, i) => i && v);
+    const leeg = [], dak = [];
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { leeg.push([x + a, y - 1, z + b, steen]); for (let h = 0; h < 8; h++) leeg.push([x + a, y + h, z + b, 0]); dak.push([x + a, y + 4, z + b, steen]); }
+    t.it.ctx.change(leeg.concat(dak)); t.geef(0, 'lanceer');
+    const zet = () => { t.vraag('s0', { a: 'gebruik', s: t.slot(0, 'lanceer'), d: [0, -1.5] }); t.tik(12); };
+    zet(); check('platform onder een laag plafond: geweigerd en bewaard', !t.it.pads.length && t.slot(0, 'lanceer') >= 0 && /plafond/.test(t.van('s0', 'kanniet').at(-1)));
+    t.it.ctx.change(dak.map(([a, b, c]) => [a, b, c, 0])); zet(); check('platform met lucht erboven: staat er', t.it.pads.length === 1 && t.slot(0, 'lanceer') < 0);
+  }
+
   // ---------- Een ramp beperkt items (itemMag) ----------
   {
     const t = maak(1), p = t.spelers[0].pos; let vraagt = [], antwoord = () => true;

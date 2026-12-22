@@ -8,7 +8,7 @@ function plekken(world) {
   const [sx, , sz] = world.size, uit = [];
   for (let k = 0; k < AANTAL * 20 && uit.length < AANTAL; k++) {
     const x = Math.floor(Math.random() * sx), z = Math.floor(Math.random() * sz), y = world.roofAt(x, z);
-    if (y > 0) uit.push({ x: x + 0.5, y: y + 1, z: z + 0.5, niveau: 1 + k % 3 });   // logica.js slaat plekken waar je niet kunt staan over
+    if (y > 0) uit.push({ x: x + 0.5, y, z: z + 0.5, niveau: 1 + k % 3 });   // logica.js slaat plekken waar je niet kunt staan over
   }
   return uit;
 }

@@ -61,6 +61,7 @@ export function blackout() {
     },
 
     balk(ctx, s) {
+      if (melk(ctx.player?.())) return null;
       return [['BLACK-OUT! ', 'rood'], ['Je bent verblind!', 'grijs']];
     },
   };

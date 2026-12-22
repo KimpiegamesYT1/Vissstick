@@ -433,7 +433,7 @@ export function drunk() {
     balk(ctx, s) {
       if (!s) return null;
       const p = ctx.player?.();
-      if (p && p.dead) return null;
+      if (p && (p.dead || p.items?.heeft('melk'))) return null;
       const rest = Number.isFinite(s.duur) ? Math.max(0, Math.ceil((s.duur - s.nu) / (ctx.tps || 20))) : null;
       return [['DRUNK! ', 'geel'], [rest == null ? 'Beneveld' : 'Beneveld · nog ' + rest + ' s', 'wit']];
     },

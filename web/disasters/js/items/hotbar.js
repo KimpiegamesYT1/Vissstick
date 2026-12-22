@@ -31,7 +31,8 @@ const CSS = `
 body.met-items .dh-health { bottom: 66px; }
 body.met-items .dh-air { bottom: 100px; }
 body.met-items .dh-action { bottom: 130px; }
-@media (max-width: 1100px) { body.met-items .dh-feed { bottom: 160px; } }
+body.met-items .dh-feed { bottom: 60px; }
+@media (max-width: 1100px), (pointer: coarse) { body.met-items .dh-feed { bottom: 168px; } }
 .it-gebruik { display: none; }
 .mobiel .it { --v: min(clamp(34px, 9.5vh, 46px), calc((100vw - 16px) / 9)); bottom: max(4px, env(safe-area-inset-bottom)); gap: 5px; }
 .mobiel .it-rij:not(.it-aan) .it-vak { pointer-events: auto; touch-action: none; }
