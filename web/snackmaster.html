@@ -1954,11 +1954,11 @@ function frame(now) {
   skyU.dusk.value = dusk; sun.intensity = lerp(2.6, 0.7, dusk); sun.color.lerpColors(sunDay, sunEve, dusk); hemi.intensity = lerp(1.15, 0.62, dusk); lampL.intensity = lampR.intensity = lerp(1.6, 6.5, dusk) * (1 + Math.sin(clock * 9) * 0.015); scene.fog.color.lerpColors(fogDay, fogEve, dusk);
   for (const m of glowMats) m.emissiveIntensity = m.emissiveMap ? lerp(0.12, 0.55, dusk) : lerp(0.35, 0.85, dusk); for (const m of windowMats) m.emissiveIntensity = dusk * 1.1;
   for (const l of lampions) l.rotation.z = Math.sin(clock * 0.9 + l.userData.p) * 0.05;
-  // Camera: buitenom zweven of achter de toonbank, met een klein beetje meekijken
+  // Camera: buitenom zweven of achter de toonbank (daar staat het beeld helemaal stil)
   const sway = Math.sin(clock * 0.17) * 0.55 * view;
   camP.copy(camPlay.pos).lerp(camOut.pos, view); camL.copy(camPlay.look).lerp(camOut.look, view);
   if (view > 0 && view < 1) { const a = Math.sin(Math.PI * view); camP.x += a * 5.2; camP.y += a * 0.5; }
-  camP.x += sway + (ptr.x < 5 ? ptr.x * 0.05 * (1 - view) : 0);
+  camP.x += sway;
   camera.position.copy(camP); camera.fov = lerp(camPlay.fov, camOut.fov, view); camera.updateProjectionMatrix(); camera.lookAt(camL); camera.updateMatrixWorld();
   backWall.visible = view > 0.6; street.visible = view < 0.45; roof.visible = view > 0.6 || camP.y < 2.95; frontLight.intensity = view * 16;
   stepCustomers(dt, clock);
