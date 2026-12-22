@@ -483,9 +483,18 @@ function enqueueChatbotTask(channelId, task) {
     if (chatbotChannelQueues.get(channelId) === nextTask) {
       chatbotChannelQueues.delete(channelId);
     }
-  });
+  }).catch(() => {}); // de fout zelf gaat via nextTask naar de aanroeper
 
   return nextTask;
+}
+
+// Geplande taak: een fout wordt gelogd (en telt als mislukte run) in plaats van onafgevangen te blijven
+async function runCronJob(name, fn) {
+  try {
+    await metrics.runJob(name, fn);
+  } catch (error) {
+    console.error(`Fout bij geplande taak ${name}:`, error);
+  }
 }
 
 // Show monthly scoreboard
@@ -568,12 +577,12 @@ client.on('messageReactionAdd', async (reaction, user) => {
         if (member.roles.cache.has(ROLE_ID)) {
           await member.roles.remove(role);
           await reaction.message.channel.send(`<@${user.id}> ontvangt niet langer notificaties!`).then(msg => {
-            setTimeout(() => msg.delete(), 5000);
+            setTimeout(() => msg.delete().catch(() => {}), 5000);
           });
         } else {
           await member.roles.add(role);
           await reaction.message.channel.send(`<@${user.id}> ontvangt nu notificaties!`).then(msg => {
-            setTimeout(() => msg.delete(), 5000);
+            setTimeout(() => msg.delete().catch(() => {}), 5000);
           });
         }
         // Remove user's reaction
@@ -649,7 +658,11 @@ client.on('messageReactionRemove', async (reaction, user) => {
 });
 
 // Message handler voor chat responses and chatbot
-client.on('messageCreate', async (message) => {
+client.on('messageCreate', (message) => {
+  handleMessage(message).catch(error => console.error('Fout bij verwerken bericht:', error));
+});
+
+async function handleMessage(message) {
   // Hok status uit het bron-kanaal van de vereniging oppikken
   if (hokState && hok.isTrustedSourceMessage(message, config)) {
     try {
@@ -804,10 +817,23 @@ client.on('messageCreate', async (message) => {
 
   // Handle regular chat responses
   await handleChatResponse(message);
-});
+}
 
 // Replace the messageCreate handler with slash commands
 client.on('interactionCreate', async (interaction) => {
+  try {
+    await handleInteraction(interaction);
+  } catch (error) {
+    // Bijvoorbeeld een verlopen interactie (Unknown interaction) of een fout in een commando
+    console.error(`Fout bij interactie ${interaction.commandName || interaction.customId}:`, error);
+    if (!interaction.isRepliable()) return;
+    const melding = { content: '❌ Er ging iets mis. Probeer het opnieuw.', flags: 64 };
+    await (interaction.replied || interaction.deferred ? interaction.followUp(melding) : interaction.reply(melding))
+      .catch(err => console.error('Kon foutmelding niet sturen:', err.message));
+  }
+});
+
+async function handleInteraction(interaction) {
   // Handle button interactions
   if (interaction.isButton()) {
     // Try approval buttons first
@@ -846,21 +872,21 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
     // Then quiz buttons
-    quiz.handleQuizButton(interaction);
+    await quiz.handleQuizButton(interaction);
     return;
   }
 
   // Handle autocomplete interactions
   if (interaction.isAutocomplete()) {
-    handleCommands(interaction, client, config, hokState);
+    await handleCommands(interaction, client, config, hokState);
     return;
   }
 
   // Handle slash commands
   if (!interaction.isChatInputCommand()) return;
 
-  handleCommands(interaction, client, config, hokState);
-});
+  await handleCommands(interaction, client, config, hokState);
+}
 
 // Start de bot
 client.once("clientReady", async () => {
@@ -924,7 +950,7 @@ client.once("clientReady", async () => {
   metrics.defineJob('monthly_reset');
 
   // Schedule daily quiz at 7:00
-  cron.schedule('0 7 * * *', () => metrics.runJob('quiz_start', () => {
+  cron.schedule('0 7 * * *', () => runCronJob('quiz_start', () => {
       console.log('Daily quiz cron triggered.');
       console.log(`Daily quiz channel: ${QUIZ_CHANNEL_ID}`);
     // Check if there's already an active quiz (e.g., test quiz)
@@ -942,7 +968,7 @@ client.once("clientReady", async () => {
   });
 
   // Ochtend-DM voor de dagelijkse spin
-  cron.schedule('0 8 * * *', () => metrics.runJob('spin_reminders', () => {
+  cron.schedule('0 8 * * *', () => runCronJob('spin_reminders', () => {
     return dailySpin.sendMorningReminders(client, config).catch(error => {
       metrics.markJobFailure('spin_reminders', error);
       console.error('Fout bij versturen spin-meldingen:', error);
@@ -952,7 +978,7 @@ client.once("clientReady", async () => {
   });
 
   // Schedule quiz results at 17:00
-  cron.schedule('0 17 * * *', () => metrics.runJob('quiz_end', () => {
+  cron.schedule('0 17 * * *', () => runCronJob('quiz_end', () => {
     console.log('Ending daily quiz...');
     return quiz.endDailyQuiz(client, QUIZ_CHANNEL_ID);
   }), {
@@ -960,17 +986,17 @@ client.once("clientReady", async () => {
   });
 
   // Plan een nieuwe dagelijkse rekensom om middernacht.
-  cron.schedule('0 0 * * *', () => metrics.runJob('math_schedule', () => ensureDailyMathChallengeScheduled()), {
+  cron.schedule('0 0 * * *', () => runCronJob('math_schedule', () => ensureDailyMathChallengeScheduled()), {
     timezone: 'Europe/Amsterdam'
   });
 
   // Check elke minuut of het random startmoment bereikt is.
-  cron.schedule('* 7-15 * * *', () => metrics.runJob('math_tick', () => processDailyMathChallengeTick()), {
+  cron.schedule('* 7-15 * * *', () => runCronJob('math_tick', () => processDailyMathChallengeTick()), {
     timezone: 'Europe/Amsterdam'
   });
 
   // Sluit challenge om 16:00 als niemand heeft gewonnen.
-  cron.schedule('0 16 * * *', () => metrics.runJob('math_close', () => closeDailyMathChallengeAtSixteen()), {
+  cron.schedule('0 16 * * *', () => runCronJob('math_close', () => closeDailyMathChallengeAtSixteen()), {
     timezone: 'Europe/Amsterdam'
   });
 

@@ -219,7 +219,7 @@ function sendJson(res, status, payload) {
 
 // Compressie: tekst (HTML/JS/SVG) gaat gecomprimeerd over de lijn (three.js: 2,1 MB → ~0,4 MB).
 // Elke body wordt één keer gecomprimeerd (op de achtergrond) en daarna uit het geheugen geserveerd.
-// De eerste aanvraag wacht tot de compressie klaar is (liever even wachten dan ongecomprimeerd sturen): anders kregen
+// De eerste aanvraag wacht tot een snelle compressie klaar is (liever even wachten dan ongecomprimeerd sturen): anders kregen
 // juist de eerste bezoekers na een herstart alle JS en three.js ongecomprimeerd, omdat de compressie pas bij hun
 // verzoek startte en het antwoord intussen al weg was.
 const COMPRESSIBLE = /^(text\/|application\/(json|javascript)|image\/svg\+xml)/;
@@ -230,16 +230,44 @@ function compressedBody(body) {
   if (entry === undefined) {
     entry = { br: null, gzip: null, klaar: false, wacht: [] };
     compressed.set(body, entry);
-    // Async in de threadpool, zodat een grote file (three.js) de server niet even laat haperen
-    zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } }, (brErr, br) => {
-      zlib.gzip(body, { level: 9 }, (gzErr, gzip) => {
-        entry.br = brErr ? null : br; entry.gzip = gzErr ? null : gzip; entry.klaar = true;
-        const wacht = entry.wacht; entry.wacht = null;
-        for (const fn of wacht) fn(entry);
-      });
-    });
+    bestRij.push(body);
+    pakSnelIn(body, entry);
   }
   return entry;
+}
+// Async in de threadpool, zodat een grote file (three.js) de server niet even laat haperen
+function pakIn(body, brKwaliteit, gzipNiveau, klaar) {
+  zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: brKwaliteit, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } }, (brErr, br) => {
+    zlib.gzip(body, { level: gzipNiveau }, (gzErr, gzip) => klaar(brErr ? null : br, gzErr ? null : gzip));
+  });
+}
+function zetIngepakt(entry, br, gzip) {
+  entry.br = br; entry.gzip = gzip; entry.klaar = true;
+  for (const fn of entry.wacht.splice(0)) fn(entry);
+}
+// Eerst krijgt elk bestand een snelle compressie (iets groter), daarna gaat de beste (trage) één voor één. Ruim 100
+// bestanden tegelijk op de beste stand hield na een herstart de threadpool bezet: elke bezoeker wachtte dan seconden.
+const bestRij = [];
+let bestBezig = false;
+let snelBezig = 0;
+function volgendeBeste() {
+  if (bestBezig || snelBezig || !bestRij.length) return;
+  bestBezig = true;
+  const body = bestRij.shift();
+  pakIn(body, 10, 9, (br, gzip) => {
+    const entry = compressed.get(body);
+    zetIngepakt(entry, br, gzip);
+    bestBezig = false;
+    volgendeBeste();
+  });
+}
+function pakSnelIn(body, entry) {
+  snelBezig++;
+  pakIn(body, 4, 5, (br, gzip) => {
+    snelBezig--;
+    zetIngepakt(entry, br, gzip);
+    volgendeBeste();
+  });
 }
 // Welke compressie de client accepteert (q=0 telt als "niet toegestaan").
 function kiesEncodering(accept) {

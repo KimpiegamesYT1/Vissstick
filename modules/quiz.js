@@ -545,10 +545,10 @@ async function handleQuizButton(interaction) {
     return true;
   } catch (error) {
     console.error('Fout bij verwerken quiz button:', error);
-    await interaction.reply({ 
-      content: '❌ Er is een fout opgetreden bij het verwerken van je antwoord!', 
-      flags: 64 
-    });
+    // Kan ook mislukken (interactie verlopen of al beantwoord): dan alleen loggen
+    const melding = { content: '❌ Er is een fout opgetreden bij het verwerken van je antwoord!', flags: 64 };
+    await (interaction.replied || interaction.deferred ? interaction.followUp(melding) : interaction.reply(melding))
+      .catch(err => console.error('Kon quiz-foutmelding niet sturen:', err.message));
     return true;
   }
 }

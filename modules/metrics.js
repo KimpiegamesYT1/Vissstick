@@ -405,7 +405,8 @@ function getRoute(name) {
 }
 
 /**
- * Aanroepen aan het begin van elk verzoek; meet de afhandeling tot 'finish'.
+ * Aanroepen aan het begin van elk verzoek; meet tot de server begint te antwoorden (headers). Niet tot 'finish':
+ * dan telt de download van de bezoeker mee en lijkt de server traag door iemand met slecht internet.
  * Server-Sent Events tellen niet mee in de responstijd (die blijven open).
  */
 function trackHttpRequest(req, res) {
@@ -420,6 +421,13 @@ function trackHttpRequest(req, res) {
   httpStats.requests++;
   httpStats.active++;
   route.requests++;
+
+  let antwoordMs = null;
+  const writeHead = res.writeHead;
+  res.writeHead = function (...args) {
+    if (antwoordMs === null) antwoordMs = Number(process.hrtime.bigint() - start) / 1e6;
+    return writeHead.apply(this, args);
+  };
 
   let done = false;
   const finish = (completed) => {
@@ -444,7 +452,7 @@ function trackHttpRequest(req, res) {
       return;
     }
 
-    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
+    const durationMs = antwoordMs ?? Number(process.hrtime.bigint() - start) / 1e6;
     route.totalDurationMs += durationMs;
     route.timedRequests++;
     latencySamples.push([Date.now(), durationMs]);
