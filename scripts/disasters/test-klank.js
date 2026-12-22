@@ -48,6 +48,31 @@ const check = (naam, ok, uitleg = '') => { if (ok) goed++; else { fout.push(naam
 
   for (const f of fs.readdirSync(path.join(__dirname, '../../web/disasters/maps')).filter(f => f.endsWith('.vdm'))) check(`map ${f} heeft een sfeer`, SFEER[f.slice(0, -4)]);
 
+  // Muziek: bestanden, lengte (laatste granule van de .ogg), keuze en rondlopen met nep-audio.
+  const { TRACKS, ENG, kiesTrack, Muziek } = await import('../../web/disasters/js/muziek.js');
+  for (const [naam, t] of Object.entries(TRACKS)) {
+    const b = fs.readFileSync(path.join(__dirname, `../../web/disasters/audio/muziek_${naam}.ogg`)), sec = Number(b.readBigInt64LE(b.lastIndexOf('OggS') + 6)) / b.readUInt32LE(b.indexOf('vorbis') + 11);
+    check(`muziek ${naam}: lengte`, Math.abs(sec - t.sec) < 0.1, sec);
+  }
+  const kiest = (o, naam) => check(`muziek ${JSON.stringify(o.fase)} ${[...(o.actief || [])]}`, kiesTrack(o).naam === naam, kiesTrack(o).naam);
+  kiest({ fase: 'stemmen' }, 'lobby'); kiest({ fase: 'spel', actief: new Set() }, 'rust'); kiest({ fase: 'spel', actief: new Set(['disco', 'zombies']) }, null);
+  for (const id of ENG) { check(`${id} bestaat`, RAMP_GELUIDEN[id]); kiest({ fase: 'spel', actief: new Set([id]) }, 'eng'); }
+  kiest({ fase: 'uitslag', gewonnen: true }, 'winst'); kiest({ fase: 'uitslag' }, null);
+  check('muziek zachter bij een ramp', kiesTrack({ fase: 'spel', actief: new Set(['tornado']) }).zacht < 1);
+  {
+    globalThis.Audio = class { paused = true; currentTime = 0; set src(_) { this.currentTime = 0; this.ended = false; } load() {} pause() { this.paused = true; } play() { this.paused = false; return Promise.resolve(); } };
+    const param = () => ({ value: 0, cancelScheduledValues() {}, setTargetAtTime(v) { this.value = v; } });
+    const ctx = { currentTime: 0, createGain: () => ({ gain: param(), connect() {} }), createMediaElementSource: () => ({ connect: n => n }) };
+    let wil = { naam: 'lobby', zacht: 1 };
+    const motor = { ctx, actief: true, uit: {} }, m = new Muziek(motor, 0.5, { kies: () => wil }); m.start(); clearInterval(m.klok); m.tik();
+    const een = m.nu; check('muziek speelt', !een.el.paused && Math.abs(een.gain.gain.value - 0.3) < 1e-6, een.gain.gain.value);
+    een.el.currentTime = 39; m.tik(); check('muziek loopt rond', m.nu !== een && m.nu.naam === 'lobby' && een.gain.gain.value > 0);
+    een.el.ended = true; m.tik(); check('oud deck vrij', een.naam === null);
+    wil = { naam: null, zacht: 1 }; const twee = m.decks.find(d => d.naam); m.tik(); check('muziek zakt weg', twee.gain.gain.value === 0);
+    wil = { naam: 'rust', zacht: 1 }; m.tik(); motor.actief = false; m.tik(); check('pauze als het tabblad weg is', m.decks.every(d => d.el.paused));
+    motor.actief = true; m.tik(); check('en weer verder', !m.nu.el.paused);
+  }
+
   // Donder mag niet fluiten: in geen enkel stukje van 0,1 s een smalle toon boven 1 kHz die ver boven de ruis eromheen
   // uitsteekt (met kanaalpunten op vaste afstanden was dat ruim 600x, als ruis blijft het onder de 80).
   for (const v of [0, 1, 2, 3]) {

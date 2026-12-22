@@ -11,7 +11,7 @@ const AUTO_VERSIE = 2;
 export const FPS_OPTIES = [30, 60, 120, 0];                 // 0 = onbeperkt
 export const KWALITEITEN = ['laag', 'middel', 'hoog', 'auto'];
 export const VOLUMES = [0, 0.25, 0.5, 0.75, 1];              // geluid: 0 = uit
-export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25, autoTrap: beginTrap() };
+export const DEFAULTS = { maxFps: 0, kwaliteit: 'auto', volume: 0.25, muziek: 0.5, autoTrap: beginTrap() };
 
 // Wat elk niveau verandert:
 //  schaal  = beeldpunten ten opzichte van het scherm (1 = één pixel per schermpixel, max. 2×)
@@ -52,6 +52,7 @@ export function loadSettings() {
       maxFps: FPS_OPTIES.includes(s.maxFps) ? s.maxFps : DEFAULTS.maxFps,
       kwaliteit: KWALITEITEN.includes(s.kwaliteit) ? s.kwaliteit : DEFAULTS.kwaliteit,
       volume: VOLUMES.includes(s.volume) ? s.volume : DEFAULTS.volume,
+      muziek: VOLUMES.includes(s.muziek) ? s.muziek : DEFAULTS.muziek,
       // Waar Auto de vorige keer op uitkwam (0 = Hoog, hoger = zuiniger): dan begint een nieuwe sessie daar meteen,
       // in plaats van eerst een paar seconden op de zwaarste stand te draaien.
       autoTrap: s.autoVersie === AUTO_VERSIE && Number.isInteger(s.autoTrap) && s.autoTrap >= 0 && s.autoTrap < AUTO_TRAPPEN.length ? s.autoTrap : DEFAULTS.autoTrap,

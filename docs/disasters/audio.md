@@ -1,12 +1,20 @@
 # Disasters: geluid
 
-Twee bronnen, één mixer:
+Drie bronnen, één volumeknop:
 - **De geluidsengine** (`web/disasters/js/klank/`): alles van de wereld en de rampen. Geen opnames maar uitgerekend geluid
-  (48 kHz, 32-bit float), dus geen downloads en geen licenties. Geen muziek,
-  behalve de eigen discotrack van Disco! (120 bpm, 32 s, loopt naadloos rond).
+  (48 kHz, 32-bit float), dus geen downloads en geen licenties. Ook de
+  discotrack van Disco! (120 bpm, 32 s, loopt naadloos rond).
 - **Kenney Impact Sounds** (CC0, .ogg): voetstappen, landen, hoofd stoten en schade (zie onder).
 
 Voordeur voor de pagina: `js/geluid.js`. Volume in Instellingen (Uit / 25 / 50 / 75 / 100%, standaard 25%).
+
+## Muziek
+
+`js/muziek.js`, bestanden `web/disasters/audio/muziek_<naam>.ogg` (Suno, omgezet met `ffmpeg -c:a libvorbis -q:a 2`):
+`lobby` (wachten, stemmen, laden), `rust` (het potje; half zo hard zodra er een ramp is), `eng` (Black-out, zombies, Weerwolf) en
+`winst` (één keer, als je het overleeft). Stil bij verlies en tijdens Disco!. `kiesTrack()` kiest, `TRACKS` heeft lengte, overloop en
+sterkte. Eigen knop Muziek in Instellingen (standaard 50%); Geluid is de hoofdknop en regelt de muziek mee.
+Andere track: bestand vervangen en `sec` in `TRACKS` aanpassen (de test vergelijkt de lengte).
 
 ## De geluidsengine
 
