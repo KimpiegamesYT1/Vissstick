@@ -22,7 +22,7 @@
   [hidden] { display: none !important; }
   .app { max-width: 1500px; margin: 0 auto; padding: 14px 16px 24px; }
   /* Tijdens het spelen is het hele scherm kraam, ook als de browser geen echt volledig scherm heeft (iPhone) */
-  html.speelt, html.speelt body { overflow: hidden; overscroll-behavior: none; }
+  html.speelt { scrollbar-gutter: auto !important; } html.speelt, html.speelt body { overflow: hidden; overscroll-behavior: none; }
   html.speelt .stage { position: fixed; z-index: 2147482500; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); bottom: auto; height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); min-height: 0; border: 0; border-radius: 0; box-shadow: 0 0 0 120px #2b180f; touch-action: none; }
   /* connection.js verhuist de chat mee naar het volledige scherm: onder het spelen even weg */
   .stage .vch { display: none; }
@@ -100,7 +100,7 @@
   /* Smalle bon: alleen aantal en plaatje */
   .compact .ticket { padding: 6px 6px 7px; border-radius: 9px; }
   .compact .ticket .ln { font-size: 0; min-height: 24px; gap: 3px; } .compact .ticket .ln b { font-size: 15px; min-width: 20px; } .compact .ticket .ln img { width: 34px; height: 26px; }
-  .compact .ticket .tps { gap: 3px; margin-top: 3px; } .compact .ticket .tp { font-size: 10px; padding: 2px 5px; gap: 3px; } .compact .ticket .tp i { width: 7px; height: 7px; }
+  .compact .ticket .tps { gap: 2px; margin-top: 3px; } .compact .ticket .tp { font-size: 9.500px; padding: 2px 4px; gap: 2px; } .compact .ticket .tp i { width: 6px; height: 6px; }
   .compact .ticket .pt { margin-top: 5px; }
 
   /* Wat een klant zegt als hij heeft betaald */
@@ -145,7 +145,7 @@
   .card h1 { margin: 0; font-size: 34px; font-weight: 900; line-height: 1; letter-spacing: -.5px; color: var(--awning); }
   .card p { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: #6b4a38; font-weight: 600; }
   .card dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 16px 0 0; font-weight: 700; font-size: 15px; }
-  .card dt { color: #7b5945; } .card dd { margin: 0; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .card dt { color: #7b5945; } .card dd { margin: 0; text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }
   .card code { background: #f3e2c8; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
   /* Snackboek: per soort hoeveel je er verkocht hebt */
   .book { margin-top: 16px; } .book > div { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: var(--ink2); }
@@ -172,15 +172,14 @@
   /* Telefoon op zijn kant; zolang de kraam dicht is rechts een strook voor de chatknop */
   @media (max-height: 500px) and (orientation: landscape) {
     .app { padding: 8px 56px 8px 8px; } header { margin-bottom: 8px; }
-    .stage { height: calc(100dvh - 76px); min-height: 0; }
+    .stage { height: calc(100dvh - 118px); min-height: 0; }
     .topbar { left: 7px; right: 7px; top: 6px; } .chip, .ibtn { min-height: 30px; height: 30px; font-size: 12px; } .chip { padding: 4px 10px; } .chip small { font-size: 11px; } .xp { width: 40px; } .skip { right: 7px; top: 42px; }
     .cardwrap { padding: 8px 14px; align-items: center; justify-content: flex-start; }
     .card { width: auto; max-width: 640px; padding: 14px 18px; display: grid; grid-template-columns: minmax(200px, 260px) auto; column-gap: 20px; align-content: center; } .card h1 { font-size: 25px; } .card p { font-size: 13px; margin-top: 6px; }
-    .card .side { grid-column: 2; grid-row: 1 / span 6; align-self: center; width: 290px; } .card dl { font-size: 13px; gap: 3px 12px; margin: 0; } .book { margin-top: 8px; } .cta { margin-top: 10px; padding: 10px; font-size: 16px; }
+    .card > * { grid-column: 1; } .card .side { grid-column: 2; grid-row: 1 / span 6; align-self: center; width: 290px; } .card dl { font-size: 13px; gap: 3px 12px; margin: 0; } .book { margin-top: 8px; } .cta { margin-top: 10px; padding: 10px; font-size: 16px; }
     .hint .txt { font-size: 14px; padding: 6px 11px; } .banner { top: 30%; } .toast { bottom: 8px; }
     /* Twee bestelregels naast elkaar, dan blijft de klant zichtbaar */
     .compact .ticket { padding: 5px 5px 6px; } .compact .ticket .lns { display: grid; grid-template-columns: 1fr 1fr; } .compact .ticket .ln { min-height: 20px; gap: 1px; } .compact .ticket .ln b { font-size: 13px; min-width: 17px; } .compact .ticket .ln img { width: 24px; height: 19px; }
-    .compact .ticket .tp { font-size: 9px; padding: 1px 4px; }
   }
   .stage:fullscreen .topbar { margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
   @media (prefers-reduced-motion: reduce) { .chip.rush.on, .banner.show, .ticket.no, .ticket.warn { animation-duration: .01s; } .ticket.match, .hint .arrow svg { animation: none; } }
@@ -202,7 +201,7 @@
   <div class="stage" id="stage">
     <canvas id="c" aria-label="Snackkraam in 3D"></canvas>
     <div class="hud" id="hud">
-      <div class="pausewrap" id="pausewrap" role="dialog" aria-label="Pauze" hidden><div class="card"><h1>Pauze</h1><button class="cta" id="resume" type="button">Verder spelen</button><button class="plain" id="pauseClose" type="button">Kraam sluiten</button></div></div>
+      <div class="pausewrap" id="pausewrap" role="dialog" aria-label="Pauze" hidden></div>
       <div class="topbar" id="topbar" hidden>
         <div class="chips">
           <div class="chip money" title="Verdiend in deze dienst"><b id="money">0</b><small>punten</small></div>
@@ -1327,10 +1326,12 @@ function addCustomer(order) {
   setMood(c, 'oke'); customers.push(c);
   if (!hints.off && (order.tutorial || me.stats.served === 0) && !tut.c) tut.c = c;
 }
+// Op de bon dezelfde korte namen als op de flessen
+const SHORT = { zoet: 'Zoet', chili: 'Chili', mayo: 'Mayo', suiker: 'Suiker', sate: 'Saté' };
 function showTicket(c) {
   const o = c.order;
   const lines = o.lines.map(l => el('div', { class: 'ln', 'data-k': l.snack }, [el('b', { text: `${l.qty}×` }), el('img', { src: thumbs[l.snack], alt: '' }), el('span', { text: SN[l.snack].name })]));
-  const tops = o.toppings.map(k => el('span', { class: 'tp', 'data-t': k }, [el('i', { style: `background:${cssColor(SAUCE[k])}` }), TP[k].name.replace('Zoete saus', 'Zoet').replace('Mayonaise', 'Mayo')]));
+  const tops = o.toppings.map(k => el('span', { class: 'tp', 'data-t': k }, [el('i', { style: `background:${cssColor(SAUCE[k])}` }), SHORT[k] || TP[k].name]));
   c.bar = el('i');
   c.ticket = el('button', { class: 'ticket in', type: 'button', 'aria-label': `Bestelling: ${o.lines.map(l => `${l.qty} ${SN[l.snack].name}`).join(', ')}${o.toppings.length ? `, met ${o.toppings.map(k => TP[k].name).join(' en ')}` : ''}. Klik om het bakje te geven.`, onclick: () => giveTo(c) }, [o.rush ? el('span', { class: 'x15', text: `${fmt(cfg.rushBonus)}×`, title: 'Kwam in de rush: betaalt meer' }) : null, el('div', { class: 'lns' }, lines), tops.length ? el('div', { class: 'tps' }, tops) : null, el('div', { class: 'pt' }, c.bar)]);
   c.ticket.addEventListener('animationend', e => e.target.classList.remove('in', 'no', 'warn'));
@@ -1390,7 +1391,7 @@ async function giveTo(c) {
     while (shift.paused) await sleep(200);
   }
   if (res.ok) { burntSince = 0; if (Number.isFinite(res.balance)) me.balance = res.balance; }
-  if (!shift.active || id !== shift.id) { if (res.ok) { me.stats = res.stats; renderBalance(true); } return; }
+  if (!shift.active || id !== shift.id) { if (res.ok) { me.stats = { ...me.stats, ...res.stats }; renderBalance(true); } return; }
   if (res.code === 'login') { loginLost(); return; }
   if (res.code === 'closed') { stallLost(); return; }
   if (!res.ok) {
@@ -1402,7 +1403,7 @@ async function giveTo(c) {
     return;
   }
   shift.earned += res.points; shift.served++; shift.streak = res.streak; shift.best = Math.max(shift.best, res.streak);
-  const oldLevel = me.stats.level; me.stats = res.stats; setPhase(res.phase);
+  const oldLevel = me.stats.level; me.stats = { ...me.stats, ...res.stats }; setPhase(res.phase);
   await sleep(250);
   if (!shift.active || id !== shift.id) return;
   pay(c, res); renderHud(true); renderBalance(true); setTimeout(() => speak(c, quality, early), 850);
@@ -1747,13 +1748,12 @@ function setPaused(on) {
   if (on) { shift.pausedAt = performance.now(); down = false; holdKey = null; }
   else { const d = performance.now() - shift.pausedAt; customers.forEach(c => { c.born += d; }); if (phase.until !== null) phase.until += d; }
   shift.paused = on; $('pausewrap').hidden = !on; $('pauseBtn').setAttribute('aria-pressed', on); sound.pause(on);
-  if (on) $('resume').focus({ preventScroll: true });
+  $('pausewrap').replaceChildren(...(on ? [el('div', { class: 'card' }, [el('h1', { text: 'Pauze' }), el('button', { class: 'cta', type: 'button', text: 'Verder spelen', onclick: resume }), el('button', { class: 'plain', type: 'button', text: 'Kraam sluiten', onclick: () => closeStall(false) })])] : []));
+  if (on) $('pausewrap').querySelector('.cta').focus({ preventScroll: true });
   sendPause(on);
 }
 const resume = () => { goFull(); setPaused(false); };
 $('pauseBtn').onclick = () => { if (shift.paused) resume(); else setPaused(true); };
-$('resume').onclick = resume;
-$('pauseClose').onclick = () => closeStall(false);
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && shift.active) setPaused(true); });
 
@@ -1862,19 +1862,19 @@ async function openStall() {
   tweens.clear(); clearTable();
   [...customers].forEach(c => { c.g.removeFromParent(); if (c.say) c.say.remove(); if (c.tray) c.tray.g.removeFromParent(); }); customers.length = 0; document.querySelectorAll('.float').forEach(n => n.remove());
   Object.assign(shift, { active: true, id: r.stall, earned: 0, served: 0, missed: 0, burnt: 0, streak: 0, best: 0, paused: false, held: 0 }); burntSince = 0; fails = 0; tut.c = tut.tip = null; tut.done = 0;
-  me.stats = r.stats; phase = { rush: false, until: null }; setPhase(r.phase); newTray(); selectBasket(0); applyLevel(); renderHud(); card(null); $('topbar').hidden = false; flyCamera(0); nextAt = clock + 1.3;
+  me.stats = { ...me.stats, ...r.stats }; phase = { rush: false, until: null }; setPhase(r.phase); newTray(); selectBasket(0); applyLevel(); renderHud(); card(null); $('topbar').hidden = false; flyCamera(0); nextAt = clock + 1.3;
   if (document.hidden) setPaused(true);
 }
 /** Alles van het spelen weg: klanten naar huis en de camera naar buiten */
 function leaveStall() {
   if (shift.paused) sound.pause(false);
-  shift.active = shift.paused = false; $('topbar').hidden = $('tip').hidden = $('pausewrap').hidden = true; holdKey = null; tut.c = tut.tip = null; tut.done = 0;
+  shift.active = shift.paused = false; $('topbar').hidden = $('tip').hidden = $('pausewrap').hidden = true; $('pausewrap').replaceChildren(); holdKey = null; tut.c = tut.tip = null; tut.done = 0;
   leaveFull(); customers.forEach(c => leave(c, true)); flyCamera(1); phase = { rush: false, until: null };
 }
 async function closeStall(silent) {
   if (!shift.active) return;
   leaveStall();
-  const id = shift.id, r = await post('/api/snackmaster/close', { stall: id }); if (r.stats) me.stats = r.stats;
+  const id = shift.id, r = await post('/api/snackmaster/close', { stall: id }); if (r.stats) me.stats = { ...me.stats, ...r.stats };
   if (silent || shift.active) return;
   if (r.code === 'login') { loginLost(true); return; }
   const row = (a, b) => [el('dt', { text: a }), el('dd', { text: b })];
