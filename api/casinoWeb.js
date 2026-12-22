@@ -80,6 +80,9 @@
  *   GET  /api/afwas/status          instellingen, saldo en eigen stats
  *   GET  /api/stats                 leaderboard + stats per speler (iedereen, 'me' gemarkeerd als ingelogd)
  *   POST /api/afwas/{plate,clean,reject}  nieuw bord / bord schoon (+1) / bord afgekeurd
+ *   GET  /snackmaster               Snackmaster (3D-snackkraam: frituren en verkopen voor punten)
+ *   GET  /api/snackmaster/status    instellingen (kaart, sauzen), saldo en eigen stats
+ *   POST /api/snackmaster/{open,next,serve,close}  kraam openen / volgende klant / bakje geven (klant betaalt) / sluiten
  *   GET  /api/fuik/status           instellingen, eigen fuiken, stats en vangstboek
  *   POST /api/fuik/{tap,all}        één fuik aantikken (uitzetten/ophalen) / alles ophalen
  *   GET  /keys                      Keys: kisten openen en aan het rad draaien
@@ -119,6 +122,7 @@ const bowling = require('../modules/sport/bowling');
 const wapentekenen = require('../modules/wapentekenen');
 const afwas = require('../modules/afwas');
 const fuik = require('../modules/fuik');
+const snackmaster = require('../modules/snackmaster');
 const crates = require('../modules/crates');
 const rocketAuth = require('../modules/rocketAuth');
 const casino = require('../modules/casino');
@@ -160,13 +164,14 @@ const ONLINE_GAMES = {
   spin: 'Daily spin',
   afwas: 'Afwassen',
   fuik: 'Fuiken',
+  snackmaster: 'Snackmaster',
   disasters: 'Disasters',
   keys: 'Keys',
   shop: 'Shop',
   stats: 'Stats',
   weddenschappen: 'Weddenschappen'
 };
-const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/bakers-game', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
+const LOGIN_TARGETS = ['/rocket', '/spin', '/blackjack', '/plinko', '/mines', '/freecell', '/bakers-game', '/slots', '/roulette', '/sterrenrad', '/routegok', '/wieisjson', '/sport', '/wapentekenen', '/disasters', '/afwas', '/fuik', '/snackmaster', '/keys', '/shop', '/stats', '/weddenschappen', '/admin'];
 const THREE_DIR = path.join(__dirname, '..', 'node_modules', 'three');
 const THREE_VERSIE = require(path.join(THREE_DIR, 'package.json')).version;   // ?v= voor Disasters (lang bewaren)
 const VENDOR_FILES = {
@@ -390,6 +395,7 @@ function createCasinoWebHandler() {
     wapentekenen: fs.readFileSync(path.join(WEB_DIR, 'wapentekenen.html')),
     afwas: fs.readFileSync(path.join(WEB_DIR, 'afwas.html')),
     fuik: fs.readFileSync(path.join(WEB_DIR, 'fuik.html')),
+    snackmaster: fs.readFileSync(path.join(WEB_DIR, 'snackmaster.html')),
     keys: fs.readFileSync(path.join(WEB_DIR, 'keys.html')),
     shop: fs.readFileSync(path.join(WEB_DIR, 'shop.html')),
     stats: fs.readFileSync(path.join(WEB_DIR, 'stats.html')),
@@ -708,7 +714,7 @@ function createCasinoWebHandler() {
     }
     const user = getUser(req);
     if (!user) {
-      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /bakersgame, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
+      sendJson(res, 401, { ok: false, message: 'Je bent niet ingelogd. Typ /rocket, /spin, /tafel, /plinko, /slots, /roulette, /sterrenrad, /routegok, /wieisjson, /sport, /wapentekenen, /mines, /bakersgame, /snackmaster, /fuik, /shop, /weddenschap of /afwassen in Discord voor je persoonlijke link.' });
       return;
     }
     const limiter = action === 'plinko/drop' ? plinkoLimiter
@@ -790,6 +796,10 @@ function createCasinoWebHandler() {
       case 'afwas/plate': result = afwas.nextPlate(user); break;
       case 'afwas/clean': result = afwas.cleanPlate(user, body.plate); break;
       case 'afwas/reject': result = afwas.rejectPlate(user, body.plate); break;
+      case 'snackmaster/open': result = snackmaster.open(user); break;
+      case 'snackmaster/next': result = snackmaster.next(user, body.stall); break;
+      case 'snackmaster/serve': result = snackmaster.serve(user, body); break;
+      case 'snackmaster/close': result = snackmaster.close(user, body.stall); break;
       case 'fuik/tap': result = fuik.tap(user, body.slot); break;
       case 'fuik/all': result = fuik.tapAll(user); break;
       case 'keys/open': result = crates.open(user, body.kind); break;
@@ -1183,6 +1193,20 @@ function createCasinoWebHandler() {
           sendJson(res, 200, payload);
           return true;
         }
+        case '/snackmaster':
+        case '/snackmaster/':
+          sendPage(res, pages.snackmaster);
+          return true;
+        case '/api/snackmaster/status': {
+          const user = getUser(req);
+          const payload = { linked: Boolean(user), config: snackmaster.getConfig() };
+          if (user) {
+            casino.getOrCreateUser(user.id, user.username);
+            Object.assign(payload, { user, balance: casino.getUserBalance(user.id), stats: snackmaster.getStats(user.id) });
+          }
+          sendJson(res, 200, payload);
+          return true;
+        }
         case '/fuik':
         case '/fuik/':
           sendPage(res, pages.fuik);
@@ -1452,7 +1476,7 @@ function createCasinoWebHandler() {
       return true;
     }
 
-    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo|hint)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
+    const actionMatch = pathname.match(/^\/api\/(rocket\/(?:start|join|leave|cashout)|spin\/(?:spin|reminder)|blackjack\/(?:sit|leave|bet|act|insurance)|plinko\/drop|mines\/(?:start|reveal|cashout|auto)|freecell\/(?:start|restart|move|undo|redo|hint)|slots\/spin|roulette\/bet|sterrenrad\/(?:bet|choose)|routegok\/(?:start|guess|peek)|wieisjson\/(?:start|join|leave|ready|click|cursor)|bowling\/(?:start|join|leave|ready|throw|aim)|wapentekenen\/(?:start|join|leave|submit|attack)|afwas\/(?:plate|clean|reject)|snackmaster\/(?:open|next|serve|close)|fuik\/(?:tap|all)|keys\/open|bets\/(?:create|place|propose)|shop\/(?:buy|delivered)|skins\/(?:buy|equip)|chat\/send|logout|rocket\/logout)$/);
     if (actionMatch && req.method === 'POST') {
       const action = actionMatch[1] === 'rocket/logout' ? 'logout' : actionMatch[1];
       handleAction(req, res, action).catch(error => {

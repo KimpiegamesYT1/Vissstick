@@ -196,6 +196,7 @@ function extraCards(p) {
   if (ex.spin) add('Daily spin', C.gold, [['Spins', fmt(ex.spin.spins)], ['Gewonnen', `+${fmt(ex.spin.won)}`], ['Beste spin', `+${fmt(ex.spin.best)}`]]);
   if (ex.afwas) add('Afwassen', '#5ec8ff', [['Borden schoon', fmt(ex.afwas.plates)], ['Afgekeurd', fmt(ex.afwas.rejected)], ['Verdiend', `+${fmt(ex.afwas.earned)}`]]);
   if (ex.fuik) add('Fuiken', '#3fbf9f', [['Opgehaald', fmt(ex.fuik.hauls)], ['Vissen', fmt(ex.fuik.fish)], ['Weggezwommen', fmt(ex.fuik.escaped)], ['Verdiend', `+${fmt(ex.fuik.earned)}`]]);
+  if (ex.snackmaster) add('Snackmaster', '#ff9f43', [['Klanten', fmt(ex.snackmaster.customers)], ['Snacks', fmt(ex.snackmaster.snacks)], ['Verbrand', fmt(ex.snackmaster.burnt)], ['Verdiend', `+${fmt(ex.snackmaster.earned)}`]]);
   if (ex.quiz) add('Dagelijkse quiz', '#c49bff', [['Goed', `${fmt(ex.quiz.correct)} / ${fmt(ex.quiz.total)}`], ['Score', `${Math.round((ex.quiz.correct / ex.quiz.total) * 100)}%`]]);
   const { gold, silver, bronze } = p.medals;
   if (gold || silver || bronze) add('Maandtitels', C.gold, [['Eerste plek', fmt(gold)], ['Tweede plek', fmt(silver)], ['Derde plek', fmt(bronze)]]);

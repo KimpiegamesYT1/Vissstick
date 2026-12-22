@@ -548,6 +548,20 @@ CREATE TABLE IF NOT EXISTS afwas_stats (
     last_played DATETIME
 );
 
+-- Snackmaster (website): je eigen 3D-snackkraam, klanten betalen in punten. customers_served bepaalt het niveau
+CREATE TABLE IF NOT EXISTS snackmaster_stats (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    customers_served INTEGER DEFAULT 0,
+    customers_missed INTEGER DEFAULT 0,
+    snacks_sold INTEGER DEFAULT 0,
+    snacks_burnt INTEGER DEFAULT 0,
+    points_earned INTEGER DEFAULT 0,
+    best_order INTEGER DEFAULT 0,
+    best_streak INTEGER DEFAULT 0,
+    last_played DATETIME
+);
+
 -- Fuiken (website): elke 15 minuten ophalen, na 45 minuten is de vangst weggezwommen
 CREATE TABLE IF NOT EXISTS fuik_traps (
     user_id TEXT NOT NULL,

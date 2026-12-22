@@ -479,6 +479,7 @@
     { key: 'wieisjson', name: 'Wie is JSON', desc: 'Zoek JSON in de menigte, hoe sneller hoe meer', live: true },
     { key: 'sport', name: 'Sports', desc: 'Vissstick Sports: bowlen tegen de rest, om de beurt', live: true },
     { key: 'wapentekenen', name: 'Wapentekenen', desc: 'Teken een wapen en vecht ermee in rondes', live: true },
+    { key: 'snackmaster', name: 'Snackmaster', desc: 'Je eigen loempiakraam in 3D: frituur, verkoop en verdien' },
     { key: 'fuik', name: 'Fuiken', desc: 'Zet je fuiken uit en haal elk kwartier je vangst op' }
   ];
 
@@ -832,7 +833,25 @@
     </svg>`;
   }
 
-  const GAME_ART = { disasters: disastersArt, mines: minesArt, freecell: freecellArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
+  function snackmasterArt() {
+    const stripes = Array.from({ length: 8 }, (_, i) => `<path d="M${12 + i * 17} 12h17v14a8.5 7 0 0 1-17 0z" fill="${i % 2 ? '#fff4e0' : '#e2483d'}"/>`).join('');
+    const roll = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-17" y="-5.5" width="34" height="11" rx="5.5" fill="url(#vn-sm-l)"/><path d="M-9-5.2l5 10.4M0-5.2l5 10.4" stroke="#8a4a14" stroke-opacity=".45" stroke-width="1.2"/><ellipse cx="16" cy="0" rx="2" ry="4" fill="#8a4a14" opacity=".55"/></g>`;
+    return `<svg viewBox="0 0 160 90" aria-hidden="true"><defs>
+      <linearGradient id="vn-sm-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2a5c"/><stop offset="1" stop-color="#f08a4b"/></linearGradient>
+      <linearGradient id="vn-sm-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3b85a"/><stop offset="1" stop-color="#b9681f"/></linearGradient></defs>
+      <rect width="160" height="90" fill="url(#vn-sm-bg)"/>
+      <circle cx="128" cy="44" r="12" fill="#ffd98a" opacity=".8"/>
+      <rect x="16" y="20" width="4" height="60" fill="#6b3f22"/><rect x="140" y="20" width="4" height="60" fill="#6b3f22"/>
+      <rect x="8" y="66" width="144" height="24" fill="#8a5230"/><rect x="8" y="63" width="144" height="5" rx="2" fill="#c98a55"/>
+      ${stripes}<rect x="10" y="8" width="140" height="6" rx="3" fill="#b5352c"/>
+      <path d="M50 52h60l-6 13H56z" fill="#fff4e0"/><path d="M50 52h60l-1.4 3H51.4z" fill="#e2483d"/>
+      ${roll(68, 48, -14)}${roll(92, 47, 12)}${roll(80, 42, -3)}
+      <path d="M62 43q5-5 9 0t9 0 9 0 9 0" fill="none" stroke="#e8321f" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M70 33q-4-5 0-9M82 32q-4-5 0-9M94 33q-4-5 0-9" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  const GAME_ART = { snackmaster: snackmasterArt, disasters: disastersArt, mines: minesArt, freecell: freecellArt, rocket: rocketArt, blackjack: blackjackArt, plinko: plinkoArt, slots: slotsArt, roulette: rouletteArt, sterrenrad: sterrenradArt, routegok: routegokArt, wieisjson: wieisjsonArt, sport: sportArt, wapentekenen: wapentekenenArt, fuik: fuikArt };
 
   // ---------- Iconen voor de menuknoppen (op telefoon staan ze boven de tekst, als tabbalk) ----------
   const ICONS = {

@@ -1,6 +1,6 @@
 /**
  * Website commando's
- * Rocket, Plinko, Mines, Baker's Game, Slots, Roulette, Sterrenrad, Routegok, Wie is JSON, Vissstick Sports, Wapentekenen, Afwassen, Fuiken, de dagelijkse spin en de blackjack tafel worden op de website gespeeld. Deze commando's geven een persoonlijke,
+ * Rocket, Plinko, Mines, Baker's Game, Slots, Roulette, Sterrenrad, Routegok, Wie is JSON, Vissstick Sports, Wapentekenen, Afwassen, Fuiken, Snackmaster, de dagelijkse spin en de blackjack tafel worden op de website gespeeld. Deze commando's geven een persoonlijke,
  * eenmalige inloglink waarmee je je Discord account aan de website koppelt.
  */
 
@@ -23,6 +23,7 @@ const PAGES = {
   sport: { path: '/sport', label: 'Naar Vissstick Sports', intro: '🎳 **Vissstick Sports** staat op de website: begin met **Bowlen** op één gedeelde baan. Speel om de beurt tegen de rest, met of zonder inzet. De hoogste score pakt de pot.' },
   wapentekenen: { path: '/wapentekenen', label: 'Naar de arena', intro: '✏️ **Wapentekenen** staat op de website: daag iemand uit, teken allebei een wapen en geef het een naam. Daarna vechten jullie stickmannetjes in rondes: typ zelf je aanval ("Gooit de banaan als een boemerang") en een AI bepaalt de schade. Wie eerst knock-out gaat, verliest. De winnaar krijgt de inzet van de ander!' },
   fuik: { path: '/fuik', label: 'Naar de vijver', intro: '🎣 **Fuiken** staan op de website: zet je fuiken uit, haal ze elke 15 minuten op voor een paar punten. Wacht niet te lang, anders zwemt je vangst weg!' },
+  snackmaster: { path: '/snackmaster', label: 'Naar je kraam', intro: '🥟 **Snackmaster** speel je op de website: sta in je eigen 3D-loempiakraam, frituur snacks tot ze goudbruin zijn en laat klanten betalen in punten. Pas op voor rush hour!' },
   keys: { path: '/keys', label: 'Naar de kisten', intro: 'Je **keys** staan op de website: open een kist en draai aan het rad voor punten.' },
   weddenschap: { path: '/weddenschappen', label: 'Naar de weddenschappen', intro: '🎲 De **weddenschappen** staan op de website: bekijk alles wat loopt, zet in, of maak zelf een JA/NEE-weddenschap (max 3 per dag, gratis).' },
   shop: { path: '/shop', label: 'Naar de shop', intro: 'De **shop** staat op de website.' },
@@ -79,6 +80,7 @@ const webCommands = [
   { name: 'sport', description: 'Krijg je link naar Vissstick Sports: bowlen tegen de rest op de website' },
   { name: 'wapentekenen', description: 'Krijg je link naar Wapentekenen: teken een wapen en vecht met zelfgetypte aanvallen' },
   { name: 'fuik', description: 'Zet je fuiken uit en haal elk kwartier je vangst op voor punten' },
+  { name: 'snackmaster', description: 'Sta in je eigen loempiakraam: frituren, sauzen en verkopen voor punten' },
   { name: 'keys', description: 'Open je kisten met keys en draai aan het rad voor punten' },
   { name: 'weddenschap', description: 'Bekijk de weddenschappen op de website, zet in of maak er zelf een' },
   { name: 'shop', description: 'Koop een lolly of een skin in de shop op de website' },

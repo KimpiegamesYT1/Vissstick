@@ -7,7 +7,8 @@
     "start": "node bot.js",
     "dev": "nodemon bot.js",
     "migrate": "node scripts/migrate.js",
-    "test:freecell": "node scripts/test-freecell.js"
+    "test:freecell": "node scripts/test-freecell.js",
+    "test:snackmaster": "node scripts/test-snackmaster.js"
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",

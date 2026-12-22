@@ -274,7 +274,7 @@
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=37"></script>
+<script src="/connection.js?v=38"></script>
 </head>
 <body>
 <div class="app">
@@ -617,6 +617,7 @@
     add('down', '#ef5b4c', 'Beste klant van het casino', top(p => -p.net), r => [signed(-r.v), 'netto']);
     add('plate', '#5ec8ff', 'Afwaskampioen', top(p => p.extras.afwas && p.extras.afwas.plates), r => [fmt(r.v), 'borden']);
     add('fish', '#3fbf9f', 'Beste visser', top(p => p.extras.fuik && p.extras.fuik.fish), r => [fmt(r.v), 'vissen']);
+    add('plate', '#ff9f43', 'Snackmaster', top(p => p.extras.snackmaster && p.extras.snackmaster.customers), r => [fmt(r.v), 'klanten']);
     add('bulb', '#c49bff', 'Quizkoning', top(p => p.extras.quiz && p.extras.quiz.correct), r => [fmt(r.v), 'goed']);
     add('wheel', '#ffb347', 'Beste daily spin', top(p => p.extras.spin && p.extras.spin.best), r => [`+${fmt(r.v)}`, 'in één spin']);
     add('crown', '#f2c14e', 'Meeste maandtitels', top(p => p.medals.gold), r => [`${r.v}×`, 'maandwinnaar']);
@@ -776,6 +777,7 @@
     if (ex.spin) extraCards.push(['Daily spin', '#f2c14e', [['Spins', fmt(ex.spin.spins)], ['Gewonnen', `+${fmt(ex.spin.won)}`], ['Beste spin', `+${fmt(ex.spin.best)}`]]]);
     if (ex.afwas) extraCards.push(['Afwassen', '#5ec8ff', [['Borden schoon', fmt(ex.afwas.plates)], ['Afgekeurd', fmt(ex.afwas.rejected)], ['Verdiend', `+${fmt(ex.afwas.earned)}`]]]);
     if (ex.fuik) extraCards.push(['Fuiken', '#3fbf9f', [['Opgehaald', fmt(ex.fuik.hauls)], ['Vissen', fmt(ex.fuik.fish)], ['Weggezwommen', fmt(ex.fuik.escaped)], ['Verdiend', `+${fmt(ex.fuik.earned)}`]]]);
+    if (ex.snackmaster) extraCards.push(['Snackmaster', '#ff9f43', [['Klanten', fmt(ex.snackmaster.customers)], ['Snacks', fmt(ex.snackmaster.snacks)], ['Verbrand', fmt(ex.snackmaster.burnt)], ['Verdiend', `+${fmt(ex.snackmaster.earned)}`]]]);
     if (ex.quiz) extraCards.push(['Dagelijkse quiz', '#c49bff', [['Goed', `${fmt(ex.quiz.correct)} / ${fmt(ex.quiz.total)}`], ['Score', `${Math.round((ex.quiz.correct / ex.quiz.total) * 100)}%`]]]);
     if (p.medals.gold || p.medals.silver || p.medals.bronze) extraCards.push(['Maandtitels', '#f2c14e', [['Eerste plek', fmt(p.medals.gold)], ['Tweede plek', fmt(p.medals.silver)], ['Derde plek', fmt(p.medals.bronze)]]]);
     if (extraCards.length) {
