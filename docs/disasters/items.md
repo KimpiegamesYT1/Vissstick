@@ -3,8 +3,7 @@
 Items zoals in Hypixel Disasters: ze zweven op lastige plekken in de map, je loopt erheen, stopt ze in je hotbar en gebruikt ze.
 De server beslist alles; de browser vraagt en tekent. **Alle getallen staan in `web/disasters/js/items/gegevens.js`.**
 
-> Stand 22 dec 2026: de **serverkant is gekoppeld** (fase 2a): items verschijnen, tellen mee in de meting en werken met de rampen.
-> De **browserkant nog niet** (fase 2b, zie Koppelen): spelers zien en gebruiken ze dus nog niet.
+> Stand 22 dec 2026: **helemaal gekoppeld** en getest met twee echte browsers. Nog niet met echte spelers gebalanceerd.
 
 ## Bestanden
 
@@ -16,6 +15,7 @@ De server beslist alles; de browser vraagt en tekent. **Alle getallen staan in `
 | `modules/disasters/itemplekken/<map>.json` | 24 plekken per map |
 | `web/disasters/js/items/speler.js` | effecten op de eigen speler (schade, snelheid, platform, boot) |
 | `web/disasters/js/items/{items,beeld,hotbar,icoon}.js` | browser: berichten en invoer, 3D-beeld, hotbar, eigen pixelart |
+| `web/disasters/js/items/oefen.js` | items in de oefenmodus (`?lokaal`), op willekeurige daken in plaats van de echte plekken |
 | `scripts/disasters/items-plekken.js` | plekken kiezen, controleren (`--controle`), bovenaanzicht (`--plaat map`), ideeën (`--kandidaten map`) |
 | `scripts/disasters/items-wensen.json` | de met de hand gekozen plekken met een naam |
 | `scripts/disasters/test-items.js` | test |
@@ -33,7 +33,7 @@ Duur en wachttijd in seconden, ♥ = heel hartje. "Kans" is het gewicht op een m
 | Vuurdrank | geen schade van lava en vuur | 12 | 1 | 4/6/7 | Fire Resistance, 30 s |
 | Emmer melk | Black-out, Drunk en verdorren werken niet | 15 | 1 | 3/3/2 | haalt effecten weg |
 | Emmer water | één waterblok in de lucht; lava ernaast wordt obsidiaan | – | 2 | 8/8/7 | eenmalig |
-| Lanceerplatform | ±13 blokken omhoog, die val doet geen pijn; voor iedereen | 60 | 2 | 5/8/8 | kan wel valschade geven |
+| Lanceerplatform | ±13 blokken omhoog, die val doet geen pijn; voor iedereen; heeft 6 blokken lucht erboven nodig | 60 | 2 | 5/8/8 | kan wel valschade geven |
 | Teleportparel | je landt waar hij landt, zonder schade; in de leegte gebeurt niets | – | 2 | 3/7/13 | zelfde |
 | Sneeuwballen | 8 per keer, een zetje (hooguit 1× per s per speler) | – | 16 | 11/8/5 | 16 stuks |
 | Gooi-TNT | knal na 2 s, straal 3, **sloopt nooit blokken**; jezelf hooguit 3,5 ♥, anderen een duw | – | 2 | 6/7/6 | Throwing TNT |
@@ -60,7 +60,8 @@ Drankjes drink je zelf; bij Hypixel gooi je ze.
 - **Oppakken:** vanzelf binnen 1 blok. De dichtstbijzijnde wint, bij gelijke afstand het lot.
 - **Inventaris:** 9 vakjes. Beschermende kleding gaat meteen aan; is die plek bezet, dan blijft goud liggen.
 - **Bediening:** 1-9 of scrollwiel kiezen, rechtermuisknop gebruiken, Q laten vallen. 0 blijft van de toeschouwers. Telefoon: tik op een
-  vakje, tik nog eens of op de knop boven springen.
+  vakje, tik nog eens of op de knop links van springen.
+- **Uitleg:** elk item heeft een lichtstraal in zijn kleur. Bij het oppakken lees je wat het doet; de bediening zie je één keer per browser.
 - **Dood:** hooguit 5 stapels vallen en blijven 25 s; kleding niet, in de leegte en bij de Weerwolf niets.
 - **Herverbinden:** je houdt alles zolang je nog levend in het spel staat (10 s). Een nieuwe ronde begint leeg.
 
@@ -106,7 +107,8 @@ Na een wijziging aan een map of aan de wensen: `items-plekken.js <map>`, daarna 
 | Zombies, Withers, Vleermuizen | onzichtbaar = geen doelwit (zie hieronder als iedereen het is); een schedel die al vliegt raakt je wel |
 | Vleermuizen | sneeuwbal of TNT: ze laten los en vluchten |
 | Zombies | sneeuwbal: een zetje; TNT: 3 klappen; zwaard: 2 klappen |
-| Draken | nog niet gekoppeld (fase 2b) |
+| Draken | sneeuwbal: één draak breekt zijn duik af en duikt 6 s niet; TNT: alle draken in de buurt |
+| Black-out, Drunk | melk: weer zien, sprinten en nuchter zolang hij werkt |
 | Atoombom, Rood licht, Disco, Vissstick zegt | niets beschermt |
 
 **Iedereen onzichtbaar?** Zolang er iemand zichtbaar is, kiezen wezens die. Is iedereen die nog leeft onzichtbaar (ook als je alleen speelt),
@@ -152,23 +154,13 @@ Een potje bewaart (kolom `items` in `disasters_potjes`), zonder wie het was:
 
 ## Koppelen
 
-Klaar (2a): `rampen.js`, `lobby.js` (`beginItems`), meting en balans, zuivering, weerwolf, zombies, vleermuizen, withers, en
-`spelers.js` (`onzichtbaar = id => bool`, alleen voor levende kijkers; toeschouwers zien iedereen).
-
-Nog te doen (2b):
-
-1. `disasters.html`: `ItemsBrowser` maken in `maakSysteem`, `koppelSpeler(player)` bij elke nieuwe `Player`, `leeg()` in `ruimWereldOp`,
-   `update({ actief, yaw, pitch, spelers: andere })` in de lus; keydown → `toets(e.code)`, wheel → `wiel(e.deltaY)`, mousedown knop 2 →
-   `gebruik(yaw, pitch)`, contextmenu tegenhouden; `spelers.onzichtbaar = id => items.onzichtbaar(id)`.
-2. **Mobiel:** de gebruikknop valt nu over het scorebord. Hij moet naar een vrije plek rechtsonder, met grote genoeg tikvlakken.
-   Maak een screenshot zonder titel en startmenu ervoor.
-3. Oefenmodus (`disasters.js`, `serverCtx`): `new Items(…)` met een naloop, en `doelen` en `slagExtra` in de ctx. Zonder die twee werken de rampen
-   gewoon door.
-4. `blackout.js`, `drunk.js`: overslaan als `player.items?.heeft('melk')`. Verdorren, schade, sprong en snelheid gaan al via `speler.js`.
-5. `rampen/server/draken.js`: `projectiel(ctx, state, { soort, van, naar, v, straal, door })`, true = raak.
-6. Testen in de browser: twee spelers tegelijk oppakken, echte verbreking, dood, rondewissel, varen en flippers.
-
-De hoogte van hartjes, adem en actiebalk regelt `hotbar.js` zelf (klasse `met-items` op body); `hud.js` en `mobiel.js` hoeven niet mee.
+- **Server:** `rampen.js`, `lobby.js` (`beginItems`), meting en balans, en de rampen met wezens.
+- **Pagina** (`disasters.html`): `maakSysteem` maakt `ItemsBrowser`, `bouwWereld` koppelt elke nieuwe `Player`, de lus roept `update` aan, en
+  muis, wiel en toetsen gaan eerst naar de items. `rust()` haalt alles weg zodra de fase niet meer `spel` is.
+- **Onzichtbaar:** `andere.onzichtbaar` verbergt spelers voor wie nog leeft; toeschouwers zien iedereen.
+- **Niet gedaan:** helmen en goud van anderen zijn niet te zien. Daarom staat `andere.helm` (`spelers.js`) uit en houdt iedereen zijn hoofddeksel.
+- **Kosten:** zonder items 0 draw calls, met items 2 (de items en hun lichtstralen).
+- De hoogte van hartjes, adem, actiebalk en meldingen regelt `hotbar.js` zelf (klasse `met-items` op body).
 
 ## Bronnen
 

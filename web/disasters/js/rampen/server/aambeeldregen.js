@@ -133,7 +133,11 @@ export function maakServer() {
       if (nieuw) ctx.zend({ a: nieuw });   // de browser begint met dezelfde val (y, vy = 0) en rekent hem zelf na
 
       let breek = null, weg = null, wegBer = null, gebroken = null;
-      const n = s.lijst.length, start = n ? s.rot++ % n : 0;   // elke tick een andere eerste: eerlijk bij wachten
+      const n = s.lijst.length;
+      // Wie het langst wacht op zijn inslag gaat eerst (anders hangt een aambeeld bij pech wel 12 ticks stil boven de grond);
+      // wacht er niemand, dan elke tick een andere eerste.
+      let start = n ? s.rot++ % n : 0, langst = 0;
+      for (let k = 0; k < n; k++) if (s.lijst[k].wacht > langst) { langst = s.lijst[k].wacht; start = k; }
       for (let k = 0; k < n; k++) {
         const t = s.lijst[(start + k) % n];
         if (t.weg || t.gebroken) continue;   // harde grens: een aambeeld breekt hooguit één keer (en is dan weg)
@@ -143,7 +147,7 @@ export function maakServer() {
           const y = t.ly, bx = Math.floor(t.x), bz = Math.floor(t.z), sterk = tab.sterk[t.lid];
           // Breken alleen vlak bij de eerste breuk van deze tick (licht bijwerken is anders te duur): de rest wacht een tick.
           if (!sterk && breek && (Math.abs(bx - breek[0][0]) > A.cluster || Math.abs(bz - breek[0][2]) > A.cluster
-            || Math.abs(y - breek[0][1]) > A.cluster)) { wacht = true; t.vy = t.vyOud; }
+            || Math.abs(y - breek[0][1]) > A.cluster)) { wacht = true; t.wacht = (t.wacht || 0) + 1; t.vy = t.vyOud; }
           else {
             t.y = y + t.lh;
             if (sterk) (wegBer ||= []).push([t.nr, bx, y, bz, 1]);   // materiaal: heel, aambeeld weg

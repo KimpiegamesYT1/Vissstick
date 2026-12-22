@@ -102,6 +102,8 @@ const CSS = `
   .dh-roster { grid-template-columns: 1fr; max-width: 160px; }
   .dh-roster.stem { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: min(250px, 72vw); }
 }
+/* Telefoon tijdens het spelen: naast de pauzeknop (mobiel.js: .mb-boven), en niet onder de balk bovenaan door. */
+.mb-speelt .dh-roster:not(.stem) { left: calc(max(14px, env(safe-area-inset-left)) + clamp(44px, 13vh, 70px) * .72 + 8px); max-width: min(180px, 21vw); }
 /* Chat/berichten linksonder, als een Minecraft-serverchat: platte donkere regels, harde schaduw, compacte regelhoogte.
    Groter en breder dan eerst, maar met minder padding/gat zodat er meer regels in passen. Nieuwe regels komen van
    onderen en schuiven de oude omhoog. */
