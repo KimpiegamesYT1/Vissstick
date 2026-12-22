@@ -10,9 +10,9 @@ export const TRACKS = {
   eng: { sec: 164.85, over: 3.5, sterk: 0.16 },
   winst: { sec: 30.53, over: 0, sterk: 0.32 },
 };
-/** Rampen met de enge track, en hoeveel zachter de muziek is zodra er een ramp bezig is (dan gaan de geluiden voor). */
+/** Rampen met de enge track, en hoe hard de muziek nog is zodra er een ramp bezig is (dan gaan de geluiden voor). */
 export const ENG = ['blackout', 'zombies', 'weerwolf'];
-const RAMP = 0.5;
+const RAMP = 0.9;
 
 /**
  * Welke track hoort hierbij? fase: van de server, null = oefenmodus. actief: Map of Set met de rampen die bezig zijn.
