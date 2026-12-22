@@ -1650,7 +1650,9 @@ renderer.setAnimationLoop(now => {
   }
   // Tijdens het laden is er nog niets te horen; als toeschouwer of in het menu alleen de wereld, niet je eigen lijf.
   camera.updateMatrixWorld();
-  geluid.update(dt, { camera, world: loading ? null : world, player: player && !flying && !orbit && !toeschouwer ? player : null, rampen, effecten, spelers: andere });
+  // In het keuzemenu (de map draait dan alleen als achtergrond) zwijgt de wereld: daar is de muziek.
+  const stilleWereld = loading || (online && ['wachten', 'stemmen', 'laden'].includes(laatsteToestand?.fase || 'wachten'));
+  geluid.update(dt, { camera, world: stilleWereld ? null : world, player: player && !flying && !orbit && !toeschouwer ? player : null, rampen, effecten, spelers: andere });
   followShadow();
   composer.render(dt);
   rekenMs = performance.now() - tBegin;

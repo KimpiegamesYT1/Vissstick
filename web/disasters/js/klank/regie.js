@@ -134,7 +134,7 @@ export class Regie {
       this.spelers(world, spelers);
       if (rampen) { this.rampen(world, rampen, effecten, player, spelers); this.vuur(rampen.ctx.vuur); }
       if (player) this.speler(player);
-    }
+    } else m.onderwater = false;                                             // laden of keuzemenu: alles zakt weg
     m.update(dt, { camera, world });
   }
 

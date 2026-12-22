@@ -38,6 +38,9 @@ water en even na een klap vlakbij, limiter. Hooguit 44 losse stemmen (mobiel 20,
 geluiden. Een nieuwe map krijgt daar een regel; de test controleert dat. Dieren zwijgen tijdens een ramp, en de
 rest van de sfeer is dan zachter en zeldzamer (`sfeer` in `regie.js`).
 
+**Keuzemenu:** bij wachten, stemmen en laden krijgt de regie geen wereld (`stilleWereld` in `disasters.html`): dan zwijgt de map en
+klinkt alleen de muziek en het menu.
+
 **Situaties** (allemaal in `regie.js`): voetstappen en landingen van anderen (`spelers`, sluipen is bijna stil), landende blokken
 (`landt`), iets dat rakelings langsgaat (`langs`), regen op het dak boven je (`opDak`), explosies in of onder water, puin en
 aangewakkerde brand bij de tornado, stoom waar water vuur of lava raakt. In de Black-out wijkt de omgeving en zijn monsters en

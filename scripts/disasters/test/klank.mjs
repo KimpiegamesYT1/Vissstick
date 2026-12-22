@@ -67,6 +67,14 @@ for (const map of Object.keys(SFEER)) speel(`map ${map}`, [], 90, { map });
 // Iemand loopt (of sluipt) in jouw voetsporen, over de echte grond van de map.
 const loper = sluip => (b, regie, s) => { const p = b.speler; s.spelers.set('b', { id: 'b', zicht: { ...p.pos, geest: false, sluip, grond: p.onGround, sprint: !sluip } }); };
 speel('lopen', [], 10, { elke: loper(false) }); speel('sluipen', [], 10, { elke: loper(true) });
+// Keuzemenu na een potje: zonder wereld vraagt de regie niets meer, ook niet als er nog een ramp aan stond.
+{
+  const b = maakBrowser({ zaad: 5 }); let n = 0;
+  const motor = { actief: true, stil: 1, binnen: 0, onderwater: true, oor: b.camera.position, schok() {}, klaarzetten() {}, speel: () => n++, lus: () => n++, update() {} };
+  const regie = new Regie(motor); b.manager.start('tornado'); b.tik(); n = 0;
+  for (let k = 0; k < 40; k++) regie.update(1 / TPS, { camera: b.camera, world: null, player: null, rampen: b.manager, effecten: b.effecten, spelers: null });
+  if (n || motor.onderwater) fouten.push(`keuzemenu niet stil: ${n} geluiden`);
+}
 speel('blokken', [], 1, { vooraf: (b, r) => { const p = b.speler.pos; r.landt(b.world, b.world.getBlock(Math.floor(p.x), Math.floor(p.y - 0.5), Math.floor(p.z)) || 1, p.x + 3, p.y, p.z, 6); } });
 speel('rakelings', [], 1, { vooraf: (b, r) => { for (let i = -10; i <= 10; i++) r.langs('t', r.oor.x + i, r.oor.y + 2, r.oor.z, 5); } });
 speel('explosie in water', [], 1, { vooraf: (b, r) => { r.w = { ...b.world, inside: () => true, getBlock: () => 0, info: [{ water: true }] }; r.explosie(r.oor.x + 8, r.oor.y, r.oor.z, 4); r.m.onderwater = true; r.explosie(r.oor.x + 8, r.oor.y, r.oor.z, 4); r.m.onderwater = false; } });
