@@ -97,9 +97,9 @@
   .ticket .pt { height: 6px; background: #ecd9bd; border-radius: 9px; margin-top: 8px; overflow: hidden; }
   .ticket .pt i { display: block; height: 100%; border-radius: 9px; background: #45b866; transform-origin: left; }
 
-  /* Smalle bon: alleen aantal en plaatje */
+  /* Smalle bon: aantal en plaatje, met de naam eronder */
   .compact .ticket { padding: 6px 6px 7px; border-radius: 9px; }
-  .compact .ticket .ln { font-size: 0; min-height: 24px; gap: 3px; } .compact .ticket .ln b { font-size: 15px; min-width: 20px; } .compact .ticket .ln img { width: 34px; height: 26px; }
+  .compact .ticket .ln { flex-wrap: wrap; font-size: 11.5px; line-height: 1.05; min-height: 0; gap: 0 3px; } .compact .ticket .ln + .ln { margin-top: 4px; } .compact .ticket .ln span { flex: 0 0 100%; letter-spacing: -.02em; } .compact .ticket .ln b { font-size: 15px; min-width: 20px; } .compact .ticket .ln img { width: 34px; height: 23px; }
   .compact .ticket .tps { gap: 2px; margin-top: 3px; } .compact .ticket .tp { font-size: 9.500px; padding: 2px 4px; gap: 2px; } .compact .ticket .tp i { width: 6px; height: 6px; }
   .compact .ticket .pt { margin-top: 5px; }
 
@@ -178,8 +178,8 @@
     .card { width: auto; max-width: 640px; padding: 14px 18px; display: grid; grid-template-columns: minmax(200px, 260px) auto; column-gap: 20px; align-content: center; } .card h1 { font-size: 25px; } .card p { font-size: 13px; margin-top: 6px; }
     .card > * { grid-column: 1; } .card .side { grid-column: 2; grid-row: 1 / span 6; align-self: center; width: 290px; } .card dl { font-size: 13px; gap: 3px 12px; margin: 0; } .book { margin-top: 8px; } .cta { margin-top: 10px; padding: 10px; font-size: 16px; }
     .hint .txt { font-size: 14px; padding: 6px 11px; } .banner { top: 30%; } .toast { bottom: 8px; }
-    /* Twee bestelregels naast elkaar, dan blijft de klant zichtbaar */
-    .compact .ticket { padding: 5px 5px 6px; } .compact .ticket .lns { display: grid; grid-template-columns: 1fr 1fr; } .compact .ticket .ln { min-height: 20px; gap: 1px; } .compact .ticket .ln b { font-size: 13px; min-width: 17px; } .compact .ticket .ln img { width: 24px; height: 19px; }
+    /* Lage bon met de naam naast het plaatje, dan blijft de klant zichtbaar */
+    .compact .ticket { padding: 4px 6px 5px; } .compact .ticket .ln { flex-wrap: nowrap; min-height: 17px; gap: 3px; font-size: 11.5px; } .compact .ticket .ln + .ln { margin-top: 0; } .compact .ticket .ln span { flex: 1; white-space: nowrap; } .compact .ticket .ln b { font-size: 12.5px; min-width: 17px; } .compact .ticket .ln img { width: 22px; height: 16px; } .compact .ticket .pt { margin-top: 3px; height: 5px; }
   }
   .stage:fullscreen .topbar { margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
   @media (prefers-reduced-motion: reduce) { .chip.rush.on, .banner.show, .ticket.no, .ticket.warn { animation-duration: .01s; } .ticket.match, .hint .arrow svg { animation: none; } }
@@ -1176,7 +1176,7 @@ function layout() {
     skimRest.set(1.05, TOP + 0.02, 1.3);
   } else if (portrait) {
     place(gPrep, -0.01, 0.28, 1.45); place(gFry, 0, 1.6, 1.4); place(gBins, 0, 2.82, 1.05);
-    scaleTable(2.28, -0.45, 3.46); fit(0.72, 3.46, clamp(h * 0.21, 168, 185), 2.35);
+    scaleTable(2.28, -0.45, 3.46); fit(0.72, 3.46, clamp(h * 0.34, 228, 250), 2.35);
     skimRest.set(0.8, TOP + 0.02, 1.06);
   } else {
     place(gPrep, 1.36, 0.32, 1);
@@ -1656,8 +1656,8 @@ let ticketW = 0;
 function placeTickets(W) {
   const box = $('tickets'), at = (x, y, z) => toScreen(V3(x, y, z));
   if (view === 0) {
-    const gap = Math.min(...[0, 1, 2].map(i => at(slotX[i + 1], 1.8, CUSTOMER_Z)[0] - at(slotX[i], 1.8, CUSTOMER_Z)[0])) - 6, room = Math.min(gap, (W - 20) / 4), w = Math.round(room >= 150 ? Math.min(184, room) : clamp(room, 76, 96));
-    if (Math.abs(w - ticketW) > 2) { ticketW = w; box.style.setProperty('--tw', `${w}px`); box.classList.toggle('compact', w < 150); }
+    const gap = Math.min(...[0, 1, 2].map(i => at(slotX[i + 1], 1.8, CUSTOMER_Z)[0] - at(slotX[i], 1.8, CUSTOMER_Z)[0])) - 6, room = Math.min(gap, (W - 20) / 4), w = Math.round(stage.clientHeight < 480 && W > 600 ? 154 : room >= 150 ? Math.min(184, room) : clamp((W - 20) / 4, 76, 100));
+    if (Math.abs(w - ticketW) > 2) { ticketW = w; box.style.setProperty('--tw', `${w}px`); box.classList.toggle('compact', w < 160); }
   }
   const top = $('topbar').offsetTop + $('topbar').offsetHeight + 10, list = [];
   for (const c of customers) {
@@ -1667,7 +1667,11 @@ function placeTickets(W) {
     if (c.ticket) { const w = c.ticket.offsetWidth; list.push({ n: c.ticket, sx, w, x: clamp(sx - w / 2, 4, W - w - 4), y: Math.max(top, sy - c.ticket.offsetHeight - 8) }); }
   }
   list.sort((a, b) => a.sx - b.sx);
-  for (let i = 1; i < list.length; i++) list[i].x = Math.max(list[i].x, list[i - 1].x + list[i - 1].w + 4);
+  const wish = list.map(t => t.x), spread = () => { for (let i = 0; i < list.length; i++) list[i].x = Math.max(list[i].x, i ? list[i - 1].x + list[i - 1].w + 4 : 4); };
+  spread();
+  // Schuiven ze op, verdeel dat dan naar links en rechts, zodat elk pijltje bij zijn eigen klant blijft
+  const extra = list.reduce((n, t, i) => n + t.x - wish[i], 0) / (list.length || 1);
+  if (extra > 0.5) { for (const t of list) t.x -= extra; spread(); }
   for (let i = list.length - 1, max = W - 4; i >= 0; i--) { list[i].x = Math.min(list[i].x, max - list[i].w); max = list[i].x - 4; }
   for (const t of list) { t.n.style.transform = `translate(${t.x}px, ${t.y}px)`; t.n.style.setProperty('--ax', `${clamp(t.sx - t.x, 14, t.w - 14)}px`); }
 }
