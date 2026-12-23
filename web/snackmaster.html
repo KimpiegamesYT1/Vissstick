@@ -185,6 +185,8 @@
     .compact .ticket { padding: 4px 6px 5px; } .compact .ticket .ln { flex-wrap: nowrap; min-height: 17px; gap: 3px; font-size: 11.5px; } .compact .ticket .ln + .ln { margin-top: 0; } .compact .ticket .ln span { flex: 1; white-space: nowrap; } .compact .ticket .ln b { font-size: 12.5px; min-width: 17px; } .compact .ticket .ln img { width: 22px; height: 16px; } .compact .ticket .pt { margin-top: 3px; height: 5px; }
   }
   .stage:fullscreen .topbar { margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  /* Telefoon: geen eindeloze animaties, die houden het scherm op vol tempo */
+  @media (pointer: coarse) { .chip.rush.on { animation: none; } .ticket.match { animation-iteration-count: 3; } }
   @media (prefers-reduced-motion: reduce) { .chip.rush.on, .banner.show, .ticket.no, .ticket.warn { animation-duration: .01s; } .ticket.match, .hint .arrow svg { animation: none; } }
 </style>
 <script src="/skins.js?v=2"></script>
@@ -426,15 +428,17 @@ const hemi = new THREE.HemisphereLight(0xffeedd, 0x9a6a48, 1.15);
 const sun = new THREE.DirectionalLight(0xffdcae, 2.6);
 sun.position.set(-4.5, 7.5, 3.5); sun.target.position.set(0, 0.8, -0.8);
 sun.castShadow = true;
-// Telefoon of tablet: kleinere schaduwkaart, om het andere beeld ververst
+// Telefoon of tablet: zuiniger tekenen, anders wordt hij warm. Minder beelden, pixels, lampen en schaduwverversingen (zie ook frame)
 const handheld = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+let redraw = false;   // formaat veranderd: het beeld is leeg, dus meteen opnieuw tekenen
 sun.shadow.mapSize.setScalar(handheld ? 1024 : 2048); renderer.shadowMap.autoUpdate = false;
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3;
 const lampL = new THREE.PointLight(0xffb061, 2, 6, 1.6), lampR = lampL.clone();
 lampL.position.set(-1.5, 2.3, 0.3); lampR.position.set(1.5, 2.3, 0.3);
 const frontLight = new THREE.PointLight(0xffdfb0, 0, 12, 1.2); frontLight.position.set(-1.5, 3.2, -4.6);
-scene.add(frontLight, hemi, sun, sun.target, lampL, lampR);
+// Elke lamp kost rekenwerk voor elke pixel: op een telefoon één lamp opzij in plaats van drie (in het midden schittert hij in het vet)
+if (handheld) { lampL.distance = 7.5; scene.add(hemi, sun, sun.target, lampL); } else scene.add(frontLight, hemi, sun, sun.target, lampL, lampR);
 
 // =====================================================
 // TEXTUREN (allemaal getekend)
@@ -1148,8 +1152,8 @@ const camPlay = { pos: V3(), look: V3(), fov: 50 }, camOut = { pos: V3(), look: 
 /** Aantal pixels: nooit meer dan zo'n 3,7 miljoen, ook niet op een groot of heel scherp scherm. Camera en indeling veranderen hier niet door */
 function sharpness() {
   const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, handheld ? 1.75 : 2, Math.sqrt(3.7e6 / (w * h))) * quality);
-  renderer.setSize(w, h, false); puffU.high.value = renderer.domElement.height;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, handheld ? 1.5 : 2, Math.sqrt(3.7e6 / (w * h))) * quality);
+  renderer.setSize(w, h, false); redraw = true; puffU.high.value = renderer.domElement.height;
 }
 function layout() {
   const w = stage.clientWidth, h = stage.clientHeight, aspect = w / h;
@@ -2159,24 +2163,32 @@ function tuneQuality(avg, took) {
   smooth = avg < 0.021 ? smooth + took : 0;
   if (smooth > upWait && quality < qualityTop) { quality = Math.min(qualityTop, quality + 0.2); smooth = 0; sinceUp = 0; sharpness(); }
 }
+/** Hoeveel beelden per seconde zijn nu nodig? Laptop: alles wat het scherm kan. Telefoon: 60 als er iets vliegt of je hem aanraakt, anders 30. Pauze: bijna niets */
+let touchedAt = -1e9;
+stage.addEventListener('pointerdown', () => { touchedAt = performance.now(); });
+const wantFps = now => shift.paused ? 5 : !handheld ? Infinity : down || tweens.size || now - touchedAt < 400 ? 60 : 30;
+let fps = 0;
+const setText = (n, t) => { if (n.textContent !== t) n.textContent = t; };
 function frame(now) {
   requestAnimationFrame(frame);
+  const want = wantFps(now); if (!redraw && now - last < 1000 / want - 4) return; redraw = false;
+  const steady = want === fps && want >= 60; fps = want;   // alleen op vol tempo zegt de tijd iets over de kaart
   const raw = (now - last) / 1000, dt = clamp(raw, 0, shift.paused ? 0 : 0.25); last = now;
   if (document.hidden) return;
   clock += dt;
   // Trage kaart? Dan minder pixels
-  if (raw < 0.4) { frames++; slow += raw; if (frames >= 90) { const avg = slow / frames; tuneQuality(avg, slow); frames = 0; slow = 0; } }
+  if (raw < 0.4 && steady) { frames++; slow += raw; if (frames >= 90) { const avg = slow / frames; tuneQuality(avg, slow); frames = 0; slow = 0; } }
   runTweens(dt);
   if (shift.active) {
     stepPhase();
     if (clock > nextAt) { nextAt = clock + 5; askCustomer(); }
     const s = phase.until === null ? null : Math.max(0, Math.ceil((phase.until - nowMs()) / 1000)), small = stage.clientWidth < 760;
-    $('rush').classList.toggle('on', phase.rush); $('rushT').textContent = phase.rush ? (small ? 'Rush' : 'Rush hour') : 'Rustig'; $('rushS').textContent = s === null ? '' : phase.rush || small ? `${s}s` : `rush over ${s}s`;
+    $('rush').classList.toggle('on', phase.rush); setText($('rushT'), phase.rush ? (small ? 'Rush' : 'Rush hour') : 'Rustig'); setText($('rushS'), s === null ? '' : phase.rush || small ? `${s}s` : `rush over ${s}s`);
   }
   stepFry(dt); stepPuffs(dt); stepBubbles(dt); stepRings();
   // Licht: rush hour is de avondspits
   dusk = lerp(dusk, phase.rush ? 1 : 0, 1 - Math.exp(-dt * 0.9));
-  skyU.dusk.value = dusk; sun.intensity = lerp(2.6, 0.7, dusk); sun.color.lerpColors(sunDay, sunEve, dusk); hemi.intensity = lerp(1.15, 0.62, dusk); lampL.intensity = lampR.intensity = lerp(1.6, 6.5, dusk) * (1 + Math.sin(clock * 9) * 0.015); scene.fog.color.lerpColors(fogDay, fogEve, dusk);
+  skyU.dusk.value = dusk; sun.intensity = lerp(2.6, 0.7, dusk); sun.color.lerpColors(sunDay, sunEve, dusk); hemi.intensity = lerp(1.15, 0.62, dusk) + (handheld ? view * 0.9 : 0); lampL.intensity = lampR.intensity = lerp(1.6, 6.5, dusk) * (1 + Math.sin(clock * 9) * 0.015); scene.fog.color.lerpColors(fogDay, fogEve, dusk);
   for (const m of glowMats) m.emissiveIntensity = m.emissiveMap ? lerp(0.12, 0.55, dusk) : lerp(0.35, 0.85, dusk); for (const m of windowMats) m.emissiveIntensity = dusk * 1.1;
   for (const l of lampions) l.rotation.z = Math.sin(clock * 0.9 + l.userData.p) * 0.05;
   // Camera: buitenom zweven of achter de toonbank (daar staat het beeld helemaal stil)
@@ -2185,11 +2197,11 @@ function frame(now) {
   if (view > 0 && view < 1) { const a = Math.sin(Math.PI * view); camP.x += a * 5.2; camP.y += a * 0.5; }
   camP.x += sway;
   camera.position.copy(camP); camera.fov = lerp(camPlay.fov, camOut.fov, view); camera.updateProjectionMatrix(); camera.lookAt(camL); camera.updateMatrixWorld();
-  backWall.visible = view > 0.6; street.visible = view < 0.45; roof.visible = view > 0.6 || camP.y < 2.95; frontLight.intensity = view * 16;
+  backWall.visible = view > 0.6; street.visible = view < 0.45; roof.visible = view > 0.6 || camP.y < 2.95; frontLight.intensity = view * 16; if (handheld) lampL.intensity *= 1.7;
   stepCustomers(dt, clock);
   if (cfg) { stepPointer(dt); stepHints(dt); }
   sound.music(shift.active && !shift.paused, phase.rush);
-  if (++shadowTick % (handheld || quality < 0.7 ? 2 : 1) === 0) renderer.shadowMap.needsUpdate = true;
+  if (++shadowTick % (handheld ? (fps === 60 || customers.some(c => c.state !== 'wait') ? 2 : 4) : quality < 0.7 ? 2 : 1) === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
 new ResizeObserver(layout).observe(stage);
