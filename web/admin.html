@@ -209,29 +209,80 @@
   .toast.out { opacity: 0; transform: translateY(6px); transition: .3s; }
   @keyframes slide { from { opacity: 0; transform: translateY(10px); } }
 
-  /* Herstart-overlay */
-  .overlay { position: fixed; inset: 0; background: rgba(8,9,10,.78); backdrop-filter: blur(4px); display: grid; place-items: center; z-index: 80; }
-  .overlay .box { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px 30px; text-align: center; min-width: 300px; }
-  .overlay .spinner { width: 46px; height: 46px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid var(--raise); border-top-color: var(--teal); animation: spin 0.8s linear infinite; }
-  .overlay.done .spinner { animation: none; border-color: var(--green); }
-  .overlay.failed .spinner { animation: none; border-color: var(--red); }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .overlay b { font-size: 18px; display: block; }
-  .overlay p { color: var(--muted); margin: 6px 0 0; font-size: 14px; }
+  .tabbar, .back { display: none; }
 
   @media (max-width: 1000px) {
-    .top, .main { grid-template-columns: 1fr; }
-    .side { position: static; }
+    .top, .main { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; min-width: 0; }
   }
-  @media (max-width: 560px) {
-    .tiles { grid-template-columns: 1fr 1fr; }
-    .tile.keys { grid-column: span 2; flex-wrap: wrap; }
-    .facts { grid-template-columns: 1fr 1fr; }
+  /* Telefoon: één onderdeel tegelijk via de tabbladen, alles past in de breedte */
+  @media (max-width: 720px) {
+    .app { padding-bottom: 90px; }
+    header { margin-bottom: 10px; }
     .hide-sm { display: none; }
+    input[type=number], input[type=search], input[type=text] { font-size: 16px; } /* kleiner: iPhone zoomt in bij typen */
+    .card { padding: 14px; }
+    .card h2 { flex-wrap: wrap; gap: 2px 8px; }
+
+    .tabbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; position: sticky; top: 8px; z-index: 30; margin-bottom: 12px; padding: 4px;
+      background: var(--side); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 22px rgba(0,0,0,.4); }
+    .tabbar button { min-height: 42px; padding: 0 2px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
+    .tabbar button[aria-pressed="true"] { background: var(--raise); color: var(--text); }
+    body:not([data-tab="overzicht"]) .t-overzicht, body:not([data-tab="spelers"]) .t-spelers,
+    body:not([data-tab="acties"]) .t-acties, body:not([data-tab="logboek"]) .t-logboek { display: none; }
+    .top, .main, .side { gap: 12px; margin: 0; }
+
+    /* Spelers: eerst de lijst, na een tik alleen die speler */
+    body.editing .players, body:not(.editing) .editor { display: none; }
+    .editor h2, .editor .picker { display: none; }
+    .back { display: inline-flex; align-items: center; min-height: 40px; margin: -4px 0 14px; padding: 0 14px 0 10px; border: 0; border-radius: 10px; background: var(--raise); font-size: 14px; font-weight: 700; cursor: pointer; }
+
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tiles > .tile:nth-child(3) { grid-column: span 2; }
+    .tile { padding: 12px 14px; }
+    .tile b { font-size: 22px; }
+    .tile.keys { grid-column: span 2; }
+    .tile.keys div { flex-direction: column; gap: 4px; }
+    .facts { gap: 6px; }
+    .fact { padding: 8px; }
+
+    .search { flex-direction: column; gap: 10px; }
+    .table-wrap { max-height: none; overflow: visible; border: 0; margin: 0 -6px; }
+    table { table-layout: fixed; }
+    thead th { position: static; background: none; padding: 9px 6px; }
+    thead th:nth-child(2) { width: 92px; }
+    thead th:nth-child(n+3) { width: 38px; }
+    thead th:nth-child(n+3).sorted::after { content: none; }
+    thead th:nth-child(n+3):not(.sorted) .key { opacity: .55; }
+    td { padding: 11px 6px; }
+    td.name .tag { display: none; }
+    td.name .pn > :first-child, td.name .avatar { flex: none; }
+
+    .btn { min-height: 46px; }
+    .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .chip { min-height: 38px; }
+    .keyrow { grid-template-columns: 52px 52px minmax(0, 1fr); gap: 8px; padding: 12px 0; }
+    .keyrow > .key { grid-area: 1 / 1; }
+    .keyrow > .label { grid-area: 1 / 1 / 2 / 3; margin-left: 28px; white-space: nowrap; }
+    .keyrow > .count { grid-area: 1 / 3; text-align: right; }
+    .keyrow > .btn, .keyrow > .row { grid-row: 2; }
+    .keys-amount { width: 0; }
+    .foot { flex-wrap: wrap; gap: 6px; }
+    .toggle { min-height: 34px; white-space: normal; }
+
+    .bulk .seg { display: flex; width: 100%; }
+    .bulk .seg button { flex: 1; justify-content: center; min-height: 40px; min-width: 0; padding: 6px 4px; }
+    .bulk .block { padding: 10px; }
+    .bulk .block .row input[type=number] { flex: 1 1 80px; width: auto; min-height: 46px; }
+    .bulk .btn.go { flex: 1 1 auto; white-space: normal; }
+    .bulk .opts { flex-direction: column; gap: 2px; }
+    .log { max-height: none; }
+    .log li { grid-template-columns: minmax(0, 1fr); gap: 2px; overflow-wrap: anywhere; }
+    .toasts { right: 16px; bottom: 76px; }
   }
 </style>
 <script src="/skins.js?v=2"></script>
-<script src="/connection.js?v=38"></script>
+<script src="/connection.js?v=39"></script>
 </head>
 <body>
 <div class="app">
@@ -248,7 +299,14 @@
     <div class="user" id="user" hidden></div>
   </header>
 
-  <div class="top">
+  <div class="tabbar" id="tabbar" role="group" aria-label="Onderdeel">
+    <button type="button" data-tab="overzicht">Overzicht</button>
+    <button type="button" data-tab="spelers">Spelers</button>
+    <button type="button" data-tab="acties">Acties</button>
+    <button type="button" data-tab="logboek">Logboek</button>
+  </div>
+
+  <div class="top t-overzicht">
     <section class="card bot" aria-labelledby="bot-title">
       <div class="bot-head">
         <span class="dot" id="bot-dot"></span>
@@ -274,7 +332,7 @@
   </div>
 
   <div class="main">
-    <section class="card" aria-labelledby="players-title">
+    <section class="card players t-spelers" aria-labelledby="players-title">
       <h2 id="players-title">Spelers <span class="extra" id="players-count"></span></h2>
       <div class="search">
         <div class="field">
@@ -299,7 +357,8 @@
     </section>
 
     <div class="side">
-      <section class="card" aria-labelledby="edit-title">
+      <section class="card editor t-spelers" aria-labelledby="edit-title">
+        <button class="back" id="back" type="button">‹ Alle spelers</button>
         <h2 id="edit-title">Eén speler <span class="extra">punten en keys per persoon</span></h2>
         <div class="picker">
           <div class="field">
@@ -339,7 +398,7 @@
         </div>
       </section>
 
-      <section class="card bulk" aria-labelledby="bulk-title">
+      <section class="card bulk t-acties" aria-labelledby="bulk-title">
         <h2 id="bulk-title" style="margin:0">Iedereen tegelijk <span class="extra" id="bulk-count"></span></h2>
         <div class="block">
           <b>Keyall</b>
@@ -367,7 +426,7 @@
         </div>
       </section>
 
-      <section class="card bulk" aria-labelledby="disasters-title">
+      <section class="card bulk t-acties" aria-labelledby="disasters-title">
         <h2 id="disasters-title" style="margin:0">Disasters <span class="extra" id="disasters-state"></span></h2>
         <div class="block">
           <b>Op de website</b>
@@ -379,7 +438,7 @@
         </div>
       </section>
 
-      <section class="card" aria-labelledby="log-title">
+      <section class="card t-logboek" aria-labelledby="log-title">
         <h2 id="log-title">Logboek <span class="extra">acties uit dit paneel</span></h2>
         <ul class="log" id="log"></ul>
       </section>
@@ -388,7 +447,6 @@
 </div>
 
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-<div class="overlay" id="overlay" hidden><div class="box"><div class="spinner"></div><b id="ov-title">Bot herstart…</b><p id="ov-text"></p></div></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="key" viewBox="0 0 24 24"><circle cx="7.5" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 12h10M18 12v4M21.5 12v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
@@ -410,6 +468,8 @@
   let clockOffset = 0;
   let seenLogId = 0;
   let busy = false;
+  let listScroll = 0;
+  const phone = matchMedia('(max-width: 720px)');
 
   // =====================================================
   // HULPJES
@@ -701,9 +761,34 @@
     history.replaceState(null, '', `#${id}`); // na verversen blijft dezelfde speler open
     renderTable();
     renderEditor();
+    if (phone.matches) {
+      listScroll = scrollY;
+      document.body.classList.add('editing');
+      scrollTo(0, 0);
+      return; // niet meteen het toetsenbord openen
+    }
     if (matchMedia('(max-width: 1000px)').matches) $('edit-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('amount').focus({ preventScroll: true });
   }
+
+  // ---------- Telefoon: tabbladen ----------
+  function showTab(tab) {
+    document.body.dataset.tab = tab;
+    document.body.classList.remove('editing');
+    for (const b of $('tabbar').children) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+  }
+  $('tabbar').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    showTab(b.dataset.tab);
+    scrollTo(0, 0);
+  });
+  $('back').addEventListener('click', () => {
+    document.body.classList.remove('editing');
+    scrollTo(0, listScroll);
+  });
+  showTab(selectedId ? 'spelers' : 'overzicht');
+  document.body.classList.toggle('editing', Boolean(selectedId));
 
   // ---------- Bewerken ----------
   function selected() {
@@ -822,42 +907,8 @@
       button.disabled = false;
       return;
     }
-    const overlay = $('overlay');
-    overlay.hidden = false;
-    overlay.className = 'overlay';
-    $('ov-title').textContent = 'Bot herstart…';
-    const started = Date.now();
-    $('bot-dot').classList.add('down');
-    $('bot-title').textContent = 'Bot herstart…';
-
-    // Wachten tot er een nieuwe opstart (bootId) antwoordt
-    const deadline = started + 120000;
-    while (Date.now() < deadline) {
-      $('ov-text').textContent = `${Math.floor((Date.now() - started) / 1000)} seconden…`;
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      try {
-        const res = await fetch('/api/admin/status', { credentials: 'same-origin', cache: 'no-store' });
-        if (res.ok) {
-          const s = await res.json();
-          if (s.bootId && s.bootId !== before) {
-            overlay.classList.add('done');
-            $('ov-title').textContent = 'Weer online';
-            $('ov-text').textContent = `Terug na ${((Date.now() - started) / 1000).toFixed(1)} seconden.`;
-            $('bot-dot').classList.remove('down');
-            $('bot-title').textContent = 'Bot draait';
-            await load();
-            setTimeout(() => { overlay.hidden = true; }, 1500);
-            button.disabled = false;
-            return;
-          }
-        }
-      } catch (error) { /* nog niet terug */ }
-    }
-    overlay.classList.add('failed');
-    $('ov-title').textContent = 'Bot is niet teruggekomen';
-    $('ov-text').textContent = 'Na 2 minuten nog geen antwoord. Kijk op de server: journalctl -u discord-bot.service -n 50';
-    overlay.addEventListener('click', () => { overlay.hidden = true; }, { once: true });
-    button.disabled = false;
+    // connection.js toont de overgang en herlaadt de pagina zodra de nieuwe opstart antwoordt
+    window.VRestart(before);
   }
 
   // =====================================================
@@ -973,7 +1024,7 @@
   // Uptime loopt mee; elke 20 s verse cijfers (niet als je net aan het typen bent of iets doet)
   setInterval(tickUptime, 1000);
   setInterval(() => {
-    if (!busy && !document.hidden && $('overlay').hidden && !document.querySelector('.armed') && !$('edit').contains(document.activeElement)) load();
+    if (!busy && !document.hidden && !document.querySelector('.armed') && !$('edit').contains(document.activeElement)) load();
   }, 20000);
 
   load();

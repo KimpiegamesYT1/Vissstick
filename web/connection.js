@@ -1,9 +1,9 @@
 /**
  * Verbindingsbewaking voor de casino-pagina's (Rocket, Blackjack, Plinko, Slots, Roulette, Sterrenrad, Routegok, Daily spin).
  *
- * Als de server even weg is (bot herstart, internet weg, proxy geeft 502/503/504) verschijnt er een popup die
- * zelf opnieuw verbinding probeert te maken. Is de server terug, dan wordt de pagina herladen zodat alles
- * (saldo, lopende rondes) weer klopt met de server.
+ * Als de server even weg is (bot herstart, internet weg, proxy geeft 502/503/504) loopt het scherm vol water
+ * en zwemt er een vis rond, terwijl we vanzelf opnieuw verbinden. Is de server terug, dan wordt de pagina onder water
+ * herladen zodat alles (saldo, lopende rondes) weer klopt met de server (zie OVERGANG BIJ EEN HERSTART).
  *
  * Bouwt ook de navigatie op (Casino-menu met alle spellen, incl. Fuiken, + Daily spin + Keys + Shop + Weddenschappen + Afwassen; Stats zit in het profielmenu), zie GAMES hieronder.
  * De super admin krijgt daar ook een Beheer-knop naar /admin (zie setAdminLink).
@@ -44,10 +44,10 @@
   let down = false;
   let kind = 'restart';           // 'restart' = server herstart, 'offline' = jij hebt geen internet
   let checking = false;
-  let attempts = 0;
+  let recovering = false;         // server is terug, de pagina wordt zo herladen
+  let oldBoot = null;             // herstart vanuit beheer: zolang deze opstart nog antwoordt is hij nog niet herstart
+  let oldBootUntil = 0;
   let retryTimer = null;
-  let countdownTimer = null;
-  let nextRetryAt = 0;
   let ui = null;
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -106,7 +106,6 @@
     }
     down = true;
     kind = why || 'restart';
-    attempts = 0;
     show();
     scheduleRetry(retryDelay());
   }
@@ -117,35 +116,37 @@
 
   function scheduleRetry(ms) {
     clearTimeout(retryTimer);
-    nextRetryAt = Date.now() + ms;
     retryTimer = setTimeout(retry, ms);
-    tickCountdown();
   }
 
   async function retry() {
+    if (recovering) return;
     clearTimeout(retryTimer);
-    attempts++;
-    setStatus('Verbinden…', true);
     const result = await probe();
-    if (result === 'ok') {
-      recovered();
+    if (recovering) return;
+    if (result === 'ok' && !(await stillOldBoot())) {
+      if (recovering) return;
+      recovering = true;
+      leaveAndReload();
       return;
     }
-    if (result === 'fail') kind = (await internetReachable()) ? 'restart' : 'offline';
-    else kind = 'restart';
+    if (result === 'fail') {
+      // Een aangekondigde herstart blijft een herstart, tenzij de browser zelf zegt dat er geen netwerk is
+      if (kind === 'restart') kind = navigator.onLine === false ? 'offline' : 'restart';
+      else kind = (await internetReachable()) ? 'restart' : 'offline';
+    } else kind = 'restart';
     render();
     scheduleRetry(retryDelay());
   }
 
-  function recovered() {
-    clearTimeout(retryTimer);
-    clearInterval(countdownTimer);
-    ui.box.classList.add('vsc-ok');
-    ui.title.textContent = 'Weer verbonden!';
-    ui.text.textContent = 'De pagina wordt opnieuw geladen…';
-    setStatus('', false);
-    ui.button.hidden = true;
-    setTimeout(() => location.reload(), 900);
+  async function stillOldBoot() {
+    if (!oldBoot || Date.now() > oldBootUntil) return false;
+    try {
+      const res = await nativeFetch('/api/admin/status', { credentials: 'same-origin', cache: 'no-store' });
+      return !res.ok || (await res.json()).bootId === oldBoot;
+    } catch (error) {
+      return true;
+    }
   }
 
   // =====================================================
@@ -1678,116 +1679,202 @@
   });
 
   // =====================================================
-  // POPUP
+  // OVERGANG BIJ EEN HERSTART (of als je offline bent)
   // =====================================================
+  // Water stijgt over het scherm en een vis zwemt rondjes tot de server terug is. Dan schiet de vis weg, herlaadt de
+  // pagina onder water, en trekt het water op de nieuwe pagina verder omhoog weg: één doorlopende beweging.
+  // Alles beweegt met alleen transform en opacity, zodat het vloeiend blijft als de pagina zelf druk is (of net laadt).
+  const BACK_KEY = 'vsc_terug';      // sessionStorage: de vorige pagina herlaadde onder water
+  const COVER_MS = 1150;             // zo lang duurt het tot het water boven is
+  const SHOW_MIN_MS = 1700;          // korter zou alleen een flits zijn
+  const LEAVE_MS = 650;              // de vis schiet weg
+  const LIFT_MS = 1300;
+  const SLOW_MS = 45000;             // daarna zeggen we eerlijk dat het langer duurt
+
+  const crest = (color, flip) => `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 60" preserveAspectRatio="none"><path fill="${color}" ${flip ? 'transform="matrix(1 0 0 -1 0 60)"' : ''} d="M0 30C100 4 200 4 300 28S500 58 640 34 860 2 960 14 1130 42 1200 30V60H0Z"/></svg>`)}")`;
   const CSS = `
-    .vsc-ov { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 16px;
-      background: rgba(5, 6, 8, .78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; color: #eceae6;
-      opacity: 0; transition: opacity .25s ease; }
-    .vsc-ov.show { opacity: 1; }
-    .vsc-box { width: min(420px, 100%); background: #1b1d21; border: 1px solid rgba(255,255,255,.08); border-radius: 18px;
-      padding: 30px 26px 24px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.6);
-      transform: translateY(14px) scale(.96); transition: transform .35s cubic-bezier(.2,1.4,.4,1); }
-    .vsc-ov.show .vsc-box { transform: none; }
-    .vsc-icon { width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center;
-      background: rgba(239, 91, 76, .12); color: #ef5b4c; position: relative; }
-    .vsc-icon::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(239,91,76,.5);
-      animation: vsc-pulse 1.6s ease-out infinite; }
-    .vsc-icon svg { width: 36px; height: 36px; }
-    .vsc-box.vsc-restart .vsc-icon { background: rgba(242, 193, 78, .13); color: #f2c14e; }
-    .vsc-box.vsc-restart .vsc-icon::after { border-color: rgba(242,193,78,.5); }
-    .vsc-box.vsc-restart .vsc-icon svg { animation: vsc-rot 2.4s linear infinite; }
-    .vsc-box.vsc-ok .vsc-icon { background: rgba(76, 212, 123, .14); color: #4cd47b; }
-    .vsc-box.vsc-ok .vsc-icon::after { border-color: rgba(76,212,123,.5); }
-    .vsc-title { margin: 0 0 8px; font-size: 21px; font-weight: 800; }
-    .vsc-text { margin: 0; color: #a9adb3; font-size: 14px; line-height: 1.55; }
-    .vsc-safe { margin: 16px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(242,193,78,.08);
-      border: 1px solid rgba(242,193,78,.25); color: #f2dca0; font-size: 13px; line-height: 1.5; text-align: left; }
-    .vsc-box.vsc-ok .vsc-safe { display: none; }
-    .vsc-status { margin-top: 18px; min-height: 18px; font-size: 13px; font-weight: 700; color: #8d9299;
-      display: flex; align-items: center; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums; }
-    .vsc-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(242,193,78,.25); border-top-color: #f2c14e;
-      animation: vsc-rot .8s linear infinite; }
-    .vsc-spin[hidden] { display: none; }
-    .vsc-btn { margin-top: 16px; width: 100%; border: 0; border-radius: 10px; padding: 12px; font: inherit; font-size: 15px;
-      font-weight: 800; cursor: pointer; background: #f2c14e; color: #1d1203; }
-    .vsc-btn:hover { filter: brightness(1.06); }
-    .vsc-btn[hidden] { display: none; }
-    @keyframes vsc-pulse { from { transform: scale(.92); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+    .vsc-ov { position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; contain: strict; cursor: default; user-select: none; -webkit-user-select: none;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; color: #f2c14e; --ease: cubic-bezier(.62,.02,.2,1); }
+    .vsc-ov.out { pointer-events: none; }
+    html.vsc-under body { visibility: hidden; }
+    html.vsc-full { overflow: hidden !important; scrollbar-gutter: auto !important; } /* ook de strook van de scrollbalk onder water */
+
+    .vsc-sheet { position: absolute; inset: 0; transform: translate3d(0, calc(100% + 80px), 0); transition: transform .95s var(--ease); will-change: transform; }
+    .vsc-sheet:nth-child(1) { background: #2f9c95; }
+    .vsc-sheet:nth-child(2) { background: #17596a; transition-delay: .09s; }
+    .vsc-sheet:nth-child(3) { background: linear-gradient(#0e3444, #071a24); transition-delay: .18s; }
+    .vsc-ov.in .vsc-sheet { transform: none; }
+    .vsc-ov.out .vsc-sheet { transform: translate3d(0, calc(-100% - 80px), 0); transition-duration: 1.05s; }
+    .vsc-ov.out .vsc-sheet:nth-child(1) { transition-delay: .18s; }
+    .vsc-ov.out .vsc-sheet:nth-child(3) { transition-delay: 0s; }
+    .vsc-sheet i { position: absolute; left: 0; width: 200%; height: 60px; background-size: 50% 100%; animation: vsc-wave 5s linear infinite; will-change: transform; }
+    .vsc-sheet i:first-child { bottom: calc(100% - 1px); }
+    .vsc-sheet i:last-child { top: calc(100% - 1px); }
+    .vsc-sheet:nth-child(1) i { animation-duration: 3.6s; }
+    .vsc-sheet:nth-child(2) i { animation-duration: 4.6s; animation-direction: reverse; }
+    .vsc-sheet:nth-child(1) i:first-child { background-image: ${crest('#2f9c95')}; }
+    .vsc-sheet:nth-child(1) i:last-child { background-image: ${crest('#2f9c95', true)}; }
+    .vsc-sheet:nth-child(2) i:first-child { background-image: ${crest('#17596a')}; }
+    .vsc-sheet:nth-child(2) i:last-child { background-image: ${crest('#17596a', true)}; }
+    .vsc-sheet:nth-child(3) i:first-child { background-image: ${crest('#0e3444')}; }
+    .vsc-sheet:nth-child(3) i:last-child { background-image: ${crest('#071a24', true)}; }
+
+    .vsc-bub { position: absolute; bottom: -30px; border-radius: 50%; border: 1.5px solid rgba(160,225,230,.4); opacity: 0;
+      animation: vsc-bub 6s linear infinite; will-change: transform; }
+
+    .vsc-mid { position: absolute; left: 50%; top: 50%; width: 190px; height: 190px; margin: -120px 0 0 -95px;
+      opacity: 0; transform: scale(.6); transition: opacity .5s ease .55s, transform .9s cubic-bezier(.2,1.1,.3,1) .55s; }
+    .vsc-ov.in .vsc-mid { opacity: 1; transform: none; }
+    .vsc-orbit { position: absolute; inset: 0; animation: vsc-rot 2.8s linear infinite; will-change: transform; }
+    .vsc-trail { position: absolute; inset: 14px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 25%, currentColor 97%, transparent 97%);
+      -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+      opacity: .5; transition: opacity .3s ease; }
+    .vsc-fish { position: absolute; left: 53px; top: -6px; width: 84px; height: 44px; will-change: transform; }
+    .vsc-fish svg { position: absolute; inset: 0; width: 84px; height: 44px; overflow: visible; fill: currentColor; }
+    .vsc-seg, .vsc-tail { position: absolute; inset: 0; will-change: transform; }
+    .vsc-seg { transform-origin: 46px 22px; animation: vsc-seg .7s ease-in-out infinite alternate; }
+    .vsc-tail { transform-origin: 21px 22px; animation: vsc-tail .7s ease-in-out -.52s infinite alternate; }
+    .vsc-mid, .vsc-word { color: #f2c14e; }
+    .vsc-mid { transition-property: opacity, transform, color; }
+    .vsc-ov.offline .vsc-mid { color: #8fb0bb; }
+
+    .vsc-word { position: absolute; left: 16px; right: 16px; top: calc(50% + 100px); margin: 0; text-align: center; font-size: 17px; font-weight: 700; color: #d9ecee;
+      opacity: 0; transition: opacity .4s ease; }
+    .vsc-ov.in .vsc-word.on { opacity: 1; transition-delay: .8s; }
+
+    /* Terug: de vis verlaat zijn rondje, daarna blijft alleen water over (precies zoals de nieuwe pagina begint) */
+    .vsc-ov.leave .vsc-fish { transform: translate3d(75vmax, 0, 0); transition: transform .65s cubic-bezier(.6,0,.9,.5); }
+    .vsc-ov.leave .vsc-trail, .vsc-ov.leave .vsc-word.on { opacity: 0; transition-delay: 0s; }
+    .vsc-ov.leave .vsc-bubs { opacity: 0; transition: opacity .5s ease; }
+    .vsc-ov.still .vsc-sheet { transition: none; }
+
+    @keyframes vsc-wave { to { transform: translate3d(-50%, 0, 0); } }
     @keyframes vsc-rot { to { transform: rotate(360deg); } }
+    @keyframes vsc-seg { from { transform: rotate(-15deg); } to { transform: rotate(1deg); } }
+    @keyframes vsc-tail { from { transform: rotate(-30deg); } to { transform: rotate(12deg); } }
+    @keyframes vsc-bub { 0% { transform: none; opacity: 0; } 12%, 70% { opacity: .8; } 100% { transform: translate3d(24px, -105vh, 0); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .vsc-ov { opacity: 0; transition: opacity .4s ease; }
+      .vsc-ov.in { opacity: 1; }
+      .vsc-ov.out { opacity: 0; }
+      .vsc-ov.still { transition: none; }
+      .vsc-ov .vsc-sheet, .vsc-ov.out .vsc-sheet { transform: none; transition: none; }
+      .vsc-ov *, .vsc-ov.leave .vsc-fish { animation: none !important; }
+      .vsc-ov.leave .vsc-fish { transform: none; }
+      .vsc-ov.leave .vsc-mid { opacity: 0; transition: opacity .4s ease; }
+      .vsc-bubs { display: none; }
+    }
   `;
-  const ICON_RESTART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 3.5v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const ICON_OFFLINE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  // Vis van bovenaf in drie delen (kop, romp, staart), zodat hij echt golft tijdens het zwemmen
+  const FISH = `
+    <div class="vsc-seg">
+      <div class="vsc-tail"><svg viewBox="0 0 84 44"><path opacity=".8" d="M24 22C15 18 9 11 1 7c3 7 4 11 4 15s-1 8-4 15c8-4 14-11 23-15Z"/></svg></div>
+      <svg viewBox="0 0 84 44"><path d="M50 10.5C37 12 27 17 17 20.6q-1.500 1.400 0 2.800C27 27 37 32 50 33.500Z"/></svg>
+    </div>
+    <svg viewBox="0 0 84 44"><path opacity=".7" d="M66 12C62 3 54-2 46-2c2 7 7 12 14 15ZM66 32c-4 9-12 14-20 14 2-7 7-12 14-15Z"/>
+      <path d="M83 22C81 13 69 9 57 9.700 51 10 46 11 42 13q-3 9 0 18c4 2 9 3 15 3.300C69 35 81 31 83 22Z"/>
+      <path fill="#fff" opacity=".85" d="M66 14c4 2 6 5 5 9s-6 7-11 6-8-4-7-8 8-9 13-7Z"/><g fill="#0b2a37"><circle cx="75.500" cy="15.800" r="1.700"/><circle cx="75.500" cy="28.200" r="1.700"/></g></svg>`;
+  const BUBBLES = [[8, 14, 0], [19, 8, 3.1], [31, 20, 1.6], [43, 7, 4.4], [57, 11, 2.3], [68, 18, 5.2], [79, 9, .8], [91, 15, 3.7]];
 
   function build() {
-    const style = document.createElement('style');
-    style.textContent = CSS;
-    document.head.append(style);
+    if (!build.styled) {
+      const style = document.createElement('style');
+      style.textContent = CSS;
+      document.head.append(style);
+      build.styled = true;
+    }
     const ov = document.createElement('div');
     ov.className = 'vsc-ov';
-    ov.setAttribute('role', 'alertdialog');
-    ov.setAttribute('aria-live', 'assertive');
-    ov.innerHTML = `
-      <div class="vsc-box">
-        <div class="vsc-icon"></div>
-        <h2 class="vsc-title"></h2>
-        <p class="vsc-text"></p>
-        <p class="vsc-safe"></p>
-        <div class="vsc-status"><span class="vsc-spin" hidden></span><span class="vsc-msg"></span></div>
-        <button class="vsc-btn" type="button">Nu opnieuw proberen</button>
-      </div>`;
-    document.body.append(ov);
-    ui = {
-      ov,
-      box: ov.querySelector('.vsc-box'),
-      icon: ov.querySelector('.vsc-icon'),
-      title: ov.querySelector('.vsc-title'),
-      safe: ov.querySelector('.vsc-safe'),
-      text: ov.querySelector('.vsc-text'),
-      spin: ov.querySelector('.vsc-spin'),
-      msg: ov.querySelector('.vsc-msg'),
-      button: ov.querySelector('.vsc-btn')
-    };
-    ui.button.addEventListener('click', () => retry());
+    ov.setAttribute('role', 'status');
+    ov.innerHTML = `${'<div class="vsc-sheet"><i></i><i></i></div>'.repeat(3)}`;
+    document.documentElement.append(ov);   // niet in <body>: die is er bij het laden nog niet, en verbergen we onder water
+    ui = { ov, word: null, orbit: null, shownAt: Date.now() };
   }
 
   function show() {
-    if (!ui) build();
+    if (ui) ui.ov.remove();
+    build();
+    const { ov } = ui;
+    ov.insertAdjacentHTML('beforeend', `
+      <div class="vsc-bubs">${BUBBLES.map(([x, size, delay]) => `<span class="vsc-bub" style="left:${x}%;width:${size}px;height:${size}px;animation-delay:${delay}s"></span>`).join('')}</div>
+      <div class="vsc-mid" aria-hidden="true"><div class="vsc-orbit"><div class="vsc-trail"></div><div class="vsc-fish">${FISH}</div></div></div>
+      <p class="vsc-word"></p>`);
+    ui.word = ov.querySelector('.vsc-word');
+    ui.orbit = ov.querySelector('.vsc-orbit');
+    for (const pop of document.querySelectorAll('[popover]')) {
+      try { pop.hidePopover(); } catch (error) { /* was al dicht */ }
+    }
+    ov.getBoundingClientRect();            // beginstand vastleggen, anders is er geen overgang
+    ov.classList.add('in');
     render();
-    ui.button.hidden = false;
-    ui.ov.hidden = false;
-    requestAnimationFrame(() => ui.ov.classList.add('show'));
-    clearInterval(countdownTimer);
-    countdownTimer = setInterval(tickCountdown, 250);
+    // Onder water hoeft de browser de pagina zelf niet meer te tekenen
+    setTimeout(() => { if (down) document.documentElement.classList.add('vsc-under', 'vsc-full'); }, COVER_MS);
+    setTimeout(render, SLOW_MS);
   }
 
-  // Twee meldingen: de bot herstart (geeft de server aan) of jij hebt zelf geen internet
   function render() {
-    if (!ui || ui.box.classList.contains('vsc-ok')) return;
-    const restart = kind === 'restart';
-    ui.box.classList.toggle('vsc-restart', restart);
-    ui.icon.innerHTML = restart ? ICON_RESTART : ICON_OFFLINE;
-    ui.title.textContent = restart ? 'De bot wordt herstart' : 'Je bent offline';
-    ui.text.textContent = restart
-      ? 'De server is zo weer terug, meestal binnen een minuut. Je hoeft niets te doen: de pagina laadt vanzelf opnieuw.'
-      : 'Er is geen verbinding met internet. Controleer je wifi of mobiele data; zodra je weer online bent gaan we verder.';
-    ui.safe.textContent = restart
-      ? 'Je punten zijn veilig. Inzetten van spellen die door de herstart zijn afgebroken, worden automatisch teruggestort.'
-      : 'Je punten zijn veilig. Er gaat niets verloren terwijl je offline bent.';
+    if (!ui || !ui.word || recovering) return;
+    const offline = kind === 'offline';
+    const text = offline ? 'Geen internet' : Date.now() - ui.shownAt >= SLOW_MS ? 'Duurt iets langer' : 'Zo terug';
+    ui.ov.classList.toggle('offline', offline);
+    if (ui.word.textContent !== text) ui.word.textContent = text;
+    ui.word.classList.add('on');
+    // Offline zwemt hij rustig verder in plaats van te haasten
+    if (ui.orbit.getAnimations) for (const anim of ui.orbit.getAnimations({ subtree: true })) if (anim.animationName) anim.updatePlaybackRate(offline ? .45 : 1);
   }
 
-  function setStatus(text, spinning) {
-    if (!ui) return;
-    ui.msg.textContent = text;
-    ui.spin.hidden = !spinning;
+  async function leaveAndReload() {
+    await sleep(Math.max(0, ui.shownAt + SHOW_MIN_MS - Date.now()));
+    ui.ov.classList.add('leave');
+    // De gewone schuif-animatie tussen pagina's zou het water laten verspringen
+    const style = document.createElement('style');
+    style.textContent = '@view-transition { navigation: none; }';
+    document.head.append(style);
+    await sleep(LEAVE_MS);
+    try { sessionStorage.setItem(BACK_KEY, String(Date.now())); } catch (error) { /* geen opslag: dan zonder slot */ }
+    location.reload();
   }
 
-  function tickCountdown() {
-    if (!ui || !down || !nextRetryAt) return;
-    const left = Math.ceil((nextRetryAt - Date.now()) / 1000);
-    if (left > 0) setStatus(`Opnieuw proberen over ${left} s${attempts ? ` · poging ${attempts + 1}` : ''}`, false);
+  // Net herladen: deze pagina begint onder water en komt tevoorschijn zodra hij er staat
+  function surface() {
+    let at = 0;
+    try {
+      at = Number(sessionStorage.getItem(BACK_KEY)) || 0;
+      sessionStorage.removeItem(BACK_KEY);
+    } catch (error) { /* geen opslag */ }
+    if (!at || Date.now() - at > 20000) return;
+    build();
+    const { ov } = ui;
+    ov.classList.add('still', 'in');
+    document.documentElement.classList.add('vsc-full');
+    let lifted = false;
+    const lift = () => {
+      if (lifted) return;
+      lifted = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.documentElement.classList.remove('vsc-full');
+        ov.classList.remove('still');
+        ov.getBoundingClientRect();
+        ov.classList.replace('in', 'out');
+        setTimeout(() => {
+          ov.remove();
+          if (ui && ui.ov === ov) ui = null;
+        }, LIFT_MS);
+      }));
+    };
+    if (document.readyState === 'complete') lift();
+    else window.addEventListener('load', lift, { once: true });
+    setTimeout(lift, 2000);                // een trage afbeelding mag de pagina niet tegenhouden
   }
+  surface();
+
+  // Voor het beheerpaneel: meteen de overgang tonen, en wachten tot er echt een nieuwe opstart antwoordt
+  window.VRestart = bootId => {
+    oldBoot = bootId || null;
+    oldBootUntil = Date.now() + 30000;
+    goDown('restart');
+  };
 
   // =====================================================
   // FIREFOX MELDING
