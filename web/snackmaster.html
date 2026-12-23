@@ -16,6 +16,8 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  /* Zonder dit kleurt de browser op een telefoon het hele beeld blauw bij elke tik */
+  html { -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text); }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; min-height: 100vh; overflow-x: hidden; }
   button { font: inherit; color: inherit; }
@@ -43,7 +45,8 @@
   .user button:hover { background: var(--raise); color: var(--text); }
 
   /* Speelvlak */
-  .stage { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--line); height: clamp(560px, calc(100vh - 90px), 940px); background: #f0b27a; font-family: var(--round); user-select: none; -webkit-user-select: none; }
+  .stage { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--line); height: clamp(560px, calc(100vh - 90px), 940px); background: #f0b27a; font-family: var(--round); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  html.speelt #tickets, html.speelt .topbar { touch-action: none; }
   #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
   .hud { position: absolute; inset: 0; pointer-events: none; }
   .hud button { pointer-events: auto; }
@@ -72,7 +75,7 @@
   .ibtn:focus-visible, .cta:focus-visible, .ticket:focus-visible, .skip:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   /* Bestelbon boven een klant */
-  .ticket { position: absolute; left: 0; top: 0; width: var(--tw, 184px); margin: 0; padding: 9px 11px 10px; border: 0; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; border-radius: 12px; box-shadow: 0 6px 18px rgba(40,18,8,.32); z-index: 2; }
+  .ticket { touch-action: none; position: absolute; left: 0; top: 0; width: var(--tw, 184px); margin: 0; padding: 9px 11px 10px; border: 0; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; border-radius: 12px; box-shadow: 0 6px 18px rgba(40,18,8,.32); z-index: 2; }
   .ticket::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
   .ticket.in { animation: tin .35s cubic-bezier(.2,1.5,.4,1); }
   @keyframes tin { from { opacity: 0; scale: .7; } }
@@ -1456,7 +1459,8 @@ function addTopping(key) {
 }
 function trashTray() {
   const old = tray, list = old.pieces.filter(Boolean);
-  if (old.away || list.some(p => p.where === 'fly')) return;
+  if (old.away) return;
+  if (list.some(p => p.where === 'fly')) { if (!old.queued) { old.queued = true; tween(0.08, () => {}, { done: () => { old.queued = false; if (tray === old) trashTray(); } }); } return; }
   if (!list.length && !old.toppings.size) { toast('Je bakje is al leeg. Een snack van het rek kun je hierheen slepen.'); return; }
   old.away = true; list.forEach(p => unhit(p.hit)); unhit(old.hit); newTray(0.25);
   const from = old.g.position.clone(), to = gTrash.position.clone().add(V3(0, 0.12, 0));
@@ -1486,7 +1490,7 @@ function showTicket(c) {
   const lines = o.lines.map(l => el('div', { class: 'ln', 'data-k': l.snack }, [el('b', { text: `${l.qty}×` }), el('img', { src: thumbs[l.snack], alt: '' }), el('span', { text: SN[l.snack].name })]));
   const tops = o.toppings.map(k => el('span', { class: 'tp', 'data-t': k }, [el('i', { style: `background:${cssColor(SAUCE[k])}` }), SHORT[k] || TP[k].name]));
   c.bar = el('i');
-  c.ticket = el('button', { class: 'ticket in', type: 'button', 'aria-label': `Bestelling: ${o.lines.map(l => `${l.qty} ${SN[l.snack].name}`).join(', ')}${o.toppings.length ? `, met ${o.toppings.map(k => TP[k].name).join(' en ')}` : ''}. Klik om het bakje te geven.`, onclick: () => giveTo(c) }, [o.rush ? el('span', { class: 'x15', text: `${fmt(cfg.rushBonus)}×`, title: 'Kwam in de rush: betaalt meer' }) : null, el('div', { class: 'lns' }, lines), tops.length ? el('div', { class: 'tps' }, tops) : null, el('div', { class: 'pt' }, c.bar)]);
+  c.ticket = el('button', { class: 'ticket in', type: 'button', 'aria-label': `Bestelling: ${o.lines.map(l => `${l.qty} ${SN[l.snack].name}`).join(', ')}${o.toppings.length ? `, met ${o.toppings.map(k => TP[k].name).join(' en ')}` : ''}. Klik om het bakje te geven.`, onpointerdown: e => { if (e.pointerType !== 'mouse') { c.tapped = performance.now(); giveTo(c); } }, onclick: () => { if (!(performance.now() - c.tapped < 800)) giveTo(c); } }, [o.rush ? el('span', { class: 'x15', text: `${fmt(cfg.rushBonus)}×`, title: 'Kwam in de rush: betaalt meer' }) : null, el('div', { class: 'lns' }, lines), tops.length ? el('div', { class: 'tps' }, tops) : null, el('div', { class: 'pt' }, c.bar)]);
   c.ticket.addEventListener('animationend', e => e.target.classList.remove('in', 'no', 'warn'));
   $('tickets').append(c.ticket); updateTickets(); sound.bell();
 }
@@ -1520,7 +1524,8 @@ function whatsWrong(o) {
 const sleep = ms => new Promise(res => setTimeout(res, ms));
 async function giveTo(c) {
   if (c.state !== 'wait' || c.sending || tray.away || shift.paused) return;
-  if (tray.pieces.some(p => p && p.where === 'fly')) return;
+  // Er vliegt nog een snack naar het bakje: geef het zodra die ligt
+  if (tray.pieces.some(p => p && p.where === 'fly')) { if (!c.queued) { c.queued = true; tween(0.08, () => {}, { done: () => { c.queued = false; giveTo(c); } }); } return; }
   if (!compare(c.order).ok) {
     toast(tray.pieces.some(Boolean) ? whatsWrong(c.order) : 'Je bakje is nog leeg.'); sound.wrong(); c.shake = 0.5; if (c.ticket) { c.ticket.classList.remove('no'); void c.ticket.offsetWidth; c.ticket.classList.add('no'); }
     return;
@@ -1756,9 +1761,17 @@ const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(9, 9); let ptrPx = [0
 const near = V3();
 /** Afstand in pixels tussen de aanwijzer en een voorwerp */
 const pxTo = o => { o.getWorldPosition(near); const [x, y] = toScreen(near); return Math.hypot(x - ptrPx[0], y - ptrPx[1]); };
+/** Tik net naast een voorwerp? Dan telt het dichtstbijzijnde binnen een vingerbreedte. Alleen de afvalbak moet je echt raken */
+function pickTouch() {
+  const nothing = a => !a || a.type === 'tray'; let a = pick(); if (!touch || !nothing(a)) return a;
+  const [x, y] = ptrPx, keep = ptr.clone(), w = stage.clientWidth, h = stage.clientHeight;
+  for (const r of [9, 18, 27]) for (let i = 0; i < 8 && nothing(a); i++) { ptrPx = [x + Math.cos(i * TAU / 8) * r, y + Math.sin(i * TAU / 8) * r]; ptr.set(ptrPx[0] / w * 2 - 1, 1 - ptrPx[1] / h * 2); a = pick(); if (a && a.type === 'trash') a = null; }
+  ptrPx = [x, y]; ptr.copy(keep); return a;
+}
 function pick() {
   ray.setFromCamera(ptr, camera);
-  const found = ray.intersectObjects(targets, false), first = found[0] ? found[0].object.userData.act : null;
+  // Een fles die nog onderweg is, mag geen tik opvangen voor wat erachter staat
+  const found = ray.intersectObjects(targets, false).filter(f => { const a = f.object.userData.act; return a.type !== 'topping' || !bottles[a.key].busy; }), first = found[0] ? found[0].object.userData.act : null;
   // Een snack gaat altijd voor op wat eromheen zit; liggen er twee onder je aanwijzer, dan de dichtstbijzijnde
   let best = null, far = 1e9;
   for (const { object: o } of found) { const a = o.userData.act; if (a.type !== 'piece' || a.p.where === 'fly') continue; const d = pxTo(o); if (d < far) { far = d; best = a; } }
@@ -1794,7 +1807,7 @@ const overTrash = () => ray.intersectObject(trashHit, false).length > 0 || pxTo(
 function dragMove() {
   const { p } = grab;
   if (!grab.on) {
-    if (Math.hypot(ptrPx[0] - grab.x, ptrPx[1] - grab.y) < 9) return;
+    if (Math.hypot(ptrPx[0] - grab.x, ptrPx[1] - grab.y) < (touch ? 16 : 9)) return;
     if (p.where !== grab.from || (p.where === 'tray' && tray.away)) { grab = null; return; }
     grab.on = true; grab.home = { parent: p.g.parent, at: p.g.position.clone(), ry: p.g.rotation.y, scale: p.g.scale.x }; p.where = 'fly'; scene.attach(p.g); sound.pick();
   }
@@ -1807,6 +1820,8 @@ function drop(cancel) {
   const { p } = g;
   if (!g.on) { if (!cancel && p.where === g.from) pieceClick(p); return; }
   if (!pieces.has(p)) return;
+  // Een snelle tik met een schuivende duim is gewoon een tik
+  if (!cancel && !g.bin && performance.now() - g.at < 350 && Math.hypot(ptrPx[0] - g.x, ptrPx[1] - g.y) < 45) { p.where = g.from; pieceClick(p); if (p.where !== g.from) return; }
   if (g.bin && !cancel) {
     const row = g.from === 'rack' ? rack : tray.pieces; row[row.indexOf(p)] = null;
     // Saus blijft niet zweven boven een leeg bakje
@@ -1814,22 +1829,26 @@ function drop(cancel) {
     toTrash(p); updateTickets();
   } else fly(p, g.home.parent, g.home.at, { where: g.from, ry: g.home.ry, scale: g.home.scale, dur: 0.25, height: 0.05 });
 }
+let finger = null;   // alleen de laatst neergezette vinger stuurt
+canvas.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+stage.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
   sound.unlock(); if (!shift.active || e.button > 0) return;
   // Tweede vinger erbij: eerst afmaken wat de eerste vast had, anders blijft die snack zweven
   if (grab) drop(grab.on);
-  setPtr(e); down = true; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* al los */ }
-  hover = pick();
-  if (hover && hover.type === 'piece' && hover.p.where !== 'basket') grab = { p: hover.p, from: hover.p.where, x: ptrPx[0], y: ptrPx[1], on: false, bin: false }; else act(hover);
+  holdKey = null; finger = e.pointerId; setPtr(e); down = true; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* al los */ }
+  hover = pickTouch();
+  if (hover && hover.type === 'piece' && hover.p.where !== 'basket') grab = { p: hover.p, from: hover.p.where, x: ptrPx[0], y: ptrPx[1], at: performance.now(), on: false, bin: false }; else act(hover);
 });
 canvas.addEventListener('pointermove', e => {
+  if (down && e.pointerId !== finger) return;
   setPtr(e);
   if (!shift.active || shift.paused) return;
   if (grab) { dragMove(); return; }
   // Slepen door het vet vist alles op wat klaar is
   if (down) { const a = pick(); if (a && a.type === 'piece' && a.p.where === 'basket' && stateOf(a.p.d) !== 'bleek' && !holdKey) pieceClick(a.p); if (holdKey && (!a || a.key !== holdKey)) holdKey = null; }
 });
-const release = e => { drop(e.type === 'pointercancel' || !shift.active || shift.paused); down = false; holdKey = null; if (touch) { ptr.set(9, 9); hover = null; } };
+const release = e => { if (e.pointerId !== finger) return; drop(e.type === 'pointercancel' || !shift.active || shift.paused); down = false; holdKey = null; if (touch) { ptr.set(9, 9); hover = null; } };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', () => { if (!down) ptr.set(9, 9); });
 addEventListener('keydown', e => {
