@@ -77,6 +77,12 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
     const fout = [...PVP_RAMPEN].filter(id => soorten[id] && (t.has(id) !== (n >= (PVP_MIN[id] || 2))));
     check(`met ${n} spelers: precies de PvP-rampen met minimum <= ${n}`, !fout.length, fout.join());
   }
+  // Tegenstrijdige opdrachten horen niet samen, en een ramp met veel verboden paren mag daardoor niet verdwijnen.
+  check('Rood licht nooit met wat stilstaan straft', ['brekendegrond', 'vloerlava', 'bliksem', 'disco'].every(id => botst('roodlicht', id)));
+  const eerste = Array.from({ length: 6000 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, golf: 1 }));
+  check('primaire ramp staat vooraan', eerste.every(k => soorten[k[0]] === 'primair' && soorten[k[1]] === 'secundair'));
+  const vaak = sec.map(id => [id, eerste.filter(k => k[1] === id).length]), minst = vaak.sort((a, b) => a[1] - b[1])[0];
+  check('golf 1: elke secundaire ramp minstens half zo vaak als gemiddeld', minst[1] > 6000 / sec.length / 2, minst.join(' '));
   check('Weerwolf nooit in golf 3', !trek(20, 3).has('weerwolf') && trek(20, 2).has('weerwolf'));
 }
 
@@ -241,6 +247,8 @@ for (const seed of [11, 22, 33, 44]) {
 }
 
 // ---------- 4. Tijd ----------
+// Eén spel met Overstroming en veel sloop kost een paar keer zoveel: meer spellen, zodat niet het lot van vier spellen telt.
+for (let seed = 100; seed < 112; seed++) alleTijden.push(...spel(seed).tijden);
 const p = p95(alleTijden), max = Math.max(...alleTijden);
 console.log(`servertick met golven: p95 ${p.toFixed(3)} ms, max ${max.toFixed(2)} ms over ${alleTijden.length} ticks`);
 check('servertick p95 < 1 ms', p < 1, `${p.toFixed(3)} ms`);

@@ -69,6 +69,9 @@ const NOOIT_SAMEN = [
   ['roodlicht', 'stormloop'],      // spelers: stilstaan terwijl een kudde op je af komt
   ['roodlicht', 'vloerlava'],      // forum: stilstaan op een blok dat lava wordt
   ['roodlicht', 'earthquake'],     // over een bevingsgolf moet je springen; rood licht straft dat
+  ['roodlicht', 'brekendegrond'],  // net als lava: stilstaan laat je blok na 2,25 s wegvallen, bewegen kost 3 hartjes
+  ['roodlicht', 'bliksem'],        // wie 3 s stilstaat krijgt de volgende inslag zeker
+  ['roodlicht', 'heteaardappel'],  // de drager moet iemand tikken; rood licht straft bewegen
   ['vissstickzegt', 'earthquake'], // "Spring!" zonder "Vissstick zegt" of "Sluip" precies als er een golf komt
   ['vloerlava', 'brekendegrond'],  // allebei het blok onder je voeten (en dezelfde markering)
   // PvP-rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf).
@@ -139,10 +142,12 @@ function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair 
     for (let i = 0; i < lijst.length; i++) if ((r -= w[i]) < 0) return lijst[i];
     return lijst[lijst.length - 1];
   };
-  const p = trek('primair');
-  if (p) gekozen.push(p);
-  if (GOLVEN.altijdSecundairInGolf.includes(golf) || random() < kansSecundair) { const s = trek('secundair'); if (s) gekozen.push(s); }
-  return gekozen;
+  // Wie als tweede gekozen wordt, moet passen bij de eerste. Altijd de primaire eerst zou rampen met veel verboden paren
+  // (Rood licht) veel te zeldzaam maken; daarom wisselt de volgorde. In de uitslag staat de primaire altijd vooraan.
+  const metSecundair = GOLVEN.altijdSecundairInGolf.includes(golf) || random() < kansSecundair;
+  const volgorde = metSecundair && random() < 0.5 ? ['secundair', 'primair'] : ['primair', ...(metSecundair ? ['secundair'] : [])];
+  for (const soort of volgorde) { const id = trek(soort); if (id) gekozen.push(id); }
+  return gekozen.sort((a, b) => (soorten[a] === 'primair' ? 0 : 1) - (soorten[b] === 'primair' ? 0 : 1));
 }
 
 class Golven {
