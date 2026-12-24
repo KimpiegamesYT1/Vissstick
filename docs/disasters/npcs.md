@@ -5,11 +5,12 @@ stemmen kunnen er nog mensen bij komen. Het laden wacht op je antwoord (hooguit 
 (tot 20) en elke ronde na het stemmen opnieuw. Bij *Nee* vraagt hij het niet nog eens; onder het stemmen staat een knop om te wisselen.
 
 - Alleen wie alleen is mag ze aanzetten, en alleen wie ze aanzette mag ze weer wegsturen. Niet tijdens het spel zelf.
-- Komt er tijdens een ronde een echte speler bij, dan maakt een NPC plaats (liefst een die al dood is). Zijn er na het stemmen twee of
-  meer mensen, dan komen er geen NPC's. Is iedereen weg, dan zijn de NPC's ook weg.
+- Komt er een echte speler bij, dan gaan de NPC's er **meteen** uit (`mensErbij()`). Liep het spel al, dan is de ronde binnen `naDood`
+  (20 s) klaar, zodat de nieuwe speler snel mee kan doen. Ben je later weer alleen, dan krijg je na het stemmen opnieuw de vraag.
 - Een potje met één speler en NPC's geeft geen punten (het minimum van 2 ingelogde spelers blijft) en de balans leert er niet van.
 - PvP-rampen doen mee: NPC's tellen als speler, want ze vechten echt.
 - Zijn alle echte spelers dood, dan duurt het spel nog hooguit `naDood` (20 s), zodat je niet minutenlang NPC's staat te bekijken.
+  Wie dood is kan met de knop **Nieuwe ronde** (toets N, bericht `nieuweronde`) ook meteen opnieuw beginnen met stemmen.
 
 ## Hoe het werkt
 
@@ -29,12 +30,17 @@ lobby zonder NPC's verder.
 | `npc.mjs` | één NPC: lijf, rampen, items, positie en dood melden |
 | `kaart.mjs` | waar kun je staan en hoe kom je er (lopen, springen, gaten, vallen, ladders, water) |
 | `gevaar.mjs` | per ramp: hoe gevaarlijk is het daar, nu en straks |
+| `stijl.mjs` | de tien speelstijlen |
 | `brein.mjs` | doel kiezen, pad lopen, springen/bukken/stilstaan op tijd, slaan, items, redden bij een val |
 
 Het brein geeft elke bereikbare plek een cijfer (gevaar daar + gevaar onderweg + omlopen − items) en gaat naar de beste. Bij gevaar dat
-groter is dan de buurt (water, zinkgat, tornado) zoekt hij eerst een route over de hele map. Is alles
-veilig, dan blijft hij toch in beweging: plekken waar hij net was vindt hij saai (`levendig()`), hij springt, kijkt om zich heen en stopt
-hooguit een seconde of twee. Elke NPC heeft een eigen `kunde`
+groter is dan de buurt (water, zinkgat, tornado) zoekt hij eerst een route over de hele map. Bij Gravity
+Shift zoekt hij door de lucht in plaats van over de grond (`denkZweef()`), en zorgt hij dat er grond onder hem is als het afloopt.
+
+Is alles veilig, dan maakt hij uitstapjes over de hele map (`opReis()`): een toren op, een dak over, naar de andere kant. Plekken waar hij
+net was vindt hij saai. Waarheen, hoe vaak, en wat hij onderweg uithaalt hangt af van zijn stijl (`stijl.mjs`): klimmer, ontdekker, haas,
+uitkijk, meeloper (loopt achter een echte speler aan), clown, verzamelaar, vechter, voorzichtig en wandelaar. Bij 19 NPC's komen ze
+allemaal voor. Elke NPC heeft een eigen `kunde`
 (0,6 tot 1): wie lager zit reageert trager, mikt slechter en mist vaker een sprong.
 
 Een nieuwe ramp: voeg een regel toe aan `RAMP` in `gevaar.mjs` (en in `opTijd()` van `brein.mjs` als je iets op het goede moment moet doen).
@@ -42,8 +48,8 @@ Een nieuwe ramp: voeg een regel toe aan `RAMP` in `gevaar.mjs` (en in `opTijd()`
 ## Hoe goed zijn ze?
 
 `node scripts/disasters/simuleer-npcs.js` speelt hele potjes op alle maps; `--ramp overstroming --duur 90` bekijkt één ramp, `--elk` alle
-rampen apart. Meting van 24 dec 2026, hele potjes op 8 maps: ongeveer de helft van de NPC's haalt het einde en ze staan 5 tot 39% van de tijd stil (gemiddeld 18%, per potje verschillend) (rondlopers die niets ontwijken: 17%,
+rampen apart. Meting van 24 dec 2026, hele potjes op 8 maps: iets meer dan de helft van de NPC's haalt het einde (62% over 16 potjes) en ze staan 4 tot 39% van de tijd stil (gemiddeld 18%; zonder gevaar 6%) (rondlopers die niets ontwijken: 17%,
 `simulatie-gameplay.md`). Moeilijkst: De vloer is lava (±64% na 60 s) en Zuivering (daar moet de helft sterven).
-Rekenwerk: gemiddeld 2 tot 5 ms per tick van 50 ms voor alle 19 samen.
+Rekenwerk: gemiddeld 4 tot 10 ms per tick van 50 ms voor alle 19 samen.
 
 Test: `scripts/disasters/test-npc.js`.

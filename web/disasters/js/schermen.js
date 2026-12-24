@@ -1,7 +1,7 @@
 // Alle schermen van het rondeverloop van Disasters, in stijl B (strak): startscherm, mapstemmen, laadscherm,
 // verspreiden, spel (bossbar + toeschouwer), uitslag en verbindingsmeldingen. Gebouwd met de componenten uit stijl.js.
 //
-//   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId), opModus(), opNpcs(aan) });
+//   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId), opModus(), opNpcs(aan), opNieuw() });
 //   sch.kijkModus(volgen, naam)  toeschouwer: toont of 'speler volgen' (toets 0) aan staat, en wie je volgt
 //   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'elders' | 'vol' | 'vervangen' | 'inactief' | 'gesloten'
 //   sch.toestand(t, resterend)  lobby-snapshot + seconden tot het einde van de fase (vaak aanroepen is goedkoop)
@@ -38,6 +38,8 @@ const CSS = `
 .sch-toekijk { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 4.3em; padding: .45em 1.2em; font-size: .95em; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; animation: ds-in .35s var(--ease) both; }
 .sch-modus { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; bottom: 5.4em; padding: .35em .9em .35em .4em; font-size: .95em; display: flex; align-items: center; gap: .6em; white-space: nowrap; max-width: 94%; }
 .sch-modus-toets { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; border-radius: .3em; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); font-weight: 800; }
+.sch-nieuw { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 7.6em; }
+.sch-nieuw .ds-knop { display: flex; align-items: center; gap: .6em; }
 .sch-modus-tekst b { font-weight: 800; }
 .sch-modus.aan { box-shadow: 0 0 0 .14em #4cb85d inset; }
 .sch-modus.aan .sch-modus-toets { background: #3fae56; border-color: #6fe08a; }
@@ -117,8 +119,8 @@ function aftel(label, kleur) {
 }
 
 export class Schermen {
-  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, opNpcs, geluid, wortel = document.body } = {}) {
-    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus, opNpcs, geluid } });
+  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, opNpcs, opNieuw, geluid, wortel = document.body } = {}) {
+    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus, opNpcs, opNieuw, geluid } });
     ds.init('b');
     if (!document.getElementById('sch-stijl')) { const s = el('style'); s.id = 'sch-stijl'; s.textContent = CSS; document.head.appendChild(s); }
     this.gestart = false;
@@ -157,7 +159,12 @@ export class Schermen {
     this.modus.append(this.modusToets, this.modusTekst);
     this.isToekijk = false;
     this.kijkModus(false, null);
-    this.sTop.append(this.titelEl, this.bossen.el, this.toekijk, this.modus);
+    // Dood terwijl er alleen nog NPC's leven (snapshot: nieuweRonde): meteen opnieuw kunnen beginnen. Toets N, want de muis zit vast.
+    this.nieuw = el('div', 'sch-nieuw ds-klik'); this.nieuw.hidden = true;
+    const nk0 = ds.knop({ tekst: 'Nieuwe ronde', onKlik: () => this.nieuweRonde() });
+    if (!mobiel) nk0.append(el('span', 'sch-modus-toets', 'N'));
+    this.nieuw.appendChild(nk0);
+    this.sTop.append(this.titelEl, this.bossen.el, this.toekijk, this.modus, this.nieuw);
     this.titelEl.hidden = true; this.toekijk.hidden = true; this.modus.hidden = true;
 
     // Hotbar-houder
@@ -220,6 +227,7 @@ export class Schermen {
   get blokkeertInvoer() { return !this.gestart || this.stemVis || this.uitVis || this.npcVis || this.terminaal; }
 
   // ===== NPC's =====
+  nieuweRonde() { if (this.nieuw.hidden) return; this.zet(this.nieuw, false); this.nieuwNa = Date.now() + 1500; this.cb.geluid?.('ui_kies'); this.cb.opNieuw?.(); }
   kiesNpcs(aan) {
     this.npcRonde = this.t?.ronde;
     this.cb.geluid?.('ui_kies');
@@ -337,6 +345,7 @@ export class Schermen {
     this.stemVis = stem;
     this.uitVis = fase === 'uitslag';
     this.werkNpcs(t, klaar);
+    this.zet(this.nieuw, spel && !!t.nieuweRonde && !(Date.now() < this.nieuwNa));
 
     if (laadScherm) this.werkLaad(t, me);
     if (stem) this.werkStem(t, me, resterend);
@@ -572,6 +581,7 @@ export class Schermen {
       }
       return;
     }
+    if (e.code === 'KeyN' && !e.repeat && !this.nieuw.hidden && !this.sTop.hidden) { e.preventDefault(); e.stopPropagation(); this.nieuweRonde(); return; }
     // Toeschouwer: 0 = speler volgen aan/uit (de hotbar gebruikt alleen 1-9).
     if (this.isToekijk && cijfer && cijfer[1] === '0') { e.preventDefault(); e.stopPropagation(); this.cb.geluid?.('ui_vak'); this.cb.opModus?.(); return; }
     if (this.hb && !this.sHb.hidden && cijfer && cijfer[1] !== '0') {

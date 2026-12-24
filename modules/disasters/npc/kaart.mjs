@@ -9,7 +9,7 @@
 // denkt er altijd maar één tegelijk.
 
 export const STA = { onbekend: 0, dicht: 1, grond: 2, water: 40, ladder: 41 };   // grond … grond+15: hoogte in 1/16 blok
-export const STAP = { loop: 0, spring: 1, val: 2, gat: 3, klim: 4, zwem: 5 };
+export const STAP = { loop: 0, spring: 1, val: 2, gat: 3, klim: 4, zwem: 5, zweef: 6 };
 
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 const SPRONG = 1.2;      // zo hoog kom je met een sprong (1,25, met een beetje speling)
@@ -17,6 +17,8 @@ const OPSTAP = 0.6;
 const LIJF = 1.8;
 export const VAL_MAX = 14;   // verder laat een NPC zich nooit met opzet vallen
 const EPS = 1e-3;
+const BEGIN = [];        // waar begin je te zweven als je half in een andere cel zit: dichtstbij eerst
+for (const dy of [0, 1, -1, 2]) for (const dx of [0, 1, -1]) for (const dz of [0, 1, -1]) BEGIN.push([dx, dy, dz]);
 
 export class Kaart {
   constructor(world, tabel) {
@@ -26,9 +28,14 @@ export class Kaart {
     this.doodWater = world.header.markers?.doodWater ?? -1;   // water tot en met deze laag is meteen dodelijk (Oil Rig)
     const n = world.blocks.length;
     this.staat = new Uint8Array(n);
+    this.lucht = new Uint8Array(n);   // voor Gravity Shift: past een lijf in deze cel? (0 = nog niet bekeken, 1 = nee, 2 = ja)
     // Per bloksoort: de kaders die iemand in het midden van de cel raken ([onder, boven]) en wat het is.
     this.mid = tabel.map(t => t.boxes.filter(b => b[0] < 0.8 && b[3] > 0.2 && b[2] < 0.8 && b[5] > 0.2).map(b => [b[1], b[4]]));
     this.top = Float32Array.from(this.mid, l => l.reduce((h, b) => Math.max(h, b[1]), -1));
+    // Dunne dingen op de rand van een cel (een open luik, een deur): je staat er vrij naast, maar kunt er niet doorheen.
+    // Per bloksoort en kant (+x, -x, +z, -z) de hoogtes [onder, boven].
+    const smal = b => !(b[0] < 0.8 && b[3] > 0.2 && b[2] < 0.8 && b[5] > 0.2);
+    this.kant = tabel.map(t => { const l = t.boxes.filter(smal); return l.length ? [0, 1, 2, 3].map(d => { const a = d < 2 ? 0 : 2, o = 2 - a; return l.filter(b => (d & 1 ? b[a] < 0.2 : b[a + 3] > 0.8) && b[o] < 0.8 && b[o + 3] > 0.2).map(b => [b[1], b[4]]); }) : null; });
     this.nat = Uint8Array.from(tabel, t => (t.liquid ? (t.hot ? 2 : 1) : 0));
     this.klim = Uint8Array.from(tabel, t => (t.climb ? 1 : 0));
     // Werkgeheugen van zoek().
@@ -52,9 +59,9 @@ export class Kaart {
 
   /** Dit blok is veranderd: de plekken er vlak boven en onder opnieuw bekijken. */
   vergeet(x, y, z) {
-    for (let q = Math.max(0, y - 2); q <= Math.min(this.sy - 1, y + 2); q++) this.staat[(q * this.sz + z) * this.sx + x] = 0;
+    for (let q = Math.max(0, y - 2); q <= Math.min(this.sy - 1, y + 2); q++) { const i = (q * this.sz + z) * this.sx + x; this.staat[i] = 0; this.lucht[i] = 0; }
   }
-  vergeetAlles() { this.staat.fill(0); }
+  vergeetAlles() { this.staat.fill(0); this.lucht.fill(0); }
 
   /** Wat voor plek is dit? (STA) */
   sta(x, y, z) {
@@ -88,6 +95,22 @@ export class Kaart {
       for (let k = 0; k < l.length; k++) if (y + l[k][1] > lo && y + l[k][0] < hi) return false;
     }
     return true;
+  }
+
+  /** Kun je van deze kolom recht naar de buur in richting d (0-3), met je lijf tussen de hoogtes lo en hi? */
+  over(x, z, d, lo, hi) {
+    const nx = x + DX[d], nz = z + DZ[d];
+    for (let y = Math.floor(lo); y < hi; y++) {
+      const a = this.kant[this.blok(x, y, z)], b = this.kant[this.blok(nx, y, nz)];
+      if (a) for (const q of a[d]) if (y + q[1] > lo && y + q[0] < hi) return false;
+      if (b) for (const q of b[d ^ 1]) if (y + q[1] > lo && y + q[0] < hi) return false;
+    }
+    return true;
+  }
+  /** Schuin naar richting d (4-7): langs beide hoeken. */
+  overSchuin(x, z, d, lo, hi) {
+    const a = DX[d] > 0 ? 0 : 1, b = DZ[d] > 0 ? 2 : 3;
+    return this.over(x + DX[a], z, b, lo, hi) && this.over(x, z + DZ[b], a, lo, hi);
   }
 
   /** Eerste plek om te landen vanaf (x, z) op hoogte h, hooguit diep omlaag. Index of -1. */
@@ -218,6 +241,8 @@ export class Kaart {
           if (dh > hoogst - h + EPS) continue;
           if (!this.vrij(nx, nz, Math.max(nh, Math.min(h, nh + 1)) + EPS, Math.max(h, nh) + LIJF)) { if (dh <= 0) { dicht = true; break; } continue; }
           if (dh > OPSTAP && !this.vrij(x, z, h + LIJF - EPS, nh + LIJF)) continue;   // hoofd tegen het plafond
+          const lo = Math.max(h, nh) + EPS;
+          if (!(recht ? this.over(x, z, d, lo, lo + LIJF - 0.01) : this.overSchuin(x, z, d, lo, lo + LIJF - 0.01))) { if (dh <= 0) { dicht = true; break; } continue; }   // een open luik ertussen
           gevonden = true;
           if (!recht && (dh > OPSTAP || dh < -1.1)) break;                             // schuin springen of vallen: te slordig
           if (recht && Math.abs(dh) <= OPSTAP) zij |= DX[d] > 0 ? 1 : DX[d] < 0 ? 2 : DZ[d] > 0 ? 4 : 8;
@@ -237,6 +262,7 @@ export class Kaart {
           const gx = x + DX[d] * q, gz = z + DZ[d] * q;
           if (gx < 0 || gz < 0 || gx >= sx || gz >= sz) break;
           const tx = x + DX[d] * (q - 1), tz = z + DZ[d] * (q - 1), hy = Math.floor(h + 0.01);
+          if (!this.over(tx - DX[d], tz - DZ[d], d, h + 0.05, h + LIJF + 0.9) || !this.over(tx, tz, d, h + 0.05, h + LIJF + 0.9)) break;
           if (!this.vrij(tx, tz, h + 0.05, h + LIJF + 0.9) || this.fataal(tx, hy, tz) || this.fataal(tx, hy + 1, tz) || this.fataal(tx, hy + 2, tz)) break;
           let raak = false;
           for (let ny = Math.min(this.sy - 1, Math.floor(h + 1 + EPS)); ny >= Math.max(0, Math.floor(h) - 3); ny--) {
@@ -253,6 +279,50 @@ export class Kaart {
       }
     }
     return this.n;
+  }
+
+  /** Past een zwevend lijf in deze cel (los van de vloer)? Niet in lava. */
+  ruim(x, y, z) {
+    if (!this.binnen(x, y, z)) return false;
+    const i = this.i(x, y, z);
+    return (this.lucht[i] ||= this.vrij(x, z, y + 0.05, y + 0.1 + LIJF) && !this.fataal(x, y, z) && !this.fataal(x, y + 1, z) && !this.fataal(x, y - 1, z) ? 2 : 1) === 2;
+  }
+
+  /** Zoals zoek(), maar vliegend (Gravity Shift): alle kanten op door de lucht. */
+  zoekZweef(p, kost, max) {
+    const beurt = ++this.beurt;
+    this.nHoop = 0; this.n = 0;
+    const x0 = Math.floor(p.x), z0 = Math.floor(p.z), y0 = Math.max(0, Math.min(this.sy - 1, Math.floor(p.y + 0.2)));
+    let start = -1;
+    for (const [dx, dy, dz] of BEGIN) if (this.ruim(x0 + dx, y0 + dy, z0 + dz)) { start = this.i(x0 + dx, y0 + dy, z0 + dz); break; }
+    if (start < 0) return 0;
+    this.stempel[start] = beurt; this.g[start] = 0; this.tijd[start] = 0; this.van[start] = -1; this.stap[start] = STAP.zweef;
+    this.duw(start, 0);
+    while (this.nHoop && this.n < max) {
+      const i = this.pak();
+      if (this.klaar[i] === beurt) continue;
+      this.klaar[i] = beurt; this.lijst[this.n++] = i;
+      const [x, y, z] = this.xyz(i);
+      let zij = 0;
+      for (let d = 0; d < 10; d++) {
+        const nx = x + (d < 8 ? DX[d] : 0), nz = z + (d < 8 ? DZ[d] : 0), ny = y + (d === 8 ? 1 : d === 9 ? -1 : 0);
+        if (d >= 4 && d < 8 && (!(zij & (DX[d] > 0 ? 1 : 2)) || !(zij & (DZ[d] > 0 ? 4 : 8)))) continue;
+        if (!this.ruim(nx, ny, nz) || (d < 4 ? !this.over(x, z, d, y + 0.05, y + 1.95) : d < 8 && !this.overSchuin(x, z, d, y + 0.05, y + 1.95))) continue;
+        if (d < 4) zij |= 1 << d;
+        const n = this.i(nx, ny, nz);
+        if (this.klaar[n] === beurt) continue;
+        const duur = d < 4 ? 4.6 : d < 8 ? 6.5 : 4.6, t = this.tijd[i] + duur, g = this.g[i] + duur + kost(nx, ny, nz, ny + 0.1, t);
+        if (this.stempel[n] === beurt && this.g[n] <= g) continue;
+        this.stempel[n] = beurt; this.g[n] = g; this.tijd[n] = t; this.van[n] = i; this.stap[n] = STAP.zweef;
+        this.duw(n, g);
+      }
+    }
+    return this.n;
+  }
+  padZweef(i) {
+    const uit = [];
+    for (let k = 0; k < 400 && i >= 0 && this.van[i] >= 0; k++) { const [x, y, z] = this.xyz(i); uit.push({ i, x: x + 0.5, y: y + 0.1, z: z + 0.5, stap: STAP.zweef }); i = this.van[i]; }
+    return uit.reverse();
   }
 
   bereikt(i) { return i >= 0 && this.klaar[i] === this.beurt; }

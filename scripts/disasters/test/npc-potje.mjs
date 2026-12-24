@@ -46,18 +46,20 @@ for (let g = 0; g < +potjes; g++) {
   const tik = () => { virt += 50; basis = echt(); nu += 50; lobby.tick(nu); const t0 = echt(); team?.tik(); const d = echt() - t0; if (lobby.fase === 'spel') { tNpc += d; tMax = Math.max(tMax, d); npcTik.push(d); } };
   while (lobby.fase !== 'laden') tik();
   lobby.bericht('mens', { t: 'npcs', aan: true });
-  const stil = [], vorig = new Map();
+  const stil = [], vorig = new Map(), sprong = new Map(), buk = new Map();   // sprong, buk: ticks per NPC (alleen TRACE)
+  const y0 = new Map(), klim = new Map(), stijlen = {};   // beginhoogte en hoogste klim per NPC; stijlen: [seconden, blokken gelopen, som hoogte]
   let secs = 0, stilSecs = 0;   // hoeveel seconden stond een NPC (bijna) stil?
   while (!klaar && nu < 600e3) {
     tik();
     if (lobby.fase === 'laden') lobby.bericht('mens', { t: 'geladen', map: kaart.id, ronde: lobby.ronde });
     if (lobby.fase === 'spel' && !begin) { begin = nu; lobby.dood(mens, 'test'); if (ids) for (const id of ids) if (!lobby.rampen.start(id)) fouten.add(`ramp ${id} start niet`); }
-    if (lobby.fase === 'spel' && nu % 1000 === 0) for (const n of team.npcs.values()) if (n.leeft) { const q = vorig.get(n.id), p = n.p.pos; if (q) { secs++; if (Math.hypot(p.x - q.x, p.z - q.z) < 0.6) stilSecs++; } vorig.set(n.id, { x: p.x, z: p.z }); }
-    if (lobby.fase === 'spel' && process.env.TRACE && nu % 1000 === 0) for (const n of team.npcs.values()) if (n.leeft) stil.push([n.id, (nu - begin) / 1000, +n.p.pos.x.toFixed(1), +n.p.pos.y.toFixed(1), +n.p.pos.z.toFixed(1), n.p.health, n.brein.pad.length, +(n.brein.nood || 0).toFixed(1)]);
+    if (lobby.fase === 'spel' && nu % 1000 === 0) for (const n of team.npcs.values()) if (n.leeft) { const q = vorig.get(n.id), p = n.p.pos; if (q) { const d = Math.hypot(p.x - q.x, p.z - q.z), st = stijlen[n.stijl.naam] ||= [0, 0, 0]; secs++; if (d < 0.6) stilSecs++; st[0]++; st[1] += d; st[2] += p.y - y0.get(n.id); klim.set(n.id, Math.max(klim.get(n.id) || 0, p.y - y0.get(n.id))); } else y0.set(n.id, p.y); vorig.set(n.id, { x: p.x, z: p.z }); }
+    if (process.env.TRACE) for (const n of team?.npcs.values() || []) if (n.leeft) { if (!n.p.onGround) sprong.set(n.id, (sprong.get(n.id) || 0) + 1); if (n.p.sneaking) buk.set(n.id, (buk.get(n.id) || 0) + 1); }
+    if (lobby.fase === 'spel' && process.env.TRACE && nu % 1000 === 0) for (const n of team.npcs.values()) if (n.leeft) stil.push([n.id, (nu - begin) / 1000, +n.p.pos.x.toFixed(1), +n.p.pos.y.toFixed(1), +n.p.pos.z.toFixed(1), n.p.health, n.brein.pad.length, +(n.brein.nood || 0).toFixed(1), n.stijl.naam, n.brein.pad[0]?.stap ?? -1, n.brein.reis ? 1 : 0, sprong.get(n.id) || 0, buk.get(n.id) || 0]);
   }
   npcTik.sort((a, b) => a - b);
   uit.push({ map: mapId, zaad, golven, duur: Math.round((nu - begin) / 1000), speltijd: lobby.speltijd, over: klaar?.overlevers.length, n: klaar ? klaar.deelnemers - 1 : 0, doden,
-    stilPct: Math.round(100 * stilSecs / Math.max(1, secs)), ms: +(tNpc / npcTik.length).toFixed(2), p99: +npcTik[npcTik.length * 0.99 | 0].toFixed(1), max: +tMax.toFixed(1), stil: process.env.TRACE ? stil : undefined });
+    klim: +([...klim.values()].reduce((a, b) => a + b, 0) / Math.max(1, klim.size)).toFixed(1), stijlen, stilPct: Math.round(100 * stilSecs / Math.max(1, secs)), ms: +(tNpc / npcTik.length).toFixed(2), p99: +npcTik[npcTik.length * 0.99 | 0].toFixed(1), max: +tMax.toFixed(1), stil: process.env.TRACE ? stil : undefined });
 }
 console.log(JSON.stringify({ uit, fouten: [...fouten] }));
 process.exit(0);

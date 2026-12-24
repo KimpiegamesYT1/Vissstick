@@ -38,17 +38,47 @@ function lobby(cfg = {}, maps = MAPS) {
   check('één worker, die weet wie er zijn', t.npcs.length === 1 && t.npcs[0].laatste.spelers.filter(s => s.npc).length === 19);
   check('wachten tot de NPC\'s de map hebben', t.l.fase === 'laden');
   t.npcs[0].terug.klaar(t.l.ronde); check('en dan meteen door', t.l.fase === 'verspreiden');
-  // Een tweede mens krijgt gewoon een plek, en mag niet over de NPC's beslissen.
-  const b = t.kom('bob', { gast: true }); t.tik(0.1);
-  check('mens krijgt de plek van een NPC', t.l.spelers.size === 20 && t.aantal() === 18);
-  check('de ander beslist niet mee', t.toestand(b).magNpcs === false && t.toestand(a).magNpcs === true);
-  t.l.bericht('bob', { t: 'npcs', aan: false }); check('bob kan ze niet wegsturen', t.aantal() === 18);
-  while (t.l.fase !== 'stemmen') t.tik(1);
-  check('tijdens het stemmen alleen mensen', t.l.spelers.size === 2 && !t.aantal()); t.tik(0.1);
-  check('de worker is dan gestopt', t.npcs[0].gestopt);
+  // Er komt een mens bij: de NPC's gaan er meteen uit.
+  t.kom('bob', { gast: true }); t.tik(0.1);
+  check('mens erbij in het verspreiden: NPC\'s meteen weg', t.l.spelers.size === 2 && !t.aantal() && t.npcs[0].gestopt && !t.l.npcAan, t.l.spelers.size);
+  check('en dat staat in beeld', a.some(m => m.t === 'npcsweg' && m.naam === 'bob' && !m.nieuw));
+  t.l.bericht('anna', { t: 'npcs', aan: true }); check('met twee mensen niet aan te zetten', t.aantal() === 0);
   while (t.l.fase !== 'laden') t.tik(0.5);
-  t.tik(0.1); check('met twee mensen geen NPC\'s en geen vraag', !t.aantal() && !t.toestand(a).npcVraag && !t.l.npcAan);
-  t.l.bericht('anna', { t: 'npcs', aan: true }); check('en ook niet aan te zetten', t.aantal() === 0);
+  t.tik(0.1); check('met twee mensen geen NPC\'s en geen vraag', !t.aantal() && !t.toestand(a).npcVraag);
+  t.l.leave('bob'); t.tik(0.1); check('weer alleen: meteen opnieuw de vraag', t.toestand(a).npcVraag === true);
+}
+// Een ronde met NPC's die loopt.
+const metNpcs = (cfg = {}) => {
+  const t = lobby(cfg), a = t.kom('anna'); t.tik(10.2);
+  t.l.bericht('anna', { t: 'npcs', aan: true }); t.tik(0.1);
+  t.l.bericht('anna', { t: 'geladen', map: 'a', ronde: t.l.ronde }); t.npcs[0].terug.klaar(t.l.ronde); t.tik(3.2);
+  return { t, a };
+};
+{
+  const { t, a } = metNpcs(), ronde = t.l.ronde;
+  const b = t.kom('bob'); t.tik(0.1);
+  check('mens erbij in het spel: NPC\'s meteen weg, bob kijkt toe', t.l.fase === 'spel' && !t.aantal() && t.npcs[0].gestopt && t.l.spelers.get('bob').rol === 'toeschouwer');
+  check('de ronde is dan zo klaar', t.l.eindigt - t.nu <= 4000 && t.l.deelnemers === 1 && a.some(m => m.t === 'npcsweg' && m.nieuw), t.l.eindigt - t.nu);
+  while (t.l.fase !== 'spel' || t.l.ronde === ronde) { t.tik(0.5); if (t.l.fase === 'laden') for (const id of ['anna', 'bob']) t.l.bericht(id, { t: 'geladen', map: 'a', ronde: t.l.ronde }); }
+  check('volgende ronde: samen, zonder NPC\'s', t.l.deelnemers === 2 && !t.aantal() && t.l.spelers.get('bob').levend && !!b);
+  t.l.leave('bob'); while (t.l.fase !== 'laden') t.tik(0.5);
+  t.tik(0.1); check('bob weg: de volgende ronde weer de vraag', t.toestand(a).npcVraag === true);
+}
+{
+  const { t, a } = metNpcs();
+  t.l.bericht('anna', { t: 'nieuweronde' }); t.tik(0.1);
+  check('levend: geen nieuwe ronde', t.l.fase === 'spel' && t.toestand(a).nieuweRonde === false);
+  t.l.bericht('anna', { t: 'dood', oorzaak: 'val' }); t.tik(0.1);
+  check('dood met alleen NPC\'s: de knop', t.toestand(a).nieuweRonde === true);
+  t.l.bericht('anna', { t: 'nieuweronde' });
+  check('en dan meteen weer stemmen', t.l.fase === 'stemmen' && !t.aantal() && t.l.spelers.get('anna').rol === 'speler', t.l.fase);
+  t.tik(10.2); check('daarna weer een volle lobby', t.l.fase === 'laden' && t.aantal() === 19);
+}
+{
+  const t = lobby(), a = t.kom('anna'), b = t.kom('bob'); t.tik(10.2);
+  for (const id of ['anna', 'bob']) t.l.bericht(id, { t: 'geladen', map: 'a', ronde: t.l.ronde });
+  t.tik(3.2); t.l.bericht('anna', { t: 'dood', oorzaak: 'val' }); t.tik(0.1); t.l.bericht('anna', { t: 'nieuweronde' });
+  check('met een levende mens kan het niet', t.l.fase === 'spel' && t.toestand(a).nieuweRonde === false && !!b);
 }
 {
   const t = lobby(), a = t.kom('anna'); t.tik(10.2);
@@ -86,6 +116,31 @@ function lobby(cfg = {}, maps = MAPS) {
 }
 check('namen: ook als ze op zijn', new Set(kiesNamen(60)).size === 60);
 
+// Van alles door elkaar: spelers die komen en gaan, ja, nee, doodgaan en opnieuw beginnen. Altijd: geen NPC's met twee mensen.
+{
+  let zaad = 7; const rnd = () => { zaad = (zaad * 1103515245 + 12345) & 0x7fffffff; return zaad / 0x7fffffff; };
+  const t = lobby(), wie = ['a', 'b', 'c'], stuk = []; let metNpc = 0, vragen = 0;
+  for (let k = 0; k < 6000 && stuk.length < 3; k++) {
+    const id = wie[Math.floor(rnd() ** 4 * 3)], s = t.l.spelers.get(id), r = rnd();
+    if (!s?.verbonden) { if (r < 0.1) t.kom(id, { gast: rnd() < 0.5 }); }
+    else if (r < (id === 'a' ? 0.002 : 0.06)) t.l.leave(id);
+    else if (r < 0.3) t.l.bericht(id, { t: 'geladen', map: 'a', ronde: t.l.ronde });
+    else if (r < 0.4) t.l.bericht(id, { t: 'npcs', aan: rnd() < 0.7 });
+    else if (r < 0.43) t.l.bericht(id, { t: 'dood', oorzaak: 'val' });
+    else if (r < 0.46) t.l.bericht(id, { t: 'nieuweronde' });
+    const n = t.npcs.at(-1); if (n && !n.gestopt && rnd() < 0.3) n.terug.klaar(t.l.ronde);
+    t.tik(0.25);
+    const mensen = t.l.mensen().length, npc = t.aantal(), lopend = t.npcs.filter(x => !x.gestopt).length;
+    if (npc) metNpc++; if (mensen === 1 && t.l.vraagNpcs(t.l.mensen()[0])) vragen++;
+    if (npc && mensen !== 1) stuk.push(`${npc} NPC's met ${mensen} mensen (${t.l.fase})`);
+    if (lopend > (npc ? 1 : 0)) stuk.push(`${lopend} workers bij ${npc} NPC's (${t.l.fase})`);
+    if (t.l.spelers.size > 20) stuk.push('te vol');
+    if (t.l.fase === 'spel' && !t.l.levenden()) stuk.push('spel zonder levenden');
+  }
+  check('komen en gaan: altijd kloppend', !stuk.length, stuk.join(' | '));
+  check('en alles kwam voor', metNpc > 100 && vragen > 20, `${metNpc} ${vragen}`);
+}
+
 // ---------- De echte worker: laden, lopen, sterven en stoppen ----------
 async function worker() {
   const maps = laadMaps(path.join(__dirname, '../../web/disasters/maps')).filter(m => m.id === 'castle'), log = [];
@@ -117,7 +172,8 @@ async function worker() {
 const potje = (map, ramp, duur) => new Promise(klaar => execFile(process.execPath, [path.join(__dirname, 'test/npc-potje.mjs'), map, '5', '1', ramp, String(duur)],
   { maxBuffer: 1 << 24 }, (e, uit) => { try { klaar(JSON.parse(uit)); } catch { klaar({ uit: [], fouten: [String(e || 'geen uitvoer')] }); } }));
 async function kwaliteit() {
-  const lijst = [['castle', 'overstroming', 175, 0.7], ['paradise', 'zuurregen', 45, 0.8], ['gondola', 'meteoren', 45, 0.8], ['castle', 'vloerlava', 30, 0.5], ['complex', 'laserveger', 40, 0.8], ['area-51', 'zinkgat', 45, 0.8]];
+  const lijst = [['castle', 'overstroming', 175, 0.7], ['paradise', 'zuurregen', 45, 0.8], ['gondola', 'meteoren', 45, 0.8], ['castle', 'vloerlava', 30, 0.5], ['complex', 'laserveger', 40, 0.8], ['area-51', 'zinkgat', 45, 0.8],
+    ['paradise', 'gravityshift', 35, 0.9], ['castle', 'blackout', 45, 0.9], ['complex', 'zuivering', 80, 0.4]];
   const uit = [];
   await Promise.all([0, 1].map(async () => { while (lijst.length) { const [m, r, d, min] = lijst.shift(); uit.push([m, r, min, await potje(m, r, d)]); } }));
   for (const [m, r, min, j] of uit) {
@@ -125,6 +181,12 @@ async function kwaliteit() {
     check(`${r} op ${m}: genoeg overlevers`, p && p.over / p.n >= min, p ? `${p.over} van ${p.n}` : 'geen potje');
     check(`${r} op ${m}: zonder fouten`, !j.fouten.length, j.fouten.join(' | ').slice(0, 500));
     if (p) check(`${r} op ${m}: ze blijven in beweging`, p.stilPct < 40, `${p.stilPct}% stil`);
+    if (p && r === 'gravityshift') check('Gravity Shift: ze vliegen echt', p.klim > 8, `gemiddeld ${p.klim} blokken omhoog`);
+    if (p && r === 'blackout') {
+      check('ze gaan ook torens en daken op', p.klim > 8, `gemiddeld ${p.klim} blokken omhoog`);
+      const h = n => p.stijlen[n][2] / p.stijlen[n][0];
+      check('de stijlen verschillen: een klimmer zit hoger dan een voorzichtige', Object.keys(p.stijlen).length === 10 && h('klimmer') > h('voorzichtig') + 3, `${h('klimmer').toFixed(1)} ${h('voorzichtig').toFixed(1)}`);
+    }
     if (p) check(`${r} op ${m}: niet te zwaar`, p.ms < 25, `${p.ms} ms per tick`);
   }
 }

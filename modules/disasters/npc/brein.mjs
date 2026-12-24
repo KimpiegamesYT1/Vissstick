@@ -31,7 +31,9 @@ export class Brein {
     this.vast = 0; this.vastPlek = null; this.mis = new Map();   // plek -> tick tot wanneer we die mijden (daar bleven we hangen)
     this.klapNa = 0; this.vecht = false; this.prooi = null; this.itemNa = 0; this.pech = new Map();
     this.zwerf = null; this.kijkDoel = null; this.draaiRest = 0; this.springTot = 0; this.opdracht = null; this.lucht = null; this.warm = 0;
-    this.moed = 0.3 + 0.7 * this.rnd();
+    this.stijl = this.npc.stijl; this.moed = this.stijl.moed;
+    this.kuier = false; this.kuierNa = 0; this.rustig = true; this.vriend = null; this.reis = null; this.geweest = []; this.nRampen = 0; this.vlucht = false;
+    this.zweefde = false; this.zweefY = null; this.zweefNa = 0;
     this.wissel = Math.floor(this.rnd() * 7);
     this.spoor = []; this.pauzeTot = 0; this.pauzeNa = 0; this.speelNa = 0; this.sluipTot = 0;   // niet blijven hangen (zie levendig)
     this.route = null; this.routeNa = 0;   // de grote lijn naar een veilige plek ver weg: plek -> kosten vanaf het begin
@@ -39,7 +41,7 @@ export class Brein {
   /** Net gespawnd: iedereen kiest zijn eigen kant op. */
   begin() { this.pad = []; this.doel = -1; this.laatst = -99; this.haast = 1; this.lucht = null; this.zwerf = { hoek: this.rnd() * PI2, tot: this.npc.team.t + 160 + this.rnd() * 160, trek: 1.4 }; }
   verplaatst() { this.route = null; this.routeNa = 0; this.pad = []; this.doel = -1; this.haast = 3; this.lucht = null; }
-  geraakt(e) { this.haast = Math.max(this.haast, 2); if (e.cause === 'pvp' || e.cause === 'weerwolf' || e.cause === 'zuivering') this.boosTot = this.npc.team.t + 100; }
+  geraakt(e) { this.reis = null; this.haast = Math.max(this.haast, 2); if (e.cause === 'pvp' || e.cause === 'weerwolf' || e.cause === 'zuivering') this.boosTot = this.npc.team.t + 100; }
 
   ramp(id) { return this.npc.manager.active.get(id)?.state || null; }
   /** Pech: een foutje dat eens in de zoveel keer gebeurt, vaker bij wie minder goed is. Eén worp per sleutel. */
@@ -52,6 +54,7 @@ export class Brein {
 
   wil(t) {
     const p = this.p;
+    if (p.gravityShift !== this.zweefde) { this.zweefde = p.gravityShift; this.pad = []; this.route = this.reis = null; this.haast = 2; this.zweefNa = 0; }
     if (!p.onGround && !p.inLiquid && !p.onLadder && !p.gravityShift) return false;   // in de lucht: eerst landen
     const sinds = t - this.laatst;
     if (this.haast >= 2) return sinds >= 2 + Math.round((1 - this.npc.kunde) * 8);
@@ -68,10 +71,11 @@ export class Brein {
     // Verdwijnende grond: pas verder als het moet, dan blijft er het langst iets over.
     if (g.ren && nood < 2 && !this.pad.length && p.onGround && g.rest(p.pos) > 12 && this.gevaarElders(g) < 2) return;
     this.kiesProoi(t);
+    if (p.gravityShift) { this.denkZweef(t, g); return; }
     const start = kaart.plekVan(p.pos);
     if (start < 0) { this.pad = []; this.doel = -1; this.kant = this.eruit(); return; }
     this.kant = null;
-    const punt = TICK_PER_PUNT * (1 + 1.6 * (1 - p.health / 20)) * (p.maxHealth < 20 ? 1.3 : 1);
+    const punt = TICK_PER_PUNT * (1 + 1.6 * (1 - p.health / 20)) * (p.maxHealth < 20 ? 1.3 : 1) * (g.schuil ? 1 : this.stijl.zorg), st = this.stijl;
     const { langs, blijf } = g;
     const o = this.ramp('vissstickzegt')?.opdracht;
     if (o && !o.zegt && o.soort === 'spring' && !this.foutje('vz' + team.t % 1e6, 0)) { g.spring = 0; g.gaten = 0; }
@@ -82,14 +86,18 @@ export class Brein {
       return e >= 18 ? 900 : e * punt;
     };
     // Het gevaar is groter dan wat je om je heen kunt overzien (water dat stijgt, een zinkgat): eerst de grote lijn.
-    if (g.ver && !g.kort) this.planRoute(start, kost, g, t, punt);
-    else this.route = null;
+    // En als er niets is: een uitstapje naar een toren, een dak of de andere kant van de map.
+    const levend = !g.ren && !g.kort && t > this.pauzeTot;
+    if (!g.ver) this.vlucht = false;
+    if (g.ver && !g.kort) { if (!this.vlucht) { this.vlucht = true; this.route = this.reis = null; this.routeNa = t; } this.planRoute(start, kost, g, t, punt); }
+    else if (g.ren || g.kort || g.schuil || (this.prooi && H(this.prooi.zicht.x - p.pos.x, (this.prooi.zicht.y - p.pos.y) * 2, this.prooi.zicht.z - p.pos.z) < 16)) this.route = this.reis = null;
+    else this.opReis(start, kost, g, t, punt, nood, this.prooi?.zicht);
     const max = g.kort ? 260 : g.beweeg || this.zwerf ? 620 : 420;
     const n = kaart.zoek(start, this.mis.size ? this.metMis(kost, t) : kost, { max, spring: p.springenUit ? 0 : g.spring, gaten: g.gaten, val: p.health > 8 ? 14 : 8 });
 
     // Alle bereikte plekken een cijfer geven; van de beste ook de dure dingen bekijken.
-    const levend = !g.ren && !g.kort && t > this.pauzeTot, spoor = this.spoor, saaiMax = team.eindfase && g.route ? 12 : 15 + 45 * p.health / 20;   // gewond of het water komt: liever veilig dan bezig
-    const zw = levend ? this.zwerfNu(t) : null, bonus = this.doelen(t, punt);
+    const spoor = this.spoor, saaiMax = team.eindfase && g.route ? 12 : 15 + 45 * p.health / 20;   // gewond of het water komt: liever veilig dan bezig
+    const zw = levend && !this.reis ? this.zwerfNu(t) : null, vriend = levend && st.volg && !g.schuil ? this.zoekVriend() : null, bonus = this.doelen(t, punt);
     const best = [], K = 14, route = this.route, hierR = route?.get(start) ?? this.routeBij ?? 0;
     let grens = Infinity, opRoute = 0;
     const { sx, laag } = kaart, zaad = (npc.id.length * 31 + (t / 90 | 0)) * 7919 + this.wissel * 104729;
@@ -106,7 +114,10 @@ export class Brein {
         c -= kaart.tijd[i] * 0.65;
         let saai = 0;
         for (const q of spoor) { const d = Math.abs(mx - q.x) + Math.abs(mz - q.z); if (d < 6) saai += (6 - d) * 2.2; }
-        c += saai > saaiMax ? saaiMax : saai;
+        c += (saai > saaiMax ? saaiMax : saai) * (vriend ? 0.5 : 1);
+        // Boven aangekomen: niet meteen weer naar beneden.
+        if (st.hoog > 0.3 && !this.reis && !g.schuil && h < p.pos.y - 1) c += Math.min(60, (p.pos.y - h) * 9 * st.hoog);
+        if (vriend) { const d = H(mx - vriend.x, (h - vriend.y) * 1.5, mz - vriend.z); c += Math.min(26, Math.abs(d - 3.2)) * 6; }
       }
       if (s === STA.water) c += 25; else if (s === STA.ladder) c += 30;
       const ver = H(mx - p.pos.x, mz - p.pos.z);
@@ -115,7 +126,7 @@ export class Brein {
       if (zw) c -= ((mx - p.pos.x) * zw.x + (mz - p.pos.z) * zw.z) * 3.4;
       c += (((Math.imul((x >> 2) * 73856093 ^ (z >> 2) * 19349663 ^ zaad, 2654435761) >>> 0) / 4294967296) - 0.5) * 22;
       if (i === this.doel) c -= 16;
-      if (route) { const r = route.get(i); if (r !== undefined) { opRoute++; if (r > hierR) c -= (r - hierR) * 2.4 + 20; } }
+      if (route) { const r = route.get(i); if (r !== undefined) { opRoute++; if (r > hierR) c -= this.reis ? Math.min(150, (r - hierR) * 1.6 + 30) : (r - hierR) * 2.4 + 20; } }
       for (const b of bonus) { const d = H(mx - b.x, (h - b.y) * 1.5, mz - b.z); if (d < b.r) c -= b.w * (1 - d / b.r); }
       if (best.length < K || c < best[best.length - 1][0]) {
         let q = best.length < K ? best.length : K - 1;
@@ -135,6 +146,7 @@ export class Brein {
       for (const f of g.duur) e += f(b[2], b[3], b[4]);
       c += e * punt;
       for (const a of team.npcs.values()) if (a !== npc && a.leeft && a.brein.doelPunt) { const d = H(a.brein.doelPunt.x - b[2], a.brein.doelPunt.z - b[4]); if (d < 2.2) c += (2.2 - d) * 12; }
+      if (levend && st.ruimte && !g.schuil) c += this.gezelschap(b[2], b[4]) * st.ruimte * 12;
       if (c < wc) { wc = c; win = b; }
     }
     if (route) { if (!opRoute) { this.route = null; this.routeNa = Math.min(this.routeNa, t + 10); } else this.routeBij = hierR; }
@@ -143,6 +155,7 @@ export class Brein {
     this.pad = paden ? win[5] : kaart.pad(win[1]);
     if (g.ren && (n < 4 || (n < 14 && win[0] > 150))) this.kant = this.eruit(start);   // op een eilandje: desnoods door de lava heen
     this.start = start;
+    if (this.reis && !this.pad.length && levend) { this.geweest.push(this.reis); this.reis = null; this.routeNa = t + 20; }   // verder komt hij niet: iets anders
     // Hoe erg is het hier, en hoe erg op de beste plek? Voor de parel en het lanceerplatform.
     this.nood = this.gevaarHier(g, win[2], win[3], win[4]);
     this.redMet(t, punt);
@@ -152,7 +165,7 @@ export class Brein {
     if (t < this.routeNa) return;
     const { kaart, p } = this;
     this.routeNa = t + 90 + Math.floor(this.rnd() * 50);
-    const n = kaart.zoek(start, this.mis.size ? this.metMis(kost, t) : kost, { max: 14000, spring: p.springenUit ? 0 : g.spring, gaten: g.gaten, val: p.health > 8 ? 14 : 8 });
+    const n = this.zoekVer(start, kost, g, t);
     let best = -1, bc = Infinity;
     const stap = n > 5000 ? 3 : 1, anders = this.npc.team.npcs;
     for (let j = 0; j < n; j += stap) {
@@ -169,6 +182,12 @@ export class Brein {
       }
     }
     if (best < 0) { this.route = null; return; }
+    this.zetRoute(start, best);
+  }
+  zoekVer(start, kost, g, t, max = 14000) { const p = this.p; return this.kaart.zoek(start, this.mis.size ? this.metMis(kost, t) : kost, { max, spring: p.springenUit ? 0 : g.spring, gaten: g.gaten, val: p.health > 8 ? 14 : 8 }); }
+  /** De weg van de laatste zoek() naar deze plek onthouden als grote lijn. */
+  zetRoute(start, best) {
+    const { kaart } = this;
     this.routeDoel = best;
     const r = this.route = new Map([[start, 0]]);
     let q = best;
@@ -176,6 +195,124 @@ export class Brein {
     for (let k = 0; k < 900 && q >= 0 && q !== start; k++) { lijn.push(q); q = kaart.van[q]; }
     for (const i of lijn.reverse()) r.set(i, kaart.g[i] - 0 > 0 ? Math.min(kaart.g[i], (r.size + 1) * 9) : 0);
     this.routeBij = 0;
+  }
+
+  // ---------- Uitstapjes ----------
+
+  /** Loopt er een uitstapje, of is het tijd voor een nieuw? Waarheen hangt af van zijn stijl (stijl.mjs). */
+  opReis(start, kost, g, t, punt, nood, jacht = null) {
+    const st = this.stijl, { p, kaart, reis } = this, team = this.npc.team;
+    // Een nieuwe ramp: het plan van daarnet klopt niet meer.
+    if (this.nRampen !== this.npc.manager.active.size) { this.nRampen = this.npc.manager.active.size; if (reis) { this.reis = null; this.routeNa = t + 20 + this.rnd() * 60; } }
+    if (reis && !!jacht !== !!reis.jacht) { this.reis = null; this.routeNa = jacht ? t : t + 20; }
+    else if (reis) {
+      const d = H(reis.x - p.pos.x, (reis.y - p.pos.y) * 1.5, reis.z - p.pos.z);
+      if (d < 2.5 || t > reis.tot || !this.route) {
+        if (d < 2.5) { this.geweest.push(reis); if (this.geweest.length > 5) this.geweest.shift(); }
+        this.reis = null; this.routeNa = t + (jacht ? 0 : d < 2.5 ? st.rust[0] + this.rnd() * (st.rust[1] - st.rust[0]) : 10);
+      }
+    }
+    if (this.reis) return;
+    this.route = null;
+    if (jacht) this.routeNa = Math.min(this.routeNa, t + 20);
+    if (t < this.routeNa || (!jacht && (nood >= 2 || this.nood > 4 || p.health < 7))) return;
+    this.routeNa = t + 60;
+    const n = this.zoekVer(start, kost, g, t, 9000), stap = n > 4000 ? 3 : 1;
+    if (n < 60) return;
+    let laagst = Infinity, hoogst = -Infinity;
+    for (let j = 0; j < n; j += stap) { const y = (kaart.lijst[j] / kaart.laag) | 0; if (y < laagst) laagst = y; if (y > hoogst) hoogst = y; }
+    const hoog = (st.hoog + (this.rnd() - 0.5) * 0.7) * 300 / Math.max(6, hoogst - laagst), zaad = Math.floor(this.rnd() * 1e9), vriend = !jacht && st.volg ? this.zoekVriend() : null;
+    let best = -1, bc = Infinity;
+    for (let j = 0; j < n; j += stap) {
+      const i = kaart.lijst[j], s = kaart.staat[i];
+      if (s >= STA.water) continue;
+      const [x, y, z] = kaart.xyz(i), d = H(x - p.pos.x, z - p.pos.z);
+      if (jacht) { const c = kaart.g[i] * 0.12 + H(x - jacht.x, (y - jacht.y) * 1.5, z - jacht.z) * 9; if (c < bc) { bc = c; best = i; } continue; }
+      let c = kaart.g[i] * 0.12 - Math.min(60, d) * st.ver * 3 - (y - laagst) * hoog + (d < 8 && Math.abs(y - p.pos.y) < 4 ? 80 : 0);
+      c += ((Math.imul((x >> 2) * 73856093 ^ (z >> 2) * 19349663 ^ (y >> 2) * 83492791 ^ zaad, 2654435761) >>> 0) / 4294967296) * 130;
+      if (vriend) c += H(x - vriend.x, (y - vriend.y) * 2, z - vriend.z) * 9;
+      if (c >= bc) continue;
+      c += this.gevaarHier(g, x + 0.5, kaart.hoogte(y, s), z + 0.5) * punt * 1.5;
+      for (const q of this.geweest) if (H(q.x - x, q.y - y, q.z - z) < 10) c += 90;
+      for (const a of team.npcs.values()) if (a !== this.npc && a.leeft && a.brein.reis && H(a.brein.reis.x - x, a.brein.reis.y - y, a.brein.reis.z - z) < 7) c += 50;
+      if (c < bc) { bc = c; best = i; }
+    }
+    if (best < 0) return;
+    this.reis = { ...kaart.punt(best), tot: jacht ? t + 90 : t + 200 + kaart.tijd[best] * 2.5, jacht: !!jacht };
+    this.zetRoute(start, best);
+  }
+  /** Achter wie loopt een meeloper aan? Het liefst een echte speler; dezelfde tot die dood is. */
+  zoekVriend() {
+    const team = this.npc.team;
+    let a = this.vriend && team.anderen.get(this.vriend);
+    if (!a?.zicht || !a.levend) {
+      let bd = Infinity; a = null;
+      for (const b of team.anderen.values()) {
+        if (b.id === this.npc.id || !b.levend || !b.zicht || team.npcs.get(b.id)?.stijl.volg) continue;
+        const d = H(b.zicht.x - this.p.pos.x, b.zicht.z - this.p.pos.z) * (0.5 + this.rnd()) + (b.npc ? 60 : 0);
+        if (d < bd) { bd = d; a = b; }
+      }
+      this.vriend = a?.id || null;
+    }
+    return a?.zicht || null;
+  }
+  /** Hoeveel anderen staan hier in de buurt? */
+  gezelschap(x, z) { let n = 0; for (const a of this.npc.team.anderen.values()) if (a.id !== this.npc.id && a.zicht) { const d = H(a.zicht.x - x, a.zicht.z - z); if (d < 9) n += 1 - d / 9; } return Math.min(3, n); }
+
+  // ---------- Vliegen (Gravity Shift) ----------
+
+  /** Zoals denk(), maar door de lucht: over daken, door ramen, en op tijd weer boven de grond. */
+  denkZweef(t, g) {
+    const { p, kaart, npc } = this, st = this.stijl, [sx, sy] = [kaart.sx, kaart.sy];
+    const punt = TICK_PER_PUNT * (1 + 1.6 * (1 - p.health / 20)) * st.zorg, { langs, blijf } = g, rest = g.zweefRest ?? 999;
+    this.kant = null; this.route = this.reis = null;
+    if (t > this.zweefNa || this.zweefY === null) {   // een nieuwe hoogte en richting
+      this.zweefNa = t + 70 + this.rnd() * 130;
+      this.zweefY = Math.max(3, Math.min(sy - 3, (st.vlucht + (this.rnd() - 0.5) * 0.5) * (Math.min(sy, g.hoogDak + 10))));
+      this.zwerf = null;
+    }
+    const kost = (x, y, z, h, tijd) => {
+      let e = 0;
+      for (let k = 0; k < langs.length; k++) e += langs[k](x + 0.5, h, z + 0.5, tijd);
+      return (e >= 18 ? 900 : e * punt) + (kaart.nat[kaart.blok(x, y + 1, z)] ? 12 : 0);
+    };
+    const n = kaart.zoekZweef(p.pos, this.mis.size ? this.metMis(kost, t) : kost, 2600);
+    if (!n) { this.pad = []; this.doel = -1; return; }
+    const zw = this.zwerfNu(t), bonus = this.doelen(t, punt), vriend = st.volg ? this.zoekVriend() : null, kolom = new Map();
+    let best = -1, bc = Infinity;
+    for (let j = 0; j < n; j++) {
+      const i = kaart.lijst[j], [x, y, z] = kaart.xyz(i), h = y + 0.1, mx = x + 0.5, mz = z + 0.5;
+      let e = 0;
+      for (let k = 0; k < blijf.length; k++) e += blijf[k](mx, h, mz);
+      let c = e * punt + kaart.g[i] - kaart.tijd[i] * 0.8 + Math.abs(y - this.zweefY) * 4;
+      for (const q of this.spoor) { const d = Math.abs(mx - q.x) + Math.abs(mz - q.z); if (d < 5) c += (5 - d) * 1.5; }
+      c -= ((mx - p.pos.x) * zw.x + (mz - p.pos.z) * zw.z) * 4;
+      if (vriend) c += Math.min(26, Math.abs(H(mx - vriend.x, h - vriend.y, mz - vriend.z) - 3)) * 6;
+      for (const b of bonus) { const d = H(mx - b.x, h - b.y, mz - b.z); if (d < b.r) c -= b.w * (1 - d / b.r); }
+      if (c >= bc) continue;
+      // Boven de leegte is het leuk vliegen, maar niet als de zwaartekracht zo terugkomt.
+      const kk = z * sx + x;
+      let onder = kolom.get(kk);
+      if (onder === undefined) kolom.set(kk, onder = kaart.landing(x, z, h, sy) >= 0);
+      if (!onder) c += rest < 200 ? 600 : 25;
+      if (c < bc) { bc = c; best = i; }
+    }
+    if (best < 0) return;
+    const [x, y, z] = kaart.xyz(best);
+    this.doel = best; this.doelPunt = { x: x + 0.5, y: y + 0.1, z: z + 0.5 };
+    this.pad = kaart.padZweef(best);
+    this.nood = this.gevaarHier(g, x + 0.5, y + 0.1, z + 0.5);
+    this.redMet(t, punt);
+  }
+  /** Kun je in een rechte lijn door de lucht naar dit punt? */
+  vrijeVlucht(q) {
+    const p = this.p.pos, dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, n = Math.ceil(H(dx, dy, dz) / 0.5);
+    for (let k = 1; k <= n; k++) {
+      const x = p.x + dx * k / n, y = p.y + dy * k / n, z = p.z + dz * k / n;
+      if (this.p.boxesIn(x - 0.32, y, z - 0.32, x + 0.32, y + 1.85, z + 0.32).length) return false;
+      if (this.g) for (const f of this.g.langs) if (f(x, y, z, 6) > 1.5) return false;
+    }
+    return true;
   }
   /** Grond die verdwijnt: loop je op deze plek dood, of kun je daarna nog verder? Zoekt vanaf de beste plekken nog een
    *  stukje door over blokken die nog heel zijn. Zet het pad erheen erbij (b[5]), want zoeken wist het vorige. */
@@ -230,9 +367,9 @@ export class Brein {
     const uit = [], { npc, p } = this, team = npc.team;
     if (team.fase === 'spel') for (const i of team.grond.values()) {
       const [, soort, x, y, z] = i, d = H(x - p.pos.x, y - p.pos.y, z - p.pos.z);
-      if (d > 34 || !this.kanItem(soort)) continue;
+      if (d > 34 * Math.max(1, this.stijl.items) || !this.kanItem(soort)) continue;
       const def = ITEMS[soort], past = def.bij?.some(r => npc.manager.isActive(r)) || def.alleen;
-      const w = soort === 'genezing' ? 150 + (20 - p.health) * 9 : past ? 150 : 95;
+      const w = (soort === 'genezing' ? 150 + (20 - p.health) * 9 : past ? 150 : 95) * this.stijl.items;
       uit.push({ x, y, z, r: 1.3, w });
     }
     if (this.prooi?.zicht) {
@@ -259,13 +396,19 @@ export class Brein {
     let zoek = null;
     if (aard?.aan && aard.drager === ik) zoek = a => a.id !== aard.vorige;
     else if (wolf?.aan && wolf.wolf === ik) zoek = () => true;
-    else if (zuiver?.aan && zuiver.begin >= 2 && (p.health > 9 || this.moed > 0.8)) zoek = () => true;
+    // Is de helft aan het einde niet dood, dan sterft iedereen: gewonden houden zich eerst in, maar niet te lang.
+    else if (zuiver?.aan && zuiver.begin >= 2 && (p.health > 9 || this.moed > 0.75 || t - (zuiver.npcVan ??= t) > 300 + this.wissel * 25)) zoek = () => true;
     else if (wolf?.aan && wolf.wolf && p.health > 13 && this.moed > 0.6) zoek = a => a.id === wolf.wolf;
     this.moetPvp = !!(zoek || zuiver?.aan || wolf?.aan);
     if (!zoek) return;
-    let best = null, bd = 40;
+    let best = null;
+    const binnen = !aard?.aan && (this.ramp('zonnevlam') || this.ramp('zuurregen')), dak = team.world;
+    // Niet voor een gevecht de zon of het zuur in: eerst zelf schuilen, en dan alleen wie dichtbij is.
+    if (binnen && this.buiten()) return;
+    let bd = binnen ? 9 : 90;
     for (const a of team.anderen.values()) {
       if (a.id === ik || !a.levend || !a.zicht || !zoek(a)) continue;
+      if (binnen && dak.roofAt(Math.floor(a.zicht.x), Math.floor(a.zicht.z)) <= a.zicht.y + 1.62) continue;
       const d = H(a.zicht.x - p.pos.x, (a.zicht.y - p.pos.y) * 2, a.zicht.z - p.pos.z) + (this.vorigeProoi === a.id ? -4 : 0);
       if (d < bd) { bd = d; best = a; }
     }
@@ -381,7 +524,7 @@ export class Brein {
     this.opTijd(w, t);
 
     // Kijken: naar wat hij slaat, anders waar hij loopt.
-    let yaw = null, pitch = 0, snel = 0.32, klik = false;
+    let yaw = null, pitch = 0, snel = this.stijl.draai, klik = false;
     const slaan = !this.klikVerbod && t >= this.klapNa ? this.doelwit(t) : null;
     if (slaan) {
       const dx = slaan.x - p.pos.x, dy = slaan.y - p.pos.y - (p.sneaking ? 1.27 : 1.62), dz = slaan.z - p.pos.z;
@@ -392,7 +535,10 @@ export class Brein {
         klik = true; this.klapNa = t + (slaan.snel ? 7 : KLAP_ELKE) + Math.floor(this.rnd() * (slaan.snel ? 4 : 5));
       }
     } else if (this.kijkDoel) { yaw = this.kijkDoel.yaw ?? npc.yaw; pitch = this.kijkDoel.pitch; snel = 0.5; klik = this.kijkDoel.klik && Math.abs(npc.pitch - pitch) < 0.12; if (klik || t > this.kijkDoel.tot) this.kijkDoel = null; }
-    else if (w.x || w.z) yaw = naarYaw(w.x, w.z);
+    else if (w.x || w.z) {
+      yaw = naarYaw(w.x, w.z);
+      if (this.rustig && !lucht && this.pad.length > 1 && this.pad[0].stap === STAP.loop) { yaw += Math.sin(t * this.stijl.blikTempo + this.wissel) * this.stijl.blik; pitch = Math.sin(t * this.stijl.blikTempo * 0.6) * this.stijl.blik * 0.4; }
+    }
     if (this.draaiRest) { const d = Math.max(-0.42, Math.min(0.42, this.draaiRest)); npc.yaw += d; this.draaiRest -= d; if (Math.abs(this.draaiRest) < 0.02) this.draaiRest = 0; }
     else if (yaw !== null && !klik) { const d = hoek(yaw - npc.yaw); npc.yaw += Math.max(-snel, Math.min(snel, d)); }
     if (!klik) npc.pitch += Math.max(-0.25, Math.min(0.25, pitch - npc.pitch));
@@ -410,30 +556,35 @@ export class Brein {
     return inv;
   }
 
-  /** Een speler staat bijna nooit stil. Onthoudt waar hij net was (denk() vindt die plekken saai), stopt heel af en toe
-   *  kort om rond te kijken, en springt of bukt zomaar wat. */
+  /** Een speler staat bijna nooit stil. Onthoudt waar hij net was (denk() vindt die plekken saai), stopt af en toe kort,
+   *  rent of wandelt, en haalt geintjes uit. Hoe vaak en welke hangt af van zijn stijl. */
   levendig(w, t, lucht) {
-    const { p, npc } = this, g = this.g;
+    const { p, npc, g, stijl: st } = this;
     if (t % 20 === this.wissel) { this.spoor.push({ x: p.pos.x, z: p.pos.z }); if (this.spoor.length > 9) this.spoor.shift(); }
-    if (g?.ren || g?.kort || this.ramp('roodlicht')) return;
-    const rustig = this.haast < 2 && !this.vecht && !(this.nood > 4);
+    this.rustig = this.haast < 2 && !this.vecht && !(this.nood > 4) && !g?.ren && !g?.kort && !g?.ver;
+    if (g?.ren || g?.kort || p.gravityShift || this.ramp('roodlicht')) return;
+    if (t > this.kuierNa) { this.kuierNa = t + 60 + this.rnd() * 160; this.kuier = this.rnd() > st.ren; }
     if (t > this.pauzeNa) {
-      if (this.pauzeNa && rustig && !g?.beweeg) this.pauzeTot = t + 12 + Math.floor(this.rnd() * 30);
-      this.pauzeNa = t + 160 + Math.floor(this.rnd() * 300);
+      const [van, tot, kort, lang] = st.pauze;
+      if (this.pauzeNa && this.rustig && !g?.beweeg) this.pauzeTot = t + kort + Math.floor(this.rnd() * (lang - kort));
+      this.pauzeNa = this.pauzeTot + (this.pauzeTot > t ? 0 : t - this.pauzeTot) + van + Math.floor(this.rnd() * (tot - van));
     }
-    if (!rustig) this.pauzeTot = 0;
+    if (!this.rustig) this.pauzeTot = 0;
     if (t < this.pauzeTot && !lucht && !p.inLiquid && !p.onLadder && this.pad[0]?.stap === STAP.loop) { this.vast = 0; w.x = w.z = 0; w.jump = false; }
     const stil = !w.x && !w.z;
-    if (t > this.speelNa && !this.klikVerbod) {
-      this.speelNa = t + 14 + Math.floor(this.rnd() * 40);
-      if (stil) {
-        const k = this.rnd();
-        if (k < 0.55) this.kijkDoel = { yaw: npc.yaw + (this.rnd() - 0.5) * 3.4, pitch: (this.rnd() - 0.6) * 0.9, tot: t + 12 };
-        else if (k < 0.8) this.sluipTot = t + 6 + Math.floor(this.rnd() * 10);
-        else if (p.onGround && !p.springenUit && !this.nietSpringen) w.jump = true;
+    if (this.ramp('vissstickzegt')) return;   // geen geintjes: een sprong of draai te veel is fout
+    if (t > this.speelNa && !this.klikVerbod && this.rustig) {
+      this.speelNa = t + 14 + Math.floor(this.rnd() * 90 * (1.15 - st.gek));
+      const k = st.grap[Math.floor(this.rnd() * st.grap.length)];
+      if (stil || this.rnd() < st.gek * 0.35) {
+        if (k === 'kijk' && stil) this.kijkDoel = { yaw: npc.yaw + (this.rnd() - 0.5) * 3.4, pitch: (this.rnd() - 0.6) * 0.9, tot: t + 12 };
+        else if (k === 'buk') this.sluipTot = t + 6 + Math.floor(this.rnd() * 14);
+        else if (k === 'draai') this.draaiRest = (this.rnd() < 0.5 ? -1 : 1) * PI2 * (this.rnd() < 0.3 ? 2 : 1);
+        else if (k === 'spring') this.springTot = t + (stil ? 4 + this.rnd() * 22 : 2);
       }
     }
-    if (stil && t < this.sluipTot && t % 6 < 3) w.sneak = true;
+    if (t < this.springTot && p.onGround && !p.springenUit && !this.nietSpringen && (stil || this.pad.length > 4 && this.pad[0].stap === STAP.loop && !this.kaart.randen(Math.floor(p.pos.x), Math.floor(p.pos.y + 0.01), Math.floor(p.pos.z), 3))) w.jump = true;
+    if (t < this.sluipTot && t % 6 < 3 && (stil || p.onGround)) w.sneak = true;
   }
 
   /** Klopt het pad nog, en is het hier nog veilig? Zo niet: meteen opnieuw nadenken. */
@@ -443,7 +594,7 @@ export class Brein {
     let nu = null;
     for (let k = 0; k < Math.min(4, this.pad.length); k++) {
       const q = this.pad[k], [x, y, z] = kaart.xyz(q.i);
-      if (kaart.sta(x, y, z) === STA.dicht) { this.haast = Math.max(this.haast, 2); return; }
+      if (q.stap === STAP.zweef ? !kaart.ruim(x, y, z) : kaart.sta(x, y, z) === STA.dicht) { this.haast = Math.max(this.haast, 2); return; }
     }
     // Het gevaar is veranderd sinds de vorige keer (nieuwe inslag, wezen dichtbij): opnieuw bekijken.
     if (npc.manager.active.size) {
@@ -468,6 +619,7 @@ export class Brein {
     while (pad.length) {
       const q = pad[0], d = H(q.x - p.pos.x, q.z - p.pos.z), dh = p.pos.y - q.y, laatste = pad.length === 1;
       const klim = q.stap === STAP.klim;
+      if (q.stap === STAP.zweef) { if (d < 0.5 && Math.abs(dh) < 0.6) { pad.shift(); continue; } break; }
       if (klim ? d < 0.45 && Math.abs(dh) < 0.35 : d < (laatste ? 0.3 : 0.42) && dh > -0.45 && (dh < 0.9 || q.stap === STAP.zwem) && (!lucht || pad.length > 1 && dh < 0.5)) pad.shift();
       else break;
     }
@@ -486,9 +638,9 @@ export class Brein {
       if (this.vast > 34) { this.mis.set(q.i, t + 200); this.vast = 0; this.pad = []; this.haast = 2; return; }
     }
     // Verder dan een paar blokken naast het pad (weggeduwd): opnieuw.
-    if (!lucht && q.stap !== STAP.gat && q.stap !== STAP.val && H(q.x - p.pos.x, q.z - p.pos.z) > 2.6 && !(q.stap === STAP.loop && this.vrijeLijn(q))) { this.pad = []; this.haast = 2; return; }
+    if (!lucht && q.stap !== STAP.gat && q.stap !== STAP.val && q.stap !== STAP.zweef && H(q.x - p.pos.x, q.z - p.pos.z) > 2.6 && !(q.stap === STAP.loop && this.vrijeLijn(q))) { this.pad = []; this.haast = 2; return; }
 
-    if (p.gravityShift) { this.zweef(w, q); return; }
+    if (p.gravityShift) { this.zweef(w); return; }
     if (q.stap === STAP.klim) {
       this.stuurNaar(w, q, false);
       const op = q.y > p.pos.y + 0.05;
@@ -508,7 +660,7 @@ export class Brein {
     if (k) { pad.splice(0, k); q = pad[0]; }
     const mik = q, d = H(mik.x - p.pos.x, mik.z - p.pos.z);
     this.stuurNaar(w, mik, false);
-    w.sprint = d > 1.2 || pad.length > 2;
+    w.sprint = (d > 1.2 || pad.length > 2) && !(this.kuier && this.rustig);
     if (lucht) { this.remLucht(w, pad[0]); return; }
     if (q.stap === STAP.spring) {
       // Springen als je er bijna tegenaan staat.
@@ -517,7 +669,7 @@ export class Brein {
     } else if (q.stap === STAP.gat) this.springGat(w, q);
     else if (q.stap === STAP.val) w.sprint = false;
     // Af en toe sprintspringen op een lang recht stuk, zoals spelers doen (niet als dat gevaarlijk is).
-    else if (d > 4.5 && p.sprinting && p.onGround && !this.klikVerbod && !this.nietSpringen && this.rnd() < 0.05 + this.moed * 0.12) w.jump = true;
+    else if (d > (this.stijl.hup > 0.25 ? 3.4 : 4.5) && p.sprinting && p.onGround && !this.klikVerbod && !this.nietSpringen && this.rnd() < this.stijl.hup) w.jump = true;
   }
 
   stuurNaar(w, q, rustig) {
@@ -577,18 +729,24 @@ export class Brein {
         if (this.mis.size && this.mis.has(kaart.i(X, y, Z))) return false;
         hier = hier === null ? g : Math.max(hier, g);
       }
+      if (p.boxesIn(x - 0.31, hier + 0.62, z - 0.31, x + 0.31, hier + 1.75, z + 0.31).length) return false;   // een open luik of een hek
       if (this.g) for (const f of this.g.langs) if (f(x, hier, z, 6) > 1.5) return false;
       h = hier;
     }
     return true;
   }
-  /** Gravity Shift: spatie is omlaag, sluipen omhoog. Vlak boven de grond blijven en over alles heen zweven. */
-  zweef(w, q) {
-    const p = this.p;
+  /** Gravity Shift: spatie is omlaag, sluipen omhoog. Schuin door de lucht als er niets tussen zit. */
+  zweef(w) {
+    const { p, pad } = this;
+    let k = 0;
+    for (let j = Math.min(12, pad.length - 1); j > 0; j -= 3) if (this.vrijeVlucht(pad[j])) { k = j; break; }
+    if (k) pad.splice(0, k);
+    const q = pad[0], dh = p.pos.y + p.vel.y * 3 - q.y, d = H(q.x - p.pos.x, q.z - p.pos.z);
     this.stuurNaar(w, q, false);
-    const wil = q.y + 0.12, dh = p.pos.y + p.vel.y * 3 - wil;
-    if (dh < -0.1) w.sneak = true; else if (dh > 0.35) w.jump = true;
-    if (dh < -0.9) { w.x *= 0.2; w.z *= 0.2; }   // eerst omhoog, dan pas opzij
+    if (dh < -0.25) w.sneak = true; else if (dh > 0.25) w.jump = true;
+    // Is er meer hoogte dan afstand te gaan, dan gaat opzij niet sneller dan omhoog.
+    const steil = Math.abs(q.y - p.pos.y);
+    if (steil > d && steil > 0.8) { const m = Math.max(0.15, d / steil); w.x *= m; w.z *= m; }
   }
 
   // ---------- Vallen ----------
@@ -612,11 +770,11 @@ export class Brein {
         const i = kaart.landing(x0 + dx, z0 + dz, p.pos.y, 70);
         if (i < 0) continue;
         const q = kaart.punt(i), diep = p.pos.y - q.y, vy = -p.vel.y;
-        const nog = (Math.sqrt(vy * vy + 0.16 * Math.max(0, diep)) - vy) / 0.08, kan = Math.max(0.2, nog * 0.2 + H(p.vel.x, p.vel.z) * 3);
+        const nog = (Math.sqrt(vy * vy + 0.16 * Math.max(0, diep)) - vy) / 0.08 * (p.zachteLanding ? 2 : 1), kan = Math.max(0.2, nog * 0.2 + H(p.vel.x, p.vel.z) * 3);
         const d = H(q.x - p.pos.x - p.vel.x * 4, q.z - p.pos.z - p.vel.z * 4);
         if (d > kan + 0.8) continue;
         const s = kaart.staat[i], zacht = s === STA.water || s === STA.ladder;
-        const pijn = zacht || p.valUit ? 0 : Math.max(0, Math.ceil((p.fallDistance + diep - 4) * 0.5));
+        const pijn = zacht || p.valUit || p.zachteLanding ? 0 : Math.max(0, Math.ceil((p.fallDistance + diep - 4) * 0.5));
         const c = pijn * 1.2 + d * 0.35 + (d > kan * 0.7 ? 3 : 0) + (this.g ? this.gevaarHier(this.g, q.x, q.y, q.z) * 0.5 : 0) + (pijn >= p.health ? 30 : 0);
         if (c < bc) { bc = c; best = { ...q, pijn, diep }; }
       }

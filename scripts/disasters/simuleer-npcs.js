@@ -30,7 +30,7 @@ const draai = ([m, z, r]) => new Promise(klaar => {
     n += p.n; over += p.over;
     const d = {};
     for (const x of p.doden) { const k = x.door; d[k] = (d[k] || 0) + 1; door[k] = (door[k] || 0) + 1; tijden.push(x.s); }
-    console.log(`${(p.ramp === '-' ? p.golven.map(g => g.join('+')).join(' | ') : p.ramp).padEnd(elk ? 16 : 60)} ${p.map.padEnd(12)} ${String(p.over).padStart(2)}/${p.n} over na ${p.duur}/${Math.round(p.speltijd)} s · ${p.stilPct}% stil · ${p.ms} ms (p99 ${p.p99}) · ${Object.entries(d).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    console.log(`${(p.ramp === '-' ? p.golven.map(g => g.join('+')).join(' | ') : p.ramp).padEnd(elk ? 16 : 60)} ${p.map.padEnd(12)} ${String(p.over).padStart(2)}/${p.n} over na ${p.duur}/${Math.round(p.speltijd)} s · ${p.stilPct}% stil, klim ${p.klim} · ${p.ms} ms (p99 ${p.p99}) · ${Object.entries(d).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}`);
   }
   tijden.sort((a, b) => a - b);
   console.log(`\nover ${over}/${n} (${Math.round(100 * over / n)}%) · mediaan dood na ${tijden[tijden.length >> 1] ?? '-'} s · ${Object.entries(door).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}`);

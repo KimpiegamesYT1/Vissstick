@@ -44,6 +44,7 @@ export class Team {
     this.anderen = new Map();     // id -> { id, levend, npc, zicht, vx, vz }: iedereen die nu te zien is (ook de NPC's zelf)
     this.fase = 'wachten'; this.ronde = 0; this.map = null; this.t = 0;
     this.world = null; this.kaart = null; this.vuur = null; this.beeld = null;
+    this.stapel = [];             // de speelstijlen die nog niet uitgedeeld zijn (stijl.mjs)
     this.beurt = 0; this.eindfase = false; this.eindTik = Infinity;
   }
 

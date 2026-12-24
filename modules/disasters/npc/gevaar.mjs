@@ -256,9 +256,9 @@ const RAMP = {
   aandegrond(g) { g.spring = 0; g.gaten = 0; },
   wisselen(g) { g.los = true; },
   gravityshift(g, s) {
-    // Zweven: over elk gat en elke muur heen, behalve vlak voor het einde.
+    // Vliegen (brein.mjs, denkZweef). De klok staat in beeld: vlak voor het einde moet er grond onder je zijn.
     g.zweef = true;
-    if (Number.isFinite(s.duur) && s.duur - s.nu < 60) g.gaten = 0;
+    g.zweefRest = Number.isFinite(s.duur) ? s.duur - s.nu : 999;
   },
 };
 
@@ -270,6 +270,7 @@ function regen(g, s, langs, blijf) {
   // De eerste stap naar buiten kost het meest: zuur doet meteen pijn, en in de zon brand je daarna nog 4 seconden door.
   const p = g.p.pos, nuBuiten = buiten(w, p.x, p.y, p.z);
   if (!nuBuiten) langs = blijf === 9 ? 2.6 : 0.6;
+  if (!vrij) g.schuil = true;   // binnen blijven: geen uitstapjes, en niet hoog willen zitten (het dak gaat eraan)
   if (vrij) { langs *= 0.2; blijf *= 0.35; }
   g.langs.push((x, h, z) => (buiten(w, x, h, z) ? langs : 0));
   g.blijf.push((x, h, z) => {
@@ -315,7 +316,7 @@ function grond(g, per, dood) {
 export function gevaren(npc) {
   const team = npc.team, w = team.world;
   const g = { npc, team, w, kaart: team.kaart, beeld: team.beeld, p: npc.p, TNT: 0, langs: [], blijf: [], duur: [],
-    beweeg: 0, spring: 1.2, gaten: npc.kunde > 0.75 ? 3 : 2, ver: false, los: false, kort: false, zweef: false, hoogDak: team.hoogDak ?? (team.hoogDak = hoogDak(w)) };
+    beweeg: 0, spring: 1.2, gaten: npc.kunde > 0.75 ? 3 : 2, ver: false, los: false, kort: false, zweef: false, schuil: false, hoogDak: team.hoogDak ?? (team.hoogDak = hoogDak(w)) };
   g.TNT = team.tntZombie ??= tntSoort;
   for (const [id, e] of npc.manager.active) { try { RAMP[id]?.(g, e.state); } catch (f) { if (!team.gemeld?.has(id)) { (team.gemeld ??= new Set()).add(id); team.log(`gevaar ${id}: ${f.stack}`); } } }
   if (team.vuur.n) {

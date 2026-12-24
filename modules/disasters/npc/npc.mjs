@@ -1,6 +1,7 @@
 // Eén NPC: een speler zonder scherm. Het lijf (Player) en het browser-deel van de rampen zijn die van de echte pagina, dus hij
 // krijgt dezelfde schade en moet dezelfde dingen doen. Wat hij doet beslist brein.mjs. Zie docs/disasters/npcs.md.
 import { Brein } from './brein.mjs';
+import { kiesStijl } from './stijl.mjs';
 
 const { Player } = await import('/disasters/js/player.js');
 const { DisasterManager, TPS } = await import('/disasters/js/disasters.js');
@@ -19,6 +20,7 @@ export class Npc {
     this.team = team; this.id = id; this.naam = naam;
     // Niet iedereen is even goed: kunde 0,6 (af en toe een foutje) tot 1 (bijna perfect).
     this.kunde = 0.6 + 0.4 * team.random();
+    this.stijl = kiesStijl(team.stapel, team.random);
     this.magLeven = false; this.leeft = false; this.p = null; this.yaw = 0; this.pitch = 0;
     this.brein = new Brein(this);
   }
