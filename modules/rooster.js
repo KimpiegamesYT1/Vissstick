@@ -325,6 +325,9 @@ async function fetchCalendar(config) {
     signal: AbortSignal.timeout(20000),
     headers: { 'User-Agent': 'VissstickBot/1.0 (rooster monitor)' }
   });
+  if (res.status === 404 || res.status === 410) {
+    throw new Error(`De roosterlink bestaat niet meer (status ${res.status}). Maak in MyX een nieuwe agendalink en zet die in ROOSTER_FEED_URL in config.json`);
+  }
   if (!res.ok) {
     throw new Error(`Feed gaf status ${res.status}`);
   }
@@ -392,7 +395,7 @@ function saveSnapshot(events) {
         endStamp: event.endStamp || null
       });
     }
-    db.prepare("UPDATE rooster_meta SET initialized = 1, last_checked = datetime('now') WHERE id = 1").run();
+    db.prepare("UPDATE rooster_meta SET initialized = 1, last_checked = datetime('now'), failures_in_row = 0 WHERE id = 1").run();
   });
   replace(events);
 }
@@ -525,6 +528,26 @@ function buildChangeEmbed(diff) {
 }
 
 /**
+ * Tel een mislukte check, ook in de database: na een herstart telt de bot dan door (zie herstelFoutenteller).
+ */
+function meldMislukt(err) {
+  metrics.markJobFailure('rooster_check', err);
+  try {
+    getDatabase().prepare('UPDATE rooster_meta SET failures_in_row = failures_in_row + 1 WHERE id = 1').run();
+  } catch (dbError) {
+    console.error('[rooster] Kon het aantal fouten niet opslaan:', dbError);
+  }
+}
+
+/**
+ * Zet de fouten op rij van vóór de herstart terug in de monitoring. Aanroepen vóór de eerste check.
+ */
+function herstelFoutenteller() {
+  const row = getDatabase().prepare('SELECT failures_in_row FROM rooster_meta WHERE id = 1').get();
+  metrics.defineJob('rooster_check', { consecutiveFailures: row?.failures_in_row || 0 });
+}
+
+/**
  * Hoofd-check: haal feed op, vergelijk, stuur melding, sla nieuwe snapshot op.
  */
 async function checkRoosterChanges(client, config) {
@@ -533,7 +556,7 @@ async function checkRoosterChanges(client, config) {
     text = await fetchCalendar(config);
   } catch (err) {
     console.error('[rooster] Kon de agenda-feed niet ophalen:', err.message);
-    metrics.markJobFailure('rooster_check', err);
+    meldMislukt(err);
     return;
   }
 
@@ -542,7 +565,7 @@ async function checkRoosterChanges(client, config) {
     snapshotEvents = assignKeys(filterToSnapshotRange(parseIcs(text)));
   } catch (err) {
     console.error('[rooster] Kon de agenda-feed niet verwerken:', err);
-    metrics.markJobFailure('rooster_check', err);
+    meldMislukt(err);
     return;
   }
 
@@ -566,14 +589,14 @@ async function checkRoosterChanges(client, config) {
     const channel = await client.channels.fetch(getLogChannelId(config));
     if (!channel) {
       console.error('[rooster] Log-kanaal niet gevonden:', getLogChannelId(config));
-      metrics.markJobFailure('rooster_check', new Error('Log-kanaal niet gevonden'));
+      meldMislukt(new Error('Log-kanaal niet gevonden'));
       return;
     }
     const sent = await channel.send({ embeds: [buildChangeEmbed(diff)] });
     sent.react('🔔').catch(() => {});
   } catch (err) {
     console.error('[rooster] Kon roostermelding niet sturen:', err);
-    metrics.markJobFailure('rooster_check', err);
+    meldMislukt(err);
     return; // snapshot niet opslaan zodat we het de volgende keer opnieuw proberen
   }
 
@@ -776,6 +799,7 @@ module.exports = {
   diffEvents,
   buildChangeEmbed,
   checkRoosterChanges,
+  herstelFoutenteller,
   ensureSubscribeMessage,
   getLessonsForDay,
   findPrecedingLesson,

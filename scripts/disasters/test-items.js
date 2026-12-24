@@ -116,8 +116,13 @@ const zaad = z => { let n = Math.imul(z ^ (z >>> 15), 2654435761) >>> 0; n = Mat
     check('dood: lege inventaris naar de browser', t.van('s0', 'inv').at(-1).s.every(i => i === null));
     t.vraag('s0', { a: 'gebruik', s: 0 }); t.vraag('s0', { a: 'hallo' });
     check('een dode speler kan niets', !t.it.spelers.has('s0'));
-    t.tik(20 * (REGELS.gevallenBlijft + 2));
-    check('gevallen items verdwijnen', ![...t.it.grond.values()].some(i => i.gevallen));
+    const ids = [...t.it.grond.keys()];
+    t.tik(20 * 180);
+    check('items blijven liggen: na 3 minuten liggen ze er nog', ids.every(id => t.it.grond.has(id)), ids.length);
+    const [a, b] = los, p = t.spelers[1].pos;
+    while (t.it.grond.size < REGELS.maxGrond) t.it.leg('snelheid', 1, p.x + 30, p.y, p.z, { gevallen: true });
+    const nieuwste = t.it.leg('parel', 1, p.x + 30, p.y, p.z);
+    check('grond vol: het oudste gevallen item maakt plaats', nieuwste && t.it.grond.size === REGELS.maxGrond && !t.it.grond.has(a.id) && t.it.grond.has(b.id));
     t.r.nieuweWereld(kaart); t.r.tick();
     const nieuw = []; t.r.bijLaden(o => nieuw.push(o), () => {});
     check('nieuwe ronde: geen items meer', !nieuw.some(o => o.id === 'items'));

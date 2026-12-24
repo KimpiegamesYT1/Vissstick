@@ -5,11 +5,10 @@ export const REGELS = {
   slots: 9,
   // Verschijnen. Tussen twee items: basis / wortel(levende spelers), met een ondergrens; zo krijgt een speler alleen
   // genoeg te doen en ligt het bij 20 spelers niet vol.
-  eersteNa: 6, tussen: 24, tussenMin: 5, spreiding: 0.25,
-  tegelijk: [3, 10],        // hooguit zoveel liggen er: 2 + aantal spelers / 3, binnen deze grenzen
-  maxGrond: 32,             // vaste bovengrens, met wat spelers lieten vallen erbij
-  // Verdwijnen (Hypixel: niet zolang iemand binnen 20 blokken en 1,5 blok hoogte is).
-  blijft: 45, blijftMax: 100, houdVast: [20, 1.5], gevallenBlijft: 25,
+  eersteNa: 6, tussen: 19, tussenMin: 4, spreiding: 0.25,
+  tegelijk: [6, 12],        // hooguit zoveel liggen er: 5 + aantal spelers / 3, binnen deze grenzen
+  // Items blijven liggen tot iemand ze pakt (of tot er geen grond meer onder ligt).
+  maxGrond: 48,             // vaste bovengrens, met wat spelers lieten vallen erbij; vol = het oudste gevallen item gaat weg
   nietNaast: 6,             // geen item vlak naast een speler (niet kamperen op een plek)
   ideaal: 25,               // van drie vrije plekken die waarvan de dichtste speler ongeveer zo ver weg is
   // Oppakken.

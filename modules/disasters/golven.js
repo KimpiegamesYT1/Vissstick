@@ -16,6 +16,7 @@
  *  - Laatste 20 s: de eindfase. Elke ramp die aan staat wordt heftiger (server.eindfase in rampen/server/*.js:
  *    Overstroming stijgt door, regens 2× zoveel, draken sneller, ...; 15 dec 2026), en de browsers krijgen een melding.
  *  - Geen ramp twee keer in één spel.
+ *  - Een golf wordt als geheel gekozen: genoeg te doen, en rampen in de golf die bij ze past (druk.js, rampkeuze.md; 24 dec 2026).
  *  - Zet de beheerder de golven halverwege het spel aan, dan slaan we de golven die al voorbij zijn over
  *    (hooguit één golf per tick): geen inhaalslag van twee golven tegelijk.
  *
@@ -25,6 +26,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { pastInGolf } = require('./druk');
 
 const GOLVEN = {
   aantal: 3,                                  // golven per spel
@@ -70,6 +72,9 @@ const NOOIT_SAMEN = [
   ['roodlicht', 'stormloop'],      // spelers: stilstaan terwijl een kudde op je af komt
   ['roodlicht', 'vloerlava'],      // forum: stilstaan op een blok dat lava wordt
   ['roodlicht', 'earthquake'],     // over een bevingsgolf moet je springen; rood licht straft dat
+  ['roodlicht', 'brekendegrond'],  // net als lava: stilstaan laat je blok na 2,25 s wegvallen, bewegen kost 3 hartjes
+  ['roodlicht', 'bliksem'],        // wie 3 s stilstaat krijgt de volgende inslag zeker
+  ['roodlicht', 'heteaardappel'],  // de drager moet iemand tikken; rood licht straft bewegen
   ['vissstickzegt', 'earthquake'], // "Spring!" zonder "Vissstick zegt" of "Sluip" precies als er een golf komt
   ['vloerlava', 'brekendegrond'],  // allebei het blok onder je voeten (en dezelfde markering)
   // PvP-rampen (Hete aardappel, Zuivering, Wisselen, Weerwolf).
@@ -111,7 +116,8 @@ function leesSoorten(ids) {
   return uit;
 }
 
-function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) || (x === b && y === a)); }
+const BOTST = new Set(NOOIT_SAMEN.flatMap(([a, b]) => [`${a}+${b}`, `${b}+${a}`]));
+function botst(a, b) { return BOTST.has(`${a}+${b}`); }
 
 /**
  * Welke rampen in deze golf komen.
@@ -126,24 +132,27 @@ function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) 
  * @returns {string[]}
  */
 function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false, pvp = true, golf = 0, gewicht = null }) {
-  const gekozen = [];
   const spelers = pvp === true ? Infinity : pvp === false ? 0 : pvp;
   const pvpMag = id => spelers >= (PVP_MIN[id] ?? (PVP_RAMPEN.has(id) ? 2 : 0));
   const mag = id => !gehad.has(id) && !actief.has(id) && !uit(id) && pvpMag(id) && !NIET_IN_GOLF[id]?.includes(golf) &&
-    ![...actief, ...gekozen].some(a => botst(a, id));
-  const trek = soort => {
-    const lijst = Object.keys(soorten).filter(id => soorten[id] === soort && mag(id));
-    if (!lijst.length) return null;
-    if (!gewicht) return lijst[Math.floor(random() * lijst.length)];
-    const erbij = [...actief, ...gekozen], w = lijst.map(id => gewicht(id, erbij));
-    let r = random() * w.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < lijst.length; i++) if ((r -= w[i]) < 0) return lijst[i];
-    return lijst[lijst.length - 1];
-  };
-  const p = trek('primair');
-  if (p) gekozen.push(p);
-  if (GOLVEN.altijdSecundairInGolf.includes(golf) || random() < kansSecundair) { const s = trek('secundair'); if (s) gekozen.push(s); }
-  return gekozen;
+    ![...actief].some(a => botst(a, id));
+  // De golf als geheel: alle toegestane keuzes (primair, of primair + secundair) wegen op hoe vaak elke ramp mag komen
+  // (gewicht) en of er samen met wat al aan staat genoeg gebeurt (druk.js). Zo krijgt een rustige ramp een drukke erbij.
+  const al = [...actief], ids = soort => Object.keys(soorten).filter(id => soorten[id] === soort && mag(id));
+  const metSecundair = GOLVEN.altijdSecundairInGolf.includes(golf) || random() < kansSecundair;
+  const eerste = ids('primair'), tweede = metSecundair ? ids('secundair') : [];
+  const keuzes = [], w = [];
+  const erbij = (keuze, g) => { keuzes.push(keuze); w.push(g * pastInGolf(keuze, al, golf)); };
+  for (const p of eerste) {
+    const g = gewicht ? gewicht(p, al) : 1, past = tweede.filter(s => !botst(p, s));
+    if (!past.length) erbij([p], g);
+    for (const s of past) erbij([p, s], g * (gewicht ? gewicht(s, [...al, p]) : 1));
+  }
+  if (!eerste.length) for (const s of tweede) erbij([s], gewicht ? gewicht(s, al) : 1);
+  if (!keuzes.length) return [];
+  let r = random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < keuzes.length; i++) if ((r -= w[i]) < 0) return keuzes[i];
+  return keuzes[keuzes.length - 1];
 }
 
 class Golven {

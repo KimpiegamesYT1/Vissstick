@@ -81,7 +81,8 @@
     const ctx2 = { world: w2, tps: 20, random: () => 0.5, zend: m => uit.push(m), change: () => {} };
     srv2.start(ctx2, s2);
     const { zinkgat } = await import('../../web/disasters/js/rampen/zinkgat.js');
-    const def = zinkgat(), b = {}, ctxB = { tps: 20, player: () => null, world: { size: [sx, sy, sz], markeerBlok() {}, blokMarkering: { aan() {}, uit() {}, bijwerken() {} } } };
+    let ringen = 0;
+    const def = zinkgat(), b = {}, ctxB = { tps: 20, player: () => null, effecten: { ring() { ringen++; }, kruimels() {} }, world: { size: [sx, sy, sz], markeerBlok() {}, blokMarkering: { aan() {}, uit() {}, bijwerken() {} } } };
     def.start(ctxB, b);
     let ergst = 0;
     for (let k = 0; k < 900; k++) {
@@ -90,6 +91,11 @@
       srv2.tick(ctx2, s2); def.tick(ctxB, b);
       ergst = Math.max(ergst, Math.abs(b.a - s2.a));
     }
+    const tijdens = ringen;
+    while (b.a < b.max) def.tick(ctxB, b);
+    ringen = 0;
+    for (let k = 0; k < 200; k++) def.tick(ctxB, b);
+    check('de stofring pulst tijdens het groeien en stopt daarna', tijdens > 10 && ringen === 0, `${tijdens} tijdens, ${ringen} erna`);
     check('eindfase: browser en server houden dezelfde straal', ergst < 0.05 && srv2.toestand(ctx2, s2).groei === 2, `verschil ${ergst.toFixed(3)}, straal ${s2.a.toFixed(1)}`);
   }
 

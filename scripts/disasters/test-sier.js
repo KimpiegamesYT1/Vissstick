@@ -1,11 +1,12 @@
 // Sierblokken (deuren, fakkels, borden …): vergelijkt aangevulde kaarten met de huidige en test het wegvallen van steun.
 //   node scripts/disasters/test-sier.js <map met nieuwe .vdm> <id>     één kaart (begaanbaarheid, dak, blokken)
-//   node scripts/disasters/test-sier.js                                alleen de steunregel
+//   node scripts/disasters/test-sier.js                                alleen de steunregel en de deuren
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const { decodeMap } = require('../../modules/disasters/world/mapFormat');
 const { MATERIALS, translate } = require('../../modules/disasters/world/materials');
+const { richtDeuren } = require('../../modules/disasters/world/deuren');
 
 (async () => {
   const { BlokWereld } = await import('../../web/disasters/js/blokwereld.js');
@@ -30,6 +31,41 @@ const { MATERIALS, translate } = require('../../modules/disasters/world/material
   uit = w.applyChanges([[2, 1, 2, 0]]);
   assert.strictEqual(w.getBlock(3, 1, 2), 0, 'wandfakkel valt met zijn muur');
   console.log('steunregel ok');
+
+  // ---------- Deuren: open in een doorgang, anders plat dicht ----------
+  const { shapeBoxes } = await import('../../web/disasters/js/shapes.js');
+  const { klinkKant } = await import('../../web/disasters/js/siervormen.js');
+  // Een muurtje van oost naar west op z=3 met een gat; '#' = muur, 'D' = deur. Geeft de vormen van de deuren.
+  const proef = (rij, facing, hinge, erbij = []) => {
+    const size = [9, 5, 7], palette = [[0, 0, 'vol', '']], blokken = new Uint16Array(9 * 5 * 7);
+    const zet = (x, y, z, naam, p = {}) => { const e = translate('minecraft:' + naam, p); palette.push([e.material, e.color, e.shape, e.tex]); blokken[(y * 7 + z) * 9 + x] = palette.length - 1; };
+    for (let z = 0; z < 7; z++) for (let x = 0; x < 9; x++) zet(x, 0, z, 'stone');
+    [...rij].forEach((t, x) => { for (const y of [1, 2]) { if (t === '#') zet(x, y, 3, 'stone'); if (t === 'D') zet(x, y, 3, 'oak_door', { half: y === 1 ? 'lower' : 'upper', facing, hinge }); } });
+    for (const [x, y, z, naam, p] of erbij) zet(x, y, z, naam, p);
+    const kaart = { header: { size, palette, materials }, blocks: blokken };
+    richtDeuren(kaart, collisionTable(kaart.header));
+    return [...rij].flatMap((t, x) => (t === 'D' ? [palette[blokken[(1 * 7 + 3) * 9 + x]][2], palette[blokken[(2 * 7 + 3) * 9 + x]][2]] : []));
+  };
+  assert.deepStrictEqual(proef('####D####', 'north', 'left'), ['deur:n:l', 'deur:n:l'], 'enkele deur in een doorgang staat open');
+  assert.deepStrictEqual(proef('###DD####', 'north', 'left'), ['deur:n:l', 'deur:n:l', 'deur:n:r', 'deur:n:r'], 'dubbele deur gaat open naar de posten');
+  assert.deepStrictEqual(proef('###DD####', 'south', 'left'), ['deur:s:r', 'deur:s:r', 'deur:s:l', 'deur:s:l'], 'ook andersom');
+  assert.deepStrictEqual(proef('####D####', 'east', 'left'), ['deur:e:l:dicht', 'deur:e:l:dicht'], 'zijwaartse deur ligt tegen de post, niet in het pad');
+  assert.deepStrictEqual(proef('....D....', 'north', 'left', [[4, 1, 4, 'stone', {}], [4, 2, 4, 'stone', {}]]), ['deur:n:l:dicht', 'deur:n:l:dicht'], 'paneel tegen een muur');
+  assert.deepStrictEqual(proef('....D....', 'north', 'left', [[4, 1, 4, 'oak_stairs', { facing: 'north' }]]), ['deur:n:l:dicht', 'deur:n:l:dicht'], 'stoelrug');
+  for (const kant of 'nesw') for (const s of 'lr') for (const c of ['', ':dicht']) {
+    const vorm = `deur:${kant}:${s}${c}`, [b] = shapeBoxes(vorm), k = klinkKant(vorm);
+    assert(b[k.as] === 0 && b[k.as + 3] === 1, `${vorm}: de klink zit langs de brede kant`);
+  }
+  // De echte kaarten: beide helften gelijk, en nog een keer richten verandert niets (dus geen deur dwars in een looppad).
+  const KAARTEN = path.join(__dirname, '../../web/disasters/maps');
+  for (const f of fs.readdirSync(KAARTEN).filter(n => n.endsWith('.vdm'))) {
+    const kaart = decodeMap(fs.readFileSync(path.join(KAARTEN, f))), [sx, , sz] = kaart.header.size, voor = Uint16Array.from(kaart.blocks);
+    const vorm = i => kaart.header.palette[kaart.blocks[i]];
+    richtDeuren(kaart, collisionTable(kaart.header));
+    assert(voor.every((b, i) => b === kaart.blocks[i]), `${f}: deuren staan goed (anders: node scripts/disasters/deuren-richten.js)`);
+    voor.forEach((b, i) => { if (vorm(i)[3] === 'deur_onder' && vorm(i + sx * sz)?.[3] === 'deur_boven') assert.strictEqual(vorm(i)[2], vorm(i + sx * sz)[2], `${f}: deurhelften gelijk`); });
+  }
+  console.log('deuren ok');
 
   const [dir, id] = process.argv.slice(2);
   if (!id) return;

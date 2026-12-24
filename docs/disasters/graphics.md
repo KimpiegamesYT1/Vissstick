@@ -27,7 +27,10 @@ lagen. Warmere zon, koeler hemellicht. Schaduwrand en bias per kaartgrootte. Gee
 ## Sierblokken (deuren, fakkels, borden, banners, hoofden, ketels, rails enz.)
 Vertaling in modules/disasters/world/sier.js, vormen en steunregel in js/siervormen.js. Materiaal sier/sierhout/sierlicht:
 niet vast (geen botsing, geen dak), telt voor rampen als plant, brandt alleen als het sierhout is, verdwijnt als de steun
-wegvalt (alleen de server, offline de browser) en spoelt weg bij overstroming. Deuren en hekpoorten staan altijd open.
+wegvalt (alleen de server, offline de browser) en spoelt weg bij overstroming. Hekpoorten staan altijd open.
+**Deuren** staan zoals hun plek het vraagt (`modules/disasters/world/deuren.js`): in een looppad altijd open tegen de deurpost, anders
+plat dicht, want bouwers gebruiken ze vooral als paneel tegen een muur of als stoelrug. convert.js en aanvullen.js doen dit vanzelf;
+los: `node scripts/disasters/deuren-richten.js [id ...] [--droogloop]`.
 Bestaande maps aanvullen zonder iets anders te veranderen:
 `node scripts/disasters/aanvullen.js <wereldmap> <id> [--uit <map>]`. Controle: `node scripts/disasters/test-sier.js <map> <id>`.
 Borden hebben geen tekst (alle borden in de bronwerelden zijn leeg).

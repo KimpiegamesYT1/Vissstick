@@ -74,7 +74,7 @@ bouwt de snapshot stil op zonder melding.
 Omdat de feed bij elke request nieuwe UID's genereert, worden events
 geïdentificeerd via een afgeleide sleutel (vak + startdatum).
 
-- `ROOSTER_FEED_URL` - iCal/webcal feed-URL (default staat hardcoded in `modules/rooster.js`)
+- `ROOSTER_FEED_URL` - iCal/webcal feed-URL (default staat hardcoded in `modules/rooster.js`). Mislukt de check met status 410 of 404, dan is de link ingetrokken: maak in MyX een nieuwe en herstart de bot
 - `ROOSTER_LOG_CHANNEL_ID` - doelkanaal voor alle roostermeldingen (wijzigingen + pauze-herinneringen); default staat hardcoded in `modules/rooster.js`
 - `ROOSTER_ROLE_ID` - rol die via de 🔔-reactie onder een roostermelding wordt getoggled; default staat hardcoded in `modules/rooster.js`
 - `ROOSTER_CHECK_MINUTES` - check-interval in minuten (default: `5`)

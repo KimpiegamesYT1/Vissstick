@@ -44,8 +44,9 @@ meer), zo gekozen dat gewone golven op 45% uitkomen. De server schat per ramp ho
 
 ## Bijstellen
 
-1. **Kans om gekozen te worden:** geleerd 0,5 tot 1,5. Ramp van vorig potje × 0,45, daarvoor × 0,65, daarvoor × 0,85, met een
-   ondergrens van 0,25: elke ramp blijft langskomen. Combinaties × 0,5 tot 1,15.
+1. **Kans om gekozen te worden:** geleerd 0,5 tot 1,5. Ramp van vorig potje × 0,15, daarvoor × 0,4, daarvoor × 0,7 (24 dec 2026; was
+   0,45 / 0,65 / 0,85), met een ondergrens van 0,1: elke ramp blijft langskomen. Daarna telt nog of de golf als geheel genoeg te doen geeft
+   (`druk.js`, zie `rampkeuze.md`). Combinaties × 0,5 tot 1,15.
 2. **Intensiteit:** 0,75 tot 1,3, hooguit 0,02 per meetellend potje. Verschillen onder 0,04 blijven staan. Een ramp mag ±25%
    van normaal afwijken zonder eigen bijstelling. Wat al weinig doet wordt niet zwakker, wat al dodelijk is niet sterker.
 

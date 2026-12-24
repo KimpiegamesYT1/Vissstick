@@ -526,7 +526,7 @@ Object.assign(TILES, {
   deur_onder(px, r) {
     vul(px, (x, y) => {
       let v = 228 + r() * 14 - (x % 4 === 0 ? 34 : 0) - (y === 4 || y === 12 ? 50 : 0) - (y === 15 ? 40 : 0);
-      if (x >= 12 && x <= 13 && y >= 1 && y <= 3) v = 80;
+      if (x >= 11 && x <= 12 && y >= 1 && y <= 3) v = 80;   // klink; niet op de smalle kant (de laatste 3 kolommen)
       px(x, y, v);
     });
   },

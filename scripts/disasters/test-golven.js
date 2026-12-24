@@ -15,6 +15,7 @@ const zlib = require('zlib');
 const { Lobby } = require('../../modules/disasters/lobby');
 const { testKaarten } = require('./test/kaart');
 const { kiesGolf, leesSoorten, botst, GOLVEN, DUUR, NOOIT_SAMEN, PVP_RAMPEN, PVP_MIN } = require('../../modules/disasters/golven');
+const { DRUK, GOLF_FACTOR, drukVan } = require('../../modules/disasters/druk');
 const { laadServerDelen } = require('../../modules/disasters/rampen');
 const { BlokWereld, leesBlokken, BLOK, wereldHash } = require('../../web/disasters/js/blokwereld.js');
 const { extraBlokken } = require('../../web/disasters/js/map.js');
@@ -76,6 +77,29 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
     const t = trek(n);
     const fout = [...PVP_RAMPEN].filter(id => soorten[id] && (t.has(id) !== (n >= (PVP_MIN[id] || 2))));
     check(`met ${n} spelers: precies de PvP-rampen met minimum <= ${n}`, !fout.length, fout.join());
+  }
+  // Tegenstrijdige opdrachten horen niet samen, en een ramp met veel verboden paren mag daardoor niet verdwijnen.
+  check('Rood licht nooit met wat stilstaan straft', ['brekendegrond', 'vloerlava', 'bliksem', 'disco'].every(id => botst('roodlicht', id)));
+  const eerste = Array.from({ length: 6000 }, () => kiesGolf({ soorten, actief: new Set(), gehad: new Set(), random: r, golf: 1 }));
+  check('primaire ramp staat vooraan', eerste.every(k => soorten[k[0]] === 'primair' && soorten[k[1]] === 'secundair'));
+  // Genoeg te doen in elke golf (druk.js), zonder dat er rampen verdwijnen.
+  check('druk.js kent precies onze rampen', ids.every(id => DRUK[id]) && Object.keys(DRUK).every(id => ids.includes(id)), ids.filter(id => !DRUK[id]).join());
+  check('druk en golffactoren zijn geldige getallen', Object.values(DRUK).flat().every(v => v >= 0 && v <= 1) && Object.values(GOLF_FACTOR).every(a => a.length === GOLVEN.aantal && a.every(v => v > 0)));
+  check('drukte telt op', drukVan(['zinkgat', 'disco']) > drukVan(['zinkgat']) && drukVan(['zinkgat'], ['disco']) > drukVan(['zinkgat']) && drukVan([]) === 0);
+  for (const n of [1, 4]) {
+    const tel = {}, saai = [0, 0, 0], N = 4000;
+    for (let k = 0; k < N; k++) {
+      const gehad = new Set(); let aan = [];
+      for (let g = 1; g <= 3; g++) {
+        aan = aan.filter(id => !DUUR[id] && !['earthquake', 'drunk', 'gravityshift'].includes(id));   // de rest is dan klaar
+        const kz = kiesGolf({ soorten, actief: new Set(aan), gehad, random: r, pvp: n, golf: g });
+        if (drukVan(kz, aan) < 0.4) saai[g - 1]++;
+        for (const id of kz) { gehad.add(id); aan.push(id); tel[id] = (tel[id] || 0) + 1; }
+      }
+    }
+    check(`${n} speler(s): hooguit 4% saaie golven`, saai.every(v => v / N < 0.04), saai.map(v => `${(100 * v / N).toFixed(1)}%`).join(' '));
+    const mag = ids.filter(id => n >= (PVP_MIN[id] ?? 0)), minst = mag.map(id => [id, (tel[id] || 0) / N]).sort((a, b) => a[1] - b[1]);
+    check(`${n} speler(s): elke ramp in 7 tot 35% van de spellen`, minst[0][1] > 0.07 && minst.at(-1)[1] < 0.35, `${minst[0]} … ${minst.at(-1)}`);
   }
   check('Weerwolf nooit in golf 3', !trek(20, 3).has('weerwolf') && trek(20, 2).has('weerwolf'));
 }
@@ -144,13 +168,11 @@ function spel(seed, { voor = () => {}, tijdens = () => {}, instellingen = {}, al
   return { lobby, A, B, t, begon, tijden, golfTijden };
 }
 
-// Overstroming verandert duizenden blokken per tik en duurt altijd langer; of hij in deze vier spellen valt is toeval
-// (elke wijziging in de kaart verschuift dat). Daarom apart gemeten.
-const alleTijden = [], vloedTijden = [];
+const alleTijden = [];
 for (const seed of [11, 22, 33, 44]) {
   const { lobby, A, B, t, begon, tijden } = spel(seed);
+  alleTijden.push(...tijden);
   const g = A.golven;
-  (g.some(x => x.rampen.includes('overstroming')) ? vloedTijden : alleTijden).push(...tijden);
   check(`spel ${seed}: 3 golven`, g.length === 3 && g.map(x => x.nr).join() === '1,2,3', g.map(x => x.nr).join());
   const s = g.map(x => (x.t - begon) / 1000);
   const duur = (t - begon) / 1000, tussen = [s[1] - s[0], s[2] - s[1], duur - s[2]];
@@ -198,7 +220,7 @@ for (const seed of [11, 22, 33, 44]) {
       vorigNiveau = e.state.level;
     },
   });
-  vloedTijden.push(...tijden);
+  alleTijden.push(...tijden);
   const gekozen = A.golven.flatMap(g => g.rampen);
   check('golven kiezen Overstroming niet nog eens', !gekozen.includes('overstroming'));
   check('golven kiezen niets dat met Overstroming botst', !gekozen.some(id => botst(id, 'overstroming')), gekozen.join());
@@ -243,11 +265,10 @@ for (const seed of [11, 22, 33, 44]) {
 }
 
 // ---------- 4. Tijd ----------
-for (const [naam, tijden, grens] of [['met golven', alleTijden, 1], ['met Overstroming erbij', vloedTijden, 5]]) {
-  if (!tijden.length) continue;
-  const p = p95(tijden), max = tijden.reduce((a, b) => Math.max(a, b), 0);
-  console.log(`servertick ${naam}: p95 ${p.toFixed(3)} ms, max ${max.toFixed(2)} ms over ${tijden.length} ticks`);
-  check(`servertick ${naam} p95 < ${grens} ms`, p < grens, `${p.toFixed(3)} ms`);
-}
+// Eén spel met Overstroming en veel sloop kost een paar keer zoveel: meer spellen, zodat niet het lot van vier spellen telt.
+for (let seed = 100; seed < 112; seed++) alleTijden.push(...spel(seed).tijden);
+const p = p95(alleTijden), max = Math.max(...alleTijden);
+console.log(`servertick met golven: p95 ${p.toFixed(3)} ms, max ${max.toFixed(2)} ms over ${alleTijden.length} ticks`);
+check('servertick p95 < 1 ms', p < 1, `${p.toFixed(3)} ms`);
 
 console.log(`test-golven: ${ok} controles geslaagd`);

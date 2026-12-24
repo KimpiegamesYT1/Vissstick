@@ -27,6 +27,8 @@ const LATENCY_WINDOW_MS = 5 * 60 * 1000;
 const LATENCY_MAX_SAMPLES = 5000;
 const MAX_ERROR_LENGTH = 300;
 const EVENT_LOOP_P99_PROBLEM_MS = 500;
+// Zelfde grens als {$VISSSTICK.JOB.FAILS.MAX} in het Zabbix-template
+const JOB_FAILS_PROBLEM = 3;
 
 const startedAt = Date.now();
 
@@ -155,6 +157,8 @@ const jobs = new Map();
 /**
  * Leg een taak vast. maxSilenceSeconds: hoe lang er maximaal geen geslaagde run
  * mag zijn voordat de taak als "stil" (stale) geldt. 0 = niet controleren.
+ * consecutiveFailures: fouten op rij van vóór een herstart, zodat een lopende storing in Zabbix
+ * niet bij elke herstart "opgelost" en daarna weer nieuw wordt.
  */
 function defineJob(name, options = {}) {
   let job = jobs.get(name);
@@ -177,6 +181,7 @@ function defineJob(name, options = {}) {
     jobs.set(name, job);
   }
   if (options.maxSilenceSeconds !== undefined) job.maxSilenceSeconds = Number(options.maxSilenceSeconds) || 0;
+  if (options.consecutiveFailures !== undefined) job.consecutiveFailures = Number(options.consecutiveFailures) || 0;
   return job;
 }
 
@@ -260,6 +265,8 @@ function markJobSuccess(name) {
 
 function isJobStale(job) {
   if (!job.maxSilenceSeconds) return false;
+  // Hij draait wel maar mislukt: dat is al een eigen alarm, geen tweede melding voor dezelfde storing
+  if (job.consecutiveFailures >= JOB_FAILS_PROBLEM) return false;
   const reference = job.lastSuccessAt || startedAt;
   return (Date.now() - reference) / 1000 > job.maxSilenceSeconds;
 }
@@ -614,7 +621,7 @@ function collectProblems(snapshot) {
   if (warmedUp && publicServerEnabled && !snapshot.http.listening) problems.push('Webserver luistert niet');
   if (snapshot.process.eventLoopLagP99Ms > EVENT_LOOP_P99_PROBLEM_MS) problems.push(`Event loop lag p99 ${snapshot.process.eventLoopLagP99Ms} ms`);
   for (const job of snapshot.jobs) {
-    if (job.consecutiveFailures >= 3) problems.push(`Taak ${job.name} faalt ${job.consecutiveFailures}x achter elkaar: ${job.lastError}`);
+    if (job.consecutiveFailures >= JOB_FAILS_PROBLEM) problems.push(`Taak ${job.name} faalt ${job.consecutiveFailures}x achter elkaar: ${job.lastError}`);
     if (job.stale) problems.push(`Taak ${job.name} al ${job.lastSuccessAgeSeconds < 0 ? 'nooit' : `${job.lastSuccessAgeSeconds}s niet`} geslaagd`);
   }
   return problems;

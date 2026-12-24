@@ -69,7 +69,7 @@ export function zinkgat() {
         s.y0 = bericht.y0; s.k = bericht.k; s.max = bericht.max; s.a = bericht.a;
         s.r = s.a * Math.hypot(1, s.k);
         s.cy = s.y0 - s.k * s.a;
-        ctx.effecten?.ring?.(s.c.x, s.y0 + 1.2, s.c.z, Math.max(10, s.a * 2), 1.2, 0xc8ac80, 0.6);
+        if (s.a < s.max) ctx.effecten?.ring?.(s.c.x, s.y0 + 1.2, s.c.z, Math.max(10, s.a * 2), 1.2, 0xc8ac80, 0.6);
         if (bericht.nieuw) ctx.hud?.message([['Zinkgat: ', 'cyaan'], ['rond (' + Math.floor(bericht.x) + ', ' + Math.floor(bericht.z) + ') zakt de grond weg!', 'grijs']]);
       }
       if (bericht.m) for (const v of bericht.m) {
@@ -115,7 +115,8 @@ export function zinkgat() {
         const h = Math.random() * 6.2832;
         fx?.stofwolk?.(s.c.x + Math.cos(h) * s.a, s.y0 + 0.3, s.c.z + Math.sin(h) * s.a, -Math.cos(h) * 1.5, -Math.sin(h) * 1.5);
       }
-      if (s.t % 24 === 0 && s.a > 1) fx?.ring?.(s.c.x, s.y0 + 1.2, s.c.z, s.a * 1.7 + 3, 1.1, 0xc8ac80, 0.7);
+      // Stofring over de grond, alleen zolang het gat groeit.
+      if (s.t % 24 === 0 && s.a > 1 && s.a < s.max) fx?.ring?.(s.c.x, s.y0 + 1.2, s.c.z, s.a * 1.7 + 3, 1.1, 0xc8ac80, 0.7);
       if (s.t % 5 === 0 && s.a > 1) {
         const h = Math.random() * 6.2832, d = Math.random() * s.a * 0.7;
         fx?.stofzuil?.(s.c.x + Math.cos(h) * d, Math.max(1, s.y0 - 5), s.c.z + Math.sin(h) * d, 14);

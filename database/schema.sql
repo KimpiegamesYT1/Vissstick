@@ -107,7 +107,8 @@ CREATE TABLE IF NOT EXISTS rooster_meta (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     initialized INTEGER NOT NULL DEFAULT 0,
     last_checked DATETIME,
-    subscribe_message_id TEXT -- vast abonneer-bericht met de 🔔-reactie
+    subscribe_message_id TEXT, -- vast abonneer-bericht met de 🔔-reactie
+    failures_in_row INTEGER NOT NULL DEFAULT 0 -- mislukte checks op rij, telt door na een herstart
 );
 
 INSERT OR IGNORE INTO rooster_meta (id, initialized) VALUES (1, 0);

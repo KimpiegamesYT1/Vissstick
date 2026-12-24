@@ -6,11 +6,12 @@ const TEGEN = { n: [0, 0, 1], s: [0, 0, -1], e: [-1, 0, 0], w: [1, 0, 0] };   //
 const ONDER = [0, -1, 0], BOVEN = [0, 1, 0];
 
 export function sierBoxes(shape, rotate) {
-  const [kind, a, b] = shape.split(':');
+  const [kind, a, b, c] = shape.split(':');
   const r = (lijst, dir) => lijst.map(x => rotate(x, dir));
   switch (kind) {
-    // Deur altijd open (tegen de scharnierkant), zodat geen enkele doorgang dicht oogt. a = richting, b = scharnier l/r.
-    case 'deur': return r([b === 'r' ? [13, 0, 0, 16, 16, 16] : [0, 0, 0, 3, 16, 16]], a);
+    // a = richting, b = scharnier l/r. Zonder c is hij open (tegen de scharnierkant), met c = 'dicht' ligt hij plat aan de
+    // achterkant. Welke het is bepaalt modules/disasters/world/deuren.js: in een looppad staat een deur altijd open.
+    case 'deur': return r([c === 'dicht' ? [0, 0, 13, 16, 16, 16] : b === 'r' ? [13, 0, 0, 16, 16, 16] : [0, 0, 0, 3, 16, 16]], a);
     case 'poort': return r([[0, 4, 7, 2, 16, 9], [14, 4, 7, 16, 16, 9], [0, 6, 1, 2, 9, 7], [0, 12, 1, 2, 15, 7], [0, 6, 1, 2, 15, 3],
       [14, 6, 1, 16, 9, 7], [14, 12, 1, 16, 15, 7], [14, 6, 1, 16, 15, 3]], a);
     case 'fakkel': return a === 'staand' ? [[7, 0, 7, 9, 10, 9]] : r([[7, 3, 13, 9, 13, 15]], a);
@@ -49,6 +50,18 @@ export function sierBoxes(shape, rotate) {
     case 'trechter': return [[0, 10, 0, 16, 16, 16], [4, 4, 4, 12, 10, 12], [6, 0, 6, 10, 4, 10]];
     case 'sensor': return [[0, 0, 0, 16, 6, 16]];
     default: return null;
+  }
+}
+
+// Kant van een deur waar de klink zit (tegenover het scharnier): as 0 = x of 2 = z, en eind 0 of 1. Voor de texture.
+export function klinkKant(shape) {
+  const [, a, b, c] = shape.split(':');
+  const [as, eind] = c === 'dicht' ? [0, b === 'r' ? 0 : 1] : [2, 0];   // kijkend naar het noorden
+  switch (a) {
+    case 'e': return { as: 2 - as, eind: as === 0 ? eind : 1 - eind };
+    case 's': return { as, eind: 1 - eind };
+    case 'w': return { as: 2 - as, eind: as === 0 ? 1 - eind : eind };
+    default: return { as, eind };
   }
 }
 

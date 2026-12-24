@@ -140,7 +140,11 @@ export class Items {
   vol(x, y, z) { return this.proef.boxesIn(...this.proef.aabb({ x, y, z })).length > 0; }
 
   leg(soort, n, x, y, z, extra = {}) {
-    if (this.grond.size >= REGELS.maxGrond) return null;
+    if (this.grond.size >= REGELS.maxGrond) {   // vol: het oudste gevallen item maakt plaats
+      const oudste = [...this.grond.values()].find(i => i.gevallen);
+      if (!oudste) return null;
+      this.haalWeg([oudste.id]);
+    }
     const i = { id: ++this.nr, soort, n, x: rond(x), y: rond(y), z: rond(z), sinds: this.t, gevallen: false, van: null, plek: null, ...extra };
     this.grond.set(i.id, i);
     this.ctx.zend({ erbij: [kort(i)] });
@@ -154,7 +158,7 @@ export class Items {
     this.volgende = this.t + T(tussen * (1 + (this.random() * 2 - 1) * R.spreiding));
     let los = 0;
     for (const i of this.grond.values()) if (!i.gevallen) los++;
-    if (los >= Math.min(R.tegelijk[1], Math.max(R.tegelijk[0], 2 + Math.floor(lijst.length / 3)))) return;
+    if (los >= Math.min(R.tegelijk[1], Math.max(R.tegelijk[0], 5 + Math.floor(lijst.length / 3)))) return;
     const bezet = new Set([...this.grond.values()].map(i => i.plek));
     const vrij = this.plekken.filter(p => !bezet.has(p) && this.t - p.laatst > T(20) && this.dichtst(lijst, p) >= R.nietNaast && this.plekGoed(p));
     let best = null, verschil = Infinity;
@@ -184,11 +188,8 @@ export class Items {
   }
 
   controleerGrond() {
-    const weg = [], erbij = [], R = REGELS;
+    const weg = [], erbij = [];
     for (const i of this.grond.values()) {
-      const oud = (this.t - i.sinds) / TPS, vast = !i.gevallen && oud < R.blijftMax &&
-        this.levend.some(s => Math.abs(s.pos.x - i.x) <= R.houdVast[0] && Math.abs(s.pos.z - i.z) <= R.houdVast[0] && Math.abs(s.pos.y - i.y) <= R.houdVast[1]);
-      if (oud > (i.gevallen ? R.gevallenBlijft : R.blijft) && !vast) { weg.push(i.id); continue; }
       const y = this.bodem(i.x, i.y, i.z);          // grond weg: het item zakt mee, of is weg in de leegte
       if (y === null) weg.push(i.id);
       else if (Math.abs(y - i.y) > 0.05) { i.y = rond(y); erbij.push(kort(i)); }
