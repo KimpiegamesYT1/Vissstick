@@ -1499,6 +1499,7 @@ if (online) {
       opStem(map) { net.stuur({ t: 'stem', map }); },   // lukt dit niet (verbinding weg), dan herhaalt herstelBerichten het
       opTeleport(id) { teleporteerNaar(id); },
       opModus() { wisselVolgen(); },
+      opNpcs(aan) { net.stuur({ t: 'npcs', aan }); },
     });
     const meldZichtbaarheid = () => { if (net?.status === 'open') net.stuur({ t: 'zichtbaar', zichtbaar: !document.hidden }); };
     document.addEventListener('visibilitychange', meldZichtbaarheid);
