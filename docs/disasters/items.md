@@ -53,9 +53,9 @@ Drankjes drink je zelf; bij Hypixel gooi je ze.
 
 ## Regels
 
-- **Verschijnen:** het eerste na 6 s, daarna elke 24 / √(levende spelers) s (± 25%, minstens 5 s). Tegelijk 2 + spelers/3, tussen 3 en 10.
+- **Verschijnen:** het eerste na 6 s, daarna elke 19 / √(levende spelers) s (± 25%, minstens 4 s). Tegelijk 3 + spelers/3, tussen 4 en 10.
   Nooit binnen 6 blokken van een speler; van drie vrije plekken wint die met de dichtste speler op ±25 blokken. Gemeten in 3 minuten:
-  8 items bij 1 speler, 11 bij 4, 30 bij 20.
+  10 items bij 1 speler, 15 bij 4, 34 bij 20 (24 dec 2026 iets meer; was 8, 11 en 30).
 - **Verdwijnen:** na 45 s, langer (tot 100 s) als iemand binnen 20 blokken en 1,5 blok hoogte is. Is de grond weg, dan zakt het item mee.
 - **Oppakken:** vanzelf binnen 1 blok. De dichtstbijzijnde wint, bij gelijke afstand het lot.
 - **Inventaris:** 9 vakjes. Beschermende kleding gaat meteen aan; is die plek bezet, dan blijft goud liggen.

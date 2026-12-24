@@ -154,7 +154,7 @@ export class Items {
     this.volgende = this.t + T(tussen * (1 + (this.random() * 2 - 1) * R.spreiding));
     let los = 0;
     for (const i of this.grond.values()) if (!i.gevallen) los++;
-    if (los >= Math.min(R.tegelijk[1], Math.max(R.tegelijk[0], 2 + Math.floor(lijst.length / 3)))) return;
+    if (los >= Math.min(R.tegelijk[1], Math.max(R.tegelijk[0], 3 + Math.floor(lijst.length / 3)))) return;
     const bezet = new Set([...this.grond.values()].map(i => i.plek));
     const vrij = this.plekken.filter(p => !bezet.has(p) && this.t - p.laatst > T(20) && this.dichtst(lijst, p) >= R.nietNaast && this.plekGoed(p));
     let best = null, verschil = Infinity;
