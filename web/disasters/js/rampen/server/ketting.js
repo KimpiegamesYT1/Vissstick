@@ -5,7 +5,8 @@
 // ziet gewoon lopen (MAX_STAP en de muur blijven even streng) en de server verplaatst niemand.
 //
 // Paren: iedereen met de dichtstbijzijnde vrije speler. Blijft er één over, dan krijgt die een zwevend ankerblok dat langs beloopbare
-// plekken door de map trekt; ook wie alleen speelt. Bewust geen drietal: met twee maatjes kun je tegelijk twee kanten op getrokken
+// plekken door de map trekt. Wie alleen speelt (of als enige over is) krijgt niets: dan stopt de ramp (24 dec 2026).
+// Bewust geen drietal: met twee maatjes kun je tegelijk twee kanten op getrokken
 // worden. Komt er later iemand vrij, dan wordt het anker geruild voor een echt maatje.
 //
 // Strak: verder uit elkaar dan de ketting lang is. Na `schokNa` een schok, daarna elke `schokElke`, en na `breekNa` breekt hij.
@@ -33,11 +34,12 @@ import { vormen } from '../voeten.js';
 
 export const id = 'ketting';
 
-export const REDEN = { strak: 1, dood: 2, weg: 3, teleport: 4, hangt: 5, nieuw: 6 };
+export const REDEN = { strak: 1, dood: 2, weg: 3, teleport: 4, hangt: 5, nieuw: 6, alleen: 7 };
 
 export const KETTING = {
   lengte: 10, eindLengte: 6, krimp: 0.05,   // blokken; krimpen met 1 blok/s
   waarschuwing: 100,        // ticks vooraf zie je wie je maatje is
+  alleenNa: 20,             // ticks met minder dan twee spelers: dan stopt de ramp
   // Strak
   speling: 0.4,             // zoveel verder dan de lengte telt als strak (de veer rekt altijd iets)
   schokNa: 60, schokElke: 40, breekNa: 160,
@@ -84,6 +86,8 @@ export function maakServer() {
       s.t++;
       if (s.L > s.doelL) s.L = Math.max(s.doelL, s.L - KETTING.krimp);
       volgSpelers(ctx, s);
+      s.alleen = s.stand.size < 2 ? (s.alleen || 0) + 1 : 0;
+      if (s.alleen >= KETTING.alleenNa) return 'klaar';
       for (let i = s.paren.length - 1; i >= 0; i--) bekijk(ctx, s, s.paren[i]);
       if (s.t % 10 === 0) koppel(ctx, s, false);
     },
@@ -138,6 +142,7 @@ function bekijk(ctx, s, q) {
   const K = KETTING, a = s.stand.get(q.a), b = q.b ? s.stand.get(q.b) : q.anker;
   if (!a || !b) return breek(ctx, s, q, REDEN.dood);
   if (a.weg || b.weg) return breek(ctx, s, q, REDEN.weg);
+  if (q.anker && samen(s) < 2) return breek(ctx, s, q, REDEN.alleen);
   if (q.anker) anker(ctx, s, q, a);
   if (s.t < q.t0) return;
   const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -249,12 +254,13 @@ function koppel(ctx, s, begin) {
     if (eenzaam) {   // een echt maatje is leuker dan een blok
       breek(ctx, s, eenzaam, REDEN.nieuw);
       paar(over, eenzaam.a);
-    } else if ((begin || s.t >= s.los.get(over) + K.ankerWacht) && s.paren.filter(q => q.anker).length < K.maxAnkers) paar(over, null);
+    } else if (samen(s) >= 2 && (begin || s.t >= s.los.get(over) + K.ankerWacht) && s.paren.filter(q => q.anker).length < K.maxAnkers) paar(over, null);
   }
   if (!nieuw.length) return;
   ctx.zend({ p: nieuw.map(q => paarBericht(s, q)) });
   for (const q of nieuw) if (q.anker) ctx.zend({ a: ankerBericht(q) });
 }
+const samen = s => { let n = 0; for (const p of s.stand.values()) if (!p.weg) n++; return n; };   // wie er nu echt is
 const ver = (p, m) => Math.hypot(p.x - m.x, 2 * (p.y - m.y), p.z - m.z);
 const naam = p => String(p.naam ?? '?').slice(0, 24);
 

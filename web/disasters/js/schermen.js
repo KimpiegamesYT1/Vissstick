@@ -1,12 +1,13 @@
 // Alle schermen van het rondeverloop van Disasters, in stijl B (strak): startscherm, mapstemmen, laadscherm,
 // verspreiden, spel (bossbar + toeschouwer), uitslag en verbindingsmeldingen. Gebouwd met de componenten uit stijl.js.
 //
-//   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId), opModus() });
+//   const sch = new Schermen({ mobiel, opStart(), opStem(mapId), opTeleport(spelerId), opModus(), opNpcs(aan), opNieuw() });
 //   sch.kijkModus(volgen, naam)  toeschouwer: toont of 'speler volgen' (toets 0) aan staat, en wie je volgt
 //   sch.verbinding(status)      'verbinden' | 'open' | 'weg' | 'elders' | 'vol' | 'vervangen' | 'inactief' | 'gesloten'
 //   sch.toestand(t, resterend)  lobby-snapshot + seconden tot het einde van de fase (vaak aanroepen is goedkoop)
 //   sch.laden(voortgang, tekst) 0..1 tijdens het laden van een map
 //   sch.uitslag(m)              uitslag-bericht van de server
+//   Ben je alleen na het stemmen (snapshot: npcVraag), dan vraagt een popup of je met NPC's wilt spelen (docs/disasters/npcs.md).
 //   sch.gestart                 true na het startscherm
 //   sch.blokkeertInvoer         true als er een menu open staat dat muis/toetsen nodig heeft
 //
@@ -37,6 +38,8 @@ const CSS = `
 .sch-toekijk { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 4.3em; padding: .45em 1.2em; font-size: .95em; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; animation: ds-in .35s var(--ease) both; }
 .sch-modus { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; bottom: 5.4em; padding: .35em .9em .35em .4em; font-size: .95em; display: flex; align-items: center; gap: .6em; white-space: nowrap; max-width: 94%; }
 .sch-modus-toets { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; border-radius: .3em; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); font-weight: 800; }
+.sch-nieuw { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 7.6em; }
+.sch-nieuw .ds-knop { display: flex; align-items: center; gap: .6em; }
 .sch-modus-tekst b { font-weight: 800; }
 .sch-modus.aan { box-shadow: 0 0 0 .14em #4cb85d inset; }
 .sch-modus.aan .sch-modus-toets { background: #3fae56; border-color: #6fe08a; }
@@ -59,6 +62,10 @@ const CSS = `
 .sch-melding > div:first-child { align-self: stretch; text-align: center; }
 .sch-melding .ds-pix { margin: 0 auto; }
 .sch-melding p { margin: 0; font-weight: 500; line-height: 1.4; }
+.sch-npc-knoppen { display: flex; gap: .7em; width: 100%; margin-top: .3em; }
+.sch-npc-knoppen .ds-knop { flex: 1; }
+.sch-npc-wissel { font-size: .85em; }
+.sch-npc-voet { display: flex; justify-content: center; margin-top: .6em; }
 .sch-status { font-size: .8em; opacity: .65; font-weight: 500; display: flex; align-items: center; gap: .5em; }
 .sch-status::before { content: ''; width: .6em; height: .6em; border-radius: 50%; background: var(--sk, #9aa7b4); }
 .sch-hotbar { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
@@ -112,8 +119,8 @@ function aftel(label, kleur) {
 }
 
 export class Schermen {
-  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, geluid, wortel = document.body } = {}) {
-    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus, geluid } });
+  constructor({ mobiel = false, opStart, opStem, opTeleport, opModus, opNpcs, opNieuw, geluid, wortel = document.body } = {}) {
+    Object.assign(this, { mobiel, cb: { opStart, opStem, opTeleport, opModus, opNpcs, opNieuw, geluid } });
     ds.init('b');
     if (!document.getElementById('sch-stijl')) { const s = el('style'); s.id = 'sch-stijl'; s.textContent = CSS; document.head.appendChild(s); }
     this.gestart = false;
@@ -152,7 +159,12 @@ export class Schermen {
     this.modus.append(this.modusToets, this.modusTekst);
     this.isToekijk = false;
     this.kijkModus(false, null);
-    this.sTop.append(this.titelEl, this.bossen.el, this.toekijk, this.modus);
+    // Dood terwijl er alleen nog NPC's leven (snapshot: nieuweRonde): meteen opnieuw kunnen beginnen. Toets N, want de muis zit vast.
+    this.nieuw = el('div', 'sch-nieuw ds-klik'); this.nieuw.hidden = true;
+    const nk0 = ds.knop({ tekst: 'Nieuwe ronde', onKlik: () => this.nieuweRonde() });
+    if (!mobiel) nk0.append(el('span', 'sch-modus-toets', 'N'));
+    this.nieuw.appendChild(nk0);
+    this.sTop.append(this.titelEl, this.bossen.el, this.toekijk, this.modus, this.nieuw);
     this.titelEl.hidden = true; this.toekijk.hidden = true; this.modus.hidden = true;
 
     // Hotbar-houder
@@ -163,7 +175,11 @@ export class Schermen {
     this.stemAftel = aftel('Stemmen sluit', 'groen');
     this.stemRaster = ds.raster([]);
     const scroll = el('div', 'sch-scroll'); scroll.appendChild(this.stemRaster);
-    this.stemPaneel = ds.paneel({ titel: 'Kies een map', kleur: 'blauw', inhoud: [scroll], voet: [this.stemAftel.el] });
+    // Van gedachten veranderen over de NPC's kan hier ook.
+    this.npcWissel = ds.knop({ tekst: '', soort: 'secundair', onKlik: () => this.kiesNpcs(!this.t?.npcs) });
+    this.npcWissel.classList.add('sch-npc-wissel');
+    this.npcVoet = el('div', 'sch-npc-voet'); this.npcVoet.hidden = true; this.npcVoet.appendChild(this.npcWissel);
+    this.stemPaneel = ds.paneel({ titel: 'Kies een map', kleur: 'blauw', inhoud: [scroll], voet: [this.stemAftel.el, this.npcVoet] });
     this.stemPaneel.el.classList.add('sch-stem');
     this.sStem.appendChild(this.stemPaneel.el);
 
@@ -174,6 +190,17 @@ export class Schermen {
     this.uitPaneel.el.classList.add('sch-uitslag');
     this.sUit.appendChild(this.uitPaneel.el);
     this.uitSig = ''; this.uitVoetT = '';
+
+    // Alleen in de lobby: met NPC's spelen?
+    this.npcRonde = null; this.npcVis = false;   // de ronde waarin al geantwoord is
+    this.sNpc = el('div', 'sch-s sch-dim donker'); this.sNpc.hidden = true; this.sNpc.style.zIndex = 1;
+    const nk = el('div', 'sch-melding ds-vlak ds-klik'), nt = el('div'), nb = el('div', 'sch-npc-knoppen');
+    nk.setAttribute('role', 'dialog'); nk.setAttribute('aria-label', 'Met NPC\'s spelen?');
+    nt.appendChild(ds.pixel('Je bent alleen', { kleur: 'geel', hoogte: 2.4 }));
+    this.npcJa = ds.knop({ tekst: 'Ja', groot: true, onKlik: () => this.kiesNpcs(true) });
+    nb.append(this.npcJa, ds.knop({ tekst: 'Nee', soort: 'secundair', groot: true, onKlik: () => this.kiesNpcs(false) }));
+    nk.append(nt, el('p', '', 'Wil je met NPC\'s spelen?'), el('p', 'sch-sub', 'De hele lobby wordt gevuld met computerspelers die echt meespelen. Je verdient dan geen punten, net als wanneer je alleen speelt.'), nb);
+    this.sNpc.appendChild(nk);
 
     // Startscherm (onderaan klein de verbindingsstatus)
     this.sStart = ds.startscherm({ soort: mobiel ? 'mobiel' : 'pc', onStart: () => this.start() });
@@ -189,7 +216,7 @@ export class Schermen {
     this.sMeld.appendChild(this.meldKaart);
     this.meldSig = '';
 
-    root.append(this.sLaad, this.sTop, this.sHb, this.sStem, this.sUit, this.sStart, this.sMeld);
+    root.append(this.sLaad, this.sTop, this.sHb, this.sStem, this.sUit, this.sNpc, this.sStart, this.sMeld);
     wortel.appendChild(root);
     this.verbinding('verbinden');
 
@@ -197,7 +224,26 @@ export class Schermen {
   }
 
   // Ook bij de uitslag: dan sta je stil (geen lopen meer) en is de muis vrij om de uitslag te lezen.
-  get blokkeertInvoer() { return !this.gestart || this.stemVis || this.uitVis || this.terminaal; }
+  get blokkeertInvoer() { return !this.gestart || this.stemVis || this.uitVis || this.npcVis || this.terminaal; }
+
+  // ===== NPC's =====
+  nieuweRonde() { if (this.nieuw.hidden) return; this.zet(this.nieuw, false); this.nieuwNa = Date.now() + 1500; this.cb.geluid?.('ui_kies'); this.cb.opNieuw?.(); }
+  kiesNpcs(aan) {
+    this.npcRonde = this.t?.ronde;
+    this.cb.geluid?.('ui_kies');
+    this.cb.opNpcs?.(aan);
+    if (this.t) this.toestand(this.t, this.rest);
+  }
+  werkNpcs(t, klaar) {
+    // De vraag komt na het stemmen. Wie al eens antwoordde kan tijdens het stemmen met een knop wisselen.
+    const vraag = klaar && !!t.npcVraag && this.npcRonde !== t.ronde;
+    this.zet(this.npcVoet, klaar && !!t.magNpcs);
+    const tekst = t.npcs ? 'Stop met NPC\'s' : 'Speel met NPC\'s';
+    if (this.npcWissel.textContent !== tekst) this.npcWissel.textContent = tekst;
+    this.zet(this.sNpc, vraag);
+    if (vraag && !this.npcVis) { this.cb.geluid?.('ui_bericht'); this.npcJa.focus?.({ preventScroll: true }); }
+    this.npcVis = vraag;
+  }
 
   start() {
     if (this.gestart) return;
@@ -298,6 +344,8 @@ export class Schermen {
     this.zet(this.sTop, versp || spel);
     this.stemVis = stem;
     this.uitVis = fase === 'uitslag';
+    this.werkNpcs(t, klaar);
+    this.zet(this.nieuw, spel && !!t.nieuweRonde && !(Date.now() < this.nieuwNa));
 
     if (laadScherm) this.werkLaad(t, me);
     if (stem) this.werkStem(t, me, resterend);
@@ -533,6 +581,7 @@ export class Schermen {
       }
       return;
     }
+    if (e.code === 'KeyN' && !e.repeat && !this.nieuw.hidden && !this.sTop.hidden) { e.preventDefault(); e.stopPropagation(); this.nieuweRonde(); return; }
     // Toeschouwer: 0 = speler volgen aan/uit (de hotbar gebruikt alleen 1-9).
     if (this.isToekijk && cijfer && cijfer[1] === '0') { e.preventDefault(); e.stopPropagation(); this.cb.geluid?.('ui_vak'); this.cb.opModus?.(); return; }
     if (this.hb && !this.sHb.hidden && cijfer && cijfer[1] !== '0') {

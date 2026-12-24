@@ -108,7 +108,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
 
   // Eén deelnemer: geen punten. Alle deelnemers dood: meteen uitslag.
   lobby.leave('p2', t); lobby.leave('p4', t);
-  tik(20); lobby.bericht('p1', { t: 'geladen', map: lobby.map.id }); tik(10);
+  tik(20); lobby.bericht('p1', { t: 'geladen', map: lobby.map.id }); lobby.bericht('p1', { t: 'npcs', aan: false }); tik(10);   // alleen: hij vraagt eerst of je NPC's wilt
   check('spel met 1 deelnemer zonder punten', lobby.fase === 'spel' && lobby.deelnemers === 1 && !lobby.puntenRonde);
   lobby.bericht('p1', { t: 'dood', oorzaak: 'x' });
   check('iedereen dood → uitslag', lobby.fase === 'uitslag');
@@ -220,8 +220,8 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   check('gast die weer speler is wordt na inactiviteit gekickt', !spec.spelers.has('gs'));
 
   // Achtergrond-kick: een levende speler die tijdens het spel te lang op de achtergrond staat, wordt gekickt
-  // (code 4006) — ook als hij is ingelogd. Toeschouwers mogen wel op de achtergrond staan.
-  const bg = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], instellingen: { golven: false, spel: 3600, gastInactief: 0, achtergrond: 10 }, random: () => 0 });
+  // (code 4006); wie is ingelogd krijgt meer tijd dan een gast. Toeschouwers mogen wel op de achtergrond staan.
+  const bg = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], instellingen: { golven: false, spel: 3600, gastInactief: 0, achtergrond: 10, achtergrondLid: 30 }, random: () => 0 });
   let bt = 5000;
   const bgDicht = [];
   const bgSend = () => {};
@@ -237,18 +237,20 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
   bg.bericht('p1', { t: 'zichtbaar', zichtbaar: true }, tt + 6000);
   bg.tick(tt + 7000);
   check('terug op het tabblad: niet gekickt', bg.spelers.has('p1') && bp.verborgenSinds === 0);
-  // Opnieuw verbergen: de klok begint opnieuw en na 10 s wordt hij gekickt.
+  // Opnieuw verbergen: de klok begint opnieuw en na 30 s wordt hij gekickt.
   bg.bericht('p1', { t: 'zichtbaar', zichtbaar: false }, tt + 8000);
   bg.tick(tt + 12000);
   bg.tick(tt + 17000);
   check('na 5 s op de achtergrond nog niet gekickt', bg.spelers.has('p1'));
   bg.tick(tt + 23000);
-  check('10+ s op de achtergrond: ingelogde speler gekickt (4006)', !bg.spelers.has('p1') && bgDicht.some(([id, , code]) => id === 'p1' && code === 4006));
+  check('na 11 s (de grens voor gasten) nog niet gekickt: hij is ingelogd', bg.spelers.has('p1'));
+  bg.tick(tt + 43000);
+  check('30+ s op de achtergrond: ingelogde speler gekickt (4006)', !bg.spelers.has('p1') && bgDicht.some(([id, , code]) => id === 'p1' && code === 4006));
   // Ook een gast (niet ingelogd) wordt zo gekickt.
-  bg.bericht('g1', { t: 'zichtbaar', zichtbaar: false }, tt + 24000);
-  bg.tick(tt + 28000);
+  bg.bericht('g1', { t: 'zichtbaar', zichtbaar: false }, tt + 44000);
+  bg.tick(tt + 48000);
   check('gast op de achtergrond nog niet direct gekickt', bg.spelers.has('g1'));
-  bg.tick(tt + 40000);
+  bg.tick(tt + 60000);
   check('ook een gast wordt op de achtergrond gekickt (4006)', !bg.spelers.has('g1') && bgDicht.some(([id, , code]) => id === 'g1' && code === 4006));
   // Een toeschouwer op de achtergrond wordt niet gekickt.
   const bg2 = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], instellingen: { golven: false, spel: 3600, gastInactief: 0, achtergrond: 10 }, random: () => 0 });

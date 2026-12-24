@@ -26,7 +26,9 @@ const avatar = i => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http
 
 const st = { fase: 'stemmen', maps: 3, spelers: 5, rol: 'speler', punten: true, deelnemers: 5, avatars: true, status: 'open', levendTotaal: 5, eigenStem: null, laadV: 0, eindigt: 0, ronde: 1, overlevers: 2 };
 const sch = window.sch = new Schermen({ mobiel: q.get('mobiel') === '1',
-  opStart: () => log('opStart'), opStem: id => { st.eigenStem = id; stuur(); log('stem ' + id); }, opTeleport: id => log('teleport ' + id) });
+  opStart: () => log('opStart'), opStem: id => { st.eigenStem = id; stuur(); log('stem ' + id); }, opTeleport: id => log('teleport ' + id),
+  opNieuw: () => { log('nieuwe ronde'); ga('stemmen'); },
+  opNpcs: aan => { st.npcs = aan; st.spelers = aan ? 20 : 1; st.levendTotaal = st.spelers; stuur(); log('npcs ' + aan); } });
 const DUUR = { stemmen: 10, laden: 20, verspreiden: 10, spel: 180, uitslag: 8 };
 function snap() {
   const maps = MAPS.slice(0, st.maps).map(([id, naam], i) => ({ id, naam, stemmen: st.eigenStem === id ? 1 + (i + st.spelers) % 3 : (i * 2 + st.spelers) % 3 }));
@@ -40,7 +42,7 @@ function snap() {
   }
   if (st.rol === 'toeschouwer') spelers.slice(1).forEach(s => { s.rol = 'speler'; });
   return { t: 'toestand', fase: st.fase, eindigt: st.eindigt, servertijd: Date.now(), ronde: st.ronde, map: { id: 'complex', naam: 'Complex', midden: [0, 0, 0] },
-    maps, spelers, puntenAan: st.punten, instellingen: DUUR, jij: 'u0' };
+    maps, spelers, puntenAan: st.punten, instellingen: DUUR, jij: 'u0', npcs: !!st.npcs, magNpcs: st.npcs !== undefined && st.fase === 'stemmen', nieuweRonde: !!st.npcs && st.fase === 'spel' && st.rol === 'toeschouwer', npcVraag: st.fase === 'laden' && st.spelers === 1 && st.npcs === undefined };
 }
 let laatst = null;
 function stuur() { laatst = snap(); sch.toestand(laatst, Math.max(0, (st.eindigt - Date.now()) / 1000)); }

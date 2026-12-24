@@ -68,7 +68,7 @@ Hele potjes met `simuleer.js` (4 nepspelers, alle maps), 97 potjes met de oude e
 
 - **Meer doden in golf 1:** vooral door opdrachten die nepspelers nooit opvolgen, zoals stilstaan bij Rood licht (16% → 25% van de spelers); door
   al het andere 18% → 20%. Echte spelers luisteren wel, maar golf 1 wordt iets spannender. De balans (`balans.md`) stuurt bij.
-- **Hoe vaak:** met 4 spelers komt elke ramp in 12 tot 23% van de spellen, alleen in 15 tot 26%.
+- **Hoe vaak:** met 4 spelers komt elke ramp in 12 tot 23% van de spellen, alleen in 15 tot 29%. Aan de ketting en de PvP-rampen komen niet als je alleen speelt.
 - **Herhaling:** een ramp uit het vorige spel komt terug in 21% van de spellen (was 44%).
 - Een eerste versie schatte Aan de ketting en Weerwolf te hoog in; die golven bleven rustig. Zo controleer je een schatting: kijk welke ramp in golf 1
   rustig blijft.

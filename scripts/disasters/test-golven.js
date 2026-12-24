@@ -98,7 +98,7 @@ check('verboden paren gaan beide kanten op', botst('vloerlava', 'overstroming') 
       }
     }
     check(`${n} speler(s): hooguit 4% saaie golven`, saai.every(v => v / N < 0.04), saai.map(v => `${(100 * v / N).toFixed(1)}%`).join(' '));
-    const mag = ids.filter(id => !PVP_RAMPEN.has(id) || n >= PVP_MIN[id]), minst = mag.map(id => [id, (tel[id] || 0) / N]).sort((a, b) => a[1] - b[1]);
+    const mag = ids.filter(id => n >= (PVP_MIN[id] ?? 0)), minst = mag.map(id => [id, (tel[id] || 0) / N]).sort((a, b) => a[1] - b[1]);
     check(`${n} speler(s): elke ramp in 7 tot 35% van de spellen`, minst[0][1] > 0.07 && minst.at(-1)[1] < 0.35, `${minst[0]} … ${minst.at(-1)}`);
   }
   check('Weerwolf nooit in golf 3', !trek(20, 3).has('weerwolf') && trek(20, 2).has('weerwolf'));

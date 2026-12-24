@@ -3,7 +3,8 @@
 //   schok (1 hartje, nooit dodelijk); na 8 s breekt de ketting en krijg je even later een nieuw maatje.
 // - HANGEN: valt je maatje van een rand, dan houdt de ketting hem boven de leegte. Hij klimt zelf omhoog met de springtoets; het maatje
 //   boven trekt mee op door te sluipen (dubbel zo snel). Wie op een rand staat wordt er nooit overheen getrokken.
-// - Alleen, of met een oneven aantal: een zwevend ankerblok dat rustig door de map trekt. Ook daaraan kun je hangen.
+// - Met een oneven aantal krijgt wie overblijft een zwevend ankerblok dat rustig door de map trekt. Ook daaraan kun je hangen.
+//   Speel je alleen, dan komt de ramp niet; ben je als enige over, dan stopt hij (24 dec 2026).
 //
 // Trekken. Elke browser trekt alleen aan de eigen speler: een zachte veer op p.vel (blokken per tick), met demping. De gewone
 // botsing van de speler doet de rest, dus je komt nooit in een blok. Het maatje wordt glad gevolgd (KETTING.volg), zodat late of
@@ -165,7 +166,7 @@ function gebroken(ctx, s, [nr, reden]) {
   const naam = maatNaam(ctx, q);
   s.eigen = null; s.doel = null; s.hang = null;
   if (reden === REDEN.nieuw) return;   // meteen een nieuw maatje
-  const zin = { [REDEN.dood]: `${naam} is er niet meer`, [REDEN.weg]: `${naam} is weg`, [REDEN.teleport]: 'Te ver uit elkaar', [REDEN.hangt]: 'Te lang gehangen' }[reden] || 'Te lang strak';
+  const zin = { [REDEN.dood]: `${naam} is er niet meer`, [REDEN.weg]: `${naam} is weg`, [REDEN.teleport]: 'Te ver uit elkaar', [REDEN.hangt]: 'Te lang gehangen', [REDEN.alleen]: 'Je bent alleen over' }[reden] || 'Te lang strak';
   ctx.melding?.([['De ketting breekt! ', 'cyaan'], [zin, 'wit']], 2);
 }
 

@@ -1,6 +1,6 @@
 // Test Aan de ketting: het server-deel (paren, ankers, strak, schok, breken) en, in test/keten.mjs, echte spelers met vertraging.
 //   node scripts/disasters/test-ketting.js
-// Bewijst: 1, 2, 3 en 20 spelers zitten allemaal vast, niemand aan twee kettingen; doodgaan, wegvallen, weggaan en een teleport breken
+// Bewijst: 2, 3 en 20 spelers zitten allemaal vast, niemand aan twee kettingen; doodgaan, wegvallen, weggaan en een teleport breken
 // de ketting en geven daarna een nieuwe; een vrije speler krijgt liever een maatje dan een anker; items mogen de ketting niet
 // omzeilen; laatkomers krijgen alles; stoppen ruimt alles op; server-tick p95 < 1 ms.
 (async () => {
@@ -36,12 +36,21 @@
   }
   const vast = g => g.st.paren.flatMap(q => [q.a, q.b].filter(Boolean)).length;
 
-  for (const [n, paren, ankers] of [[1, 0, 1], [2, 1, 0], [3, 1, 1], [20, 10, 0]]) {
+  for (const [n, paren, ankers] of [[2, 1, 0], [3, 1, 1], [20, 10, 0]]) {
     const g = spel(n);
     g.tik(300);
     const p = g.st.paren.filter(q => q.b).length, a = g.st.paren.filter(q => q.anker).length;
-    check(`${n} speler${n > 1 ? 's' : ''}: ${paren} paren en ${ankers} anker`, p === paren && a === ankers && vast(g) === n && !g.fouten.length && !g.redenen().length, `${g.fouten.slice(0, 2).join(' ')}`);
+    check(`${n} spelers: ${paren} paren en ${ankers} anker`, p === paren && a === ankers && vast(g) === n && !g.fouten.length && !g.redenen().length, `${g.fouten.slice(0, 2).join(' ')}`);
     check(`${n}: ruim vooraf bekend`, g.log.filter(m => m.p).every(m => m.p.every(q => q[5] >= K.waarschuwing)));
+  }
+  {
+    const g = spel(1); g.tik(15);
+    check('alleen: geen anker', !g.st.paren.length && !g.log.some(m => m.p || m.a));
+    g.tik(30);
+    check('alleen: de ramp stopt meteen', !g.r.active.has('ketting') && !g.fouten.length, g.fouten.join(' '));
+    const h = spel(3); h.tik(200);
+    h.spelers.length = 1; h.tik(60);
+    check('als enige over: ketting en anker weg, de ramp stopt', !h.r.active.has('ketting') && !h.st.paren.length && !h.fouten.length, h.fouten.join(' '));
   }
   {
     const g = spel(4); g.tik(200);
@@ -60,7 +69,7 @@
     g.spelers[1].weg = true; g.tik(3);
     check('verbinding weg: de ketting breekt', g.redenen().join() === `${REDEN.weg}`);
     g.tik(200);
-    check('en die speler krijgt geen ketting zolang hij weg is', vast(g) === 1);
+    check('zolang hij weg is zit niemand vast (ook niet aan een anker)', vast(g) === 0 && g.r.active.has('ketting'));
     g.spelers[1].weg = false; g.tik(300);
     check('terug: weer aan elkaar', g.st.paren.length === 1 && g.st.paren[0].b !== '');
     g.spelers[0].pos.x += 25; g.tik(3);
