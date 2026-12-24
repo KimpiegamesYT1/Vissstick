@@ -35,6 +35,14 @@ export function sierBoxes(shape, rotate) {
     case 'brouw': return [[1, 0, 1, 15, 2, 15], [7, 2, 7, 9, 14, 9], [2, 3, 6.5, 5, 10, 9.5], [11, 3, 6.5, 14, 10, 9.5]];
     case 'taart': return [[1, 0, 1, 15, 8, 15]];
     case 'lantaarn': return a === 'hang' ? [[5, 1, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10], [7, 10, 7, 9, 16, 9]] : [[5, 0, 5, 11, 7, 11], [6, 7, 6, 10, 9, 10]];
+    // Lampen (modules/disasters/world/lampen.js). Hangend aan het plafond:
+    case 'kroon': return [[7, 11, 7, 9, 16, 9], [6, 4, 6, 10, 6, 10], [2, 5, 7, 14, 7, 9], [7, 5, 2, 9, 7, 14],
+      [2, 7, 7, 4, 11, 9], [12, 7, 7, 14, 11, 9], [7, 7, 2, 9, 11, 4], [7, 7, 12, 9, 11, 14], [7, 6, 7, 9, 11, 9]];
+    case 'hanglamp': return [[7.5, 10, 7.5, 8.5, 16, 8.5], [6, 8, 6, 10, 10, 10], [3, 5, 3, 13, 8, 13], [6, 4, 6, 10, 5, 10]];
+    case 'tl': return a === 'x' ? [[0, 14, 6, 16, 16, 10]] : [[6, 14, 0, 10, 16, 16]];
+    // Aan de muur, of (kooilamp) ook aan het plafond:
+    case 'wandlamp': return r([[6, 3, 15, 10, 9, 16], [7, 4, 11, 9, 6, 15], [5, 6, 9, 11, 12, 15]], a);
+    case 'kooilamp': return a === 'hang' ? [[4, 14, 4, 12, 16, 12], [5, 7, 5, 11, 14, 11]] : r([[4, 4, 14, 12, 12, 16], [5, 5, 8, 11, 11, 14]], a);
     case 'ketting': return a === 'x' ? [[0, 7, 7, 16, 9, 9]] : a === 'z' ? [[7, 7, 0, 9, 9, 16]] : [[7, 0, 7, 9, 16, 9]];
     case 'staaf': return a === 'x' ? [[0, 7, 7, 16, 9, 9]] : a === 'z' ? [[7, 7, 0, 9, 9, 16]] : [[7, 0, 7, 9, 16, 9], [6, 0, 6, 10, 1, 10]];
     case 'kaars': return [[7, 0, 7, 9, 6, 9]];
@@ -50,6 +58,9 @@ export function steunVan(shape) {
   switch (kind) {
     case 'deur': case 'rail': case 'draad': case 'plaat': case 'sneeuw': case 'brouw': case 'taart': case 'kaars': case 'sensor': return ONDER;
     case 'fakkel': return a === 'staand' ? ONDER : TEGEN[a];
+    case 'kroon': case 'hanglamp': case 'tl': return BOVEN;
+    case 'wandlamp': return TEGEN[a];
+    case 'kooilamp': return a === 'hang' ? BOVEN : TEGEN[a];
     case 'bord': case 'banner': case 'hoofd': return a === 'muur' ? TEGEN[b] : ONDER;
     case 'knop': case 'hendel': return a === 'vloer' ? ONDER : a === 'plafond' ? BOVEN : TEGEN[b];
     case 'lantaarn': return a === 'hang' ? BOVEN : ONDER;

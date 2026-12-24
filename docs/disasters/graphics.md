@@ -31,3 +31,17 @@ wegvalt (alleen de server, offline de browser) en spoelt weg bij overstroming. D
 Bestaande maps aanvullen zonder iets anders te veranderen:
 `node scripts/disasters/aanvullen.js <wereldmap> <id> [--uit <map>]`. Controle: `node scripts/disasters/test-sier.js <map> <id>`.
 Borden hebben geen tekst (alle borden in de bronwerelden zijn leeg).
+
+## Licht en lampen
+Alles zit in de hoekkleuren die bij het bouwen van een chunk worden uitgerekend: geen extra lichten, render-passes,
+textures of tekenopdrachten.
+- **Kleur per lamp** (js/light.js): een lampwaarde is één byte, sterkte × 16 + kleur (tabel `LICHTKLEUREN`, hooguit 16).
+  Bij het verspreiden wint de hoogste waarde, dus de uitkomst hangt niet van de volgorde af. Een hoek is het gemiddelde
+  van 1 tot 4 blokken, daardoor lopen twee kleuren in elkaar over. `eigenLicht` kiest sterkte en kleur per paletregel.
+  Alleen natuurlijke tinten (kaarslicht tot koel wit): felle kleuren zijn geprobeerd en vielen lelijk uit.
+- **Sterkte en verloop** (js/world.js): `LAMP_FEL`, `LAMP_VERLOOP`. In de volle zon telt een lamp minder mee
+  (`LAMP_DEEL`); waar weinig daglicht komt is het licht iets koeler. Lampen zelf zijn feller (`GLOEI`).
+- **Lampsoorten**: modules/disasters/world/lampen.js (kroonluchter, hanglamp, tl-balk, wandlamp, kooilamp).
+  Het zijn sierblokken: geen botsing, geen dak, en ze vallen weg als hun plafond of muur verdwijnt.
+- **Lampenplan per kaart**: scripts/disasters/lampen/`<id>`.json, toepassen met `node scripts/disasters/lampen.js <id>`
+  (meldt ook of er vloer te donker wordt). Test: `node scripts/disasters/test-lampen.js`.

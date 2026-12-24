@@ -7,7 +7,7 @@ import { shapeBoxes } from './shapes.js';
 import { createAtlas, toonTex } from './atlas.js';
 import { steunVan, ruimLosseSier } from './siervormen.js';
 import { Decoraties } from './decoraties.js';
-import { CUTOUT, lightProps, computeLight, lightRegion, updateLight } from './light.js';
+import { CUTOUT, LICHTKLEUREN, lightProps, computeLight, lightRegion, updateLight } from './light.js';
 import { MARK } from './rampen/voeten.js';
 import { ChunkSoort, zonderBatchMatrix } from './chunkpagina.js';
 
@@ -45,16 +45,31 @@ for (const f of FACES) {
 const AO_LEVELS = [0.3, 0.52, 0.76, 1];
 // Vaste schaduw per kant (zoals in Minecraft): geeft blokranden diepte, ook waar geen zon komt.
 const FACE_SHADE = [0.8, 0.8, 1, 0.6, 0.9, 0.9];
-const LAMP_TINT = new THREE.Color(1.0, 0.82, 0.6);
 
-// Helderheid uit daglicht (0..15) en lamplicht (0..15). Binnen iets donkerder dan buiten, maar altijd goed te zien.
+// Helderheid uit daglicht (0..15). Binnen iets donkerder dan buiten, maar altijd goed te zien. Waar weinig daglicht komt
+// is het iets koeler, zodat warme lampen er mooi tegen afsteken.
 // Een hoek is het gemiddelde van 1..4 blokken: vooraf uitgerekend voor elke som (0..60) en elk aantal (1..4).
-const LIGHT_S = new Float64Array(5 * 61), LIGHT_L = new Float64Array(5 * 61);
+const LIGHT_R = new Float64Array(5 * 61), LIGHT_G = new Float64Array(5 * 61), LIGHT_B = new Float64Array(5 * 61);
+// Hoeveel een lamp hier nog toevoegt: binnen alles, in de volle zon minder (anders straalt de grond rond een lamp over).
+const LAMP_DEEL = new Float64Array(5 * 61);
+const LAMP_FEL = 3.8, LAMP_VERLOOP = 1.9;   // vlak bij een lamp duidelijk licht, daarna een zacht verloop naar schaduw
+const GLOEI = 1.5;                          // lampen zelf zijn feller dan wat ze beschijnen
+const SCHADUW_R = -0.09, SCHADUW_G = -0.02, SCHADUW_B = 0.1;   // verschuiving per kleur als er geen daglicht is
 for (let cnt = 1; cnt <= 4; cnt++)
   for (let sum = 0; sum <= 60; sum++) {
-    LIGHT_S[cnt * 61 + sum] = 0.5 + 0.5 * Math.pow(sum / cnt / 15, 1.4);
-    LIGHT_L[cnt * 61 + sum] = Math.pow(sum / cnt / 15, 1.8) * 1.5;
+    const k = cnt * 61 + sum, s = 0.5 + 0.5 * Math.pow(sum / cnt / 15, 1.4), d = 1 - s;
+    LIGHT_R[k] = s + d * SCHADUW_R; LIGHT_G[k] = s + d * SCHADUW_G; LIGHT_B[k] = s + d * SCHADUW_B;
+    LAMP_DEEL[k] = (1 - 1.1 * (s - 0.5)) / cnt;
   }
+// Lamplicht: r, g en b voor elke lampwaarde (sterkte × 16 + kleur, zie light.js). Een hoek is het gemiddelde van 1..4
+// blokken, dus waar twee kleuren licht elkaar raken lopen ze in elkaar over.
+const LAMP_R = new Float64Array(256), LAMP_G = new Float64Array(256), LAMP_B = new Float64Array(256);
+for (let v = 16; v < 256; v++) {
+  const [r, g, b, fel] = LICHTKLEUREN[v & 15] || LICHTKLEUREN[0], l = Math.pow((v >> 4) / 15, LAMP_VERLOOP) * LAMP_FEL * fel;
+  LAMP_R[v] = l * r; LAMP_G[v] = l * g; LAMP_B[v] = l * b;
+}
+// Dag- en lamplicht samen: hooguit iets meer dan het felste van de twee, zonder harde grens ertussen.
+const samen = (s, l) => Math.sqrt(s * s + l * l);
 const WHITE = new THREE.Color(1, 1, 1);
 const WATER_TOP = [[0, 0, 0, 1, 0.875, 1]];
 const TMP_AO = new Float64Array(4), TMP_R = new Float64Array(4), TMP_G = new Float64Array(4), TMP_B = new Float64Array(4);
@@ -364,7 +379,7 @@ export class VoxelWorld {
       if (this.blocks[i] === value) continue;
       if (value !== 0) alleenWeg = false;
       const a = this.info[this.blocks[i]], b = this.info[value];
-      if (a.blocksLight !== b.blocksLight || a.lightCost !== b.lightCost || a.emits !== b.emits) lichtGewijzigd.push(i);
+      if (a.blocksLight !== b.blocksLight || a.lightCost !== b.lightCost || a.emits !== b.emits || a.lichtkleur !== b.lichtkleur) lichtGewijzigd.push(i);
       this.blocks[i] = value;
       touched.push(i);
       if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
@@ -504,7 +519,7 @@ export class VoxelWorld {
   lightAt(x, y, z) {
     if (!this.inside(x, y, z)) return [15, 0];
     const i = (y * this.size[2] + z) * this.size[0] + x;
-    return [this.sky[i], this.lamp[i]];
+    return [this.sky[i], this.lamp[i] >> 4];   // alleen de sterkte, zonder lichtkleur
   }
 
   // Kopieert de chunk plus één blok rand eromheen (blokken en licht) naar this.pad.
@@ -583,13 +598,20 @@ export class VoxelWorld {
                 const side1 = occ[pb[bi + d1]], side2 = occ[pb[bi + d2]], cor = occ[pb[bi + d1 + d2]];
                 ao[v] = aoOn ? AO_LEVELS[side1 && side2 ? 0 : 3 - (side1 + side2 + cor)] : 1;
                 // Gemiddelde van de (niet-dichte) blokken rond deze hoek.
-                let sSum = s0, lSum = l0, cnt = 1;
-                if (!side1) { sSum += ps[bi + d1]; lSum += pl[bi + d1]; cnt++; }
-                if (!side2) { sSum += ps[bi + d2]; lSum += pl[bi + d2]; cnt++; }
-                if (!cor && !(side1 && side2)) { sSum += ps[bi + d1 + d2]; lSum += pl[bi + d1 + d2]; cnt++; }
-                if (glow) { lr[v] = lg[v] = lb[v] = 1; } else {
-                  const s = LIGHT_S[cnt * 61 + sSum], l = LIGHT_L[cnt * 61 + lSum];
-                  lr[v] = Math.max(s, l * LAMP_TINT.r); lg[v] = Math.max(s, l * LAMP_TINT.g); lb[v] = Math.max(s, l * LAMP_TINT.b);
+                let sSum = s0, l1 = 0, l2 = 0, l3 = 0, cnt = 1;
+                if (!side1) { sSum += ps[bi + d1]; l1 = pl[bi + d1]; cnt++; }
+                if (!side2) { sSum += ps[bi + d2]; l2 = pl[bi + d2]; cnt++; }
+                if (!cor && !(side1 && side2)) { sSum += ps[bi + d1 + d2]; l3 = pl[bi + d1 + d2]; cnt++; }
+                if (glow) { lr[v] = lg[v] = lb[v] = GLOEI; } else {
+                  const k = cnt * 61 + sSum;
+                  let R = LIGHT_R[k], G = LIGHT_G[k], B = LIGHT_B[k];
+                  if (l0 | l1 | l2 | l3) {   // de meeste hoeken krijgen geen lamplicht
+                    const h = LAMP_DEEL[k];
+                    R = samen(R, (LAMP_R[l0] + LAMP_R[l1] + LAMP_R[l2] + LAMP_R[l3]) * h);
+                    G = samen(G, (LAMP_G[l0] + LAMP_G[l1] + LAMP_G[l2] + LAMP_G[l3]) * h);
+                    B = samen(B, (LAMP_B[l0] + LAMP_B[l1] + LAMP_B[l2] + LAMP_B[l3]) * h);
+                  }
+                  lr[v] = R; lg[v] = G; lb[v] = B;
                 }
                 skyAt[v] = sSum / cnt / 15;
               }
@@ -674,10 +696,10 @@ export class VoxelWorld {
   emitPlant(target, b, x, y, z, noise, sky, lamp, maat = 1, omhoog = 0) {
     const r = b.faces.side.rect;
     const c = b.faces.side.tint ? b.color : WHITE;
-    const s = LIGHT_S[61 + sky], l = LIGHT_L[61 + lamp];
-    const cr = c.r * noise * Math.max(s, l * LAMP_TINT.r);
-    const cg = c.g * noise * Math.max(s, l * LAMP_TINT.g);
-    const cb = c.b * noise * Math.max(s, l * LAMP_TINT.b);
+    const k = 61 + sky, h = LAMP_DEEL[k];
+    const cr = c.r * noise * samen(LIGHT_R[k], LAMP_R[lamp] * h);
+    const cg = c.g * noise * samen(LIGHT_G[k], LAMP_G[lamp] * h);
+    const cb = c.b * noise * samen(LIGHT_B[k], LAMP_B[lamp] * h);
     for (const pts of PLANT_QUADS) {
       const base = target.quad();
       for (let v = 0; v < 4; v++) {

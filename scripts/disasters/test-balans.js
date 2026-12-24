@@ -128,8 +128,8 @@ const groep = (k, r) => Array.from({ length: 3 + (r() * 6 | 0) }, () => Math.exp
 {
   const { kaart } = testKaarten();
   check('zelfde grenzen in browser-map en balans', INTENSITEIT.min === GRENS.intensiteit[0] && INTENSITEIT.max === GRENS.intensiteit[1]);
-  const draai = (id, u, sec = 40) => {
-    const r = zaad(5), post = [], gelezen = new Set();
+  const draai = (id, u, sec = 40, z = 5) => {
+    const r = zaad(z), post = [], gelezen = new Set();
     const s = new ServerRampen({ stuurAlle: m => post.push(m), stuurBlokken: b => post.push(b.length), random: r, log: t => { if (/mislukt|tick:/.test(t)) throw new Error(t); },
       spelers: () => [0, 1, 2].map(k => ({ id: `p${k}`, naam: 'p', levend: true, pos: { x: 60 + k * 5, y: s.world.roofAt(60 + k * 5, 60), z: 60, yaw: 0, pitch: 0, grond: true, sluip: false } })) });
     s.nieuweWereld(kaart.laad());
@@ -147,7 +147,8 @@ const groep = (k, r) => Array.from({ length: 3 + (r() * 6 | 0) }, () => Math.exp
     if (MET_INTENSITEIT.has(id)) check(`${id}: intensiteit 1 = zonder intensiteit`, JSON.stringify(met.post) === JSON.stringify(zonder.post));
     check(`${id}: staat goed in MET_INTENSITEIT`, met.gelezen === MET_INTENSITEIT.has(id));
   }
-  const aantal = (id, u, tel) => draai(id, u, 60).post.filter(m => m?.t === 'ramp' && tel(m.b)).length;
+  // Drie zaden opgeteld: met één zaad hing de uitkomst van Bliksem (±60 inslagen) af van een paar blokken in de kaart.
+  const aantal = (id, u, tel) => [5, 6, 7].reduce((n, z) => n + draai(id, u, 60, z).post.filter(m => m?.t === 'ramp' && tel(m.b)).length, 0);
   for (const [id, tel] of [['aambeeldregen', b => b.a], ['tntregen', b => b.nieuw], ['meteoren', b => b.m], ['bliksem', b => b.plan]]) {
     const [laag, een, hoog] = [0.75, 1, 1.3].map(u => aantal(id, u, tel));
     check(`${id}: 0,75 geeft minder en 1,3 meer`, laag < een * 0.9 && hoog > een * 1.1 && hoog < een * 1.5 && laag > een * 0.6, `${laag} / ${een} / ${hoog}`);

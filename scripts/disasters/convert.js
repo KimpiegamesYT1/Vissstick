@@ -162,7 +162,9 @@ async function placeLamps() {
     }
   }
 
-  const { sky, lamp } = computeLight(size, blocks, props);
+  // Alleen de sterkte telt hier (de onderste 4 bits zijn de lichtkleur).
+  const licht = computeLight(size, blocks, props);
+  const sky = licht.sky, lamp = licht.lamp.map(v => v >> 4);
   const DARK = 6;
   const candidates = [];
   for (let y = 3; y < sy; y++) for (let z = 0; z < sz; z++) for (let x = 0; x < sx; x++) {

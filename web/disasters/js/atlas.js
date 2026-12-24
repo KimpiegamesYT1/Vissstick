@@ -493,9 +493,8 @@ Object.assign(TILES, {
 const leeg = px => vul(px, (x, y) => px(x, y, 0, 0));
 const HOUT_STOK = [132, 98, 58];
 function fakkel(px, r, boven, vlam, stok) {   // boven = rij waar de vlam begint
-  leeg(px);
-  for (let y = boven; y < T; y++) for (const x of [7, 8]) px(x, y, (y < boven + 2 ? vlam[(x + y) % 2] : stok.map(c => c * (x === 8 ? 0.75 : 1) * (0.9 + r() * 0.15))), 255);
-  if (boven + 2 < T) for (const x of [7, 8]) px(x, boven + 2, stok.map(c => c * 0.45), 255);
+  // De hele breedte: de zijkant van een wandfakkel kijkt naar kolommen aan de rand (die waren leeg, dus zwart).
+  vul(px, (x, y) => px(x, y, y < boven + 2 ? vlam[(x + y) % 2] : y === boven + 2 ? stok.map(c => c * 0.45) : stok.map(c => c * (x % 2 ? 1 : 0.75) * (0.9 + r() * 0.15))));
 }
 const VLAM = [[255, 240, 150], [255, 170, 40]], VLAM_R = [[255, 90, 60], [200, 30, 20]], VLAM_B = [[170, 245, 255], [60, 190, 220]];
 function rail(px, r, spoor, bocht) {
@@ -573,6 +572,18 @@ Object.assign(TILES, {
   taart_boven(px, r) { vul(px, (x, y) => px(x, y, (x % 5 === 2 && y % 5 === 2) ? [200, 40, 40] : [240 + r() * 12, 236, 228])); },
   lantaarn(px, r) { vul(px, (x, y) => px(x, y, x === 5 || x === 10 || y < 9 || y === 15 || y === 10 ? [72, 74, 84] : [255, 214 + r() * 30, 112])); },
   lantaarn_blauw(px, r) { vul(px, (x, y) => px(x, y, x === 5 || x === 10 || y < 9 || y === 15 || y === 10 ? [72, 74, 84] : [130, 232 + r() * 20, 244])); },
+  // Lampen (vormen in siervormen.js). Rij 0 is de bovenkant; waar niets van de vorm zit maakt de kleur niet uit.
+  kroon(px, r) {   // ketting, kaarsen met een vlam en een koperen ring
+    vul(px, (x, y) => px(x, y, y < 4 ? (y % 2 ? [92, 74, 40] : [140, 112, 58]) : y === 4 ? [255, 246, 190] : y === 5 ? [255, 190, 84] : y < 9 ? [236, 222, 190]
+      : y === 9 ? [196 + r() * 14, 146, 62] : [138, 98, 40]));
+  },
+  kroon_boven(px) { vul(px, (x, y) => px(x, y, (x < 4 || x > 11 || y < 4 || y > 11) ? [255, 240, 170] : [150, 110, 48])); },
+  hanglamp(px) { vul(px, (x, y) => px(x, y, y < 6 ? [40, 42, 48] : y < 8 ? [58, 60, 68] : y === 10 ? [255, 226, 160] : y < 11 ? [50, 52, 60] : [255, 244, 212])); },
+  hanglamp_onder(px) { vul(px, (x, y) => px(x, y, Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) > 4 ? [120, 104, 78] : [255, 246, 220])); },
+  tl(px) { vul(px, (x, y) => px(x, y, 255)); },
+  wandlamp(px, r) { vul(px, (x, y) => px(x, y, y > 9 ? [168 + r() * 16, 124, 54] : y === 4 || y === 9 || x === 5 || x === 10 ? [196, 148, 70] : [255, 226 + r() * 14, 150])); },
+  wandlamp_boven(px) { vul(px, (x, y) => px(x, y, [255, 232, 160])); },
+  kooilamp(px) { vul(px, (x, y) => px(x, y, y < 2 || x === 4 || x === 11 ? 84 : x === 7 || y === 5 || x === 5 ? 132 : 255)); },
   daglichtsensor(px, r) { vul(px, (x, y) => px(x, y, x % 5 === 0 || y % 5 === 0 || y > 10 ? [128 + r() * 18, 98, 60] : [176 + r() * 20, 190, 204])); },
   redstoneplaat(px, r) { vul(px, (x, y) => { const stip = (x === 5 || x === 10) && y >= 4 && y <= 11; px(x, y, stip ? [190, 40, 30] : [170 + r() * 14, 170, 172]); }); },
   hendel(px, r) { vul(px, (x, y) => px(x, y, (x === 7 || x === 8) && y < 13 ? HOUT_STOK : [132 + r() * 30, 132, 136])); },
@@ -618,7 +629,7 @@ export function toonTex(color, shape, tex) {
 
 const UNTINTED = new Set(['gras_zijkant', 'bloemstruik', 'boekenkast', 'ladder', 'lava', 'obsidiaan', 'bloem_rood', 'bloem_roze', 'bloem_paars', 'bloem_geel', 'bloem_blauw', 'bloem_wit', 'onzichtbaar',
   'krat', 'pot_boven', 'bed', 'bed_zij', 'pompoen_boven', 'lantaarnpompoen', 'paddenstoel_rood', 'potplant', 'potcactus', 'potpaddenstoel',
-  ...Object.keys(TILES).filter(n => /^(fakkel|rail_|ketel_|brouw|taart|lantaarn|daglicht|redstone|hendel|hoofd|schedel|bed_kop)/.test(n))]);
+  ...Object.keys(TILES).filter(n => /^(fakkel|rail_|ketel_|brouw|taart|lantaarn|kroon|hanglamp|wandlamp|daglicht|redstone|hendel|hoofd|schedel|bed_kop)/.test(n))]);
 
 // Andere texture voor boven/onder/zijkant: { top, side, bottom } met optionele vaste kleur.
 const FACE_TEX = {
@@ -638,6 +649,9 @@ const FACE_TEX = {
   ketel_water: { side: { tile: 'ketel', color: 0x56565c } },
   ketel_lava: { side: { tile: 'ketel', color: 0x56565c } },
   taart: { top: { tile: 'taart_boven' } },
+  kroon: { top: { tile: 'kroon_boven' }, bottom: { tile: 'kroon_boven' } },
+  hanglamp: { bottom: { tile: 'hanglamp_onder' } },
+  wandlamp: { top: { tile: 'wandlamp_boven' }, bottom: { tile: 'wandlamp_boven' } },
 };
 for (const d of 'nesw') FACE_TEX['bed_kop_' + d] = { side: { tile: 'bed_zij' }, bottom: { tile: 'planken', color: 0x8a6440 } };
 
