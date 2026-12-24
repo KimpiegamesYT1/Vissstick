@@ -73,6 +73,7 @@ function runMigrations(db) {
   ensureColumn(db, 'rooster_pause_reminders', 'channel_id', 'TEXT');
   ensureColumn(db, 'rooster_pause_reminders', 'starts_at', 'TEXT');
   ensureColumn(db, 'rooster_meta', 'subscribe_message_id', 'TEXT');
+  ensureColumn(db, 'rooster_meta', 'failures_in_row', 'INTEGER NOT NULL DEFAULT 0');
   // Weddenschappen van gebruikers: sluittijd, maker, limiet per dag en de uitslag die wacht op een admin
   ensureColumn(db, 'bets', 'closes_at', 'INTEGER');
   ensureColumn(db, 'bets', 'creator_name', 'TEXT');

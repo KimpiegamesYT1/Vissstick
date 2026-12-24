@@ -1093,6 +1093,7 @@ client.once("clientReady", async () => {
   hokState = hok.startHokMonitoring(client, config);
 
   // Rooster monitoring: eerste check bij opstarten + periodiek daarna
+  rooster.herstelFoutenteller();
   metrics.runJob('rooster_check', () => rooster.startRoosterMonitoring(client, config)).catch((error) => {
     console.error('Fout bij starten rooster monitoring:', error);
   });
