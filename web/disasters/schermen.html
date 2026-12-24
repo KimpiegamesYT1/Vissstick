@@ -41,7 +41,7 @@ function snap() {
   }
   if (st.rol === 'toeschouwer') spelers.slice(1).forEach(s => { s.rol = 'speler'; });
   return { t: 'toestand', fase: st.fase, eindigt: st.eindigt, servertijd: Date.now(), ronde: st.ronde, map: { id: 'complex', naam: 'Complex', midden: [0, 0, 0] },
-    maps, spelers, puntenAan: st.punten, instellingen: DUUR, jij: 'u0', npcs: !!st.npcs, magNpcs: (st.spelers === 1 || !!st.npcs) && ['stemmen', 'laden', 'verspreiden'].includes(st.fase) };
+    maps, spelers, puntenAan: st.punten, instellingen: DUUR, jij: 'u0', npcs: !!st.npcs, magNpcs: st.npcs !== undefined && st.fase === 'stemmen', npcVraag: st.fase === 'laden' && st.spelers === 1 && st.npcs === undefined };
 }
 let laatst = null;
 function stuur() { laatst = snap(); sch.toestand(laatst, Math.max(0, (st.eindigt - Date.now()) / 1000)); }

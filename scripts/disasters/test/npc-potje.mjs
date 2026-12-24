@@ -44,17 +44,20 @@ for (let g = 0; g < +potjes; g++) {
     else if (m.t === 'uitslag') klaar = m;
   });
   const tik = () => { virt += 50; basis = echt(); nu += 50; lobby.tick(nu); const t0 = echt(); team?.tik(); const d = echt() - t0; if (lobby.fase === 'spel') { tNpc += d; tMax = Math.max(tMax, d); npcTik.push(d); } };
-  tik(); lobby.bericht('mens', { t: 'npcs', aan: true });
-  const stil = [];
+  while (lobby.fase !== 'laden') tik();
+  lobby.bericht('mens', { t: 'npcs', aan: true });
+  const stil = [], vorig = new Map();
+  let secs = 0, stilSecs = 0;   // hoeveel seconden stond een NPC (bijna) stil?
   while (!klaar && nu < 600e3) {
     tik();
     if (lobby.fase === 'laden') lobby.bericht('mens', { t: 'geladen', map: kaart.id, ronde: lobby.ronde });
     if (lobby.fase === 'spel' && !begin) { begin = nu; lobby.dood(mens, 'test'); if (ids) for (const id of ids) if (!lobby.rampen.start(id)) fouten.add(`ramp ${id} start niet`); }
+    if (lobby.fase === 'spel' && nu % 1000 === 0) for (const n of team.npcs.values()) if (n.leeft) { const q = vorig.get(n.id), p = n.p.pos; if (q) { secs++; if (Math.hypot(p.x - q.x, p.z - q.z) < 0.6) stilSecs++; } vorig.set(n.id, { x: p.x, z: p.z }); }
     if (lobby.fase === 'spel' && process.env.TRACE && nu % 1000 === 0) for (const n of team.npcs.values()) if (n.leeft) stil.push([n.id, (nu - begin) / 1000, +n.p.pos.x.toFixed(1), +n.p.pos.y.toFixed(1), +n.p.pos.z.toFixed(1), n.p.health, n.brein.pad.length, +(n.brein.nood || 0).toFixed(1)]);
   }
   npcTik.sort((a, b) => a - b);
   uit.push({ map: mapId, zaad, golven, duur: Math.round((nu - begin) / 1000), speltijd: lobby.speltijd, over: klaar?.overlevers.length, n: klaar ? klaar.deelnemers - 1 : 0, doden,
-    ms: +(tNpc / npcTik.length).toFixed(2), p99: +npcTik[npcTik.length * 0.99 | 0].toFixed(1), max: +tMax.toFixed(1), stil: process.env.TRACE ? stil : undefined });
+    stilPct: Math.round(100 * stilSecs / Math.max(1, secs)), ms: +(tNpc / npcTik.length).toFixed(2), p99: +npcTik[npcTik.length * 0.99 | 0].toFixed(1), max: +tMax.toFixed(1), stil: process.env.TRACE ? stil : undefined });
 }
 console.log(JSON.stringify({ uit, fouten: [...fouten] }));
 process.exit(0);

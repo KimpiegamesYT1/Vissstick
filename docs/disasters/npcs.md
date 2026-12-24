@@ -1,10 +1,12 @@
 # Disasters: NPC's
 
-Ben je de enige in de lobby, dan vraagt een popup: **Wil je met NPC's spelen?** Bij *Ja* wordt de hele lobby gevuld (tot 20) en elke
-ronde opnieuw aangevuld. Bij *Nee* vraagt hij het niet nog eens; onder het stemmen staat een knop om alsnog te wisselen.
+Ben je na het kiezen van de map nog steeds de enige, dan vraagt een popup: **Wil je met NPC's spelen?** Niet eerder, want tijdens het
+stemmen kunnen er nog mensen bij komen. Het laden wacht op je antwoord (hooguit de laadtijd, 20 s). Bij *Ja* wordt de hele lobby gevuld
+(tot 20) en elke ronde na het stemmen opnieuw. Bij *Nee* vraagt hij het niet nog eens; onder het stemmen staat een knop om te wisselen.
 
 - Alleen wie alleen is mag ze aanzetten, en alleen wie ze aanzette mag ze weer wegsturen. Niet tijdens het spel zelf.
-- Komt er een echte speler bij, dan maakt een NPC plaats (liefst een die al dood is). Is iedereen weg, dan zijn de NPC's ook weg.
+- Komt er tijdens een ronde een echte speler bij, dan maakt een NPC plaats (liefst een die al dood is). Zijn er na het stemmen twee of
+  meer mensen, dan komen er geen NPC's. Is iedereen weg, dan zijn de NPC's ook weg.
 - Een potje met één speler en NPC's geeft geen punten (het minimum van 2 ingelogde spelers blijft) en de balans leert er niet van.
 - PvP-rampen doen mee: NPC's tellen als speler, want ze vechten echt.
 - Zijn alle echte spelers dood, dan duurt het spel nog hooguit `naDood` (20 s), zodat je niet minutenlang NPC's staat te bekijken.
@@ -30,7 +32,9 @@ lobby zonder NPC's verder.
 | `brein.mjs` | doel kiezen, pad lopen, springen/bukken/stilstaan op tijd, slaan, items, redden bij een val |
 
 Het brein geeft elke bereikbare plek een cijfer (gevaar daar + gevaar onderweg + omlopen − items) en gaat naar de beste. Bij gevaar dat
-groter is dan de buurt (water, zinkgat, tornado) zoekt hij eerst een route over de hele map. Elke NPC heeft een eigen `kunde`
+groter is dan de buurt (water, zinkgat, tornado) zoekt hij eerst een route over de hele map. Is alles
+veilig, dan blijft hij toch in beweging: plekken waar hij net was vindt hij saai (`levendig()`), hij springt, kijkt om zich heen en stopt
+hooguit een seconde of twee. Elke NPC heeft een eigen `kunde`
 (0,6 tot 1): wie lager zit reageert trager, mikt slechter en mist vaker een sprong.
 
 Een nieuwe ramp: voeg een regel toe aan `RAMP` in `gevaar.mjs` (en in `opTijd()` van `brein.mjs` als je iets op het goede moment moet doen).
@@ -38,7 +42,7 @@ Een nieuwe ramp: voeg een regel toe aan `RAMP` in `gevaar.mjs` (en in `opTijd()`
 ## Hoe goed zijn ze?
 
 `node scripts/disasters/simuleer-npcs.js` speelt hele potjes op alle maps; `--ramp overstroming --duur 90` bekijkt één ramp, `--elk` alle
-rampen apart. Meting van 24 dec 2026, één ronde over 8 maps: 63% van de NPC's haalt het einde (rondlopers die niets ontwijken: 17%,
+rampen apart. Meting van 24 dec 2026, hele potjes op 8 maps: ongeveer de helft van de NPC's haalt het einde en ze staan 5 tot 15% van de tijd stil (rondlopers die niets ontwijken: 17%,
 `simulatie-gameplay.md`). Moeilijkst: De vloer is lava (±64% na 60 s) en Zuivering (daar moet de helft sterven).
 Rekenwerk: gemiddeld 2 tot 5 ms per tick van 50 ms voor alle 19 samen.
 

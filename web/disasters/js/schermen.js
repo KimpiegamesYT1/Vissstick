@@ -7,7 +7,7 @@
 //   sch.toestand(t, resterend)  lobby-snapshot + seconden tot het einde van de fase (vaak aanroepen is goedkoop)
 //   sch.laden(voortgang, tekst) 0..1 tijdens het laden van een map
 //   sch.uitslag(m)              uitslag-bericht van de server
-//   Ben je alleen (snapshot: magNpcs), dan vraagt een popup of je met NPC's wilt spelen (docs/disasters/npcs.md).
+//   Ben je alleen na het stemmen (snapshot: npcVraag), dan vraagt een popup of je met NPC's wilt spelen (docs/disasters/npcs.md).
 //   sch.gestart                 true na het startscherm
 //   sch.blokkeertInvoer         true als er een menu open staat dat muis/toetsen nodig heeft
 //
@@ -185,7 +185,7 @@ export class Schermen {
     this.uitSig = ''; this.uitVoetT = '';
 
     // Alleen in de lobby: met NPC's spelen?
-    this.npcAntwoord = null; this.npcVis = false;
+    this.npcRonde = null; this.npcVis = false;   // de ronde waarin al geantwoord is
     this.sNpc = el('div', 'sch-s sch-dim donker'); this.sNpc.hidden = true; this.sNpc.style.zIndex = 1;
     const nk = el('div', 'sch-melding ds-vlak ds-klik'), nt = el('div'), nb = el('div', 'sch-npc-knoppen');
     nk.setAttribute('role', 'dialog'); nk.setAttribute('aria-label', 'Met NPC\'s spelen?');
@@ -221,15 +221,15 @@ export class Schermen {
 
   // ===== NPC's =====
   kiesNpcs(aan) {
-    this.npcAntwoord = aan;
+    this.npcRonde = this.t?.ronde;
     this.cb.geluid?.('ui_kies');
     this.cb.opNpcs?.(aan);
     if (this.t) this.toestand(this.t, this.rest);
   }
   werkNpcs(t, klaar) {
-    const mag = klaar && !!t.magNpcs;
-    const vraag = mag && !t.npcs && this.npcAntwoord === null;
-    this.zet(this.npcVoet, mag && !vraag);
+    // De vraag komt na het stemmen. Wie al eens antwoordde kan tijdens het stemmen met een knop wisselen.
+    const vraag = klaar && !!t.npcVraag && this.npcRonde !== t.ronde;
+    this.zet(this.npcVoet, klaar && !!t.magNpcs);
     const tekst = t.npcs ? 'Stop met NPC\'s' : 'Speel met NPC\'s';
     if (this.npcWissel.textContent !== tekst) this.npcWissel.textContent = tekst;
     this.zet(this.sNpc, vraag);

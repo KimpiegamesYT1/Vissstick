@@ -229,9 +229,12 @@ const RAMP = {
     const q = s.eigen, d = s.doel;
     if (!q || !d) return;
     const L = Math.max(5, Math.min(q.lengte ?? s.L, s.L + 4));
-    g.blijf.push((x, h, z) => { const a = H(x - d.x, h - d.y, z - d.z); return a > L * 0.55 ? (a - L * 0.55) * 1.3 : 0; });
+    // Eén van de twee loopt voorop, de ander volgt; anders wachten ze op elkaar. Zit er een mens aan, dan volgt de NPC.
+    const ik = g.npc.id, maat = q.b ? (q.a === ik ? q.b : q.a) : null, voorop = maat && g.team.npcs.has(maat) && ik < maat;
+    const m = maat && g.team.anderen.get(maat), mx = d.x + (m?.vx || 0) * 8, mz = d.z + (m?.vz || 0) * 8, ruim = L * (voorop ? 0.72 : 0.3);
+    g.blijf.push((x, h, z) => { const a = H(x - mx, h - d.y, z - mz); return a > ruim ? (a - ruim) * 1.3 : 0; });
     g.langs.push((x, h, z) => (H(x - d.x, h - d.y, z - d.z) > L * 0.95 ? 0.8 : 0));
-    g.gaten = 1; g.ver = false; g.kort = true;
+    g.gaten = 1; g.kort = !voorop;
   },
   heteaardappel(g, s) {
     if (!s.aan || s.drager === g.npc.id) return;
@@ -264,6 +267,9 @@ function vlucht(g, a, r, max) { if (a) { g.blijf.push((x, h, z) => daal(H(x - a.
 
 function regen(g, s, langs, blijf) {
   const w = g.w, vrij = (id => (g.npc.items.pantser.hoofd?.[0] === 'veiligheidshelm' && id === 5) || (id === 9 && g.npc.items.heeft('vuurvast')))(blijf);
+  // De eerste stap naar buiten kost het meest: zuur doet meteen pijn, en in de zon brand je daarna nog 4 seconden door.
+  const p = g.p.pos, nuBuiten = buiten(w, p.x, p.y, p.z);
+  if (!nuBuiten) langs = blijf === 9 ? 2.6 : 0.6;
   if (vrij) { langs *= 0.2; blijf *= 0.35; }
   g.langs.push((x, h, z) => (buiten(w, x, h, z) ? langs : 0));
   g.blijf.push((x, h, z) => {
@@ -274,7 +280,7 @@ function regen(g, s, langs, blijf) {
     const dik = w.roofAt(Math.floor(x), Math.floor(z)) - h;
     return rand * 0.35 + (dik < 5 ? 1 : dik < 9 ? 0.4 : 0);
   });
-  g.ver = g.ver || buiten(w, g.p.pos.x, g.p.pos.y, g.p.pos.z);
+  g.ver = g.ver || nuBuiten;
 }
 
 /** Ontploffingen die eraan komen: [x, y, z, straal, schade, tot (ticks)]. */

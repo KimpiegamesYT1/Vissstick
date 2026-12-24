@@ -75,6 +75,7 @@ const STANDAARD = {
   gastInactief: 300,    // s zonder bericht waarna een gast (niet ingelogd) de lobby verlaat
   achtergrond: 10,      // s dat een levende gast tijdens 'spel' op de achtergrond mag staan voordat hij gekickt wordt
   achtergrondLid: 60,   // s voor wie is ingelogd: even in een ander tabblad kijken mag (24 dec 2026, was ook 10)
+  npcVraag: true,       // wie alleen is na het stemmen vragen of hij met NPC's wil spelen (docs/disasters/npcs.md)
   naDood: 20,           // s dat het spel nog doorgaat als alleen NPC's nog leven (anders kijk je minuten toe)
   punten: 200,          // per overlever
   minDeelnemers: 2,     // pas vanaf zoveel deelnemers worden punten verdiend
@@ -324,6 +325,9 @@ class Lobby {
   /** Antwoord op "Wil je met NPC's spelen?". Ja: de hele lobby vol, elke ronde opnieuw. Nee: weer weg. */
   zetNpcs(s, aan) {
     if (!this.magNpcs(s) || !NPC_FASES.has(this.fase)) return;
+    s.npcAntwoord = true;
+    this.vuil = true;
+    if (aan === this.npcAan) { this.controleerGeladen(); return; }
     this.npcAan = aan;
     this.npcDoor = aan ? s.id : null;
     if (aan) this.vulNpcs();
@@ -332,11 +336,14 @@ class Lobby {
       this.stopNpcs();
     }
     this.log(`NPC's ${aan ? 'aan' : 'uit'} (${s.naam})`);
-    this.vuil = true;
+    this.controleerGeladen();
   }
 
+  /** De vraag "Wil je met NPC's spelen?" komt pas als de map gekozen is: tijdens het stemmen kunnen er nog mensen bij komen. */
+  vraagNpcs(s) { return this.cfg.npcVraag && this.fase === 'laden' && !this.npcAan && !s.npcAntwoord && s.rol === 'speler' && this.magNpcs(s); }
+
   vulNpcs() {
-    if (!this.npcAan || !NPC_FASES.has(this.fase)) return;
+    if (!this.npcAan || !this.map || !NPC_FASES.has(this.fase)) return;
     const namen = kiesNamen(this.cfg.max - this.spelers.size, new Set([...this.spelers.values()].map(s => s.naam)), Math.random);
     for (const naam of namen) this.join({ id: `npc-${++this.botTeller}`, username: naam, bot: true, npc: true }, null);
     if (!this.npcs && namen.length) {
@@ -345,6 +352,7 @@ class Lobby {
         klaar: ronde => {
           if (this.npcs !== npcs || ronde !== this.ronde || !this.map) return;
           this.npcRonde = ronde;
+          this.controleerGeladen();
           this.rampen.bijLaden(m => npcs.alle(m), buf => npcs.blokken(buf));
         },
         positie: (id, buf) => { if (this.npcs === npcs && this.spelers.get(id)?.npc) this.positie(id, buf); },
@@ -355,6 +363,7 @@ class Lobby {
           this.npcs = null; this.npcAan = false; this.npcDoor = null;
           for (const b of [...this.spelers.values()]) if (b.npc) this.verwijder(b, 0, 'NPC\'s gestopt');
           if (this.fase === 'spel' && !this.levenden()) this.naarUitslag();
+          this.controleerGeladen();
         },
       }, { log: this.log });
     }
@@ -648,8 +657,8 @@ class Lobby {
     for (const s of this.spelers.values()) {
       s.rol = 'speler'; s.levend = false; s.deelnemer = false; s.geladen = false; s.stem = null; s.pos = null;
       s.herstelNa = 0; s.terugTot = 0; s.wegSinds = 0; s.inhalen = false; s.verborgenSinds = 0;
+      if (s.npc) this.spelers.delete(s.id);   // tijdens het stemmen staan er alleen mensen; na het stemmen komen er nieuwe
     }
-    this.vulNpcs();
     this.vuil = true;
   }
 
@@ -680,13 +689,20 @@ class Lobby {
     catch (e) { this.log(`map ${this.map.id} laden op de server mislukt: ${e.message}`); this.rampen.nieuweWereld(null); }
     this.fase = 'laden'; this.zetTimer(this.cfg.laden);
     for (const s of this.spelers.values()) s.geladen = !!s.bot;   // bots "laden" meteen
+    // NPC's zijn er voor wie alleen is: kwam er iemand bij, dan niet (en later eventueel opnieuw vragen).
+    if (this.mensen().length > 1) { this.npcAan = false; this.npcDoor = null; for (const s of this.spelers.values()) s.npcAntwoord = false; }
+    this.vulNpcs();
     this.log(`ronde ${this.ronde}: map ${this.map.id}`);
     this.vuil = true;
     this.controleerGeladen();
   }
 
   controleerGeladen() {
+    if (this.fase !== 'laden') return;
     for (const s of this.spelers.values()) if (s.rol === 'speler' && s.verbonden && !s.geladen) return;
+    // Wachten op het antwoord over de NPC's, en tot die de map hebben; hooguit tot de laadtijd om is.
+    for (const s of this.spelers.values()) if (this.vraagNpcs(s)) return;
+    if (this.npcs && this.npcRonde !== this.ronde) return;
     this.naarVerspreiden();
   }
 
@@ -893,7 +909,7 @@ class Lobby {
       if (!s.send) continue;
       let admin = false;
       try { admin = this.isAdmin(s.id); } catch (e) { this.log(`isAdmin faalde: ${e.message}`); }
-      try { s.send({ ...snap, jij: s.id, admin, magNpcs: this.magNpcs(s) && NPC_FASES.has(this.fase), jijPlek: s.pos ? [s.pos.x, s.pos.y, s.pos.z] : null }); }
+      try { s.send({ ...snap, jij: s.id, admin, magNpcs: this.magNpcs(s) && NPC_FASES.has(this.fase) && (this.npcAan || !!s.npcAntwoord), npcVraag: this.vraagNpcs(s), jijPlek: s.pos ? [s.pos.x, s.pos.y, s.pos.z] : null }); }
       catch (e) { this.log(`toestand naar ${s.naam} mislukt: ${e.message}`); }
     }
   }

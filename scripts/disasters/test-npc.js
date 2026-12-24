@@ -26,25 +26,46 @@ function lobby(cfg = {}, maps = MAPS) {
 }
 {
   const t = lobby(), a = t.kom('anna'); t.tik(0.1);
-  check('alleen: mag kiezen', t.toestand(a).magNpcs === true && t.toestand(a).npcs === false);
-  t.l.bericht('anna', { t: 'npcs', aan: 'ja' }); check('alleen true/false telt', t.aantal() === 0);
-  t.l.bericht('anna', { t: 'npcs', aan: false }); check('nee: geen NPC\'s, geen worker', t.aantal() === 0 && !t.npcs.length);
+  check('tijdens het stemmen geen vraag', t.toestand(a).npcVraag === false && !t.toestand(a).magNpcs);
+  t.tik(10.1);
+  check('na het stemmen, nog alleen: de vraag', t.l.fase === 'laden' && t.toestand(a).npcVraag === true && t.toestand(a).npcs === false);
+  t.l.bericht('anna', { t: 'geladen', map: 'a', ronde: t.l.ronde }); t.tik(2);
+  check('het laden wacht op het antwoord', t.l.fase === 'laden');
+  t.l.bericht('anna', { t: 'npcs', aan: 'ja' }); check('alleen true/false telt', t.aantal() === 0 && t.l.fase === 'laden');
   t.l.bericht('anna', { t: 'npcs', aan: true }); t.tik(0.1);
   check('ja: de lobby is vol', t.l.spelers.size === 20 && t.aantal() === 19, t.l.spelers.size);
   check('allemaal een eigen naam', new Set(t.toestand(a).spelers.map(s => s.naam)).size === 20);
   check('één worker, die weet wie er zijn', t.npcs.length === 1 && t.npcs[0].laatste.spelers.filter(s => s.npc).length === 19);
+  check('wachten tot de NPC\'s de map hebben', t.l.fase === 'laden');
+  t.npcs[0].terug.klaar(t.l.ronde); check('en dan meteen door', t.l.fase === 'verspreiden');
   // Een tweede mens krijgt gewoon een plek, en mag niet over de NPC's beslissen.
   const b = t.kom('bob', { gast: true }); t.tik(0.1);
   check('mens krijgt de plek van een NPC', t.l.spelers.size === 20 && t.aantal() === 18);
   check('de ander beslist niet mee', t.toestand(b).magNpcs === false && t.toestand(a).magNpcs === true);
   t.l.bericht('bob', { t: 'npcs', aan: false }); check('bob kan ze niet wegsturen', t.aantal() === 18);
-  t.l.bericht('anna', { t: 'npcs', aan: false }); t.tik(0.1);
-  check('wie ze aanzette kan ze wegsturen', t.aantal() === 0 && t.npcs[0].gestopt);
-  t.l.bericht('anna', { t: 'npcs', aan: true }); check('met twee mensen niet meer aan te zetten', t.aantal() === 0);
+  while (t.l.fase !== 'stemmen') t.tik(1);
+  check('tijdens het stemmen alleen mensen', t.l.spelers.size === 2 && !t.aantal()); t.tik(0.1);
+  check('de worker is dan gestopt', t.npcs[0].gestopt);
+  while (t.l.fase !== 'laden') t.tik(0.5);
+  t.tik(0.1); check('met twee mensen geen NPC\'s en geen vraag', !t.aantal() && !t.toestand(a).npcVraag && !t.l.npcAan);
+  t.l.bericht('anna', { t: 'npcs', aan: true }); check('en ook niet aan te zetten', t.aantal() === 0);
 }
 {
-  const t = lobby(), a = t.kom('anna'); t.tik(0.1);
-  t.l.bericht('anna', { t: 'npcs', aan: true }); t.tik(10.2);
+  const t = lobby(), a = t.kom('anna'); t.tik(10.2);
+  t.l.bericht('anna', { t: 'geladen', map: 'a', ronde: t.l.ronde }); t.l.bericht('anna', { t: 'npcs', aan: false });
+  check('nee: meteen verder, geen NPC\'s, geen worker', t.l.fase === 'verspreiden' && !t.aantal() && !t.npcs.length, t.l.fase);
+  while (t.l.fase !== 'stemmen') t.tik(1);
+  t.tik(0.1); check('daarna een knop tijdens het stemmen', t.toestand(a).magNpcs === true);
+  t.tik(10.1); check('niet nog eens vragen', t.l.fase === 'laden' && t.toestand(a).npcVraag === false);
+}
+{
+  const t = lobby(), a = t.kom('anna'); t.tik(10.2);
+  t.l.bericht('anna', { t: 'geladen', map: 'a', ronde: t.l.ronde }); t.tik(10.2);
+  check('geen antwoord: na de laadtijd gewoon alleen', t.l.fase === 'verspreiden' && !t.aantal() && !t.toestand(a).npcVraag);
+}
+{
+  const t = lobby(), a = t.kom('anna'); t.tik(10.2);
+  t.l.bericht('anna', { t: 'npcs', aan: true }); t.tik(0.1);
   t.l.bericht('anna', { t: 'geladen', map: 'a', ronde: t.l.ronde }); t.npcs[0].terug.klaar(t.l.ronde); t.tik(3.2);
   check('het spel begint met 20 deelnemers', t.l.fase === 'spel' && t.l.deelnemers === 20, `${t.l.fase} ${t.l.deelnemers}`);
   check('geen punten te verdienen', t.toestand(a).puntenRonde === false);
@@ -55,12 +76,13 @@ function lobby(cfg = {}, maps = MAPS) {
   t.npcs[0].terug.bericht(n.id, { t: 'dood', oorzaak: 'lava' });
   check('een NPC kan doodgaan', !n.levend && a.some(m => m.t === 'dood' && m.id === n.id && m.oorzaak === 'lava'));
   t.l.bericht('anna', { t: 'dood', oorzaak: 'val' }); check('alleen nog NPC\'s: het spel duurt niet lang meer', t.l.fase === 'spel' && t.l.eindigt - t.nu === 4000, t.l.eindigt - t.nu);
-  t.tik(8); check('volgende ronde: weer een volle lobby', t.l.fase === 'stemmen' && t.l.spelers.size === 20 && t.npcs.length === 1, t.l.fase);
-  t.npcs[0].terug.fout('kapot'); t.tik(0.1);
-  check('worker stuk: verder zonder NPC\'s', t.aantal() === 0 && t.l.fase === 'stemmen' && !t.toestand(a).npcs);
-  t.l.bericht('anna', { t: 'npcs', aan: true }); check('en opnieuw aan te zetten', t.aantal() === 19 && t.npcs.length === 2);
+  while (t.l.fase !== 'laden') t.tik(0.5);
+  t.tik(0.1); check('volgende ronde: na het stemmen weer een volle lobby', t.l.spelers.size === 20 && t.npcs.length === 2, t.l.spelers.size);
+  t.npcs[1].terug.fout('kapot'); t.tik(0.1);
+  check('worker stuk: verder zonder NPC\'s', t.aantal() === 0 && t.l.fase === 'laden' && !t.toestand(a).npcs);
+  t.l.bericht('anna', { t: 'npcs', aan: true }); check('en opnieuw aan te zetten', t.aantal() === 19 && t.npcs.length === 3);
   t.l.leave('anna'); t.tik(0.2);
-  check('mens weg: lobby leeg en worker gestopt', t.l.spelers.size === 0 && t.l.fase === 'wachten' && t.npcs[1].gestopt, `${t.l.spelers.size} ${t.l.fase}`);
+  check('mens weg: lobby leeg en worker gestopt', t.l.spelers.size === 0 && t.l.fase === 'wachten' && t.npcs[2].gestopt, `${t.l.spelers.size} ${t.l.fase}`);
 }
 check('namen: ook als ze op zijn', new Set(kiesNamen(60)).size === 60);
 
@@ -71,7 +93,8 @@ async function worker() {
   const l = new Lobby({ maps, log: t => log.push(t), instellingen: { stemmen: 0.2, laden: 15, verspreiden: 2, spel: 30, golven: false },
     maakNpcs: (naar, o) => (npcs = startNpcs({ ...naar, klaar: r => { klaar++; naar.klaar(r); } }, o)) });
   l.join({ id: 'mens', username: 'Mens' }, () => {});
-  l.tick(Date.now()); l.bericht('mens', { t: 'npcs', aan: true });
+  const start = Date.now(); l.tick(start); l.tick(start + 210);
+  l.bericht('mens', { t: 'npcs', aan: true });
   const klok = setInterval(() => l.tick(Date.now()), 50), tot = Date.now() + 25000, plek = new Map();
   try {
     while (Date.now() < tot && !klaar) await wacht(50);
@@ -101,6 +124,7 @@ async function kwaliteit() {
     const p = j.uit[0];
     check(`${r} op ${m}: genoeg overlevers`, p && p.over / p.n >= min, p ? `${p.over} van ${p.n}` : 'geen potje');
     check(`${r} op ${m}: zonder fouten`, !j.fouten.length, j.fouten.join(' | ').slice(0, 500));
+    if (p) check(`${r} op ${m}: ze blijven in beweging`, p.stilPct < 40, `${p.stilPct}% stil`);
     if (p) check(`${r} op ${m}: niet te zwaar`, p.ms < 25, `${p.ms} ms per tick`);
   }
 }

@@ -84,26 +84,55 @@ const CSS = `
 .dh-results .row { display: flex; justify-content: space-between; gap: 20px; padding: 5px 2px; border-top: 1px solid rgba(255,255,255,.07); font-size: 15px; }
 .dh-results .row:first-of-type { border-top: 0; }
 .dh-results .row .v { font-weight: 700; }
-/* Compacte spelerslijst linksboven (online): profielfoto + naam in twee kolommen; toeschouwers/dode spelers grijs. */
-.dh-roster { position: absolute; left: 8px; top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px;
-             max-width: min(330px, 44vw); z-index: 2; pointer-events: none; }
-.dh-roster.stem { position: fixed; left: 10px; top: 10px; z-index: 45; max-width: min(320px, 42vw); }
+/* Spelerslijst linksboven (online): alleen de koppen, tien op een rij. Wie doodgaat flitst rood met zijn naam erbij en
+   krimpt daarna tot een grijs blokje achteraan. Zijn er nog maar weinig over (.namen), of houd je Tab ingedrukt (.open),
+   dan staan de namen er wel bij. */
+.dh-roster { --kop: 22px; position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+             width: max-content; max-width: calc(var(--kop) * 10 + 36px); z-index: 2; pointer-events: none; }
+.dh-roster.stem { position: fixed; z-index: 45; }
 .dh-roster[hidden] { display: none; }
-.dh-speler { display: flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 1px 6px 1px 2px; box-sizing: border-box;
-             background: rgba(8,12,18,.55); border: 1px solid rgba(255,255,255,.08); border-radius: 4px; color: #f4f6f8;
-             font-size: 12px; font-weight: 700; line-height: 1; text-shadow: 1px 1px 0 #000; }
-.dh-speler.jij { border-color: rgba(90,180,255,.5); background: rgba(12,28,46,.65); }
-.dh-speler.weg { opacity: .5; filter: grayscale(1); }
-.dh-speler .dh-av { position: relative; flex: none; width: 18px; height: 18px; border-radius: 3px; overflow: hidden; display: grid;
-                    place-items: center; color: #fff; font-size: 9px; font-weight: 800; line-height: 1; text-shadow: none; }
+.dh-speler { --h: 210; position: relative; display: flex; align-items: center; min-width: 0; height: var(--kop); border-radius: 6px;
+             color: #f4f6f8; font-size: 12px; font-weight: 700; line-height: 1; transition: opacity .4s, filter .4s; }
+.dh-speler .dh-av { position: relative; flex: none; width: var(--kop); height: var(--kop); border-radius: 6px; overflow: hidden; display: grid;
+                    place-items: center; color: #fff; font-size: calc(var(--kop) * .5); font-weight: 800; line-height: 1; box-sizing: border-box;
+                    background: linear-gradient(160deg, hsl(var(--h) 62% 54%), hsl(var(--h) 60% 36%)); text-shadow: 0 1px 1px rgba(0,0,0,.45);
+                    box-shadow: 0 1px 4px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.16); transition: width .3s, height .3s; }
 .dh-speler .dh-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.dh-speler .dh-naam { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 700px) {
-  .dh-roster { grid-template-columns: 1fr; max-width: 160px; }
-  .dh-roster.stem { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: min(250px, 72vw); }
-}
+.dh-speler.jij .dh-av { box-shadow: 0 0 0 2px #ffd84a, 0 1px 6px rgba(0,0,0,.6); }
+.dh-speler.weg { --kop: 13px; opacity: .55; filter: grayscale(1); }
+.dh-speler.weg .dh-av { border-radius: 4px; color: transparent; text-shadow: none; }
+.dh-speler.weg .dh-av::after { content: '×'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 13px; }
+/* De naam: normaal een labeltje dat alleen even onder de kop verschijnt. */
+.dh-speler .dh-naam { position: absolute; left: 0; top: calc(100% + 3px); z-index: 3; padding: 3px 6px; border-radius: 5px; background: rgba(8,12,18,.88);
+                      white-space: nowrap; opacity: 0; text-shadow: 0 1px 1px #000; }
+.dh-speler.nieuw .dh-naam { animation: dh-naamlabel 2.2s ease both; }
+.dh-speler.nieuw .dh-av { animation: dh-kop-in .35s cubic-bezier(.2,1.5,.5,1) both; }
+/* Net dood: eerst nog groot en in kleur. */
+.dh-speler.valt { --kop: 22px; opacity: 1; filter: none; z-index: 4; }
+.dh-speler.valt .dh-av { animation: dh-kop-dood 2.2s ease both; }
+.dh-speler.valt .dh-naam { background: #b3261e; animation: dh-naamlabel 2.2s ease both; }
+.dh-roster.stem .dh-speler.stemde::after { content: ''; position: absolute; left: calc(var(--kop) - 6px); top: calc(var(--kop) - 6px); width: 8px; height: 8px;
+                                          border-radius: 50%; background: #57d977; box-shadow: 0 0 0 2px #0b0f17; }
+/* Namen erbij: per speler een kaartje. */
+.dh-roster .dh-breek { display: none; }
+.dh-roster.namen .dh-breek { display: block; order: 2; flex: 0 0 100%; height: 0; }
+.dh-roster.namen { max-width: min(300px, 40vw); }
+.dh-roster.namen .dh-speler:not(.weg) .dh-naam, .dh-roster.open .dh-speler .dh-naam {
+  position: static; min-width: 0; padding: 0 8px 0 6px; background: none; opacity: 1; animation: none; overflow: hidden; text-overflow: ellipsis; }
+.dh-roster.namen .dh-speler:not(.weg), .dh-roster.open .dh-speler { background: rgba(8,12,18,.62); max-width: 130px; }
+.dh-roster.open { max-width: min(560px, 60vw); }
+.dh-roster.open .dh-speler { --kop: 22px; width: 130px; }
+.dh-speler { order: 1; }
+.dh-speler.jij { order: 0; }
+.dh-speler.weg:not(.valt) { order: 3; }
+@keyframes dh-naamlabel { 0% { opacity: 0; transform: translateY(-5px); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes dh-kop-in { from { transform: scale(0); } }
+@keyframes dh-kop-dood { 0% { transform: scale(1); } 8% { transform: scale(1.45) rotate(-8deg); background: #ff3b30; box-shadow: 0 0 14px #ff3b30; }
+                         20%, 75% { transform: scale(1.15); background: #b3261e; } 100% { transform: scale(.6); background: #555; } }
+@media (max-width: 700px) { .dh-roster { --kop: 18px; } }
+@media (prefers-reduced-motion: reduce) { .dh-speler.nieuw .dh-av, .dh-speler.valt .dh-av { animation: none; } }
 /* Telefoon tijdens het spelen: naast de pauzeknop (mobiel.js: .mb-boven), en niet onder de balk bovenaan door. */
-.mb-speelt .dh-roster:not(.stem) { left: calc(max(14px, env(safe-area-inset-left)) + clamp(44px, 13vh, 70px) * .72 + 8px); max-width: min(180px, 21vw); }
+.mb-speelt .dh-roster:not(.stem) { --kop: 18px; left: calc(max(14px, env(safe-area-inset-left)) + clamp(44px, 13vh, 70px) * .72 + 8px); max-width: min(216px, 21vw); }
 /* Chat/berichten linksonder, als een Minecraft-serverchat: platte donkere regels, harde schaduw, compacte regelhoogte.
    Groter en breder dan eerst, maar met minder padding/gat zodat er meer regels in passen. Nieuwe regels komen van
    onderen en schuiven de oude omhoog. */
@@ -158,11 +187,6 @@ function el(tag, cls, parent) {
 
 const AVATAR_OK = /^(https?:\/\/|data:image\/)/i;
 const hashNaam = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); };
-const initialen = naam => {
-  const w = String(naam || '?').trim().split(/\s+/);
-  return ((w[0]?.[0] || '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
-};
-
 // Zet tekst (string of lijst [tekst, kleur]) veilig in een element.
 function write(target, text) {
   target.replaceChildren();
@@ -203,7 +227,9 @@ export class Hud {
     this.board.hidden = true;
     this.rosterEl = el('div', 'dh-roster', this.root);
     this.rosterEl.hidden = true;
-    this.rosterSig = '';
+    this.rosterSig = ''; this.rosterFase = '';
+    this.rosterRijen = new Map();   // speler-id -> { el, beeld, weg }
+    el('div', 'dh-breek', this.rosterEl);
     this.feed = el('div', 'dh-feed', this.root);
     this.resultsEl = el('div', 'dh-results', this.root);
     this.resultsEl.hidden = true;
@@ -352,52 +378,94 @@ export class Hud {
     }
   }
 
-  // Spelerslijst linksboven (online): pfp + naam, compact in twee kolommen. Tijdens het stemmen (boven het menu) en
-  // tijdens spelen/verspreiden/uitslag; toeschouwers en niet-levenden worden grijs, de eigen speler licht op.
+  // Spelerslijst linksboven (online): de koppen van iedereen, met namen als er nog maar weinig over zijn. De elementen
+  // blijven bestaan (per speler één), zodat een dode kan opflitsen en de rest netjes opschuift.
   roster(t) {
-    const fase = t?.fase;
+    const fase = t?.fase, lijst = this.rosterEl;
     const stem = fase === 'stemmen';
     // Op het stemscherm boven de overlay tonen (z-index 45); in het spel gewoon in de HUD-laag.
     const doel = stem && typeof document !== 'undefined' ? document.body : this.root;
-    if (this.rosterEl.parentNode !== doel) doel.appendChild(this.rosterEl);
-    this.rosterEl.classList.toggle('stem', stem);
+    if (lijst.parentNode !== doel) doel.appendChild(lijst);
+    lijst.classList.toggle('stem', stem);
     const aan = stem || fase === 'verspreiden' || fase === 'spel' || fase === 'uitslag';
     const spelers = aan && Array.isArray(t.spelers)
       ? t.spelers.filter(s => s && s.verbonden !== false)
       : [];
     if (!spelers.length) {
-      if (!this.rosterEl.hidden) this.rosterEl.hidden = true;
+      if (!lijst.hidden) lijst.hidden = true;
       this.rosterSig = '';
       return;
     }
-    const eigen = t.jij;
-    const stemming = stem || fase === 'laden' || fase === 'wachten';
-    const isWeg = s => s.rol === 'toeschouwer' || (!stemming && !s.levend);
-    const sig = spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${s.skin || ''}\u0001${isWeg(s) ? 1 : 0}\u0001${s.id === eigen ? 1 : 0}`).join('\u0002');
+    const isWeg = s => s.rol === 'toeschouwer' || (!stem && !s.levend);
+    const sig = fase + spelers.map(s => `${s.id}\u0001${s.naam || ''}\u0001${s.avatar || ''}\u0001${s.skin || ''}\u0001${isWeg(s) ? 1 : 0}\u0001${s.id === t.jij ? 1 : 0}\u0001${s.stem ? 1 : 0}`).join('\u0002');
     if (sig === this.rosterSig) return;
-    this.rosterSig = sig;
-    this.rosterEl.hidden = false;
-    this.rosterEl.replaceChildren();
+    const begin = lijst.hidden || !this.rosterSig, zelfde = this.rosterFase === fase;
+    this.rosterSig = sig; this.rosterFase = fase;
+    lijst.hidden = false;
+    const waren = new Map();   // waar stond iedereen? (om te laten schuiven)
+    if (!begin && zelfde) for (const [id, r] of this.rosterRijen) waren.set(id, r.el.getBoundingClientRect());
+    const er = new Set(spelers.map(s => s.id));
+    for (const [id, r] of this.rosterRijen) if (!er.has(id)) { r.el.remove(); this.rosterRijen.delete(id); }
+    let over = 0;
     for (const s of spelers) {
-      const naam = String(s.naam || '?');
-      const weg = isWeg(s);
-      const rij = el('div', 'dh-speler' + (weg ? ' weg' : '') + (s.id === eigen ? ' jij' : ''), this.rosterEl);
-      rij.title = naam + (weg ? ' · toeschouwer' : '');
-      const av = el('div', 'dh-av', rij);
-      av.style.background = `hsl(${hashNaam(String(s.id)) % 360} 55% 42%)`;
-      av.textContent = initialen(naam);
-      if (s.avatar && AVATAR_OK.test(s.avatar)) {
-        const im = document.createElement('img');
-        im.alt = ''; im.referrerPolicy = 'no-referrer'; im.draggable = false;
-        im.onerror = () => im.remove();
-        im.src = s.avatar;
-        av.appendChild(im);
+      const weg = isWeg(s), beeld = `${s.naam}\u0001${s.avatar || ''}\u0001${s.skin || ''}`;
+      if (!weg) over++;
+      let r = this.rosterRijen.get(s.id);
+      if (!r || r.beeld !== beeld) {
+        const nieuw = !r;
+        r?.el.remove();
+        r = { el: this.rosterKop(s), beeld, weg: r ? r.weg : weg };
+        this.rosterRijen.set(s.id, r);
+        if (nieuw && !begin && zelfde) this.rosterFlits(r.el, 'nieuw');
       }
-      const metSkin = window.VSkin?.wrap(av, s.skin, { small: true });   // web/skins.js: de art boven de foto
-      if (metSkin && metSkin !== av) rij.prepend(metSkin);
-      el('span', 'dh-naam', rij).textContent = naam;
+      r.el.classList.toggle('jij', s.id === t.jij);
+      r.el.classList.toggle('stemde', !!s.stem);
+      r.el.classList.toggle('weg', weg);
+      if (weg && !r.weg && fase === 'spel') this.rosterFlits(r.el, 'valt');
+      r.weg = weg;
+    }
+    // Finale of een kleine lobby: ruimte genoeg voor de namen.
+    lijst.classList.toggle('namen', over <= 5);
+    this.rosterSchuif(waren);
+  }
+  rosterKop(s) {
+    const naam = String(s.naam || '?');
+    const rij = el('div', 'dh-speler', this.rosterEl);
+    rij.style.setProperty?.('--h', String(hashNaam(String(s.id)) * 137 % 360));   // 137: buren krijgen heel andere kleuren
+    const av = el('div', 'dh-av', rij);
+    av.textContent = (/[\p{L}\p{N}]/u.exec(naam)?.[0] || '?').toUpperCase();
+    if (s.avatar && AVATAR_OK.test(s.avatar)) {
+      const im = document.createElement('img');
+      im.alt = ''; im.referrerPolicy = 'no-referrer'; im.draggable = false;
+      im.onerror = () => im.remove();
+      im.src = s.avatar;
+      av.appendChild(im);
+    }
+    const metSkin = window.VSkin?.wrap(av, s.skin, { small: true });   // web/skins.js: de art boven de foto
+    if (metSkin && metSkin !== av) rij.prepend(metSkin);
+    el('span', 'dh-naam', rij).textContent = naam;
+    return rij;
+  }
+  /** Een kop even laten opvallen: 'nieuw' (net binnen) of 'valt' (net dood). */
+  rosterFlits(rij, klasse) {
+    rij.classList.add(klasse);
+    setTimeout(() => {
+      const waren = new Map([...this.rosterRijen].map(([id, r]) => [id, r.el.getBoundingClientRect()]));
+      rij.classList.remove(klasse);
+      this.rosterSchuif(waren);
+    }, 2200);
+  }
+  /** Wie van plek veranderde schuift erheen in plaats van te verspringen. */
+  rosterSchuif(waren) {
+    for (const [id, r] of this.rosterRijen) {
+      const a = waren.get(id);
+      if (!a?.width || !r.el.animate) continue;
+      const b = r.el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) + Math.abs(dy) > 1) r.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
     }
   }
+  /** Tab ingedrukt: iedereen met naam. */
+  rosterOpen(aan) { this.rosterEl.classList.toggle('open', aan); }
 
   // Bericht linksonder (rampen, spelers die afvallen, ...). Verdwijnt na `stay` seconden. Tien regels zichtbaar,
   // compact opgestapeld als een Minecraft-serverchat.

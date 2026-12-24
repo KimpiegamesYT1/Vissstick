@@ -108,7 +108,7 @@ const check = (naam, v) => { assert.ok(v, naam); ok++; };
 
   // Eén deelnemer: geen punten. Alle deelnemers dood: meteen uitslag.
   lobby.leave('p2', t); lobby.leave('p4', t);
-  tik(20); lobby.bericht('p1', { t: 'geladen', map: lobby.map.id }); tik(10);
+  tik(20); lobby.bericht('p1', { t: 'geladen', map: lobby.map.id }); lobby.bericht('p1', { t: 'npcs', aan: false }); tik(10);   // alleen: hij vraagt eerst of je NPC's wilt
   check('spel met 1 deelnemer zonder punten', lobby.fase === 'spel' && lobby.deelnemers === 1 && !lobby.puntenRonde);
   lobby.bericht('p1', { t: 'dood', oorzaak: 'x' });
   check('iedereen dood → uitslag', lobby.fase === 'uitslag');

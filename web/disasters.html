@@ -358,6 +358,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (locked && !e.repeat && items?.toets(e.code)) e.preventDefault();   // 1-9 en Q (js/items/items.js)
   if (locked && (e.code === 'Space' || e.ctrlKey)) e.preventDefault();
+  if (e.code === 'Tab' && online && (locked || sch?.gestart) && $('settings').hidden && !sch?.blokkeertInvoer) { e.preventDefault(); hud?.rosterOpen(true); }   // spelerslijst met namen
   // Twee keer snel W = sprinten, zoals in Minecraft.
   if (e.code === 'KeyW' && !e.repeat) { const t = performance.now(); if (t - lastW < 300) tapSprint = true; lastW = t; }
   if (e.code === 'Escape' && !$('settings').hidden) showSettings(false);
@@ -368,11 +369,11 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyO') { aoOn = !aoOn; gtao.enabled = aoOn && level.ao > 0; }
   }
 });
-addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyW') tapSprint = false; });
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Tab') hud?.rosterOpen(false); if (e.code === 'KeyW') tapSprint = false; });
 let lastW = 0, tapSprint = false;
 // Ctrl+W (sluipen + vooruit) sluit anders het tabblad: tijdens het spelen eerst vragen.
 addEventListener('beforeunload', e => { if (!versieHerladen && (locked || keys.size)) e.preventDefault(); });
-addEventListener('blur', () => keys.clear());
+addEventListener('blur', () => { keys.clear(); hud?.rosterOpen(false); });
 // Een klik waar dan ook (ook op het bericht "Klik om te spelen") start het spel, behalve op de knop Instellingen en in het menu zelf.
 document.addEventListener('click', e => {
   if (mobiel) return;   // mobiel start alleen via de knop Launch (js/mobiel.js)
