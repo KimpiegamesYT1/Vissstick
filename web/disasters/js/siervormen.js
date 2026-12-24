@@ -65,6 +65,10 @@ export function klinkKant(shape) {
   }
 }
 
+// Een hangende lamp met ':hx', ':hz' of ':hxz' achteraan hangt een half blok verder, op de naad tussen twee blokken: zo
+// hangt hij ook bij een even breedte precies in het midden. Alleen het beeld schuift op; blok, licht en steun blijven.
+export const schuifVan = (shape, as) => (/:h(x|z|xz)$/.exec(shape)?.[1].includes(as) ? 0.5 : 0);
+
 // Richting van het blok dat dit sierblok draagt, of null (hangt nergens aan, of niet te zeggen).
 export function steunVan(shape) {
   const [kind, a, b] = shape.split(':');

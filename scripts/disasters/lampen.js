@@ -40,7 +40,7 @@ const basis = optie('--basis') ? args[args.indexOf('--basis') + 1] : MAPS;
   const naamVan = b => {
     const [m, k, vorm, tex] = palette[b];
     if (m === LICHT) return { fff0c8: 'plafondlamp', f2d48a: 'gloeisteen', d6ece4: 'zeelantaarn' }[k.toString(16)] || tex + '#' + k.toString(16);
-    return vorm === 'lantaarn:hang' ? (tex === 'lantaarn' ? 'hanglantaarn' : 'zielenlantaarn') : vorm === 'lantaarn:staand' ? 'lantaarn' : vorm.startsWith('fakkel') ? 'fakkel' : vorm;
+    return vorm.startsWith('lantaarn:hang') ? (tex === 'lantaarn' ? 'hanglantaarn' : 'zielenlantaarn') : vorm === 'lantaarn:staand' ? 'lantaarn' : vorm.startsWith('fakkel') ? 'fakkel' : vorm;
   };
 
   // Hoogte van de vloer onder een plek (aantal lege blokken), hooguit 20.

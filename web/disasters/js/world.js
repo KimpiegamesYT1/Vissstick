@@ -5,7 +5,7 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
 import { createAtlas, toonTex } from './atlas.js';
-import { steunVan, ruimLosseSier, klinkKant } from './siervormen.js';
+import { steunVan, ruimLosseSier, klinkKant, schuifVan } from './siervormen.js';
 import { Decoraties } from './decoraties.js';
 import { CUTOUT, LICHTKLEUREN, lightProps, computeLight, lightRegion, updateLight } from './light.js';
 import { MARK } from './rampen/voeten.js';
@@ -215,6 +215,7 @@ export class VoxelWorld {
         plant: shape === 'plant' || !!m.sier,   // voor rampen: telt als plant
         kruis: shape === 'plant',               // getekend als twee gekruiste vlakken
         steun: m.sier ? steunVan(shape) : null,
+        schuifX: schuifVan(shape, 'x'), schuifZ: schuifVan(shape, 'z'),   // alleen beeld: een lamp precies midden in een even breedte
         pot: shape === 'pot' && tex !== 'pot_leeg' ? tex : null,
         stamAs: tex === 'stam_x' ? 0 : tex === 'stam_z' ? 2 : -1,
         kind,
@@ -577,7 +578,7 @@ export class VoxelWorld {
           // Water: bovenkant iets lager als er geen water boven zit.
           let boxes = b.boxes;
           if (b.water && !isWater[pb[pi + DY]]) boxes = WATER_TOP;
-          const aoOn = b.full && b.kind === 'opaque', glow = b.kind === 'glow';
+          const aoOn = b.full && b.kind === 'opaque', glow = b.kind === 'glow', tx = x + b.schuifX, tz = z + b.schuifZ;
 
           for (const box of boxes) {
             for (let f = 0; f < 6; f++) {
@@ -641,11 +642,11 @@ export class VoxelWorld {
                 if (b.water) {
                   // Water: vlakke kleur (zonder vaste schaduw per kant), daglicht apart voor de glans.
                   target.wd[target.n * 2] = wAlpha; target.wd[target.n * 2 + 1] = skyAt[v];
-                  target.vert(x + p[0], y + p[1], z + p[2], n[0], n[1], n[2], fd.u0 + u * fd.du, fd.v0 + vv * fd.dv,
+                  target.vert(tx + p[0], y + p[1], tz + p[2], n[0], n[1], n[2], fd.u0 + u * fd.du, fd.v0 + vv * fd.dv,
                     fd.r * wDark * lr[v], fd.g * wDark * lg[v], fd.b * wDark * lb[v]);
                 } else {
                   const m = noise * ao[v] * fs;
-                  target.vert(x + p[0], y + p[1], z + p[2], n[0], n[1], n[2], fd.u0 + u * fd.du, fd.v0 + vv * fd.dv,
+                  target.vert(tx + p[0], y + p[1], tz + p[2], n[0], n[1], n[2], fd.u0 + u * fd.du, fd.v0 + vv * fd.dv,
                     fd.r * m * lr[v], fd.g * m * lg[v], fd.b * m * lb[v]);
                 }
               }

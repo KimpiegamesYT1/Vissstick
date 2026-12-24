@@ -6,7 +6,11 @@ const LICHT = 20, SIERLICHT = 26, WIT = 0xffffff;
 const RICHTINGEN = 'nesw';
 
 function lamp(naam) {
+  // Achter een lamp die aan het plafond hangt mag :hx, :hz of :hxz: een half blok opgeschoven (siervormen.js, schuifVan).
+  const half = /^(kroon|hanglamp|hanglantaarn|zielenlantaarn|kooilamp|tl:[xz])(:h(?:x|z|xz))$/.exec(naam);
+  if (half) { const [m, kleur, vorm, tex] = lamp(half[1]); return [m, kleur, vorm + half[2], tex]; }
   const [soort, ...rest] = naam.split(':');
+  if (rest.length > (/^(tl|fakkel|wandlamp|kooilamp)$/.test(soort) ? 1 : 0)) throw new Error(`'${naam}': te veel delen`);
   const sier = (vorm, tex, kleur = WIT) => [SIERLICHT, kleur, vorm, tex];
   const uit = (lijst, v) => { if (!lijst.includes(v) || !v) throw new Error(`'${naam}': kies ${[...lijst].join(', ')}`); return v; };
   switch (soort) {

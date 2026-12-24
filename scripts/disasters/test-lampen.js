@@ -43,7 +43,8 @@ const { lamp } = require('../../modules/disasters/world/lampen');
 
   // ---------- Elke lampsoort geeft licht, heeft een vorm en hangt ergens aan ----------
   const namen = ['plafondlamp', 'gloeisteen', 'zeelantaarn', 'hanglantaarn', 'zielenlantaarn', 'kroon', 'hanglamp', 'tl:x', 'tl:z', 'lantaarn', 'fakkel',
-    ...[...'nesw'].flatMap(r => [`fakkel:${r}`, `wandlamp:${r}`, `kooilamp:${r}`]), 'kooilamp'];
+    ...[...'nesw'].flatMap(r => [`fakkel:${r}`, `wandlamp:${r}`, `kooilamp:${r}`]), 'kooilamp',
+    'kroon:hx', 'hanglamp:hz', 'hanglantaarn:hxz', 'kooilamp:hx', 'tl:x:hz'];
   for (const naam of namen) {
     const p = lamp(naam), l = lightProps(MATERIALS, p, 1);
     assert(l.emits > 5 && l.emits <= 15 && LICHTKLEUREN[l.lichtkleur], `${naam} geeft geen licht`);
@@ -55,7 +56,7 @@ const { lamp } = require('../../modules/disasters/world/lampen');
     const [dx, dy, dz] = steunVan(p[2]), as = dx ? 0 : dy ? 1 : 2, kant = dx + dy + dz > 0;
     assert(boxes.some(b => kant ? b[as + 3] >= 15 / 16 : b[as] <= 1 / 16), `${naam} zweeft los van zijn steun`);
   }
-  for (const fout of ['kroonluchter', 'wandlamp', 'tl', 'kooilamp:rood']) assert.throws(() => lamp(fout), undefined, fout);
+  for (const fout of ['kroonluchter', 'wandlamp', 'tl', 'kooilamp:rood', 'wandlamp:n:hx', 'kroon:hy', 'fakkel:hx']) assert.throws(() => lamp(fout), undefined, fout);
   console.log(`${namen.length} lampsoorten ok`);
 
   // ---------- Elke lamp in de kaarten hangt aan een vast blok (anders valt hij weg zodra er iets naast verandert) ----------

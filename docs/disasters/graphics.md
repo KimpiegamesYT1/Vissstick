@@ -46,5 +46,7 @@ textures of tekenopdrachten.
   (`LAMP_DEEL`); waar weinig daglicht komt is het licht iets koeler. Lampen zelf zijn feller (`GLOEI`).
 - **Lampsoorten**: modules/disasters/world/lampen.js (kroonluchter, hanglamp, tl-balk, wandlamp, kooilamp).
   Het zijn sierblokken: geen botsing, geen dak, en ze vallen weg als hun plafond of muur verdwijnt.
+- **Recht hangen**: in een vak één soort lamp, midden in het plafond en op gelijke afstand. Bij een even breedte hangt een
+  lamp een half blok verder met `:hx`, `:hz` of `:hxz` achter de naam (alleen beeld; `schuifVan` in siervormen.js).
 - **Lampenplan per kaart**: scripts/disasters/lampen/`<id>`.json, toepassen met `node scripts/disasters/lampen.js <id>`
   (meldt ook of er vloer te donker wordt). Test: `node scripts/disasters/test-lampen.js`.

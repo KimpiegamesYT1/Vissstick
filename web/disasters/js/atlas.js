@@ -572,6 +572,9 @@ Object.assign(TILES, {
   taart_boven(px, r) { vul(px, (x, y) => px(x, y, (x % 5 === 2 && y % 5 === 2) ? [200, 40, 40] : [240 + r() * 12, 236, 228])); },
   lantaarn(px, r) { vul(px, (x, y) => px(x, y, x === 5 || x === 10 || y < 9 || y === 15 || y === 10 ? [72, 74, 84] : [255, 214 + r() * 30, 112])); },
   lantaarn_blauw(px, r) { vul(px, (x, y) => px(x, y, x === 5 || x === 10 || y < 9 || y === 15 || y === 10 ? [72, 74, 84] : [130, 232 + r() * 20, 244])); },
+  lantaarn_kap(px, r) { vul(px, (x, y) => px(x, y, [66 + r() * 10, 70, 80])); },
+  lantaarn_onder(px) { vul(px, (x, y) => px(x, y, Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) > 2 ? [72, 74, 84] : [255, 228, 130])); },
+  lantaarn_blauw_onder(px) { vul(px, (x, y) => px(x, y, Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) > 2 ? [72, 74, 84] : [150, 238, 246])); },
   // Lampen (vormen in siervormen.js). Rij 0 is de bovenkant; waar niets van de vorm zit maakt de kleur niet uit.
   kroon(px, r) {   // ketting, kaarsen met een vlam en een koperen ring
     vul(px, (x, y) => px(x, y, y < 4 ? (y % 2 ? [92, 74, 40] : [140, 112, 58]) : y === 4 ? [255, 246, 190] : y === 5 ? [255, 190, 84] : y < 9 ? [236, 222, 190]
@@ -649,6 +652,8 @@ const FACE_TEX = {
   ketel_water: { side: { tile: 'ketel', color: 0x56565c } },
   ketel_lava: { side: { tile: 'ketel', color: 0x56565c } },
   taart: { top: { tile: 'taart_boven' } },
+  lantaarn: { top: { tile: 'lantaarn_kap' }, bottom: { tile: 'lantaarn_onder' } },
+  lantaarn_blauw: { top: { tile: 'lantaarn_kap' }, bottom: { tile: 'lantaarn_blauw_onder' } },
   kroon: { top: { tile: 'kroon_boven' }, bottom: { tile: 'kroon_boven' } },
   hanglamp: { bottom: { tile: 'hanglamp_onder' } },
   wandlamp: { top: { tile: 'wandlamp_boven' }, bottom: { tile: 'wandlamp_boven' } },
