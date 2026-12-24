@@ -88,7 +88,7 @@ je heen (hooguit 3 rampen tegelijk).
 - Bliksem: vertakte straal met blauwe gloed, ring en vonken; knipperende gloed op de doelplek; stormdruppels.
 - Draken: paars spoor en paarse motten, stofwolken bij laag overvliegen. Withers: gloeiende schedels met rook, donkere vlokken.
 - Tornado: stofgolf en stofzuilen rond de voet, gruis dichtbij.
-- Aardbeving: golf van gloeiende vloerblokken (`bevinggolf.js`), rode plek onder een vallend plafond, vallend gruis, stofzuilen uit de scheur, stofgolf bij elke (na)schok. Zinkgat: gruis, stofzuilen, lichte trilling.
+- Aardbeving: golf van gloeiende vloerblokken (`bevinggolf.js`), rode plek onder een vallend plafond, vallend gruis, stofzuilen uit de scheur, stofgolf bij elke (na)schok. Zinkgat: gruis, stofzuilen, lichte trilling en een stofring die over de grond pulst zolang het gat groeit.
 - Laserveger: zuilen, balken en gevulde velden (`laserbeeld.js`, hooguit 128 blokjes). Aan de ketting: schakels van groen naar rood en het ankerblok (`kettingbeeld.js`, hooguit 480). Allebei 2 draw calls, je eigen balk en ketting ook door muren.
 - Zonnevlam: opstijgende hitte en vlammenfonteinen. Overstroming: schuim en stuifwater. Vloer is lava: sintels.
 - Gravity Shift: zwevende strepen. Aambeeldregen: stofring en dreun. Zuurregen: sissende vonkjes bij een breuk.

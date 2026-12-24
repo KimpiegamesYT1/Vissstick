@@ -53,16 +53,17 @@ Drankjes drink je zelf; bij Hypixel gooi je ze.
 
 ## Regels
 
-- **Verschijnen:** het eerste na 6 s, daarna elke 19 / √(levende spelers) s (± 25%, minstens 4 s). Tegelijk 3 + spelers/3, tussen 4 en 10.
-  Nooit binnen 6 blokken van een speler; van drie vrije plekken wint die met de dichtste speler op ±25 blokken. Gemeten in 3 minuten:
-  10 items bij 1 speler, 15 bij 4, 34 bij 20 (24 dec 2026 iets meer; was 8, 11 en 30).
-- **Verdwijnen:** na 45 s, langer (tot 100 s) als iemand binnen 20 blokken en 1,5 blok hoogte is. Is de grond weg, dan zakt het item mee.
+- **Verschijnen:** het eerste na 6 s, daarna elke 19 / √(levende spelers) s (± 25%, minstens 4 s). Tegelijk 5 + spelers/3, tussen 6 en 12.
+  Nooit binnen 6 blokken van een speler; van drie vrije plekken wint die met de dichtste speler op ±25 blokken. Pakt niemand
+  iets, dan liggen er hooguit 6 (1 of 4 spelers) of 11 (20 spelers); daarna komt er pas een nieuw item als er een gepakt is.
+- **Verdwijnen:** nooit vanzelf (sinds 24 dec 2026; was na 45 s): een item ligt er tot iemand het pakt. Is de grond weg, dan zakt het mee; in de leegte
+  of in lava is het weg. Liggen er 48 items (`maxGrond`), dan maakt het oudste gevallen item plaats voor een nieuw.
 - **Oppakken:** vanzelf binnen 1 blok. De dichtstbijzijnde wint, bij gelijke afstand het lot.
 - **Inventaris:** 9 vakjes. Beschermende kleding gaat meteen aan; is die plek bezet, dan blijft goud liggen.
 - **Bediening:** 1-9 of scrollwiel kiezen, rechtermuisknop gebruiken, Q laten vallen. 0 blijft van de toeschouwers. Telefoon: tik op een
   vakje, tik nog eens of op de knop links van springen.
 - **Uitleg:** elk item heeft een lichtstraal in zijn kleur en een naamkaartje erboven. Dat kaartje zie je altijd: door muren, van ver en in de Black-out. Bij het oppakken lees je wat het doet; de bediening zie je één keer per browser.
-- **Dood:** hooguit 5 stapels vallen en blijven 25 s; kleding niet, in de leegte en bij de Weerwolf niets.
+- **Dood:** hooguit 5 stapels vallen en blijven liggen; kleding niet, in de leegte en bij de Weerwolf niets.
 - **Herverbinden:** je houdt alles zolang je nog levend in het spel staat (10 s). Een nieuwe ronde begint leeg.
 
 ## Plekken
