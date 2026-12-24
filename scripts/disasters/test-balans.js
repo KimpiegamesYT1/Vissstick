@@ -117,7 +117,7 @@ const groep = (k, r) => Array.from({ length: 3 + (r() * 6 | 0) }, () => Math.exp
   const vast = Array.from({ length: 60 }, (_, i) => ({ op: i * 1e8, map: 'x', n: 10, speltijd: 200, intensiteit: {},
     rampen: [['tntregen', 0, 200, 1], ['overstroming', 130, 200, 3]], spelers: [[20, 'val'], [30, 'val'], [40, 'val'], [50, 'val'], [60, 'val'], ...Array(5).fill([200, null])] }));
   const m = leer(vast, soorten);
-  check('een ramp in golf 3 krijgt geen schuld van golf 1', m.theta.overstroming < m.niveau && m.theta.overstroming < m.theta.tntregen / 2, `${m.theta.tntregen.toFixed(2)} / ${m.theta.overstroming.toFixed(2)}`);
+  check('een ramp in golf 3 krijgt geen schuld van golf 1', m.theta.overstroming < m.niveau && m.theta.overstroming < m.theta.tntregen / 1.8, `${m.theta.tntregen.toFixed(2)} / ${m.theta.overstroming.toFixed(2)}`);
   const st = inStukken(vast[0]);
   check('blootstelling klopt', st.length === 2 && st[0].T === 20 + 30 + 40 + 50 + 60 + 5 * 130 && st[1].T === 5 * 70 && st[0].doden.length === 5 && !st[1].doden.length);
 

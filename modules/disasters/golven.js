@@ -15,6 +15,7 @@
  *  - Laatste 20 s: de eindfase. Elke ramp die aan staat wordt heftiger (server.eindfase in rampen/server/*.js:
  *    Overstroming stijgt door, regens 2× zoveel, draken sneller, ...; 15 dec 2026), en de browsers krijgen een melding.
  *  - Geen ramp twee keer in één spel.
+ *  - Een golf wordt als geheel gekozen: genoeg te doen, en rampen in de golf die bij ze past (druk.js, rampkeuze.md; 24 dec 2026).
  *  - Zet de beheerder de golven halverwege het spel aan, dan slaan we de golven die al voorbij zijn over
  *    (hooguit één golf per tick): geen inhaalslag van twee golven tegelijk.
  *
@@ -24,6 +25,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { pastInGolf } = require('./druk');
 
 const GOLVEN = {
   aantal: 3,                                  // golven per spel
@@ -113,7 +115,8 @@ function leesSoorten(ids) {
   return uit;
 }
 
-function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) || (x === b && y === a)); }
+const BOTST = new Set(NOOIT_SAMEN.flatMap(([a, b]) => [`${a}+${b}`, `${b}+${a}`]));
+function botst(a, b) { return BOTST.has(`${a}+${b}`); }
 
 /**
  * Welke rampen in deze golf komen.
@@ -128,26 +131,27 @@ function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) 
  * @returns {string[]}
  */
 function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false, pvp = true, golf = 0, gewicht = null }) {
-  const gekozen = [];
   const spelers = pvp === true ? Infinity : pvp === false ? 0 : pvp;
   const pvpMag = id => !PVP_RAMPEN.has(id) || spelers >= (PVP_MIN[id] || 2);
   const mag = id => !gehad.has(id) && !actief.has(id) && !uit(id) && pvpMag(id) && !NIET_IN_GOLF[id]?.includes(golf) &&
-    ![...actief, ...gekozen].some(a => botst(a, id));
-  const trek = soort => {
-    const lijst = Object.keys(soorten).filter(id => soorten[id] === soort && mag(id));
-    if (!lijst.length) return null;
-    if (!gewicht) return lijst[Math.floor(random() * lijst.length)];
-    const erbij = [...actief, ...gekozen], w = lijst.map(id => gewicht(id, erbij));
-    let r = random() * w.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < lijst.length; i++) if ((r -= w[i]) < 0) return lijst[i];
-    return lijst[lijst.length - 1];
-  };
-  // Wie als tweede gekozen wordt, moet passen bij de eerste. Altijd de primaire eerst zou rampen met veel verboden paren
-  // (Rood licht) veel te zeldzaam maken; daarom wisselt de volgorde. In de uitslag staat de primaire altijd vooraan.
+    ![...actief].some(a => botst(a, id));
+  // De golf als geheel: alle toegestane keuzes (primair, of primair + secundair) wegen op hoe vaak elke ramp mag komen
+  // (gewicht) en of er samen met wat al aan staat genoeg gebeurt (druk.js). Zo krijgt een rustige ramp een drukke erbij.
+  const al = [...actief], ids = soort => Object.keys(soorten).filter(id => soorten[id] === soort && mag(id));
   const metSecundair = GOLVEN.altijdSecundairInGolf.includes(golf) || random() < kansSecundair;
-  const volgorde = metSecundair && random() < 0.5 ? ['secundair', 'primair'] : ['primair', ...(metSecundair ? ['secundair'] : [])];
-  for (const soort of volgorde) { const id = trek(soort); if (id) gekozen.push(id); }
-  return gekozen.sort((a, b) => (soorten[a] === 'primair' ? 0 : 1) - (soorten[b] === 'primair' ? 0 : 1));
+  const eerste = ids('primair'), tweede = metSecundair ? ids('secundair') : [];
+  const keuzes = [], w = [];
+  const erbij = (keuze, g) => { keuzes.push(keuze); w.push(g * pastInGolf(keuze, al, golf)); };
+  for (const p of eerste) {
+    const g = gewicht ? gewicht(p, al) : 1, past = tweede.filter(s => !botst(p, s));
+    if (!past.length) erbij([p], g);
+    for (const s of past) erbij([p, s], g * (gewicht ? gewicht(s, [...al, p]) : 1));
+  }
+  if (!eerste.length) for (const s of tweede) erbij([s], gewicht ? gewicht(s, al) : 1);
+  if (!keuzes.length) return [];
+  let r = random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < keuzes.length; i++) if ((r -= w[i]) < 0) return keuzes[i];
+  return keuzes[keuzes.length - 1];
 }
 
 class Golven {

@@ -33,9 +33,9 @@ const GRENS = {
   gewichtStap: 0.05, gewichtRust: 0.08,
   eigen: 0.25,                // log: zoveel mag een ramp van normaal afwijken zonder eigen bijstelling (±25%, rampen mogen verschillen)
   paar: [0.5, 1.15],          // factor per combinatie
-  kans: [0.25, 1.5],          // gewicht inclusief afwisseling: nooit 0, dus elke ramp blijft langskomen
+  kans: [0.1, 1.5],           // gewicht inclusief afwisseling: nooit 0, dus elke ramp blijft langskomen
 };
-const VERS = [0.45, 0.65, 0.85];   // ramp was er vorig potje, het potje daarvoor, daarvoor
+const VERS = [0.15, 0.4, 0.7];     // ramp was er vorig potje, het potje daarvoor, daarvoor (24 dec 2026 sterker, was 0,45 / 0,65 / 0,85)
 const HALVERING = 150;             // potjes: zo oud = half gewicht
 const KRIMP = { ramp: 5, niveau: 20, factor: 15, paar: 8 };   // in verwachte doden
 const SAMENHANG = 0.15;            // 20 spelers in één potje tellen als ±5 losse spelers

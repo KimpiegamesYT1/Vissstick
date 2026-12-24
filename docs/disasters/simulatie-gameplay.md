@@ -35,6 +35,7 @@ spelers, één run per map (castle / area-51 / gondola, % blokken over):
 | TNT-regen | 66 / 69 / 77 | Aambeeldregen, Aardbeving | 98 of meer |
 
 ## Ideeën voor later (niet gebouwd, de gebruiker wil het eerst zo laten)
+Idee 1 is op 24 dec 2026 breder gebouwd: zie `rampkeuze.md`, ook voor nieuwe metingen.
 1. Komt er in golf 1 een ramp op één plek (Zinkgat, Tornado, Atoombom), kies er dan altijd een secundaire bij die
    iedereen bezighoudt (Vissstick zegt, Disco).
 2. Tornado en Zinkgat vaker in de buurt van spelers.
