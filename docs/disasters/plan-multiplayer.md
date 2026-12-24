@@ -101,8 +101,8 @@ WACHTEN ──(1e speler)──▶ STEMMEN 20 s ──▶ LADEN ──▶ VERSPR
   stuurt, gaat eruit (code 4004); de browser laat dan "Te lang inactief" zien en verbindt niet opnieuw.
   Toeschouwers (dood of tijdens het spel binnengekomen) worden nooit om inactiviteit gekickt, ook gasten niet.
   Een levende speler die tijdens `spel` zijn tabblad op de achtergrond heeft (de browser pauzeert dan de spellus, dus
-  hij loopt geen schade op) wordt na `achtergrond` seconden (standaard 10 s) gekickt met sluitcode 4006; dit geldt
-  voor ingelogde spelers en gasten.
+  hij loopt geen schade op) wordt gekickt met sluitcode 4006: een gast na `achtergrond` seconden
+  (10 s), wie is ingelogd pas na `achtergrondLid` seconden (60 s; 24 dec 2026).
 - **Onzichtbare muur:** het kader van de map plus 4 blokken aan elke kant, en hooguit 24 blokken boven het hoogste blok. In de
   speler-natuurkunde is het een botsing zoals tegen een blok (ook bij vliegen). De server zet spelers die er toch buiten komen
   terug. Onder de map blijft de leegte (void) zoals nu.

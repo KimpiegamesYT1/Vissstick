@@ -11,7 +11,8 @@
  *    Vissstick zegt alleen tot de volgende golf; Atoombom, Aan de grond en Vleermuizen stoppen zelf.
  *  - Nooit samen: zie NOOIT_SAMEN (Hypixel plus wat elkaar tegenspreekt).
  *  - PvP-rampen alleen met genoeg levende spelers (PVP_MIN; Hypixel heeft hogere minimums, wij lager omdat er vaak
- *    weinig spelers zijn): Zuivering en Weerwolf 4, Hete aardappel 3, Wisselen 2. Weerwolf nooit in golf 3 (Hypixel).
+ *    weinig spelers zijn): Zuivering en Weerwolf 4, Hete aardappel 3, Wisselen 2 en ook Aan de ketting 2 (24 dec 2026: alleen aan een anker
+ *    lopen was niet leuk). Weerwolf nooit in golf 3 (Hypixel).
  *  - Laatste 20 s: de eindfase. Elke ramp die aan staat wordt heftiger (server.eindfase in rampen/server/*.js:
  *    Overstroming stijgt door, regens 2× zoveel, draken sneller, ...; 15 dec 2026), en de browsers krijgen een melding.
  *  - Geen ramp twee keer in één spel.
@@ -46,8 +47,8 @@ const DUUR = {
 // Paren die nooit tegelijk aan staan.
 // Rampen die om andere spelers vragen (PvP). Alleen spelen: die komen niet (zie kiesGolf).
 const PVP_RAMPEN = new Set(['heteaardappel', 'zuivering', 'wisselen', 'weerwolf']);
-// Minimum aantal levende spelers per PvP-ramp, en golven waarin een ramp nooit komt.
-const PVP_MIN = { zuivering: 4, weerwolf: 4, heteaardappel: 3, wisselen: 2 };
+// Minimum aantal levende spelers per ramp (PvP en Aan de ketting), en golven waarin een ramp nooit komt.
+const PVP_MIN = { ketting: 2, zuivering: 4, weerwolf: 4, heteaardappel: 3, wisselen: 2 };
 const NIET_IN_GOLF = { weerwolf: [3] };
 
 /** De golven van één spel vooraf: { momenten: [s na de start], speltijd: s }. */
@@ -127,7 +128,7 @@ function botst(a, b) { return NOOIT_SAMEN.some(([x, y]) => (x === a && y === b) 
 function kiesGolf({ soorten, actief, gehad, random = Math.random, kansSecundair = GOLVEN.kansSecundair, uit = () => false, pvp = true, golf = 0, gewicht = null }) {
   const gekozen = [];
   const spelers = pvp === true ? Infinity : pvp === false ? 0 : pvp;
-  const pvpMag = id => !PVP_RAMPEN.has(id) || spelers >= (PVP_MIN[id] || 2);
+  const pvpMag = id => spelers >= (PVP_MIN[id] ?? (PVP_RAMPEN.has(id) ? 2 : 0));
   const mag = id => !gehad.has(id) && !actief.has(id) && !uit(id) && pvpMag(id) && !NIET_IN_GOLF[id]?.includes(golf) &&
     ![...actief, ...gekozen].some(a => botst(a, id));
   const trek = soort => {

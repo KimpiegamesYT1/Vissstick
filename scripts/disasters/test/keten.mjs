@@ -131,9 +131,10 @@ for (const [naam, vertraging, jitter] of lagen) {
   const d = speel({ vertraging: 3, bouw: vlak(), ticks: 420, tik: (k, uit) => { if (k === 5) for (const l of uit.L) l.b.speler.health = 5; }, spelers: [
     { plek: op(18, 20), doe: weg(WEST) }, { plek: op(20, 20), doe: weg(OOST) }] });
   check('een schok is nooit dodelijk', d.L.every(l => l.levend && l.b.speler.health >= 1), d.L.map(l => l.b.speler.health).join('/'));
-  // Alleen: het anker loopt, trekt je mee en houdt je boven de leegte.
-  const e = speel({ vertraging: 3, bouw: vlak(), ticks: 1200, zaad: 4, spelers: [{ plek: op(20, 20) }] });
-  check('alleen: het anker loopt en trekt je zacht mee', e.L[0].levend && e.st.paren[0]?.anker && Math.hypot(e.L[0].eind.x - X0 - 20.5, e.L[0].eind.z - Z0 - 20.5) > 0.5, `${Math.hypot(e.L[0].eind.x - X0 - 20.5, e.L[0].eind.z - Z0 - 20.5).toFixed(1)} blokken mee, schade ${e.L[0].schade.length}`);
+  // Oneven: wie overblijft krijgt een anker. Dat loopt, trekt je mee en houdt je boven de leegte.
+  const e = speel({ vertraging: 3, bouw: vlak(), ticks: 1200, zaad: 4, spelers: [{ plek: op(20, 20) }, { plek: op(4, 4) }, { plek: op(5, 4) }] });
+  const over = Math.hypot(e.L[0].eind.x - X0 - 20.5, e.L[0].eind.z - Z0 - 20.5);
+  check('oneven: het anker loopt en trekt je zacht mee', e.L[0].levend && e.st.paren.some(q => q.anker && q.a === 'p0') && over > 0.5, `${over.toFixed(1)} blokken mee, schade ${e.L[0].schade.length}`);
 }
 // Echte maps, 6 spelers die maar wat rondlopen: niemand in een blok, geen grote stappen, en hooguit even vaak dood als zonder ketting.
 for (const map of testKaarten().maps) {

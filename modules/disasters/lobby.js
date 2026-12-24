@@ -71,7 +71,8 @@ const STANDAARD = {
   uitslag: 8,           // s
   terugkomen: 10,       // s dat een weggevallen deelnemer zijn plek houdt
   gastInactief: 300,    // s zonder bericht waarna een gast (niet ingelogd) de lobby verlaat
-  achtergrond: 10,      // s dat een levende speler tijdens 'spel' op de achtergrond mag staan voordat hij gekickt wordt
+  achtergrond: 10,      // s dat een levende gast tijdens 'spel' op de achtergrond mag staan voordat hij gekickt wordt
+  achtergrondLid: 60,   // s voor wie is ingelogd: even in een ander tabblad kijken mag (24 dec 2026, was ook 10)
   punten: 200,          // per overlever
   minDeelnemers: 2,     // pas vanaf zoveel deelnemers worden punten verdiend
 };
@@ -720,13 +721,13 @@ class Lobby {
     }
     // Achtergrond-tabbladen: in een verborgen tabblad staat de spellus stil (de browser pauzeert requestAnimationFrame),
     // dus een levende speler loopt daar geen schade op. Wie tijdens het spel te lang op de achtergrond staat, wordt
-    // gekickt (code 4006). Toeschouwers mogen wel op de achtergrond staan; die hoeven geen schade te krijgen.
+    // gekickt (code 4006); wie is ingelogd krijgt daar veel langer voor dan een gast. Toeschouwers mogen wel op de achtergrond staan; die hoeven geen schade te krijgen.
     if (this.cfg.achtergrond > 0) {
       for (const s of [...this.spelers.values()]) {
         if (s.bot || !s.verbonden) continue;
         if (this.fase === 'spel' && s.rol === 'speler' && s.levend && s.zichtbaar === false) {
           if (!s.verborgenSinds) s.verborgenSinds = nu;
-          if (nu - s.verborgenSinds >= this.cfg.achtergrond * 1000) this.verwijder(s, 4006, 'achtergrond tijdens het spel');
+          if (nu - s.verborgenSinds >= (s.gast ? this.cfg.achtergrond : this.cfg.achtergrondLid) * 1000) this.verwijder(s, 4006, 'achtergrond tijdens het spel');
         } else s.verborgenSinds = 0;
       }
     }
