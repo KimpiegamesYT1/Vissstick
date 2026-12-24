@@ -4,6 +4,7 @@
 //   node scripts/disasters/aanvullen.js <wereldmap> <id> [--uit <map>]      (zonder --uit: web/disasters/maps)
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { readWorld, forEachBlock } = require('../../modules/disasters/world/anvil');
 const { MATERIALS, translate } = require('../../modules/disasters/world/materials');
 const { decodeMap, encodeMap, blockIndex } = require('../../modules/disasters/world/mapFormat');
@@ -57,4 +58,5 @@ if (palette.length > 65535) throw new Error('Meer dan 65535 verschillende blokke
 fs.mkdirSync(uit, { recursive: true });
 const data = encodeMap(header, blocks);
 fs.writeFileSync(path.join(uit, `${id}.vdm`), data);
+execFileSync(process.execPath, [path.join(__dirname, 'deuren-richten.js'), id, '--map', uit], { stdio: 'inherit' });   // deuren in de goede stand
 console.log(JSON.stringify({ id, ...tel, palet: palette.length, kb: Math.round(data.length / 1024), soorten: Object.fromEntries(Object.entries(soorten).sort((a, b) => b[1] - a[1]).slice(0, 12)) }));

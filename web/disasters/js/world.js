@@ -5,7 +5,7 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { shapeBoxes } from './shapes.js';
 import { createAtlas, toonTex } from './atlas.js';
-import { steunVan, ruimLosseSier } from './siervormen.js';
+import { steunVan, ruimLosseSier, klinkKant } from './siervormen.js';
 import { Decoraties } from './decoraties.js';
 import { CUTOUT, lightProps, computeLight, lightRegion, updateLight } from './light.js';
 import { MARK } from './rampen/voeten.js';
@@ -222,11 +222,14 @@ export class VoxelWorld {
     this.isSolidFull = Uint8Array.from(this.info, b => b.solidFull ? 1 : 0);
     // Per bloksoort en per kant: plek in de atlas en grondkleur.
     for (const b of this.info) {
+      const klink = b.shape.startsWith('deur') ? klinkKant(b.shape) : null;
       b.faceData = FACES.map(F => {
         // Liggende stam: kopse kanten aan de uiteinden van de as, schors in de lengte.
         const ft = b.stamAs < 0 ? b.faces[F.kind] : F.axis === b.stamAs ? this.atlas.faceTex('stam_top', 'side')
           : this.atlas.faceTex(b.stamAs === 2 && F.axis === 1 ? 'stam' : 'stam_liggend', 'side'), r = ft.rect;
         const c = ft.color !== undefined ? new THREE.Color().setHex(ft.color) : ft.tint ? b.color : WHITE;
+        // Deur: spiegel de texture als de klink anders aan de scharnierkant komt (hij staat rechts in de tile).
+        if (klink && F.ra === klink.as && (F.rs > 0) !== (klink.eind === 1)) return { u0: r.u1, du: r.u0 - r.u1, v0: r.v0, dv: r.v1 - r.v0, r: c.r, g: c.g, b: c.b };
         return { u0: r.u0, du: r.u1 - r.u0, v0: r.v0, dv: r.v1 - r.v0, r: c.r, g: c.g, b: c.b };
       });
     }

@@ -33,6 +33,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { readWorld, readEntities, forEachBlock } = require('../../modules/disasters/world/anvil');
 const { MATERIALS, M, translate } = require('../../modules/disasters/world/materials');
 const { MARKER_BLOCKS, resolveMarkers } = require('./markers');
@@ -323,6 +324,7 @@ const check = decodeMap(fs.readFileSync(outFile));
 if (check.blocks.length !== blocks.length || check.blocks.some((b, i) => b !== blocks[i])) {
   throw new Error('Controle mislukt: ingelezen map wijkt af');
 }
+execFileSync(process.execPath, [path.join(__dirname, 'deuren-richten.js'), args.id], { stdio: 'inherit' });   // deuren in de goede stand
 
 const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} (${v})`).join(', ');
 console.log(`Map '${header.naam}' (${args.id}): ${size.join('×')}, ${kept} blokken, palet ${palette.length}, ${header.spawns.length} spawns`);
