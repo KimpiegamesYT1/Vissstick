@@ -130,7 +130,7 @@ const toeval = n => { zaad = (Math.imul(zaad, 1103515245) + 12345) >>> 0; return
   const server = http.createServer((_, res) => res.end());
   const dis = attachDisasters(server, {
     getUser: req => ({ id: 'u1', username: 'U1' }), isAdmin: () => false, geefPunten() {}, versie: 'v',
-    instellingen: { golven: false, stemmen: 3600, laden: 3600, verspreiden: 3600, spel: 3600, achtergrond: 0 }, log: () => {},
+    instellingen: { golven: false, npcVraag: false, stemmen: 3600, laden: 3600, verspreiden: 3600, spel: 3600, achtergrond: 0 }, log: () => {},
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const { lobby } = dis;

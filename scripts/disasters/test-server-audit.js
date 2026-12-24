@@ -146,7 +146,7 @@ function kleineKaart(id = 'test') {
   const lobby = new Lobby({
     maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], random: () => 0, isAdmin: () => true, log() {},
     geefPunten: (id, naam, p) => punten.push([id, p]),
-    instellingen: { stemmen: 20, laden: 20, verspreiden: 10, spel: 10, golven: false, gastInactief: 0 },
+    instellingen: { stemmen: 20, laden: 20, verspreiden: 10, spel: 10, golven: false, npcVraag: false, gastInactief: 0 },
   });
   let t = 1000;
   const post = {};
@@ -163,7 +163,7 @@ function kleineKaart(id = 'test') {
 
 {
   // Beheerder maakt iemand tijdens het verspreiden toeschouwer: niet levend meer.
-  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], random: () => 0, isAdmin: () => true, log() {} });
+  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], random: () => 0, isAdmin: () => true, log() {}, instellingen: { npcVraag: false } });
   let t = 1000;
   lobby.join({ id: 'p1', username: 'P1' }, () => {}, t);
   lobby.volgendeFase();
@@ -175,7 +175,7 @@ function kleineKaart(id = 'test') {
 
 {
   // 'geladen' blijft idempotent, maar wordt per speler begrensd (max 5 keer per seconde).
-  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], random: () => 0, log() {} });
+  const lobby = new Lobby({ maps: [{ id: 'a', naam: 'A', midden: [1, 2, 3] }], random: () => 0, log() {}, instellingen: { npcVraag: false } });
   let t = 1000;
   lobby.join({ id: 'p1', username: 'P1' }, () => {}, t);
   lobby.volgendeFase();
@@ -315,7 +315,7 @@ function kleineKaart(id = 'test') {
     geefPunten() {},
     versie: 'test-audit',
     log: (...a) => logs.push(a.join(' ')),
-    instellingen: { stemmen: 20, laden: 20, verspreiden: 20, spel: 30, uitslag: 5, golven: false, gastInactief: 0 },
+    instellingen: { stemmen: 20, laden: 20, verspreiden: 20, spel: 30, uitslag: 5, golven: false, npcVraag: false, gastInactief: 0 },
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const host = `127.0.0.1:${server.address().port}`;

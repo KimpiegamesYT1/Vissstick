@@ -42,7 +42,7 @@ Een nieuwe ramp: voeg een regel toe aan `RAMP` in `gevaar.mjs` (en in `opTijd()`
 ## Hoe goed zijn ze?
 
 `node scripts/disasters/simuleer-npcs.js` speelt hele potjes op alle maps; `--ramp overstroming --duur 90` bekijkt één ramp, `--elk` alle
-rampen apart. Meting van 24 dec 2026, hele potjes op 8 maps: ongeveer de helft van de NPC's haalt het einde en ze staan 5 tot 15% van de tijd stil (rondlopers die niets ontwijken: 17%,
+rampen apart. Meting van 24 dec 2026, hele potjes op 8 maps: ongeveer de helft van de NPC's haalt het einde en ze staan 5 tot 39% van de tijd stil (gemiddeld 18%, per potje verschillend) (rondlopers die niets ontwijken: 17%,
 `simulatie-gameplay.md`). Moeilijkst: De vloer is lava (±64% na 60 s) en Zuivering (daar moet de helft sterven).
 Rekenwerk: gemiddeld 2 tot 5 ms per tick van 50 ms voor alle 19 samen.
 
