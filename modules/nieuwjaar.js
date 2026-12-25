@@ -5,7 +5,6 @@
  * wens alsnog. app_settings onthoudt per jaar of hij al verstuurd is, zodat er nooit twee keer gepingd wordt.
  */
 
-const { EmbedBuilder } = require('discord.js');
 const { getDatabase } = require('../database');
 
 const DEFAULT_CHANNEL_ID = '1414596895191334925';
@@ -15,27 +14,8 @@ function amsterdamYear(date = new Date()) {
 }
 
 function buildMessage(year) {
-  const embed = new EmbedBuilder()
-    .setTitle(`🎆 Gelukkig nieuwjaar! Welkom in ${year} 🎆`)
-    .setColor('#F6C343')
-    .setDescription([
-      `**${year - 1}** zit erop. Bedankt voor alle gezelligheid, het gelach en de mooie momenten in het HOK. 🧡`,
-      '',
-      `Dat **${year}** voor jullie allemaal een jaar mag worden vol:`,
-      '',
-      '✨ geluk en gezondheid',
-      '🥂 gezelligheid met de mensen om je heen',
-      '📚 gehaalde tentamens',
-      '🎰 en een flinke dosis geluk in het casino',
-      '',
-      'Geniet van de avond, pas op met het vuurwerk en tot snel in het HOK! 🎇'
-    ].join('\n'))
-    .setFooter({ text: 'Veel liefs van Vissstick 🐔' })
-    .setTimestamp();
-
   return {
-    content: '🎉 @everyone **Gelukkig nieuwjaar!** 🎉',
-    embeds: [embed],
+    content: `@everyone Gelukkig nieuwjaar! Wij wensen jullie een mooi en gezond ${year}.`,
     allowedMentions: { parse: ['everyone'] },
     // Discord weigert een dubbel bericht als een poging toch was aangekomen
     nonce: `nieuwjaar-${year}`,
@@ -63,7 +43,7 @@ async function sendNewYearWish(client, config = {}, now = new Date()) {
     db.prepare('DELETE FROM app_settings WHERE key = ?').run(key);
     throw error;
   }
-  console.log(`🎆 Nieuwjaarswens voor ${year} verstuurd`);
+  console.log(`Nieuwjaarswens voor ${year} verstuurd`);
   return true;
 }
 
