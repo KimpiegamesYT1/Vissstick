@@ -21,6 +21,7 @@ const { handleConnectFourButton } = require('./commands/connectFourCommands.js')
 const { handleHangmanButton } = require('./commands/hangmanCommands.js');
 const rocketGame = require('./modules/rocketGame.js');
 const dailySpin = require('./modules/dailySpin.js');
+const nieuwjaar = require('./modules/nieuwjaar.js');
 const { createCasinoWebHandler } = require('./api/casinoWeb');
 const { attachDisasters } = require('./modules/disasters/server');
 const disastersInstellingen = require('./modules/disasters/instellingen');
@@ -948,6 +949,7 @@ client.once("clientReady", async () => {
   });
   metrics.defineJob('math_tick');
   metrics.defineJob('monthly_reset');
+  metrics.defineJob('new_year');
 
   // Schedule daily quiz at 7:00
   cron.schedule('0 7 * * *', () => runCronJob('quiz_start', () => {
@@ -997,6 +999,11 @@ client.once("clientReady", async () => {
 
   // Sluit challenge om 16:00 als niemand heeft gewonnen.
   cron.schedule('0 16 * * *', () => runCronJob('math_close', () => closeDailyMathChallengeAtSixteen()), {
+    timezone: 'Europe/Amsterdam'
+  });
+
+  // Nieuwjaarswens om middernacht; het hele eerste uur elke minuut als vangnet (wordt maar één keer verstuurd)
+  cron.schedule('* 0 1 1 *', () => runCronJob('new_year', () => nieuwjaar.sendNewYearWish(client, config)), {
     timezone: 'Europe/Amsterdam'
   });
 

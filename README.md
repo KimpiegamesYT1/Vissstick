@@ -15,6 +15,7 @@ Discord bot voor het weergeven van het HOK van Syntaxis.
 - **Snackmaster** - Je eigen 3D-snackkraam op de website (`/snackmaster`): klanten bestellen loempia's en 13 andere snacks met saus en zout, jij frituurt ze. Elke snack heeft zijn eigen baktijd: wat eerder in het mandje ging is eerder klaar en vis je er los uit met de schuimspaan, te laat is zwart en onverkoopbaar. De klant betaalt in punten (prijs + fooi voor snelheid en kwaliteit, vanaf niveau 3 is er rush hour × 1,5) en hoe meer klanten je helpt, hoe groter je kaart. Het begint rustig met één klant als uitleg, loopt per niveau op en wordt vanzelf rustiger als klanten weglopen. Pauzeren kan altijd; na het hoogste niveau verdien je meestersterren en het snackboek telt wat je van elke snack verkocht hebt
 - **Shop** - Koop op de website (`/shop`) Haribo zakjes voor 5.000 punten (max 2 per persoon en 3 in totaal per maand) en lolly's voor 2.000 punten (10 in totaal per maand), per product 24 uur tussen twee aankopen per persoon
 - **Maandelijks Scoreboard** - Laatste dag om 18:00 resultaten + directe maandreset met top 3 startbonus (2000/1000/500 punten)
+- **Nieuwjaarswens** - Op 1 januari om 00:00 een nieuwjaarswens met @everyone (kanaal: `NIEUWJAAR_CHANNEL_ID`; de bot heeft daar het recht "@everyone vermelden" nodig)
 - **Audio Player** - Speel MP3 bestanden af in voice channels
 - **Chat Responses** - Automatische grappige reacties
 - **/io** - Stuurt een random .io game in een embed
